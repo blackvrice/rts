@@ -3,6 +3,7 @@
 #include <string>
 
 #include "core/model/IGameElement.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
 
@@ -28,6 +29,9 @@ namespace rts::core::model {
         }
         bool isDepleted()   const noexcept { return m_remaining <= 0; }
         ResourceType type() const noexcept { return m_type; }
+        // 이 자원의 타입 id. 정의는 .cpp 에 있다 — 헤더에서 DataRegistry 를
+        // 인클루드하면 순환이 된다 (DataRegistry -> ResourceStaticData -> 여기).
+        type::TypeId typeId() const noexcept;
         int gatherAmountPerTrip() const noexcept { return m_gatherAmount; }
         float gatherDurationSeconds() const noexcept { return m_gatherDurationSeconds; }
         int maxGatherers() const noexcept { return m_maxGatherers; }

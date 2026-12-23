@@ -5,6 +5,11 @@
 
 - 상위 소개: [`README.md`](../README.md)
 - 진행 기록: [`DEVELOPMENT_PLAN.md`](../DEVELOPMENT_PLAN.md) · [`DEVELOPMENT_LOG.md`](../DEVELOPMENT_LOG.md)
+- 앞으로의 방향: [`ENGINE_ROADMAP.md`](ENGINE_ROADMAP.md) · [`MAP_FORMAT_SPEC.md`](MAP_FORMAT_SPEC.md)
+
+> 이 문서는 **현재 구현된 구조**를 설명합니다. 맵이 게임을 정의하는 엔진 구조로의 전환 계획과
+> 그 전환을 막고 있는 지점은 `ENGINE_ROADMAP.md`에 있습니다. 두 문서가 어긋나 보이면
+> 이 문서가 "지금", 로드맵이 "앞으로"입니다.
 
 ---
 
@@ -194,6 +199,11 @@ loop:
 - 맵: `MapLoader`가 확장자로 분기 — 자체 JSON 또는 **Tiled `.tmx`**(tmxlite). `.tmx`의 오브젝트 레이어 = 스폰(class=building/unit/resource, `kind`/`team` 프로퍼티), "collision" 타일 레이어 = 막힘 타일, 맵 프로퍼티 = 시작 자원.
 - 효과: 스탯·초상화·맵·애니메이션을 **재컴파일 없이** 교체. (id 규칙 예: `town_hall`, `barracks`, `worker`, `gold` …)
 
+> **한계:** 문자열 id는 `UnitType`/`BuildingType`/`ResourceType` **enum으로 가는 별칭**입니다.
+> 기존 타입의 스탯은 데이터로 바꿀 수 있지만, 맵이나 데이터가 **새 타입을 추가할 수는 없습니다**.
+> 또한 `MapData`는 2인(player/enemy) 시작 자원과 `blockedTiles`만 담고 있어 타일 레이어·플레이어
+> 슬롯·트리거를 표현하지 못합니다. 이 두 제약을 걷어내는 계획이 `ENGINE_ROADMAP.md` Phase 1·2입니다.
+
 ---
 
 ## 11. 새 콘텐츠 추가 (확장 가이드)
@@ -201,7 +211,7 @@ loop:
 | 추가 대상 | 방법 |
 |-----------|------|
 | 유닛 스탯/초상화 | `data/units.json` 항목 수정 (무재컴파일) |
-| 새 유닛/건물 **타입** | `UnitType`/`BuildingType` enum + 팩토리 기본값 + JSON id 매핑 |
+| 새 유닛/건물 **타입** | `UnitType`/`BuildingType` enum + 팩토리 기본값 + JSON id 매핑 **(재컴파일 필요 — Phase 1에서 `TypeId` 문자열 핸들로 전환 예정)** |
 | 맵 | Tiled로 `.tmx` 제작(오브젝트=스폰) → 시나리오 경로 지정 |
 | 새 명령 | `LogicCommand` 파생 + `GameLogicManager`에서 `router.on<T>` 등록 |
 | 새 이펙트 | `EffectType` + `emitEffect` 호출 + HUD의 스프라이트 매핑 |
@@ -214,3 +224,13 @@ loop:
 - 리플레이 **재생 속도 조절**은 LogicThread 고정 틱 특성상 후속 과제.
 - 업그레이드/연구 콘텐츠는 미존재(검증기·요구 구조는 준비됨).
 - 충돌 경계 일부 상수(맵 한계 등)는 대형 맵을 위해 동적화 여지가 있음.
+
+### 엔진화 관점의 한계 (→ [`ENGINE_ROADMAP.md`](ENGINE_ROADMAP.md))
+
+| 지점 | 현재 | 문제 |
+|---|---|---|
+| 타입 시스템 | `enum class UnitType { Marine, Warrior, Archer, Worker }` | 맵/데이터가 새 타입을 정의할 수 없음 |
+| 맵 스키마 | `MapData`에 `playerGold/enemyGold`, `blockedTiles` | 3인 이상·팀 구성·타일 레이어 표현 불가 |
+| 지형 | `TileMapSoA`는 선언만, 로더가 채우지 않음. `TileStaticData`는 미사용 스텁 | 지형 종류·이동비용·시야차단을 맵이 정의 못 함 |
+| 승패·AI | `checkVictoryDefeat()`, `findTownHall()`, `AiBuildOrderState` | 시나리오별 목표 불가, AI가 특정 건물 id를 코드로 앎 |
+| 규칙 배치 | `GameLogicManager.cpp` 105 KB 단일 파일 | 트리거 훅을 끼울 경계가 없음 |

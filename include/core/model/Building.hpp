@@ -7,6 +7,7 @@
 #include <vector>
 #include "IGameElement.hpp"
 #include "UnitType.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
 
@@ -62,7 +63,15 @@ namespace rts::core::model {
 
         // ===== Custom members =====
         BuildingType buildingType() const { return m_type; }
+        // 이 건물의 타입 id. 해시·저장·전송에 쓸 수 있는 유일한 타입 표현이다.
+        type::TypeId typeId() const noexcept;
         bool isDropOff() const noexcept;
+        // 본진 건물인가. 완공 여부와 무관한 순수 데이터 질의다 — 짓는 중인 본진도
+        // 본진이다 (패배 판정이 그렇게 동작한다).
+        bool isMainBuilding() const noexcept;
+        // 병력으로 집계되는 유닛을 하나라도 생산하는가. 별도 플래그가 아니라
+        // produces 목록과 유닛의 countsAsArmy 에서 파생된다 — "바락인가"를 대신한다.
+        bool producesArmy() const noexcept;
         core::data::ArmorType armorType() const override;
         // World-unit reach added to an attacker's range so units can hit the
         // building from its footprint edge instead of needing to reach its center.

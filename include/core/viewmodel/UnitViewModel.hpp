@@ -5,6 +5,7 @@
 #include <core/model/Vector2D.hpp>
 
 #include "core/model/IGameElement.hpp"
+#include "core/viewmodel/TickInterpolator.hpp"
 
 namespace rts::core::model {
     class Unit;
@@ -23,10 +24,11 @@ namespace rts::core::viewmodel {
         bool expired() const override;
 
         // ===== 업데이트 =====
-        void update();
+        void update(const ViewSyncContext& ctx) override;
 
         // ===== View 전용 데이터 =====
-        const model::Vector2D& position() const { return m_position; }
+        // 보간된 렌더 좌표. 모델의 실제 위치가 아니다 — 게임 규칙은 이 값을 보지 않는다.
+        const model::Vector2D& position() const { return m_interp.render(); }
         float hpRatio() const { return m_hpRatio; }
 
         const void* modelPtr() const override;
@@ -36,7 +38,8 @@ namespace rts::core::viewmodel {
     private:
         std::weak_ptr<model::Unit> m_unit;
 
-        model::Vector2D m_position {};
+        TickInterpolator m_interp {};  // 틱 간 보간 (02-ARCHITECTURE 7.1)
+
         float m_hpRatio = 1.f;
         model::ActionType m_action = model::ActionType::Idle;
         bool m_facingLeft = false;  // sprite mirrored to face left when moving left

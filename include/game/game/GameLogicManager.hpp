@@ -67,6 +67,20 @@ namespace rts::core::manager {
         void handleCancelProduction(const command::CancelProductionCommand& cmd);
         void handleBuildCommand(const command::BuildCommand& cmd);
 
+        // ── Headless / tooling ──────────────────────────────────────────────
+        // tests/rts_sim_check.cpp (결정론 회귀 하네스이자 미래의 워크샵 맵 검증
+        // 도구)를 위한 진입점. 게임 자체는 현재 맵을 재시작할 뿐이지만, 도구는
+        // 맵을 골라 로드하고 임의 시점의 스냅샷을 만들 수 있어야 한다.
+        // 아래 함수들은 월드 락을 내부에서 잡는다 — 호출 시 락을 들고 있지 말 것
+        // (tick / restartMatch 와 같은 규약).
+        void loadMatch(const std::string& mapPath);      // 맵을 지정해 한 판을 새로 구성
+        bool saveMatch(const std::string& path);         // JSON 스냅샷 저장
+        bool loadMatchFrom(const std::string& path);     // 스냅샷 복원
+        void playReplay(const std::string& path);        // 리플레이 파일 재생
+        void startRecording();                           // 현재 매치를 tick 0부터 기록
+        // 기록 중인 명령 스트림을 파일로 쓴다 (AppData 자동 저장과 무관).
+        bool saveReplayTo(const std::string& path) const { return m_replay.save(path); }
+
     private:
         // Units produced this tick are buffered here and flushed after the element
         // sweep, since spawning mid-iteration would invalidate the elements vector.
@@ -113,9 +127,10 @@ namespace rts::core::manager {
         void handlePatrolOrders();
         void clearSelectedUnitOrderQueues();
         void queueMoveOrderForSelected(const model::Vector2D& target);
-        // Appends one order to every selected unit's queue (workersOnly skips
-        // non-workers, e.g. for Gather), starting it immediately if the unit is idle.
-        void enqueueOrderForSelected(const model::UnitOrder& order, bool workersOnly);
+        // Appends one order to every selected unit's queue (gatherersOnly skips
+        // units without the gather capability, e.g. for Gather), starting it
+        // immediately if the unit is idle.
+        void enqueueOrderForSelected(const model::UnitOrder& order, bool gatherersOnly);
         void issueNextQueuedOrder(model::Unit& unit);
         void handleQueuedOrders();
 
@@ -134,7 +149,7 @@ namespace rts::core::manager {
         static ::rts::UnitType defaultUnitFor(model::BuildingType type);
 
         // Construction helpers
-        std::shared_ptr<model::Unit> firstSelectedWorker() const;
+        std::shared_ptr<model::Unit> firstSelectedBuilder() const;
         // Checks the whole w x h footprint (top-left origin in tiles) is walkable and free.
         bool canPlaceBuilding(int originX, int originY, int w, int h) const;
         // True when every building type in the static data's requirements list is
@@ -192,11 +207,11 @@ namespace rts::core::manager {
         // timeout, whichever comes first.
         void updateAiWaves(float dt);
         void checkVictoryDefeat();
-        std::shared_ptr<model::Building> findTownHall(int teamId) const;
-        std::shared_ptr<model::Building> findBarracks(int teamId, bool requireComplete) const;
+        std::shared_ptr<model::Building> findMainBuilding(int teamId) const;
+        std::shared_ptr<model::Building> findArmyProducer(int teamId, bool requireComplete) const;
         std::shared_ptr<model::Unit> findIdleWorker(int teamId) const;
         int countCombatUnits(int teamId, bool idleOnly) const;
-        int countTownHalls(int teamId) const;
+        int countMainBuildings(int teamId) const;
         model::Vector2D aiRallyPoint() const;
         bool tryStartAiBarracks();
         std::optional<model::Vector2D> findBuildSiteNear(const model::Vector2D& center,

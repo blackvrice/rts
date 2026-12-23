@@ -1,7 +1,9 @@
 #include "core/viewmodel/UnitViewModel.hpp"
 #include "core/model/Unit.hpp"
 #include "core/data/DataRegistry.hpp"
+#include "core/sim/SimClock.hpp"
 
+#include <algorithm>
 #include <string>
 
 namespace {
@@ -13,16 +15,6 @@ namespace {
             case A::Hold:   return "hold";
             default:        return "idle";
         }
-    }
-
-    const char* unitIdStr(const rts::UnitType type) {
-        switch (type) {
-            case rts::UnitType::Warrior: return "warrior";
-            case rts::UnitType::Archer:  return "archer";
-            case rts::UnitType::Marine:  return "lancer";
-            case rts::UnitType::Worker:  return "worker";
-        }
-        return "warrior";
     }
 
     const rts::core::data::SpriteClip* findClipWithFallback(
@@ -57,27 +49,31 @@ namespace rts::core::viewmodel {
     UnitViewModel::UnitViewModel(std::shared_ptr<model::Unit> unit)
         : m_unit(unit) {
         if (auto u = m_unit.lock()) {
-            m_position = u->getPosition();
+            // 새 ViewModel 은 보간할 과거가 없다.
+            m_interp.reseedTo(u->getPosition());
             m_action = u->getAnimationAction();
             m_hpRatio = u->getHp() / u->getMaxHp();
         }
     }
 
-    void UnitViewModel::update() {
+    void UnitViewModel::update(const ViewSyncContext& ctx) {
         auto unit = m_unit.lock();
         if (!unit)
             return;
 
+        m_interp.sample(ctx, unit->getPosition(), unit->getMoveSpeed());
+
         // Face the horizontal travel direction (sprites default to facing right);
         // keep the last facing while idle / moving purely vertically.
-        const model::Vector2D newPos = unit->getPosition();
-        const float dx = newPos.x - m_position.x;
-        if (dx < -0.05f) {
+        // 프레임 간 차이가 아니라 **틱 간 차이**로 판정한다 — 보간 좌표로 판정하면
+        // 낮은 프레임레이트에서 방향이 흔들린다.
+        const float stepX = m_interp.deltaX();
+        if (stepX < -0.05f) {
             m_facingLeft = true;
-        } else if (dx > 0.05f) {
+        } else if (stepX > 0.05f) {
             m_facingLeft = false;
         }
-        m_position = newPos;
+
         m_action = unit->getAnimationAction();
         m_hpRatio = unit->getHp() / unit->getMaxHp();
     }
@@ -112,7 +108,8 @@ namespace rts::core::viewmodel {
         if (!unit) return;
         if (unit->getAction() == model::ActionType::Dead) return;
 
-        model::Vector2D pos = unit->getPosition();
+        // 보간된 좌표로 그린다. 모델의 틱 위치가 아니다 (docs/02-ARCHITECTURE.md 7.1).
+        const model::Vector2D pos = m_interp.render();
         if (unit->state().selected) {
             out.emplace(
                 core::render::RenderLayer::World,
@@ -129,7 +126,10 @@ namespace rts::core::viewmodel {
         // Resolve the sprite clip from data (data/animations.json), falling back
         // to the unit's idle clip when the action-specific one is missing.
         auto& registry = core::data::DataRegistry::global();
-        const std::string set = registry.unitSpriteSet(unitIdStr(unit->unitType()));
+        // 스프라이트셋은 유닛의 문자열 id 에서 나온다. enum switch 가 있던 자리다.
+        // id -> 셋 매핑은 data/animations.json 의 unitSpriteSets 가 정한다.
+        const std::string unitId { unit->typeId().str() };
+        const std::string set = registry.unitSpriteSet(unitId.empty() ? "warrior" : unitId);
         const std::string team = unit->getTeamId() == model::TeamId::Enemy ? "red" : "blue";
         const std::string base = "unit." + set + "." + team + ".";
         const core::data::SpriteClip* clip = findClipWithFallback(

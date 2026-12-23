@@ -5,15 +5,14 @@
 #include "core/render/RenderQueue.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace {
-    const char* buildingIdStr(rts::core::model::BuildingType type) {
-        return type == rts::core::model::BuildingType::TownHall ? "town_hall" : "barracks";
-    }
-
-    std::string buildingSpriteKey(rts::core::model::BuildingType type, int teamId) {
+    // 건물의 문자열 id 로 스프라이트 키를 만든다. enum 비교가 있던 자리다.
+    std::string buildingSpriteKey(const std::string_view buildingId, int teamId) {
         const std::string team = teamId == rts::core::model::TeamId::Enemy ? "red" : "blue";
-        return std::string("building.") + buildingIdStr(type) + "." + team;
+        const std::string id { buildingId.empty() ? std::string_view { "barracks" } : buildingId };
+        return "building." + id + "." + team;
     }
 }
 
@@ -47,7 +46,7 @@ namespace rts::core::viewmodel {
 
         // Building sprite resolved from data (data/animations.json).
         if (const auto* clip = core::data::DataRegistry::global().sprite(
-                buildingSpriteKey(m_building->buildingType(), m_building->getTeamId()))) {
+                buildingSpriteKey(m_building->typeId().str(), m_building->getTeamId()))) {
             out.emplace(render::RenderLayer::World, 5,
                 render::DrawSprite{
                     .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,

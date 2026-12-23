@@ -3,6 +3,7 @@
 
   "unitSpriteSets": {
     "warrior": "warrior",
+    "marine": "lancer",
     "archer": "archer",
     "lancer": "lancer",
     "worker": "pawn"

@@ -6,6 +6,7 @@
 
 #include <string>
 #include <core/render/RenderQueue.hpp>
+#include <core/viewmodel/ViewSyncContext.hpp>
 
 namespace rts::core::viewmodel {
 
@@ -13,8 +14,9 @@ namespace rts::core::viewmodel {
     public:
         virtual ~IViewModel() = default;
 
-        // 🔄 프레임 갱신
-        virtual void update() = 0;
+        // 🔄 프레임 갱신. ctx 는 "지금 몇 번째 틱을 그리는 중이고 그 틱이 끝난 뒤
+        // 얼마나 흘렀는가"다. 움직이지 않는 ViewModel 은 무시하면 된다.
+        virtual void update(const ViewSyncContext& ctx) = 0;
 
         // 👁 표시
         virtual bool visible() const = 0;

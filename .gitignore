@@ -1,0 +1,43 @@
+# ── 빌드 산출물 ──────────────────────────────────────────────────────────────
+cmake-build-*/
+build/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.exe
+*.pdb
+*.ilk
+compile_commands.json
+
+# ── 빌드 로그 / 스크래치 (저장소에 커밋되어 있던 것들) ────────────────────────
+build_log.txt
+cmake_log.txt
+cmake_version.txt
+compile_out.txt
+scratch_test.cpp
+
+# ── IDE ──────────────────────────────────────────────────────────────────────
+.idea/
+.vs/
+.vscode/
+*.user
+
+# ── 런타임 산출물 ────────────────────────────────────────────────────────────
+saves/
+replays/
+data/saves/
+*.autosave.rtsmap
+
+# ── OS ───────────────────────────────────────────────────────────────────────
+Thumbs.db
+desktop.ini
+.DS_Store

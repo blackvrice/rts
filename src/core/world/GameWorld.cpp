@@ -259,6 +259,19 @@ namespace rts::core::world {
             mixSigned(order.buildingTypeId);
         };
 
+        // 타입 식별자는 enum 인덱스가 아니라 **문자열 id 의 안정 해시**를 먹인다.
+        // enum 순서를 바꾸면 해시가 바뀌던 것을 없앤다. docs/03-DETERMINISM.md H2
+        //
+        // 엔티티는 자기 TypeId 를 직접 말한다. 큐에 담긴 enum 값처럼 엔티티가
+        // 아닌 것만 레지스트리를 거친다.
+        const auto& typeRegistry = ::rts::core::data::DataRegistry::global();
+        const auto mixTypeId = [&mix](const ::rts::core::type::TypeId id) {
+            mix(id.stableHash());
+        };
+        const auto mixTypeOf = [&mix, &typeRegistry](const auto enumValue) {
+            mix(typeRegistry.typeIdFor(enumValue).stableHash());
+        };
+
         mix(static_cast<std::uint64_t>(m_currentTick));
 
         for (const int team : { model::TeamId::Player, model::TeamId::Enemy }) {
@@ -307,7 +320,7 @@ namespace rts::core::world {
 
             if (unit) {
                 const auto state = unit->runtimeState();
-                mixSigned(static_cast<int>(unit->unitType()));
+                mixTypeId(unit->typeId());
                 mixSigned(static_cast<int>(state.action));
                 mixSigned(static_cast<int>(state.animationAction));
                 mixVec(state.moveTarget);
@@ -326,7 +339,7 @@ namespace rts::core::world {
                 for (const auto& order : state.orderQueue) {
                     mixOrder(order);
                 }
-                mixSigned(static_cast<int>(state.carryingType));
+                mixTypeOf(state.carryingType);
                 mixSigned(state.carryingAmount);
                 mixSigned(state.maxCarryAmount);
                 mixF(state.gatherProgressSeconds);
@@ -338,11 +351,11 @@ namespace rts::core::world {
                 mixF(state.attackTimer);
             } else if (building) {
                 const auto state = building->runtimeState();
-                mixSigned(static_cast<int>(building->buildingType()));
+                mixTypeId(building->typeId());
                 mixBool(state.completed);
                 mix(static_cast<std::uint64_t>(state.trainQueue.size()));
                 for (const auto type : state.trainQueue) {
-                    mixSigned(static_cast<int>(type));
+                    mixTypeOf(type);
                 }
                 mixF(state.trainTimer);
                 mixVec(state.rallyPoint);
@@ -350,7 +363,7 @@ namespace rts::core::world {
                 mixF(state.buildTime);
                 mixF(state.buildProgress);
             } else if (resource) {
-                mixSigned(static_cast<int>(resource->type()));
+                mixTypeId(resource->typeId());
                 mixSigned(resource->totalAmount());
                 mixSigned(resource->remaining());
                 mixSigned(resource->gatherAmountPerTrip());

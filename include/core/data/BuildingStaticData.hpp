@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/data/CombatTypes.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerResourceState.hpp"
@@ -31,12 +32,20 @@ namespace rts::core::data {
         int providesSupply { 0 };
         // Whether workers can return gathered resources here.
         bool isDropOff { false };
+        // 본진 건물인가 — 이걸 모두 잃으면 패배하고, 경기 시작 시 카메라가 여기를
+        // 비추고, AI 의 집결·공격 기준점이 된다. "타운홀인가"를 대신한다.
+        // docs/13-ROLE-SURVEY.md
+        bool isMainBuilding { false };
         // Building types that must exist (completed) before this can be built.
         std::vector<::rts::core::model::BuildingType> requirements {};
         // Upgrades that must be researched before this can be built (none yet).
         std::vector<UpgradeType> requiredUpgrades {};
         // Defensive class for weapon/armor effectiveness (buildings are fortified).
         ArmorType armorType { ArmorType::Fortified };
+
+        // 이 데이터의 문자열 id 핸들. DataRegistry 가 시드·로드 시에 채운다.
+        // 모델이 enum 대신 이것을 들게 되는 것이 Phase 1.6c 다.
+        ::rts::core::type::TypeId typeId {};
 
         ::rts::core::model::Cost cost() const {
             return { goldCost, woodCost, 0 };
@@ -57,6 +66,7 @@ namespace rts::core::data {
             .produces = { ::rts::UnitType::Worker },
             .providesSupply = 20,
             .isDropOff = true,
+            .isMainBuilding = true,
             .requirements = {}
         };
     }

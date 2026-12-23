@@ -4,6 +4,7 @@
 #include <optional>
 #include <utility>
 
+#include <core/data/DataRegistry.hpp>
 #include <core/model/Building.hpp>
 #include <core/model/Unit.hpp>
 #include <core/sim/Fixed.hpp>
@@ -70,6 +71,22 @@ namespace rts::core::model {
     {
     }
 
+    namespace {
+        // 모르는 id 는 워리어 기본값으로. 생성자에서는 실패를 돌려줄 수 없으므로
+        // 호출 전에 DataRegistry::unit(TypeId) 로 확인하는 것이 맞다.
+        const core::data::UnitStaticData& staticDataForId(const type::TypeId id) {
+            if (const auto* d = core::data::DataRegistry::global().unit(id)) {
+                return *d;
+            }
+            return core::data::DataRegistry::global().unit(::rts::UnitType::Warrior);
+        }
+    }
+
+    Unit::Unit(const type::TypeId typeId)
+        : Unit(staticDataForId(typeId))
+    {
+    }
+
     Unit::Unit(const core::data::UnitStaticData& staticData)
     {
         // ===== 기본 스탯 초기화 =====
@@ -84,6 +101,7 @@ namespace rts::core::model {
 
     void Unit::applyStaticData(const core::data::UnitStaticData& staticData) {
         m_unitType = staticData.unitType;
+        m_typeId = staticData.typeId;
         m_displayName = staticData.displayName;
         m_maxHp = staticData.maxHp;
         m_hp = m_maxHp;
@@ -101,6 +119,19 @@ namespace rts::core::model {
         m_domain = staticData.domain;
         m_attacksGround = staticData.attacksGround;
         m_attacksAir = staticData.attacksAir;
+        // 컴포넌트의 유무 = 능력의 유무. 데이터가 능력을 정하는 지점이다.
+        if (staticData.canGather) {
+            if (!m_gather) m_gather.emplace();
+        } else {
+            m_gather.reset();
+        }
+        if (staticData.canBuild) {
+            if (!m_build) m_build.emplace();
+        } else {
+            m_build.reset();
+        }
+        m_autoAcquiresTargets = staticData.autoAcquiresTargets;
+        m_countsAsArmy = staticData.countsAsArmy;
     }
 
     ActionType Unit::getAction() const {
@@ -112,14 +143,16 @@ namespace rts::core::model {
     }
 
     std::string Unit::spriteActionKey() const {
-        if (!isWorker()) {
+        // Every branch below is a carry/gather sprite variant, so the gather
+        // capability is what decides it.
+        if (!canGather()) {
             return baseSpriteActionKey(m_animationAction);
         }
 
         if (m_action == ActionType::Gather) {
-            const char* tool = gatherToolKey(m_gatherState.carryingType);
-            const char* carried = carriedResourceKey(m_gatherState.carryingType);
-            switch (m_gatherState.phase) {
+            const char* tool = gatherToolKey(gatherState().carryingType);
+            const char* carried = carriedResourceKey(gatherState().carryingType);
+            switch (gatherState().phase) {
                 case GatherPhase::MoveToResource:
                     return std::string("move.") + tool;
                 case GatherPhase::Gathering:
@@ -619,15 +652,11 @@ namespace rts::core::model {
         return m_unitType;
     }
 
-    bool Unit::isWorker() const noexcept {
-        return m_unitType == ::rts::UnitType::Worker;
-    }
-
     bool Unit::hasResourceDeliveryReady() const noexcept {
         return m_action == ActionType::Gather &&
-               m_gatherState.phase == GatherPhase::DropResource &&
-               m_gatherState.deliveryReady &&
-               m_gatherState.carryingAmount > 0;
+               gatherState().phase == GatherPhase::DropResource &&
+               gatherState().deliveryReady &&
+               gatherState().carryingAmount > 0;
     }
 
     std::optional<Unit::ResourceDelivery> Unit::takeReadyResourceDelivery() {
@@ -636,30 +665,30 @@ namespace rts::core::model {
         }
 
         ResourceDelivery delivery {
-            m_gatherState.carryingType,
-            m_gatherState.carryingAmount
+            gatherState().carryingType,
+            gatherState().carryingAmount
         };
 
-        m_gatherState.carryingAmount = 0;
-        m_gatherState.deliveryReady = false;
+        mutableGather().carryingAmount = 0;
+        mutableGather().deliveryReady = false;
 
-        auto* resource = resolveResource(m_gatherState.targetResourceId);
-        auto* dropOff = resolveBuilding(m_gatherState.targetDropOffId);
+        auto* resource = resolveResource(gatherState().targetResourceId);
+        auto* dropOff = resolveBuilding(gatherState().targetDropOffId);
         if (resource &&
             dropOff &&
             resource->getAction() != ActionType::Dead &&
             dropOff->getAction() != ActionType::Dead &&
             resource->reserveGatherSlot(*this)) {
-            m_gatherState.phase = GatherPhase::MoveToResource;
-            m_gatherState.gatherProgressSeconds = 0.0f;
+            mutableGather().phase = GatherPhase::MoveToResource;
+            mutableGather().gatherProgressSeconds = 0.0f;
             m_animationAction = ActionType::Move;
             m_moveTarget = resource->getPosition();
             m_finalTargetWorld = m_moveTarget;
         } else {
-            const auto savedType = m_gatherState.carryingType;
+            const auto savedType = gatherState().carryingType;
             clearGatherState(false);
-            m_gatherState.carryingType = savedType;
-            m_gatherState.phase = GatherPhase::NeedNewResource;
+            mutableGather().carryingType = savedType;
+            mutableGather().phase = GatherPhase::NeedNewResource;
             m_animationAction = ActionType::Idle;
         }
 
@@ -848,20 +877,20 @@ namespace rts::core::model {
             .patrolEnd = m_patrolEnd,
             .patrolDestination = m_patrolDestination,
             .attackTargetId = m_attackTargetId,
-            .buildTargetId = m_buildTargetId,
+            .buildTargetId = buildState().targetSiteId,
             .attackMoveActive = m_attackMoveActive,
             .patrolActive = m_patrolActive,
             .patrolHeadingToEnd = m_patrolHeadingToEnd,
             .attackRetargetRequested = m_attackRetargetRequested,
             .orderQueue = std::vector<UnitOrder>(m_orderQueue.begin(), m_orderQueue.end()),
-            .carryingType = m_gatherState.carryingType,
-            .carryingAmount = m_gatherState.carryingAmount,
-            .maxCarryAmount = m_gatherState.maxCarryAmount,
-            .gatherProgressSeconds = m_gatherState.gatherProgressSeconds,
-            .gatherPhase = m_gatherState.phase,
-            .deliveryReady = m_gatherState.deliveryReady,
-            .targetResourceId = m_gatherState.targetResourceId,
-            .targetDropOffId = m_gatherState.targetDropOffId,
+            .carryingType = gatherState().carryingType,
+            .carryingAmount = gatherState().carryingAmount,
+            .maxCarryAmount = gatherState().maxCarryAmount,
+            .gatherProgressSeconds = gatherState().gatherProgressSeconds,
+            .gatherPhase = gatherState().phase,
+            .deliveryReady = gatherState().deliveryReady,
+            .targetResourceId = gatherState().targetResourceId,
+            .targetDropOffId = gatherState().targetDropOffId,
             .attackPhase = m_attackPhase,
             .attackTimer = attackTimer
         };
@@ -877,30 +906,38 @@ namespace rts::core::model {
         m_patrolEnd = state.patrolEnd;
         m_patrolDestination = state.patrolDestination;
         m_attackTargetId = state.attackTargetId;
-        m_buildTargetId = state.buildTargetId;
+        // 건설할 수 없는 유닛의 저장값은 항상 InvalidEntityId 이므로
+        // 건너뛰어도 복원 결과가 같다.
+        if (canBuild()) {
+            mutableBuild().targetSiteId = state.buildTargetId;
+        }
         m_attackMoveActive = state.attackMoveActive;
         m_patrolActive = state.patrolActive;
         m_patrolHeadingToEnd = state.patrolHeadingToEnd;
         m_attackRetargetRequested = state.attackRetargetRequested;
         m_orderQueue = std::deque<UnitOrder>(state.orderQueue.begin(), state.orderQueue.end());
-        m_gatherState = WorkerGatherState {
-            .targetResourceId = state.targetResourceId,
-            .targetDropOffId = state.targetDropOffId,
-            .carryingType = state.carryingType,
-            .carryingAmount = state.carryingAmount,
-            .maxCarryAmount = state.maxCarryAmount,
-            .gatherProgressSeconds = state.gatherProgressSeconds,
-            .phase = state.gatherPhase,
-            .deliveryReady = state.deliveryReady
-        };
+        // 채집할 수 없는 유닛은 채집 상태를 가질 수 없다. 그런 유닛의 저장값은
+        // 항상 기본값이므로 건너뛰어도 복원 결과가 같다.
+        if (canGather()) {
+            mutableGather() = GatherComponent {
+                .targetResourceId = state.targetResourceId,
+                .targetDropOffId = state.targetDropOffId,
+                .carryingType = state.carryingType,
+                .carryingAmount = state.carryingAmount,
+                .maxCarryAmount = state.maxCarryAmount,
+                .gatherProgressSeconds = state.gatherProgressSeconds,
+                .phase = state.gatherPhase,
+                .deliveryReady = state.deliveryReady
+            };
+        }
         m_attackPhase = state.attackPhase;
         attackTimer = state.attackTimer;
         m_gridPath.clear();
 
         if (m_action == ActionType::Gather &&
-            (m_gatherState.phase == GatherPhase::MoveToResource ||
-             m_gatherState.phase == GatherPhase::Gathering)) {
-            if (auto* resource = resolveResource(m_gatherState.targetResourceId)) {
+            (gatherState().phase == GatherPhase::MoveToResource ||
+             gatherState().phase == GatherPhase::Gathering)) {
+            if (auto* resource = resolveResource(gatherState().targetResourceId)) {
                 resource->reserveGatherSlot(*this);
             }
         }
@@ -934,7 +971,7 @@ namespace rts::core::model {
         clearGatherState(true);
         clearAttackMoveOrder();
         clearPatrolOrder();
-        if (!isWorker() ||
+        if (!canGather() ||
             !resource ||
             !dropOff ||
             resource->isDepleted() ||
@@ -949,7 +986,7 @@ namespace rts::core::model {
         m_animationAction = ActionType::Move;
         m_attackTargetId = ecs::InvalidEntityId;
         m_gridPath.clear();
-        m_gatherState = WorkerGatherState {
+        mutableGather() = GatherComponent {
             .targetResourceId = resource->entityId(),
             .targetDropOffId = dropOff->entityId(),
             .carryingType = resource->type(),
@@ -965,19 +1002,19 @@ namespace rts::core::model {
 
     void Unit::updateGather(float dt) {
         // Redirect phases are handled by GameLogicManager each tick
-        if (m_gatherState.phase == GatherPhase::NeedNewResource ||
-            m_gatherState.phase == GatherPhase::NeedNewDropOff) {
+        if (gatherState().phase == GatherPhase::NeedNewResource ||
+            gatherState().phase == GatherPhase::NeedNewDropOff) {
             return;
         }
 
-        auto* resource = resolveResource(m_gatherState.targetResourceId);
-        auto* dropOff = resolveBuilding(m_gatherState.targetDropOffId);
+        auto* resource = resolveResource(gatherState().targetResourceId);
+        auto* dropOff = resolveBuilding(gatherState().targetDropOffId);
         // The resource handle is only required while heading to or mining it; a
         // worker already carrying ore keeps delivering even if the node depleted.
         const bool needsResource =
-            m_gatherState.phase == GatherPhase::MoveToResource ||
-            m_gatherState.phase == GatherPhase::Gathering;
-        if (!isWorker() || (needsResource && !resource)) {
+            gatherState().phase == GatherPhase::MoveToResource ||
+            gatherState().phase == GatherPhase::Gathering;
+        if (!canGather() || (needsResource && !resource)) {
             clearGatherState(true);
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
@@ -985,9 +1022,9 @@ namespace rts::core::model {
         }
 
         if (!dropOff || dropOff->getAction() == ActionType::Dead) {
-            if (m_gatherState.carryingAmount > 0) {
-                m_gatherState.phase = GatherPhase::NeedNewDropOff;
-                m_gatherState.targetDropOffId = ecs::InvalidEntityId;
+            if (gatherState().carryingAmount > 0) {
+                mutableGather().phase = GatherPhase::NeedNewDropOff;
+                mutableGather().targetDropOffId = ecs::InvalidEntityId;
             } else {
                 clearGatherState(true);
                 m_action = ActionType::Idle;
@@ -996,8 +1033,8 @@ namespace rts::core::model {
             return;
         }
 
-        if ((m_gatherState.phase == GatherPhase::MoveToResource ||
-             m_gatherState.phase == GatherPhase::Gathering) &&
+        if ((gatherState().phase == GatherPhase::MoveToResource ||
+             gatherState().phase == GatherPhase::Gathering) &&
             resource->isDepleted()) {
             clearGatherState(true);
             m_action = ActionType::Idle;
@@ -1005,26 +1042,26 @@ namespace rts::core::model {
             return;
         }
 
-        switch (m_gatherState.phase) {
+        switch (gatherState().phase) {
             case GatherPhase::MoveToResource:
                 if (!resource->hasGatherReservation(*this) &&
                     !resource->reserveGatherSlot(*this)) {
-                    m_gatherState.phase = GatherPhase::NeedNewResource;
+                    mutableGather().phase = GatherPhase::NeedNewResource;
                     return;
                 }
 
                 m_animationAction = ActionType::Move;
                 if (moveToward(resource->getPosition(), kGatherInteractRange, dt)) {
-                    m_gatherState.phase = GatherPhase::Gathering;
-                    m_gatherState.gatherProgressSeconds = 0.0f;
+                    mutableGather().phase = GatherPhase::Gathering;
+                    mutableGather().gatherProgressSeconds = 0.0f;
                     m_animationAction = ActionType::Attack;
                 }
                 break;
 
             case GatherPhase::Gathering: {
                 m_animationAction = ActionType::Attack;
-                m_gatherState.gatherProgressSeconds += dt;
-                if (m_gatherState.gatherProgressSeconds < resource->gatherDurationSeconds()) {
+                mutableGather().gatherProgressSeconds += dt;
+                if (gatherState().gatherProgressSeconds < resource->gatherDurationSeconds()) {
                     break;
                 }
 
@@ -1037,13 +1074,13 @@ namespace rts::core::model {
                 }
 
                 resource->releaseGatherSlot(*this);
-                m_gatherState.carryingType = resource->type();
-                m_gatherState.carryingAmount = std::min(
+                mutableGather().carryingType = resource->type();
+                mutableGather().carryingAmount = std::min(
                     gatheredAmount,
-                    m_gatherState.maxCarryAmount
+                    gatherState().maxCarryAmount
                 );
-                m_gatherState.phase = GatherPhase::MoveToDropOff;
-                m_gatherState.gatherProgressSeconds = 0.0f;
+                mutableGather().phase = GatherPhase::MoveToDropOff;
+                mutableGather().gatherProgressSeconds = 0.0f;
                 m_animationAction = ActionType::Move;
                 m_moveTarget = dropOff->getPosition();
                 m_finalTargetWorld = m_moveTarget;
@@ -1053,8 +1090,8 @@ namespace rts::core::model {
             case GatherPhase::MoveToDropOff:
                 m_animationAction = ActionType::Move;
                 if (moveToward(dropOff->getPosition(), kDropOffInteractRange, dt)) {
-                    m_gatherState.phase = GatherPhase::DropResource;
-                    m_gatherState.deliveryReady = true;
+                    mutableGather().phase = GatherPhase::DropResource;
+                    mutableGather().deliveryReady = true;
                     m_animationAction = ActionType::Idle;
                 }
                 break;
@@ -1097,16 +1134,20 @@ namespace rts::core::model {
 
     void Unit::clearGatherState(bool releaseReservation) {
         if (releaseReservation) {
-            if (auto* resource = resolveResource(m_gatherState.targetResourceId)) {
+            if (auto* resource = resolveResource(gatherState().targetResourceId)) {
                 resource->releaseGatherSlot(*this);
             }
         }
 
-        m_gatherState = WorkerGatherState {};
+        // 컴포넌트가 없으면 지울 것도 없다. 여기서 만들면 "유무 = 능력"이 깨진다 —
+        // clearGatherState 는 전사의 이동/공격 전환에서도 불린다.
+        if (m_gather) {
+            *m_gather = GatherComponent {};
+        }
         // Every action-transition entry point clears gather state, so cancelling an
         // in-progress build order here keeps the two worker jobs mutually exclusive.
-        // buildAt() reassigns m_buildTargetId after its own clearGatherState() call.
-        m_buildTargetId = ecs::InvalidEntityId;
+        // buildAt() reassigns the build target after its own clearGatherState() call.
+        clearBuildTarget();
     }
 
     void Unit::clearAttackMoveOrder() {
@@ -1137,15 +1178,15 @@ namespace rts::core::model {
         clearGatherState(true);
         clearAttackMoveOrder();
         clearPatrolOrder();
-        if (!isWorker() || !site || site->isComplete() ||
+        if (!canBuild() || !site || site->isComplete() ||
             site->getAction() == ActionType::Dead) {
-            m_buildTargetId = ecs::InvalidEntityId;
+            clearBuildTarget();
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
             return;
         }
 
-        m_buildTargetId = site->entityId();
+        mutableBuild().targetSiteId = site->entityId();
         m_action = ActionType::Build;
         m_animationAction = ActionType::Move;
         m_attackTargetId = ecs::InvalidEntityId;
@@ -1155,16 +1196,16 @@ namespace rts::core::model {
     }
 
     void Unit::updateBuild(float dt) {
-        auto* site = resolveBuilding(m_buildTargetId);
-        if (!isWorker() || !site || site->getAction() == ActionType::Dead) {
-            m_buildTargetId = ecs::InvalidEntityId;
+        auto* site = resolveBuilding(buildState().targetSiteId);
+        if (!canBuild() || !site || site->getAction() == ActionType::Dead) {
+            clearBuildTarget();
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
             return;
         }
 
         if (site->isComplete()) {
-            m_buildTargetId = ecs::InvalidEntityId;
+            clearBuildTarget();
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
             return;
@@ -1176,7 +1217,7 @@ namespace rts::core::model {
             // advanceConstruction once accumulated progress reaches build time.
             m_animationAction = ActionType::Attack;
             if (site->advanceConstruction(dt)) {
-                m_buildTargetId = ecs::InvalidEntityId;
+                clearBuildTarget();
                 m_action = ActionType::Idle;
                 m_animationAction = ActionType::Idle;
             }
@@ -1185,12 +1226,12 @@ namespace rts::core::model {
 
     bool Unit::isNeedingResourceRedirect() const noexcept {
         return m_action == ActionType::Gather &&
-               m_gatherState.phase == GatherPhase::NeedNewResource;
+               gatherState().phase == GatherPhase::NeedNewResource;
     }
 
     bool Unit::isNeedingDropOffRedirect() const noexcept {
         return m_action == ActionType::Gather &&
-               m_gatherState.phase == GatherPhase::NeedNewDropOff;
+               gatherState().phase == GatherPhase::NeedNewDropOff;
     }
 
     bool Unit::isAttackMoveActive() const noexcept {
@@ -1248,13 +1289,13 @@ namespace rts::core::model {
     }
 
     ResourceNode::ResourceType Unit::targetGatherType() const noexcept {
-        return m_gatherState.carryingType;
+        return gatherState().carryingType;
     }
 
     void Unit::redirectToDropOff(Building* newDropOff) {
-        if (!newDropOff || m_gatherState.phase != GatherPhase::NeedNewDropOff) return;
-        m_gatherState.targetDropOffId = newDropOff->entityId();
-        m_gatherState.phase = GatherPhase::MoveToDropOff;
+        if (!newDropOff || gatherState().phase != GatherPhase::NeedNewDropOff) return;
+        mutableGather().targetDropOffId = newDropOff->entityId();
+        mutableGather().phase = GatherPhase::MoveToDropOff;
         m_moveTarget = newDropOff->getPosition();
         m_finalTargetWorld = m_moveTarget;
         m_animationAction = ActionType::Move;

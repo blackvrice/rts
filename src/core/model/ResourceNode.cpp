@@ -1,8 +1,15 @@
 #include "core/model/ResourceNode.hpp"
+
+#include "core/data/DataRegistry.hpp"
+
 #include <algorithm>
 #include <string>
 
 namespace rts::core::model {
+    type::TypeId ResourceNode::typeId() const noexcept {
+        return ::rts::core::data::DataRegistry::global().resource(m_type).typeId;
+    }
+
     ResourceNode::ResourceNode(
         Vector2D pos,
         ResourceType type,

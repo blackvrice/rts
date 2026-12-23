@@ -1,4 +1,5 @@
 #include <filesystem>
+#include <fstream>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -21,6 +22,8 @@
 #include "core/render/RenderQueue.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/sim/SimClock.hpp"
+#include "core/sim/SimVersion.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/tech/TechTreeValidator.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
@@ -164,6 +167,10 @@ namespace {
         expect(loaded.durationTicks() == 30, "ReplayLog preserves duration metadata");
         expect(loaded.hashForTick(30).value_or(0) == 0xC0FFEEull,
                "ReplayLog preserves hash checkpoint");
+        expect(loaded.simVersion() == rts::core::sim::kSimVersion,
+               "ReplayLog stamps and reads back the simulation rule version");
+        expect(loaded.recordedWithCurrentRules(),
+               "A replay written by this build reports current rules");
 
         const auto commands = loaded.commandsForTick(3);
         expect(commands.size() == 1, "ReplayLog returns command for recorded tick");
@@ -182,6 +189,328 @@ namespace {
 
         std::error_code ec;
         std::filesystem::remove(path, ec);
+    }
+
+    void testTypeId() {
+        using rts::core::type::TypeId;
+
+        // 같은 id 는 같은 핸들. 이것이 깨지면 == 비교가 전부 거짓말이 된다.
+        const auto worker = TypeId::intern("worker");
+        expect(worker.valid(), "TypeId::intern returns a valid handle");
+        expect(TypeId::intern("worker") == worker, "Interning the same id twice yields one handle");
+        expect(worker.str() == "worker", "TypeId remembers its string id");
+
+        // 기본 생성자는 유효하지 않다 — "아직 정해지지 않음" 을 표현해야 한다.
+        expect(!TypeId {}.valid(), "A default-constructed TypeId is invalid");
+        expect(TypeId {}.str().empty(), "An invalid TypeId has no string");
+        expect(TypeId {}.stableHash() == 0, "An invalid TypeId hashes to 0");
+        expect(!TypeId::intern("").valid(), "Interning an empty id yields an invalid handle");
+
+        // find 는 만들지 않는다. 데이터 검증이 모르는 id 를 조용히 등록하면
+        // 오타가 새 타입이 되어 버린다.
+        const auto before = TypeId::count();
+        expect(!TypeId::find("no_such_type_id").has_value(), "find() misses an unknown id");
+        expect(TypeId::count() == before, "find() does not intern");
+        expect(TypeId::find("worker").has_value(), "find() hits an interned id");
+
+        const auto warrior = TypeId::intern("warrior");
+        expect(warrior != worker, "Different ids are different handles");
+
+        // ★ stableHash 는 문자열의 FNV-1a 64 이며 **절대 바뀌면 안 된다.**
+        //   worldHash 가 이 값을 먹으므로, 바뀌면 커밋된 골든 해시가 전부 무효가
+        //   되고 옛 리플레이·세이브가 divergence 를 낸다.
+        //   그래서 값을 손으로 박아 둔다 — 구현을 고치면 이 단언이 먼저 깨진다.
+        //   docs/03-DETERMINISM.md H2
+        expect(worker.stableHash()  == 0xa51a677d5b590177ull, "stableHash(\"worker\") is frozen");
+        expect(warrior.stableHash() == 0xbc03e17025c5b689ull, "stableHash(\"warrior\") is frozen");
+        expect(TypeId::intern("town_hall").stableHash() == 0xc31fe8940cab90e9ull,
+               "stableHash(\"town_hall\") is frozen");
+        expect(rts::core::type::fnv1a64("") == 0xcbf29ce484222325ull,
+               "fnv1a64 of an empty string is the FNV offset basis");
+
+        // index 와 stableHash 는 다른 값이다. 이것이 같아지는 구현이 나오면
+        // 해시에 index 를 넣는 실수를 잡을 수 없게 된다.
+        expect(static_cast<std::uint64_t>(worker.index()) != worker.stableHash(),
+               "index() and stableHash() are not interchangeable");
+
+        // 인터닝된 핸들의 문자열은 표가 커져도 무효화되지 않아야 한다
+        // (내부 저장소가 deque 인 이유).
+        const auto first = TypeId::intern("typeid_growth_probe");
+        const auto keptView = first.str();
+        for (int i = 0; i < 256; ++i) {
+            TypeId::intern("typeid_filler_" + std::to_string(i));
+        }
+        expect(keptView == "typeid_growth_probe",
+               "A TypeId string view survives later interning");
+    }
+
+    void testRegistryTypeIds() {
+        using rts::core::type::TypeId;
+        const auto& registry = rts::core::data::DataRegistry::global();
+
+        // enum <-> TypeId 왕복. 이게 깨지면 1.6c 에서 모델을 옮길 수 없다.
+        const auto workerId = registry.typeIdFor(::rts::UnitType::Worker);
+        expect(workerId.valid(), "Registry binds a TypeId to every seeded unit enum");
+        expect(workerId.str() == "worker", "The unit TypeId carries its canonical id");
+        expect(registry.unitEnumFor(workerId) == ::rts::UnitType::Worker,
+               "TypeId maps back to its unit enum");
+
+        // 같은 데이터를 두 경로로 찾아도 같은 객체여야 한다.
+        const auto* viaTypeId = registry.unit(workerId);
+        expect(viaTypeId != nullptr, "unit(TypeId) finds a seeded unit");
+        expect(viaTypeId == &registry.unit(::rts::UnitType::Worker),
+               "unit(TypeId) and unit(enum) resolve to the same record");
+        expect(viaTypeId->canGather, "The worker record reached by TypeId still gathers");
+        expect(viaTypeId->typeId == workerId, "Static data carries its own TypeId");
+
+        // ★ 모르는 id 는 nullptr 이어야 한다. 여기서 폴백을 돌려주면 맵의 오타가
+        //   조용히 워리어로 둔갑하고, 맵 검증기가 아무것도 잡지 못한다.
+        const auto bogus = TypeId::intern("definitely_not_a_unit");
+        expect(registry.unit(bogus) == nullptr, "unit(TypeId) returns nullptr for an unknown id");
+        expect(!registry.unitEnumFor(bogus).has_value(), "An unknown TypeId has no enum");
+
+        // 건물과 자원도 같은 계약.
+        const auto hallId = registry.typeIdFor(rts::core::model::BuildingType::TownHall);
+        expect(hallId.str() == "town_hall", "The building TypeId carries its canonical id");
+        expect(registry.building(hallId) != nullptr, "building(TypeId) finds a seeded building");
+        expect(registry.building(hallId)->isMainBuilding,
+               "The town hall record reached by TypeId is still the main building");
+        expect(registry.building(bogus) == nullptr, "building(TypeId) rejects an unknown id");
+
+        const auto goldId = registry.typeIdFor(
+            rts::core::model::ResourceNode::ResourceType::Gold);
+        expect(goldId.str() == "gold", "The resource TypeId carries its canonical id");
+        expect(registry.resource(goldId) != nullptr, "resource(TypeId) finds a seeded resource");
+        expect(registry.resource(bogus) == nullptr, "resource(TypeId) rejects an unknown id");
+
+        // 정규 id 는 하나다. 별칭("lancer")을 인터닝해도 정규 TypeId 와 달라야
+        // 하며, 레지스트리는 그것을 유닛으로 인정하지 않는다.
+        expect(registry.unitById("lancer") != nullptr, "The legacy 'lancer' alias still resolves by string");
+        expect(registry.unit(TypeId::intern("lancer")) == nullptr,
+               "An alias is not a second TypeId for the same unit");
+    }
+
+    void testReplayCommandTypeIds() {
+        namespace replay = rts::core::replay;
+        namespace command = rts::core::command;
+        using json = nlohmann::json;
+
+        // 생산 명령의 유닛 타입은 파일에 **문자열 id** 로 나가야 한다.
+        // 숫자로 나가면 enum 선언 순서를 바꿨을 때 옛 리플레이가 조용히
+        // 다른 유닛을 생산한다.
+        const command::TrainUnitCommand train(7, static_cast<int>(::rts::UnitType::Archer));
+        const auto encoded = replay::serializeLogicCommand(train);
+        expect(encoded.has_value(), "TrainUnitCommand serializes");
+        if (encoded) {
+            expect((*encoded)["ut"].is_string(), "The trained unit type is written as a string id");
+            expect((*encoded)["ut"].get<std::string>() == "archer",
+                   "The trained unit type uses its canonical id");
+            auto back = replay::deserializeLogicCommand(*encoded);
+            const auto* t = dynamic_cast<const command::TrainUnitCommand*>(back.get());
+            expect(t != nullptr, "TrainUnitCommand deserializes");
+            if (t) {
+                expect(t->unitTypeId() == static_cast<int>(::rts::UnitType::Archer),
+                       "The trained unit type survives the round trip");
+                expect(t->buildingId() == 7, "The building id survives the round trip");
+            }
+        }
+
+        // 음수는 타입이 아니라 센티널("기본 유닛")이다. 변환하면 안 된다.
+        const command::TrainUnitCommand fallback(-1, -1);
+        const auto encodedFallback = replay::serializeLogicCommand(fallback);
+        expect(encodedFallback.has_value(), "The default-unit train command serializes");
+        if (encodedFallback) {
+            expect((*encodedFallback)["ut"].is_number_integer(),
+                   "A sentinel unit type stays a number");
+            auto back = replay::deserializeLogicCommand(*encodedFallback);
+            const auto* t = dynamic_cast<const command::TrainUnitCommand*>(back.get());
+            expect(t && t->unitTypeId() == -1, "The sentinel survives the round trip");
+        }
+
+        // 옛 리플레이(숫자 타입)도 계속 읽혀야 한다.
+        const json legacy { { "t", "train" }, { "bid", 3 },
+                            { "ut", static_cast<int>(::rts::UnitType::Worker) } };
+        auto legacyBack = replay::deserializeLogicCommand(legacy);
+        const auto* lt = dynamic_cast<const command::TrainUnitCommand*>(legacyBack.get());
+        expect(lt && lt->unitTypeId() == static_cast<int>(::rts::UnitType::Worker),
+               "A pre-1.6 replay with a numeric unit type still replays");
+
+        // 모르는 id 는 센티널로 떨어져야 한다 — 엉뚱한 유닛을 만드는 것보다
+        // 아무것도 안 만드는 쪽이 낫다.
+        const json unknown { { "t", "train" }, { "bid", 3 }, { "ut", "no_such_unit" } };
+        auto unknownBack = replay::deserializeLogicCommand(unknown);
+        const auto* ut = dynamic_cast<const command::TrainUnitCommand*>(unknownBack.get());
+        expect(ut && ut->unitTypeId() == -1, "An unknown unit id falls back to the sentinel");
+
+        // 건설 명령도 같은 계약.
+        const command::BuildCommand build(
+            static_cast<int>(rts::core::model::BuildingType::TownHall), { 10.f, 20.f });
+        const auto encodedBuild = replay::serializeLogicCommand(build);
+        expect(encodedBuild.has_value(), "BuildCommand serializes");
+        if (encodedBuild) {
+            expect((*encodedBuild)["bt"].get<std::string>() == "town_hall",
+                   "The built building type uses its canonical id");
+        }
+    }
+
+    void testModelTypeIds() {
+        using rts::core::type::TypeId;
+        const auto& registry = rts::core::data::DataRegistry::global();
+
+        // 문자열 id 로 유닛을 만들 수 있다. 요구사항 1 이 필요로 하는 능력이다 —
+        // 맵이 "worker" 라고 쓰면 코드가 enum 을 몰라도 유닛이 나와야 한다.
+        const auto workerId = TypeId::intern("worker");
+        rts::core::model::Unit fromId(workerId);
+        expect(fromId.typeId() == workerId, "A unit built from a TypeId keeps that id");
+        expect(fromId.canGather(), "A unit built from \"worker\" can gather");
+        expect(fromId.unitType() == ::rts::UnitType::Worker,
+               "The enum still agrees while it exists");
+
+        // enum 으로 만든 유닛도 같은 id 를 말한다. 두 경로가 갈리면 해시가
+        // 무엇을 가리키는지 알 수 없게 된다.
+        rts::core::model::Unit fromEnum(::rts::UnitType::Worker);
+        expect(fromEnum.typeId() == fromId.typeId(),
+               "Both constructors produce the same type id");
+
+        // 건물과 자원도 자기 id 를 말한다 — worldHash 가 이 값을 먹는다.
+        rts::core::model::Building hall(
+            rts::core::model::BuildingType::TownHall, { 0.f, 0.f }, 0);
+        expect(hall.typeId() == registry.typeIdFor(rts::core::model::BuildingType::TownHall),
+               "A building reports its own type id");
+        expect(hall.typeId().str() == "town_hall", "The building type id is the canonical id");
+
+        rts::core::model::ResourceNode mine(
+            { 0.f, 0.f }, rts::core::model::ResourceNode::ResourceType::Gold, 100, 10, 1.0f, 3);
+        expect(mine.typeId().str() == "gold", "A resource node reports its own type id");
+
+        // 모르는 id 로 만들면 기본 스탯으로 떨어진다. 생성자는 실패를 돌려줄 수
+        // 없으므로, 호출 전에 registry.unit(TypeId) 로 확인하는 것이 계약이다.
+        const auto unknown = TypeId::intern("no_such_unit_id");
+        expect(registry.unit(unknown) == nullptr, "The registry rejects an unknown unit id");
+        rts::core::model::Unit fallback(unknown);
+        expect(!fallback.canGather(), "A unit from an unknown id falls back to default stats");
+    }
+
+    // ★ 이 테스트는 전역 레지스트리를 건드린다. 임시 디렉터리의 units.json 을
+    //   읽힌 뒤 반드시 실제 data 디렉터리를 다시 읽혀 원상복구한다.
+    //   그래서 호출 순서상 마지막 근처에 둔다.
+    void testUnitFromJsonWithoutEnum() {
+        using rts::core::type::TypeId;
+        auto& registry = rts::core::data::DataRegistry::global();
+
+        // enum 에 없는 유닛. 요구사항 1 의 핵심 — 맵/룰셋이 유닛을 정의한다.
+        const auto dir = std::filesystem::temp_directory_path() / "rts_smoke_newunit";
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream out(dir / "buildings.json");
+            out << R"({
+  "buildings": [
+    {
+      "id": "watchtower_smoke_test",
+      "displayName": "Watchtower",
+      "maxHp": 400.0,
+      "footprintWidth": 2,
+      "footprintHeight": 2,
+      "sightRange": 18.0,
+      "goldCost": 80,
+      "isMainBuilding": false
+    }
+  ]
+})";
+        }
+        {
+            std::ofstream out(dir / "resources.json");
+            out << R"({
+  "resources": [
+    {
+      "id": "crystal_smoke_test",
+      "displayName": "Crystal",
+      "initialAmount": 800,
+      "gatherAmountPerTrip": 5,
+      "footprintWidth": 1,
+      "footprintHeight": 1
+    }
+  ]
+})";
+        }
+        {
+            std::ofstream out(dir / "units.json");
+            out << R"({
+  "units": [
+    {
+      "id": "scout_smoke_test",
+      "displayName": "Scout",
+      "maxHp": 55.0,
+      "moveSpeed": 210.0,
+      "sightRange": 14.0,
+      "collisionRadius": 20.0,
+      "canGather": true,
+      "countsAsArmy": false,
+      "goldCost": 25
+    }
+  ]
+})";
+        }
+
+        // buildings.json / resources.json 이 없으므로 false 를 돌려주지만,
+        // units.json 은 읽힌다. 시드된 나머지 데이터는 그대로 남는다.
+        registry.loadFromDirectory(dir.string());
+
+        const auto* scout = registry.unitById("scout_smoke_test");
+        expect(scout != nullptr, "A unit id with no enum is registered from units.json");
+        if (scout) {
+            expect(scout->maxHp == 55.0f, "The new unit keeps its authored maxHp");
+            expect(scout->moveSpeed == 210.0f, "The new unit keeps its authored moveSpeed");
+            expect(scout->canGather, "The new unit keeps its authored capabilities");
+            expect(!scout->countsAsArmy, "The new unit keeps countsAsArmy = false");
+            expect(scout->typeId.valid(), "The new unit carries a TypeId");
+            expect(scout->typeId.str() == "scout_smoke_test", "The TypeId is the authored id");
+        }
+
+        // TypeId 로도 같은 레코드가 나와야 한다.
+        const auto scoutId = TypeId::intern("scout_smoke_test");
+        expect(registry.unit(scoutId) == scout, "unit(TypeId) and unitById agree for a new unit");
+        // enum 이 없는 유닛이므로 역방향 매핑은 없어야 한다.
+        expect(!registry.unitEnumFor(scoutId).has_value(), "A new unit has no legacy enum");
+
+        // 모델도 만들어져야 한다. 여기까지 되면 "데이터가 유닛을 정의한다" 가
+        // 성립한 것이다 (스폰·스프라이트 연결은 1.6d 이후).
+        rts::core::model::Unit built(scoutId);
+        expect(built.typeId() == scoutId, "A unit built from the new id keeps it");
+        expect(built.getMaxHp() == 55.0f, "The built unit uses the authored stats");
+        expect(built.canGather(), "The built unit has the authored gather capability");
+
+        // 건물과 자원도 같은 계약이어야 한다 — 세 로더가 같은 패턴을 쓴다.
+        const auto* tower = registry.buildingById("watchtower_smoke_test");
+        expect(tower != nullptr, "A building id with no enum is registered from buildings.json");
+        if (tower) {
+            expect(tower->maxHp == 400.0f, "The new building keeps its authored maxHp");
+            expect(tower->footprintWidth == 2, "The new building keeps its authored footprint");
+            expect(!tower->isMainBuilding, "The new building is not a main building");
+            expect(tower->typeId.str() == "watchtower_smoke_test", "The new building carries its id");
+        }
+
+        const auto* crystal = registry.resourceById("crystal_smoke_test");
+        expect(crystal != nullptr, "A resource id with no enum is registered from resources.json");
+        if (crystal) {
+            expect(crystal->initialAmount == 800, "The new resource keeps its authored amount");
+            expect(crystal->gatherAmountPerTrip == 5, "The new resource keeps its gather amount");
+            expect(crystal->typeId.str() == "crystal_smoke_test", "The new resource carries its id");
+        }
+
+        // 내장 타입은 그대로 남아 있어야 한다 — 로드는 덮어쓰기지 교체가 아니다.
+        expect(registry.buildingById("town_hall") != nullptr, "Built-in buildings survive a partial load");
+        expect(registry.resourceById("gold") != nullptr, "Built-in resources survive a partial load");
+
+        // 원상복구. 이후 테스트가 실제 데이터를 보게 한다.
+        expect(registry.loadFromDirectory(rts::core::data::DataRoot),
+               "The real data directory reloads cleanly afterwards");
+        const auto* worker = registry.unitById("worker");
+        expect(worker != nullptr && worker->typeId.str() == "worker",
+               "Reloading restores the built-in units");
+
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
     }
 
     void testFixedMath() {
@@ -282,6 +611,11 @@ int main() {
     testMapLoading();
     testTechTree();
     testReplayLog();
+    testTypeId();
+    testRegistryTypeIds();
+    testReplayCommandTypeIds();
+    testModelTypeIds();
+    testUnitFromJsonWithoutEnum();
     testFixedMath();
     testPortfolioGameTicks();
     testCameraBoundsFollowPortfolioMap();

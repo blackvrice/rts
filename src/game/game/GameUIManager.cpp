@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -24,6 +25,7 @@
 #include "core/model/ResourceNode.hpp"
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/map/FogOfWar.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
@@ -32,6 +34,7 @@
 #include "core/ui/SelectBox.hpp"
 #include "core/ui/TextBox.hpp"
 #include "core/model/IViewModel.hpp"
+#include "core/viewmodel/ViewSyncContext.hpp"
 #include "core/viewmodel/UnitViewModel.hpp"
 #include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/viewmodel/ResourceNodeViewModel.hpp"
@@ -166,30 +169,16 @@ namespace rts::core::manager {
             return {};
         }
 
-        const char* commandUnitId(const ::rts::UnitType type) {
-            switch (type) {
-                case ::rts::UnitType::Marine:  return "lancer";
-                case ::rts::UnitType::Warrior: return "warrior";
-                case ::rts::UnitType::Archer:  return "archer";
-                case ::rts::UnitType::Worker:  return "worker";
-            }
-            return "warrior";
-        }
-
-        const char* commandBuildingId(const core::model::BuildingType type) {
-            switch (type) {
-                case core::model::BuildingType::TownHall: return "town_hall";
-                case core::model::BuildingType::Barracks: return "barracks";
-            }
-            return "barracks";
-        }
-
+        // 명령 아이콘 키도 문자열 id 에서 나온다. enum switch 두 개가 있던 자리다.
+        // 아이콘이 없는 타입은 렌더러가 기본 아이콘으로 떨어뜨린다.
         std::string trainCommandIconKey(const ::rts::UnitType type) {
-            return std::string("command.train.") + commandUnitId(type);
+            const auto id = core::data::DataRegistry::global().typeIdFor(type).str();
+            return "command.train." + std::string { id.empty() ? std::string_view { "warrior" } : id };
         }
 
         std::string buildCommandIconKey(const core::model::BuildingType type) {
-            return std::string("command.build.") + commandBuildingId(type);
+            const auto id = core::data::DataRegistry::global().typeIdFor(type).str();
+            return "command.build." + std::string { id.empty() ? std::string_view { "barracks" } : id };
         }
 
         void emitRuntimeEffect(core::render::RenderQueue& queue,
@@ -591,7 +580,45 @@ namespace rts::core::manager {
     }
 
 
+    float GameUIManager::tickAlphaNow(
+        const std::chrono::steady_clock::time_point now) const {
+        if (!m_tickClockSeeded || m_measuredTickSeconds <= 0.0f) {
+            return 1.0f;
+        }
+        const float elapsed =
+            std::chrono::duration<float>(now - m_lastTickSeenAt).count();
+        return std::clamp(elapsed / m_measuredTickSeconds, 0.0f, 1.0f);
+    }
+
     void GameUIManager::update() {
+        // 틱이 바뀐 순간의 벽시계를 기록해 두고, 그 뒤 흐른 비율을 보간 계수로 쓴다.
+        // 이 함수는 프레임마다 호출되므로 틱(30Hz) 변화를 최대 한 프레임 늦게
+        // 감지한다 — 렌더가 그만큼 더 뒤를 따라갈 뿐 어긋나지는 않는다.
+        const auto nowWall = std::chrono::steady_clock::now();
+        const auto worldTick = m_world.currentTick();
+        if (!m_tickClockSeeded) {
+            m_lastSeenTick = worldTick;
+            m_lastTickSeenAt = nowWall;
+            m_tickClockSeeded = true;
+        } else if (worldTick != m_lastSeenTick) {
+            const float observed =
+                std::chrono::duration<float>(nowWall - m_lastTickSeenAt).count();
+            const auto ticksPassed = static_cast<float>(
+                worldTick > m_lastSeenTick ? worldTick - m_lastSeenTick : 1);
+            // 여러 틱이 한 프레임에 지나갔으면 나눠서 한 틱분으로 만든다.
+            // 튀는 값이 보간을 망치지 않게 지수 평활 + 넉넉한 클램프.
+            const float perTick = observed / ticksPassed;
+            if (perTick > 0.001f && perTick < 1.0f) {
+                m_measuredTickSeconds = m_measuredTickSeconds * 0.8f + perTick * 0.2f;
+            }
+            m_lastSeenTick = worldTick;
+            m_lastTickSeenAt = nowWall;
+        }
+        const core::viewmodel::ViewSyncContext syncCtx {
+            .tick = worldTick,
+            .tickAlpha = tickAlphaNow(nowWall)
+        };
+
         if (m_hasMousePos) {
             const auto& vp = m_camera.viewportSize();
             core::model::Vector2D delta{0.0f, 0.0f};
@@ -614,7 +641,7 @@ namespace rts::core::manager {
             }
 
             if (vm->visible()) {
-                vm->update();
+                vm->update(syncCtx);
             }
 
             ++it;
@@ -653,7 +680,7 @@ namespace rts::core::manager {
             portrait.entityGeneration = gameElement->entityId().generation;
             portrait.team = gameElement->getTeamId();
             if (auto unit = std::dynamic_pointer_cast<core::model::Unit>(element)) {
-                portrait.kind = unit->isWorker()
+                portrait.kind = (unit->canBuild() || unit->canGather())
                     ? core::render::HudSelectionKind::Worker
                     : core::render::HudSelectionKind::CombatUnit;
                 portrait.unitTypeId = static_cast<int>(unit->unitType());
@@ -686,7 +713,7 @@ namespace rts::core::manager {
                     selection.attackDamage = unit->getAttackDamage();
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
-                    selection.kind = unit->isWorker()
+                    selection.kind = (unit->canBuild() || unit->canGather())
                         ? core::render::HudSelectionKind::Worker
                         : core::render::HudSelectionKind::CombatUnit;
                 } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
@@ -1054,14 +1081,14 @@ namespace rts::core::manager {
 
         // Open the match looking at the player's base instead of the map corner.
         // Done once, the first sync where the world is populated. Prefers the player
-        // Town Hall, then any player building, then any player unit.
+        // main building, then any player building, then any player unit.
         if (!m_cameraCentered) {
             core::model::Vector2D focus {};
             bool found = false;
             for (const auto& element : m_world.getElements()) {
                 auto building = std::dynamic_pointer_cast<core::model::Building>(element);
                 if (building && building->getTeamId() == core::model::TeamId::Player &&
-                    building->buildingType() == core::model::BuildingType::TownHall) {
+                    building->isMainBuilding()) {
                     focus = building->getPosition();
                     found = true;
                     break;

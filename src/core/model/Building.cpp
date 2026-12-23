@@ -48,6 +48,23 @@ namespace rts::core::model {
         return m_completed && ::rts::core::data::DataRegistry::global().building(m_type).isDropOff;
     }
 
+    type::TypeId Building::typeId() const noexcept {
+        return ::rts::core::data::DataRegistry::global().building(m_type).typeId;
+    }
+
+    bool Building::isMainBuilding() const noexcept {
+        return ::rts::core::data::DataRegistry::global().building(m_type).isMainBuilding;
+    }
+
+    bool Building::producesArmy() const noexcept {
+        const auto& registry = ::rts::core::data::DataRegistry::global();
+        const auto& produces = registry.building(m_type).produces;
+        return std::any_of(produces.begin(), produces.end(),
+                           [&registry](const UnitType ut) {
+                               return registry.unit(ut).countsAsArmy;
+                           });
+    }
+
     core::data::ArmorType Building::armorType() const {
         return ::rts::core::data::DataRegistry::global().building(m_type).armorType;
     }

@@ -1,5 +1,11 @@
 # RTS 개발 마스터 로드맵 상세 분할안
 
+> **[2026-09-21 상태]** 이 문서는 **Vertical Slice 완성까지의 로드맵**입니다. 그 목표는 달성되었고,
+> 프로젝트의 현재 상위 계획은 [`docs/ENGINE_ROADMAP.md`](docs/ENGINE_ROADMAP.md)(맵 주도 엔진 전환)로 이동했습니다.
+> 아래 2.1 / 2.2 절은 각각 2026-06-12 / 2026-06-26 시점의 스냅샷이며 **이력으로 보존**합니다.
+> 현재 유효한 우선순위는 1장과 2.3절을 보십시오. Phase 0~ 이하의 Epic/Feature 분할은 이미 구현된
+> 기능의 설계 근거로 계속 참조 가치가 있으므로 그대로 둡니다.
+
 > 본 문서는 `RTS_GAME_BLUEPRINT.md` 아키텍처를 기준으로 RTS 게임 개발 로드맵을 실제 개발 티켓 단위까지 세분화한 문서입니다.  
 > 각 항목은 GitHub Issue, GitHub Project, Notion, Jira 등에 바로 옮길 수 있도록 **Epic → Feature → Task → 완료 기준** 형태로 구성합니다.
 
@@ -21,17 +27,27 @@
 
 # 1. 전체 우선순위
 
-현재 소스 검증 후 가장 중요한 순서는 다음과 같습니다.
+핵심 목표였던 **작은 RTS 한 판이 끝까지 플레이되는 Vertical Slice**는 달성되었습니다.
+목표가 "포트폴리오용 슬라이스"에서 **"스팀 출시 가능한, 맵이 게임을 정의하는 RTS 엔진"**으로 바뀌었으므로
+우선순위도 아래와 같이 재정렬합니다. (상세: [`docs/ENGINE_ROADMAP.md`](docs/ENGINE_ROADMAP.md))
 
 ```text
-1. 전체 플레이 QA 패스와 실패 항목 수정
-2. RallyPoint UI / InvalidCommand / 모든 건물 파괴 패배 같은 잔여 UX·룰 정책 결정
-3. Save / Replay / World Hash 심화 검증
-4. Fixed 기반 결정론 마이그레이션 마무리
-5. 밸런스, 사운드 에셋, 큰 맵 성능 polish
+0. 안전망 구축 — 골든 worldHash + 결정론 회귀 하네스        ★ 리팩터링 착수의 선행 조건
+1. 리팩터링 트랙 A — 죽은 코드 제거 -> 특성화 조사 -> 능력 질의 치환
+                     -> Unit 컴포넌트 분해 -> TypeId 전환 -> enum 제거
+2. .rtsmap 맵 패키지 + 지형 레이어 + 다중 플레이어 슬롯
+3. 리팩터링 트랙 B — 규칙 계층 분해(GameLogicManager 105KB) + 인터페이스 분할
+4. Lua 트리거 (결정론 계약 하에) + 승패 데이터화
+5. 내장 맵 에디터
+6. Steam / 워크샵 / 출시 폴리시
 ```
 
-핵심 목표였던 **작은 RTS 한 판이 끝까지 플레이되는 Vertical Slice**는 현재 소스 기준 달성되었습니다.
+0번이 나머지 전부의 전제입니다. 리팩터링은 "동작을 바꾸지 않는 변경"이고,
+그것을 증명하는 장치가 없으면 리팩터링이 아니라 재작성입니다.
+
+기존 우선순위였던 잔여 UX·룰 항목(RallyPoint 월드 마커, InvalidCommand 피드백, 우클릭 resolver,
+모든 건물 파괴 패배 fallback)은 **폐기가 아니라 흡수**되었습니다. 승패 정책은 5번에서 맵 데이터로,
+UX 항목은 7번의 출시 폴리시로 이동합니다.
 
 ---
 
@@ -46,7 +62,7 @@
 
 ---
 
-# 2.1 현재 소스 검증 요약
+# 2.1 현재 소스 검증 요약 *(2026-06-12 스냅샷 · 이력)*
 
 검증 기준: `2026-06-12` 현재 `include/`, `src/`, `data/`의 실제 소스와 작업트리 변경 포함.
 
@@ -72,7 +88,7 @@
 
 ---
 
-# 2.2 2026-06-26 소스 분석 기반 다음 개발 계획
+# 2.2 2026-06-26 소스 분석 기반 다음 개발 계획 *(이력 · 2.3으로 대체됨)*
 
 검증 기준: `2026-06-26` 현재 작업트리의 `include/`, `src/`, `data/`, `docs/` 실제 소스.
 현재 작업트리는 기존 미커밋 변경이 많은 상태이므로, 아래 계획은 "현재 파일 내용" 기준이며 커밋 경계 정리는 별도 선행 작업으로 본다.
@@ -209,15 +225,220 @@
 - 데모 한 판이 지나치게 길거나 막히지 않고 승패까지 자연스럽게 이어진다.
 ```
 
-## 가장 먼저 착수할 티켓
+## 가장 먼저 착수할 티켓 *(2026-09-21 결과)*
 
 ```text
-1. 현재 미커밋 작업트리 정리와 기준선 커밋 여부 결정
-2. CTest/headless smoke 검증 골격 추가
-3. Save/Load 스냅샷 확장: rally point + train/build progress + UnitOrder queue
-4. ReplayLog mapPath 실제 적용
-5. RallyPoint 월드 마커 UI
+1. 현재 미커밋 작업트리 정리와 기준선 커밋 여부 결정      -> 완료 (Sprint 0 Worktree Baseline)
+2. CTest/headless smoke 검증 골격 추가                    -> 완료 (rts_headless_smoke)
+3. Save/Load 스냅샷 확장: rally/progress/UnitOrder queue   -> 완료 (Sprint 2)
+4. ReplayLog mapPath 실제 적용                            -> 완료 (Sprint 2)
+5. RallyPoint 월드 마커 UI                                -> 미착수, 2.3의 Phase 6으로 이동
 ```
+
+Sprint 0~3은 2026-06-26~28에 완료되었고 이후 포트폴리오 맵, 오디오 스레드, A* 틱 스톨 수정,
+원형 Fog 리빌, 시야 기반 사운드 게이팅이 추가되었습니다. Sprint 4(UX·정책 마감)는 착수되지 않았으며
+2.3의 Phase 6으로 흡수됩니다.
+
+---
+
+# 2.3 2026-09-21 엔진화 전환 계획 *(현재 유효)*
+
+## 목표 재정의
+
+```text
+이전: 포트폴리오용 Vertical Slice 한 판이 끝까지 플레이된다.     -> 달성
+현재: 스팀에 출시 가능한 RTS. 맵 파일이 게임을 정의하고,
+      프로그램은 어떤 맵이 와도 동일하게 동작하는 엔진이 된다.
+
+요구사항 1. Map 파일이 Resource / Trigger / TileMap / Unit Setting 등 기본 설정을 소유한다.
+요구사항 2. 프로그램은 HUD / Command / 게임 로직만 소유하고, 맵 설정이 달라도 동일 동작한다.
+            즉 맵 에디터가 이 게임을 게임 엔진으로 사용할 수 있어야 한다.
+
+1차 출시 범위: 싱글 스커미시 + 내장 맵 에디터 + Steam 워크샵
+              (캠페인 / 멀티플레이어는 1차 범위 밖. 단 설계는 둘 다 열어둔다.)
+확정 사항:    맵 포맷 = 자체 .rtsmap 패키지 + 게임 내장 에디터
+              트리거   = Lua 임베딩 (샌드박스 + 결정론 계약 필수)
+```
+
+## 전환을 막는 지점 (2026-09-21 소스 기준)
+
+```text
+B1. 타입이 C++ enum
+    core/model/UnitType.hpp: enum class UnitType { Marine, Warrior, Archer, Worker }
+    DataRegistry의 저장소가 전부 enum 키. 문자열 id는 enum으로 가는 별칭일 뿐.
+    -> 맵/데이터가 새 유닛·건물을 추가할 수 없다. 가장 큰 단일 블로커.
+
+B2. 맵 스키마가 2인 고정
+    MapData: playerGold/playerWood/enemyGold/enemyWood
+    GameLogicManager: m_lastResourceLog[3]
+    -> 3인 이상, 팀 구성, 슬롯별 설정이 불가능.
+
+B3. 지형 레이어가 없음
+    MapData는 blockedTiles만 보유. TileMapSoA는 선언만 있고 로더가 채우지 않음.
+    TileStaticData는 미정의 ResourceId를 참조하는 미사용 스텁.
+    -> 맵이 지형 종류/이동비용/시야차단을 정의할 수 없다.
+
+B4. 승패와 AI가 하드코딩
+    checkVictoryDefeat(), findTownHall(), countTownHalls(),
+    AiBuildOrderState{Opening, Gather, BuildBarracks, ProduceArmy, Attack, Rebuild}
+    -> 맵마다 다른 목표가 불가능. AI가 barracks라는 특정 id를 코드로 안다.
+
+B5. 규칙이 한 파일에 뭉쳐 있음
+    src/game/game/GameLogicManager.cpp 105 KB (+ GameUIManager 54 KB, SfmlHudOverlay 59 KB)
+    -> 트리거 훅을 끼울 경계가 없다. 이 상태로 Lua를 얹으면 더 굳는다.
+
+B6. 모델이 상속 기반 God 객체
+    IGameElement가 move/attack/gather/build/cast를 전부 선언
+      -> Unit에 build(){} / cast(){} 빈 override, ResourceNode가 attack()을 강제 구현.
+    Unit은 멤버 40여 개로 이동/전투/채집/건설/순찰 상태를 모두 보유.
+      -> Warrior 인스턴스도 WorkerGatherState를 들고 다닌다.
+    -> 능력이 타입에 고정되어 데이터가 유닛을 정의할 수 없다. B1과 같은 뿌리.
+
+(참고) 이미 버려진 ECS 잔재가 남아 있어 혼선을 만든다. 리팩터링 첫 커밋에서 제거한다.
+    core/ecs/Registry.hpp        미사용. unordered_map 기반이라 순회 순서가 비결정적.
+    core/ecs/Entity.hpp          위와 한 쌍. 미사용.
+    core/entity/UnitEntity.hpp   존재하지 않는 경로를 참조 -> 컴파일 불가. 빌드에서 빠져 있음.
+    core/entity/BuildingEntity.hpp / TileInstance.hpp   동상.
+  유지 대상은 core/ecs/EntityId.hpp 와 EntityManager.hpp 뿐. 이 둘은 실제로 쓰이고 잘 동작한다.
+```
+
+**B1 · B5 · B6이 임계 경로**입니다. 그리고 B1과 B6은 사실상 같은 작업의 양면입니다 —
+`unitType() == UnitType::Worker`를 지우려면 그 자리를 "이 유닛이 채집 **능력**을 가졌는가"가
+대신해야 하고, 그것이 곧 컴포넌트의 유무입니다. 따로 진행하면 `Unit.cpp`(45KB)와
+`GameLogicManager.cpp`(105KB)를 두 번 훑게 되므로 **하나의 트랙으로 묶습니다.**
+
+전면 ECS(SoA 컴포넌트 배열 + 쿼리)는 **채택하지 않습니다.** 캐시 이득은 엔티티 수천~수만
+규모에서 의미가 있는데 현재는 수백이고, 실제 병목이던 A* 틱 스톨은 이미 해결되었습니다.
+반면 비용은 worldHash·save/load·replay를 전부 재검증하는 것입니다. 컴포넌트 보유(조합)
+구조까지만 가고, 필요해지면 그 위에서 확장합니다.
+
+## Phase 구성
+
+```text
+Phase 0  기준선 + 안전망         문서 동기화(완료) + 골든 해시 + 결정론 회귀 하네스.
+Phase 1  리팩터링 트랙 A (B1·B6)  타입과 모델. 아래 세부 단계 참조.
+Phase 2  맵 패키지 + 지형 (B2·B3) .rtsmap 컨테이너, 다중 슬롯, terrain 레이어, 레거시 임포터.
+Phase 3  리팩터링 트랙 B (B5)     규칙 계층 분해 + IGameElement 인터페이스 분할. Lua 이전 필수.
+Phase 4  Lua 트리거 (B4 흡수)     샌드박스 + 결정론 계약 + ScenarioController.
+Phase 5  내장 맵 에디터           지형 브러시, 엔티티 인스펙터, 슬롯/영역/스크립트 편집, 테스트 플레이.
+Phase 6  Steam / 워크샵 / 폴리시   UGC 업로드, 구독 맵, 설정 화면, 잔여 UX 항목 흡수.
+```
+
+Phase 1과 3이 리팩터링, 2·4·5·6이 기능 추가입니다.
+**리팩터링 구간에는 새 기능을 넣지 않습니다.** 회귀가 생겼을 때 원인이 리팩터링인지
+신기능인지 구분할 수 없게 되고, 그 순간 worldHash 회귀 검사가 무용지물이 됩니다.
+
+## Phase 0 — 안전망 (리팩터링 착수 전 필수)
+
+```text
+문서 (2026-09-21 완료):
+- 본 절 신설, 1장 우선순위 재작성, 2.1/2.2를 이력으로 표기
+- docs/ENGINE_ROADMAP.md · docs/MAP_FORMAT_SPEC.md 작성, README/ARCHITECTURE/SOURCE_STRUCTURE 링크
+
+안전망 (남은 작업):
+- 골든 해시 기록: portfolio 맵의 초기 / 30틱 / 90틱 worldHash를 저장소에 커밋
+- rts_headless_smoke 확장:  --map <path> --ticks N --verify-hash <expected>
+    · 같은 맵 + 같은 입력 2회 실행 -> 최종 해시 동일      (실행 간 재현성)
+    · 임의 틱에서 Save -> Load -> 이후 N틱 해시 동일      (스냅샷 완전성)
+    · 기록된 리플레이 재생 -> divergence 0건              (명령 스트림 재현성)
+- 위 3종을 CTest 케이스로 등록. 한 명령으로 돌아가야 한다.
+
+완료 기준:
+- 리팩터링 커밋 하나를 만든 뒤 "동작이 같다"를 사람 눈이 아니라 명령 하나로 증명할 수 있다.
+- 해시가 깨졌을 때 어느 틱에서 갈라졌는지 로그로 좁힐 수 있다.
+```
+
+이 하네스는 나중에 그대로 **워크샵 맵 검증 도구**가 됩니다. 맵 제작자가 자기 맵으로 같은 명령을
+돌려 결정론 위반을 스스로 확인할 수 있게 되므로 투자 대비 회수가 두 번 일어납니다.
+
+## Phase 1 — 리팩터링 트랙 A 세부 (B1 · B6)
+
+```text
+1.1 죽은 코드 제거              위험도 0. 빌드에 포함되지 않은 파일들.
+1.2 특성화 조사                 코드 변경 없음. ★ 이 트랙의 설계 전부
+      UnitType:: / BuildingType:: / ResourceType:: 출현을 전수 조사하고
+      각 출현을 "이 코드가 실제로 알고 싶었던 것"으로 번역해 역할(role) 목록을 만든다.
+        unitType() == Worker -> 채집 능력이 있는가
+        type == TownHall     -> 자원 반납 지점인가 / 주요 건물인가
+        type == Barracks     -> 이 팀의 병력 생산 건물인가 (AI 프로필이 지정)
+      산출물: 역할 목록 = StaticData에 추가할 속성 목록 = 추출할 컴포넌트 목록
+      (세 목록이 일치하지 않으면 경계가 잘못 그어진 것이다)
+1.3 GameLogicManager 기계적 TU 분할     위험도 0. 클래스 구조 불변, 구현 파일만 분리.
+      GameLogicManager.cpp -> _Combat / _Economy / _Production / _Construction
+                              / _Orders / _Ai / _Replay .cpp
+      동작이 바뀔 수 없고, Phase 3에서 시스템으로 승격할 경계가 미리 그어진다.
+1.4 능력 질의 치환              enum은 그대로 두고 분기의 근거만 데이터로.
+      before: if (unit.unitType() == UnitType::Worker)
+      after : if (unit.staticData().canGather)
+      역할 하나 = 커밋 하나. canGather -> isDropOff -> producesUnits -> ...
+1.5 컴포넌트 추출 (B6)
+      Unit = 셸(EntityId, team, position, hp, action, staticData 참조) +
+        MovementComponent  path, gridPath, moveTarget, finalTargetWorld, moveSpeed
+        CombatComponent    attackPhase, timer, targetId, weapon/armor, splash, domain
+        GatherComponent    WorkerGatherState 그대로            (optional)
+        BuildComponent     buildTargetId, buildTimeSeconds     (optional)
+        OrderComponent     orderQueue, patrol / attackMove 상태
+        VisionComponent    sightRange
+      optional<T> 보유 -> 컴포넌트의 유무 = 능력의 유무.
+      Unit::RuntimeState가 이미 이 묶음의 직렬화 뷰이므로 save/load는 오히려 단순해진다.
+      추출 순서: Gather(상태만 이동, 연산 불변 -> 해시 검증 첫 시험대)
+                 -> Combat -> Movement -> Order
+1.6 TypeId 전환                 core/type/TypeId.hpp 도입 -> DataRegistry 재키잉
+      -> 모델 멤버 교체 -> seedDefaults()를 data/rulesets/core/*.json으로 이관 -> enum 제거
+      ★ worldHash에는 index()가 아니라 stableHash()(FNV-1a of id string)를 넣는다.
+        인터닝 순서는 맵 로드 순서에 따라 달라지므로 index()를 넣으면 같은 상태가 다른 해시를 낸다.
+1.7 데이터가 능력을 결정
+      "worker": { "components": ["move","gather","build"], "moveSpeed": 90 }
+      "archer": { "components": ["move","attack"], "range": 7, "projectile": "arrow" }
+      -> 여기서 요구사항 1의 "Unit Setting"이 성립한다.
+
+Phase 1 완료 기준:
+- 새 유닛을 units.json에 추가하는 것만으로 게임에 등장한다 (재컴파일 없음).
+- grep으로 UnitType:: / BuildingType:: 가 0건.
+- Warrior 인스턴스가 채집 상태를 들고 다니지 않는다.
+- 전 구간에서 90틱 worldHash가 Phase 0 골든값과 동일하다.
+
+리스크:
+- 1.4~1.6은 Unit.cpp(45KB)와 GameLogicManager.cpp(105KB) 전반을 건드린다.
+  반드시 역할/컴포넌트 하나씩 끊어 커밋하고 커밋마다 해시를 돌린다.
+- 컴포넌트로 옮기면서 필드 순서나 float 연산 순서가 바뀌면 해시가 달라진다.
+  해시가 깨지면 "리팩터링이 동작을 바꿨다"는 신호이므로 그 커밋에서 해결하고 넘어간다.
+```
+
+각 Phase의 세부 작업·완료 기준·리스크는 [`docs/ENGINE_ROADMAP.md`](docs/ENGINE_ROADMAP.md),
+`.rtsmap` 포맷의 규범 정의는 [`docs/MAP_FORMAT_SPEC.md`](docs/MAP_FORMAT_SPEC.md)에 있습니다.
+
+## 전 Phase 공통 불변식
+
+```text
+1. rts_headless_smoke 통과
+2. 같은 맵 + 같은 입력 -> 같은 최종 worldHash (2회 실행 비교)
+3. Save -> Load -> 같은 틱 worldHash 동일
+4. 리플레이 재생 중 hash divergence 0건
+5. 시뮬레이션 경로에 새 부동소수 도입 금지 (신규 코드는 Fixed 또는 정수)
+6. 리팩터링 커밋은 90틱 worldHash가 골든값과 동일해야 한다 (동작 불변의 증명)
+7. 리팩터링 구간(Phase 1·3)에 신기능을 섞지 않는다
+```
+
+2~4번은 Phase 0의 하네스가 자동으로 검사합니다. 6번이 깨졌다는 것은 리팩터링이 동작을
+바꿨다는 뜻이므로, 다음 커밋으로 넘어가지 않고 그 자리에서 원인을 찾습니다.
+
+## 지금 착수할 티켓
+
+```text
+1. [Phase 0]   문서 동기화                                            -> 2026-09-21 완료
+2. [Phase 0]   portfolio 맵의 초기/30틱/90틱 worldHash를 골든값으로 커밋
+3. [Phase 0]   rts_headless_smoke에 --map / --ticks / --verify-hash 추가,
+               2회 실행 비교 · Save/Load 해시 · 리플레이 divergence를 CTest 케이스로 등록
+4. [Phase 1.1] 죽은 ECS 스텁 제거 (core/entity/*, core/ecs/Registry.hpp, core/ecs/Entity.hpp)
+5. [Phase 1.2] UnitType:: · BuildingType:: 출현 전수 조사 -> 역할/컴포넌트 목록 도출
+6. [Phase 1.3] GameLogicManager.cpp를 기능별 번역 단위로 기계 분할
+7. [Phase 1.4] 첫 역할 치환: UnitType::Worker -> staticData().canGather
+8. [Phase 1.5] 첫 컴포넌트 추출: GatherComponent
+```
+
+**3번까지가 안전망입니다. 4번 이후는 3번이 끝나기 전에 시작하지 않습니다.**
+5번(특성화 조사)이 트랙 A 전체의 설계이므로 코드를 바꾸지 않는 단계에 시간을 충분히 씁니다.
 
 ---
 

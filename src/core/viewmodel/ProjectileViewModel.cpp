@@ -15,10 +15,16 @@ namespace rts::core::viewmodel {
         return m_proj.get();
     }
 
+    void ProjectileViewModel::update(const ViewSyncContext& ctx) {
+        if (!m_proj || m_proj->expired()) return;
+        m_interp.sample(ctx, m_proj->position(), m_proj->speed());
+    }
+
     void ProjectileViewModel::buildRenderCommands(render::RenderQueue& out) const {
         if (!m_proj || m_proj->expired()) return;
 
-        const auto pos = m_proj->position();
+        // 보간된 좌표로 그린다 (docs/02-ARCHITECTURE.md 7.1).
+        const auto pos = m_interp.render();
         if (!m_proj->texturePath().empty()) {
             constexpr float kProjectileSpriteSize = 42.0f;
             out.emplace(
