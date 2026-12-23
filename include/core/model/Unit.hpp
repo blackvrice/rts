@@ -94,6 +94,9 @@ namespace rts::core::model {
             ecs::EntityId targetDropOffId { ecs::InvalidEntityId };
             AttackPhase attackPhase { AttackPhase::Ready };
             float attackTimer { 0.0f };
+            // Jam detection for moving units (see trackMoveProgress).
+            Vector2D progressAnchor {};
+            float blockedSeconds { 0.0f };
             // Remaining path waypoints (next first). Saves before v4 lack them;
             // such units resume without a path, as they used to.
             std::vector<path::GridPos> gridPath;
@@ -114,6 +117,12 @@ namespace rts::core::model {
         void updateMove(float dt);
 
         void updateMove(float dt, const world::GridTransform& tf);
+
+        // Call once per tick after collision has settled this unit's position. A
+        // move that stops getting anywhere close to its destination (the spot is
+        // taken, or walled in by a crowd) counts as arrived, so the unit turns Idle
+        // instead of pushing forever. Jams far from the destination keep trying.
+        void trackMoveProgress(float dt);
 
         void updateAttack(float dt);
 
@@ -261,6 +270,9 @@ namespace rts::core::model {
         void beginAttack(IGameElement* target, bool preserveAttackMove, bool preservePatrol = false);
         void clearAttackMoveOrder();
         void clearPatrolOrder();
+        // Ends the current Move/Patrol leg where the unit stands.
+        void finishMove();
+        void resetMoveProgress();
         void advancePatrolDestination();
         // Resolves an EntityId to a live element via the injected resolver
         // (nullptr if dead/recycled or no resolver). Typed helpers downcast.
@@ -302,6 +314,8 @@ namespace rts::core::model {
         bool m_patrolActive { false };
         bool m_patrolHeadingToEnd { true };
         bool m_attackRetargetRequested { false };
+        Vector2D m_progressAnchor{};      // where the unit last made real headway
+        float m_blockedSeconds { 0.0f };  // time spent within reach of that anchor
 
         ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
         type::TypeId m_typeId {};

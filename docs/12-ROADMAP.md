@@ -543,6 +543,7 @@ A. [Phase 1.0] LogicCommand에 executeAtTick 추가 + 스케줄 큐            A
 B. [프레젠테이션] ViewModel 틱 간 보간         -> 2026-09-21 완료 (유닛 · 투사체)
 C. [프레젠테이션] 리플레이 simVersion 기록                -> 2026-09-21 완료
 D. [통합] origin/master 와 합치기 (ADR-0013, ★ simVersion 3)  -> 2026-12-23 완료
+E. [버그] 유닛이 영원히 멈추는 버그 A · B · I (★ simVersion 4)  -> 2026-12-24 완료 (14 문서 2.2절)
 ```
 
 B와 C는 시뮬레이션을 건드리지 않으므로 골든 해시가 바뀌지 않습니다.

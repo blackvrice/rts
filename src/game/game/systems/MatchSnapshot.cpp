@@ -108,6 +108,8 @@ namespace {
             { "targetDropOffId", entityRef(state.targetDropOffId) },
             { "attackPhase", static_cast<int>(state.attackPhase) },
             { "attackTimer", state.attackTimer },
+            { "progressAnchor", vecJson(state.progressAnchor) },
+            { "blockedSeconds", state.blockedSeconds },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -149,6 +151,8 @@ namespace {
         state.targetDropOffId = remapEntityId(entityIdFromJson(j.value("targetDropOffId", nlohmann::json::object())), remap);
         state.attackPhase = static_cast<rts::core::model::Unit::AttackPhase>(j.value("attackPhase", 0));
         state.attackTimer = j.value("attackTimer", 0.0f);
+        state.progressAnchor = vecFromJson(j.value("progressAnchor", nlohmann::json::object()));
+        state.blockedSeconds = j.value("blockedSeconds", 0.0f);
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
                 state.gridPath.push_back({ cell[0].get<int>(), cell[1].get<int>() });

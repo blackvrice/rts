@@ -23,7 +23,9 @@ namespace rts::core::manager::snapshot {
     //     "production" (spawns waiting for room).
     // v5: unit/building/resource types are string ids ("warrior") instead of enum
     //     indices. Integer types from v4 and older still load.
-    inline constexpr int kSaveVersion = 5;
+    // v6: units carry their jam-detection state ("progressAnchor", "blockedSeconds"),
+    //     which is part of the WorldHash. Older saves start with a fresh timer.
+    inline constexpr int kSaveVersion = 6;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

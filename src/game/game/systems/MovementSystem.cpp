@@ -24,6 +24,9 @@ namespace {
     using rts::core::model::Vector2D;
     using rts::core::world::GameWorld;
 
+    // Center distance between neighbouring standing spots: one unit body plus some air.
+    constexpr float kFormationSpacing = 64.0f;
+
     float distanceSq(const Vector2D& a, const Vector2D& b) {
         const float dx = a.x - b.x;
         const float dy = a.y - b.y;
@@ -206,7 +209,7 @@ namespace {
             return assignments;
         }
 
-        const float spacing = std::max(64.0f, world.gridTransform().tileSize);
+        const float spacing = std::max(kFormationSpacing, world.gridTransform().tileSize);
         const int columns = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(units.size()))));
         const int rows = static_cast<int>((units.size() + static_cast<std::size_t>(columns) - 1) /
                                           static_cast<std::size_t>(columns));
@@ -687,6 +690,8 @@ namespace rts::core::manager {
                     }
                 }
 
+                unit->trackMoveProgress(dt);
+
                 const auto currentPosition = unit->getPosition();
                 if (currentPosition.x != previousPosition.x ||
                     currentPosition.y != previousPosition.y) {
@@ -787,6 +792,77 @@ namespace rts::core::manager {
             enqueuePathRequest(world, handle, target, PathOrderKind::AttackMove);
         } else {
             issuePathOrder(world, unit, target, PathOrderKind::AttackMove);
+        }
+    }
+
+    void MovementSystem::issueRally(
+        world::GameWorld& world,
+        model::Unit& unit,
+        const model::Vector2D& rally,
+        const bool attackMove) {
+        // Spots other units stand on, are walking to, or have just been sent to.
+        struct TakenSpot { model::Vector2D position; float radius; };
+        std::vector<TakenSpot> taken;
+        for (const auto& element : world.getElements()) {
+            const auto other = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!other || other.get() == &unit ||
+                other->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const bool traveling = other->getAction() == model::ActionType::Move ||
+                                   other->getAction() == model::ActionType::Patrol;
+            taken.push_back({ traveling ? other->finalTargetWorld() : other->getPosition(),
+                              other->getCollisionRadius() });
+        }
+        for (const auto& request : m_pathRequests) {
+            const auto other = request.unit.lock();
+            if (other && other.get() != &unit) {
+                taken.push_back({ request.target, other->getCollisionRadius() });
+            }
+        }
+
+        const auto isFree = [&](const model::Vector2D& spot) {
+            const auto cell = world.gridTransform().worldToGrid(spot);
+            if (!world.gridQuery().inBounds(cell) || world.gridQuery().isBlockedStatic(cell)) {
+                return false;
+            }
+            return std::none_of(taken.begin(), taken.end(), [&](const TakenSpot& other) {
+                const float clearance = unit.getCollisionRadius() + other.radius;
+                return distanceSq(spot, other.position) < clearance * clearance;
+            });
+        };
+
+        // Nearest free spot, ring by ring. With no room at all the unit still heads
+        // for the point itself and settles where the crowd stops it.
+        model::Vector2D target = rally;
+        constexpr int kMaxRings = 5;
+        const float spacing = std::max(kFormationSpacing, world.gridTransform().tileSize);
+        bool found = false;
+        for (int ring = 0; ring <= kMaxRings && !found; ++ring) {
+            float bestDistanceSq = std::numeric_limits<float>::max();
+            for (int dy = -ring; dy <= ring; ++dy) {
+                for (int dx = -ring; dx <= ring; ++dx) {
+                    if (std::max(std::abs(dx), std::abs(dy)) != ring) {
+                        continue;
+                    }
+                    const model::Vector2D spot {
+                        rally.x + static_cast<float>(dx) * spacing,
+                        rally.y + static_cast<float>(dy) * spacing
+                    };
+                    const float spotDistanceSq = distanceSq(spot, rally);
+                    if (spotDistanceSq < bestDistanceSq && isFree(spot)) {
+                        bestDistanceSq = spotDistanceSq;
+                        target = spot;
+                        found = true;
+                    }
+                }
+            }
+        }
+
+        if (attackMove) {
+            issueAttackMove(world, unit, target);
+        } else {
+            issueMove(world, unit, target, false);
         }
     }
 

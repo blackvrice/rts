@@ -10,6 +10,7 @@
 #include "core/data/UnitStaticData.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
+#include "core/path/IGridQuery.hpp"
 #include "core/tech/TechTreeValidator.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
@@ -55,7 +56,11 @@ namespace rts::core::manager {
                     }
                     const int gx = origin.x + dx;
                     const int gy = origin.y + dy;
-                    if (world.isTileBlocked(gx, gy) || world.isCellOccupied(gx, gy)) {
+                    // isBlockedStatic includes the clearance units must keep from
+                    // structures. A tile inside it would trap the unit: collision
+                    // rejects every step it takes from there.
+                    if (world.gridQuery().isBlockedStatic(path::GridPos{ gx, gy }) ||
+                        world.isCellOccupied(gx, gy)) {
                         continue;
                     }
                     const auto candidate = tf.gridToWorldCenter(path::GridPos{ gx, gy });
@@ -122,11 +127,8 @@ namespace rts::core::manager {
             if (spawn.hasRally) {
                 // A rally point on/near an enemy means attack-move there instead of
                 // a passive move, so rallied units engage on arrival.
-                if (isEnemyNear(world, spawn.rally, spawn.team)) {
-                    movement.issueAttackMove(world, *unit, spawn.rally);
-                } else {
-                    unit->moveTo(spawn.rally);
-                }
+                movement.issueRally(world, *unit, spawn.rally,
+                                    isEnemyNear(world, spawn.rally, spawn.team));
             }
         }
     }

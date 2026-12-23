@@ -419,15 +419,7 @@ namespace rts::core::model {
         constexpr float ARRIVE_EPS = 1.0f; // 타일 중심으로 붙는 오차
         if (distSq <= ARRIVE_EPS * ARRIVE_EPS) {
             m_position = m_moveTarget;
-            if (m_action == ActionType::Patrol && m_patrolActive) {
-                advancePatrolDestination();
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
-                return;
-            }
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            m_attackMoveActive = false;
+            finishMove();
             return;
         }
 
@@ -471,15 +463,7 @@ namespace rts::core::model {
                 return; // 다음 노드로 계속
             }
             m_position = target;
-            if (m_action == ActionType::Patrol && m_patrolActive) {
-                advancePatrolDestination();
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
-                return;
-            }
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            m_attackMoveActive = false;
+            finishMove();
             return;
         }
 
@@ -488,6 +472,50 @@ namespace rts::core::model {
         m_position = { next.x.toFloat(), next.y.toFloat() };
     }
 
+    void Unit::finishMove() {
+        if (m_action == ActionType::Patrol && m_patrolActive) {
+            advancePatrolDestination();
+        } else {
+            m_attackMoveActive = false;
+        }
+        m_action = ActionType::Idle;
+        m_animationAction = ActionType::Idle;
+        m_gridPath.clear();
+        resetMoveProgress();
+    }
+
+    void Unit::resetMoveProgress() {
+        m_progressAnchor = m_position;
+        m_blockedSeconds = 0.f;
+    }
+
+    void Unit::trackMoveProgress(const float dt) {
+        if (m_action != ActionType::Move && m_action != ActionType::Patrol) {
+            resetMoveProgress();
+            return;
+        }
+
+        // Being pushed back and forth by neighbours is not progress, so compare with
+        // an anchor instead of the previous tick. Any unit walking freely leaves
+        // this distance behind within a few ticks.
+        constexpr float kProgressDistance = 12.0f;
+        // Shorter waits cut off units that are still sliding past a crowd.
+        constexpr float kBlockedArrivalSeconds = 2.0f;
+        // About the radius of a 50-unit crowd standing on one point.
+        constexpr float kBlockedArrivalRadius = 256.0f;
+
+        if (distanceSq(m_position, m_progressAnchor) > kProgressDistance * kProgressDistance) {
+            resetMoveProgress();
+            return;
+        }
+
+        m_blockedSeconds += dt;
+        if (m_blockedSeconds >= kBlockedArrivalSeconds &&
+            distanceSq(m_position, m_finalTargetWorld) <=
+                kBlockedArrivalRadius * kBlockedArrivalRadius) {
+            finishMove();
+        }
+    }
 
 
     void Unit::updateAttack(float dt) {
@@ -527,7 +555,10 @@ namespace rts::core::model {
 
             const Vector2D dir{(targetPos.x - m_position.x) / dist, (targetPos.y - m_position.y) / dist};
             float advance = moveSpeed * dt;
-            const float maxAdvance = dist - effectiveRange;
+            // Aim slightly inside weapon range. Stopping exactly on the edge let
+            // float rounding leave the unit a hair outside it, frozen for good.
+            constexpr float kChaseInset = 2.0f;
+            const float maxAdvance = dist - (effectiveRange - kChaseInset);
             if (advance > maxAdvance) {
                 advance = maxAdvance;
             }
@@ -899,6 +930,8 @@ namespace rts::core::model {
             .targetDropOffId = gatherState().targetDropOffId,
             .attackPhase = m_attackPhase,
             .attackTimer = attackTimer,
+            .progressAnchor = m_progressAnchor,
+            .blockedSeconds = m_blockedSeconds,
             .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end())
         };
     }
@@ -939,6 +972,8 @@ namespace rts::core::model {
         }
         m_attackPhase = state.attackPhase;
         attackTimer = state.attackTimer;
+        m_progressAnchor = state.progressAnchor;
+        m_blockedSeconds = state.blockedSeconds;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -961,6 +996,9 @@ namespace rts::core::model {
         m_animationAction = ActionType::Idle;
         m_attackTargetId = ecs::InvalidEntityId;
         m_gridPath.clear();
+        // Every fresh order goes through stop(), so time spent blocked under the
+        // previous order never counts against the new one.
+        resetMoveProgress();
     }
 
     const GameState& Unit::state() const {

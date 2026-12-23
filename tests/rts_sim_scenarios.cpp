@@ -2,9 +2,12 @@
 // map from tests/data/maps, issues the same LogicCommands the UI would send, and
 // checks the simulation outcome. No SFML/window is involved.
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -195,6 +198,148 @@ namespace {
         expect(won, "destroying the enemy town hall wins the match within 120s");
         expect(sim.units(TeamId::Player, rts::UnitType::Archer).size() == 6,
                "no archer is lost against a single warrior");
+    }
+
+    // Every warrior is Idle, near the point, and not standing inside another one.
+    void expectSettledAround(SimHarness& sim, const rts::core::model::Vector2D& point,
+                             const std::size_t count, const std::string& label) {
+        const auto lock = sim.world().acquireReadLock();
+        const auto warriors = sim.units(TeamId::Player, rts::UnitType::Warrior);
+        int idle = 0;
+        float farthest = 0.0f;
+        float closestPair = std::numeric_limits<float>::max();
+        for (std::size_t i = 0; i < warriors.size(); ++i) {
+            const auto p = warriors[i]->getPosition();
+            if (warriors[i]->getAction() == rts::core::model::ActionType::Idle) ++idle;
+            farthest = std::max(farthest, std::hypot(p.x - point.x, p.y - point.y));
+            for (std::size_t j = i + 1; j < warriors.size(); ++j) {
+                const auto q = warriors[j]->getPosition();
+                closestPair = std::min(closestPair, std::hypot(p.x - q.x, p.y - q.y));
+            }
+        }
+        expect(warriors.size() == count && idle == static_cast<int>(count),
+               label + ": every unit stops and turns idle (" + std::to_string(idle) + "/" +
+               std::to_string(warriors.size()) + " idle, expected " + std::to_string(count) + ")");
+        expect(farthest <= 200.0f,
+               label + ": the group stays near the point (farthest " + std::to_string(farthest) + ")");
+        expect(closestPair >= 50.0f,
+               label + ": units do not overlap (closest pair " + std::to_string(closestPair) + ")");
+    }
+
+    // Design doc 14, bug A: units trained with a shared rally point used to push
+    // toward the exact same pixel forever. They never turned Idle, so they ignored
+    // nearby enemies and the AI never counted them for an attack.
+    void testProducedUnitsSettleAtRally() {
+        SimHarness sim(testMap("sim_rally.json"));
+        const rts::core::model::Vector2D rally { 1100.0f, 700.0f };
+        rts::core::ecs::EntityId barracksId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
+            expect(barracks.size() == 1, "rally map has one barracks");
+            if (barracks.empty()) return;
+            barracksId = barracks.front()->entityId();
+        }
+        sim.select(barracksId);
+        sim.send(command::MoveCommand(rally));  // on a building this sets the rally point
+        constexpr std::size_t kCount = 5;
+        for (std::size_t i = 0; i < kCount; ++i) {
+            sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        }
+
+        const float buildSeconds =
+            rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds;
+        sim.tick(SimHarness::secondsToTicks(buildSeconds * kCount + 10.0f));
+        expectSettledAround(sim, rally, kCount, "rally");
+    }
+
+    // On maps with 32px or larger tiles the first free tile beside a building lies
+    // inside the clearance that movement keeps from structures, so a unit spawned
+    // there was blocked on its very first step and stood still for good.
+    void testTrainedUnitLeavesBuilding() {
+        SimHarness sim(testMap("sim_economy.json"));  // 32px tiles
+        const rts::core::model::Vector2D rally { 800.0f, 700.0f };
+        rts::core::ecs::EntityId hallId {};
+        rts::core::ecs::EntityId firstWorker {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            const auto halls = sim.buildings(TeamId::Player, BuildingType::TownHall);
+            const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+            if (halls.empty() || workers.empty()) {
+                expect(false, "economy map has a town hall and a worker");
+                return;
+            }
+            hallId = halls.front()->entityId();
+            firstWorker = workers.front()->entityId();
+        }
+        sim.select(hallId);
+        sim.send(command::MoveCommand(rally));
+        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        const float buildSeconds =
+            rts::core::data::unitStaticDataFor(rts::UnitType::Worker).buildTimeSeconds;
+        sim.tick(SimHarness::secondsToTicks(buildSeconds + 12.0f));
+
+        const auto lock = sim.world().acquireReadLock();
+        float distance = std::numeric_limits<float>::max();
+        for (const auto& worker : sim.units(TeamId::Player, rts::UnitType::Worker)) {
+            if (worker->entityId() == firstWorker) continue;
+            const auto p = worker->getPosition();
+            distance = std::hypot(p.x - rally.x, p.y - rally.y);
+        }
+        expect(distance <= 64.0f, "a trained unit walks from the building to its rally point (" +
+               std::to_string(distance) + " px away)");
+    }
+
+    // The same deadlock without a building: separate move orders onto one point get
+    // no formation slots, so late arrivals must accept a spot next to it.
+    void testCrowdedMoveOrdersFinish() {
+        SimHarness sim(testMap("sim_melee_vs_building.json"));
+        const rts::core::model::Vector2D point { 700.0f, 800.0f };
+        std::vector<rts::core::ecs::EntityId> ids;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+                ids.push_back(unit->entityId());
+            }
+        }
+        for (const auto id : ids) {
+            sim.select(id);
+            sim.send(command::MoveCommand(point));
+        }
+        sim.tick(SimHarness::secondsToTicks(12.0f));
+        expectSettledAround(sim, point, ids.size(), "crowded move");
+    }
+
+    // Design doc 14, bug B: the chase stopped exactly on the weapon-range edge, and
+    // float rounding could leave the attacker a hair outside it, frozen for good.
+    // Sweeps many approach offsets because only some of them round the wrong way.
+    void testChaseReachesWeaponRange() {
+        using rts::core::model::Unit;
+        int frozen = 0;
+        constexpr int kApproaches = 400;
+        for (int i = 0; i < kApproaches; ++i) {
+            Unit attacker(rts::UnitType::Warrior);
+            Unit target(rts::UnitType::Worker);
+            attacker.setTeamId(TeamId::Player);
+            target.setTeamId(TeamId::Enemy);
+            attacker.setEntityId({ 1, 1 });
+            target.setEntityId({ 2, 1 });
+            attacker.setEntityResolver([&target](const rts::core::ecs::EntityId id)
+                -> rts::core::model::IGameElement* {
+                return id == target.entityId() ? &target : nullptr;
+            });
+            target.setPosition({ 2003.7f, 1501.3f });
+            attacker.setPosition({ 1700.0f + static_cast<float>(i) * 0.73f,
+                                   1250.0f - static_cast<float>(i) * 0.41f });
+            attacker.attack(&target);
+            for (int t = 0; t < SimHarness::secondsToTicks(8.0f) &&
+                            target.getHp() >= target.getMaxHp(); ++t) {
+                attacker.tick(rts::core::sim::kFixedDeltaSeconds);
+            }
+            if (target.getHp() >= target.getMaxHp()) ++frozen;
+        }
+        expect(frozen == 0, "a chasing unit always gets into weapon range (" +
+               std::to_string(frozen) + "/" + std::to_string(kApproaches) + " froze)");
     }
 
     // KNOWN BUG (roadmap M1-E9-01): building path clearance keeps melee units
@@ -596,6 +741,10 @@ int main() {
     testTrainWorker();
     testBuildBarracks();
     testCombatToVictory();
+    testProducedUnitsSettleAtRally();
+    testTrainedUnitLeavesBuilding();
+    testCrowdedMoveOrdersFinish();
+    testChaseReachesWeaponRange();
     testMeleeReachesBuilding();
     testDeterministicReplayOfScenario();
     testSaveLoadRestoresWorldHash();
