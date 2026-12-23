@@ -17,6 +17,7 @@ docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성 등).
 external/         vendoring된 서드파티. 작업 대상이 아님.
+cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
 cmake-build-*/    빌드 산출물. 소스가 아님.
 ```
@@ -65,7 +66,7 @@ CMakeLists.txt       빌드 정의
 | `scene/` | `IScene` | |
 | `sim/` | `SimClock`(고정 dt), `Fixed`(16.16), `SimVersion`(규칙 버전) | [03](03-DETERMINISM.md) |
 | `tech/` | `TechTreeValidator` | |
-| `thread/` | `LogicThread`, `AudioThread`, `ThreadBase`, `ThreadPool` | |
+| `thread/` | `LogicThread`, `AudioThread`, `ThreadBase` | A* 병렬 계산은 `axiontela::JobSystem` |
 | `type/` | `SceneType`, `TypeId` | `TypeId` = 문자열 id 로 식별되는 타입 핸들. worldHash 에는 `stableHash()` 만 넣는다 ([03](03-DETERMINISM.md) H2) |
 | `ui/` | `SelectBox`, `TextBox`, `Signal` | |
 | `viewmodel/` | `Unit`/`Building`/`ResourceNode`/`Projectile` ViewModel, `ViewSyncContext`, `TickInterpolator` | 모델 → RenderQueue. 틱 간 보간이 여기 있다 ([02](02-ARCHITECTURE.md) 7.1) |
@@ -124,7 +125,7 @@ AI면 `_Ai`, 저장/불러오기/맵 교체면 `_Match`, 리플레이면 `_Repla
 
 ---
 
-## 5. `platform/` — SFML / ImGui
+## 5. `platform/` — SFML / ImGui / Sonoryta
 
 | 파일 | 역할 |
 |---|---|
@@ -132,7 +133,7 @@ AI면 `_Ai`, 저장/불러오기/맵 교체면 `_Match`, 리플레이면 `_Repla
 | `sfml/SfmlWindow` | 창, 이벤트 → UICommand |
 | `sfml/SfmlRenderManager` | RenderQueue 소비. World/UI 레이어 분리 |
 | `sfml/SfmlHudOverlay` | ImGui HUD. ⚠️ **59 KB** — 패널별 분리 대상 |
-| `sfml/SfmlAudioManager` | `IAudioManager` 구현. AudioThread에서 구동 |
+| `sonoryta/SonorytaAudioManager` | `IAudioManager` 구현 (Sonoryta SDK). AudioThread에서만 구동 |
 | `sfml/SfmlFontMetrics` | |
 | `sfml/SfmlAssetPaths.hpp.in` | 빌드 시 에셋 경로 주입 |
 

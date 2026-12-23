@@ -831,7 +831,7 @@ namespace rts::platform::sfml {
         const core::render::PlaySound& sound
     ) {
         // Hand the cue to the audio thread instead of synthesizing/playing inline on
-        // the main render thread; SfmlAudioManager owns the tone synthesis now.
+        // the main render thread; SonorytaAudioManager owns the tone synthesis now.
         m_audioBus.push(std::make_unique<core::command::PlayCueCommand>(sound.cue, sound.volume));
     }
 

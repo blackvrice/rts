@@ -4,9 +4,12 @@
 #include "core/type/TypeId.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <utility>
+
+#include <axiontela/io/FileIo.hpp>
 
 namespace rts::core::replay {
     namespace cmd = ::rts::core::command;
@@ -128,18 +131,18 @@ namespace rts::core::replay {
         }
         doc["checkpoints"] = cps;
 
-        std::ofstream out(path);
-        if (!out) {
-            std::cerr << "[Replay] cannot write " << path << "\n";
+        // Written beside the target and renamed, so a crash never leaves a torn file.
+        if (const auto written = axiontela::io::writeFileAtomic(path, doc.dump(1)); !written) {
+            std::cerr << "[Replay] cannot write " << path << ": "
+                      << written.error().describe() << "\n";
             return false;
         }
-        out << doc.dump(1);
         std::cout << "[Replay] saved " << m_entries.size() << " commands to " << path << "\n";
         return true;
     }
 
     bool ReplayLog::load(const std::string& path) {
-        std::ifstream in(path);
+        std::ifstream in { std::filesystem::path(path) };
         if (!in) {
             std::cerr << "[Replay] cannot open " << path << "\n";
             return false;

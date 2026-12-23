@@ -8,8 +8,9 @@
 
 | 의존성 | 방식 | 위치 |
 |---|---|---|
-| SFML 3.0.2 | 로컬 설치 경로 참조 | `CMakeLists.txt`에 지정 |
-| Dear ImGui | vendoring | `external/imgui/` |
+| SFML 3.0.2 (System · Window · Graphics) | 로컬 설치 경로 참조 | `RTS_LIBS_DIR` |
+| Axiontela 0.3.0 · Sonoryta 0.1.0 | FetchContent (커밋 고정, 소스 빌드) | `cmake/RtsSdks.cmake` |
+| Dear ImGui | 로컬 경로 참조 | `RTS_LIBS_DIR` 아래 `imgui/` |
 | tmxlite | vendoring | `external/tmxlite/` |
 | nlohmann/json | vendoring (단일 헤더) | `external/json/` |
 | miniz `[목표]` | vendoring | `external/miniz/` |
@@ -18,14 +19,29 @@
 
 **vendoring한 코드는 수정하지 않습니다.** 수정이 필요하면 래퍼를 만들고 `DEVELOPMENT_LOG.md`에 이유를 남깁니다.
 
-### SFML 경로 문제
+### 로컬 라이브러리 (`RTS_LIBS_DIR`)
 
-현재 CMake가 Windows 로컬 경로를 직접 참조합니다. 다른 기기에서 빌드하려면 경로를 고쳐야 합니다.
+`SFML-3.0.2/` 와 `imgui/` 가 들어 있는 폴더입니다. 기본값은 `D:/Libs`, 없으면 `E:/Libs` 이고
+`-D RTS_LIBS_DIR=...` 로 바꿉니다.
+
+**SFML 공식 MinGW 바이너리를 쓰면 안 됩니다.** UCRT 용이라, msvcrt 기반인 CLion 번들 MinGW 로 빌드한
+`RTS.exe` 가 시작하자마자 `0xc0000139`(진입점 없음)로 종료됩니다. 링크와 CTest 는 통과하므로 실행해 봐야
+드러납니다. 같은 컴파일러로 소스를 빌드해 설치하십시오.
+
+```powershell
+& $cmake -S SFML-3.0.2 -B sfml-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=ON `
+    -DSFML_BUILD_AUDIO=OFF -DSFML_BUILD_NETWORK=OFF -DCMAKE_INSTALL_PREFIX=E:/Libs/SFML-3.0.2
+& $cmake --build sfml-debug --target install     # Release 도 같은 방법으로 한 번 더
+```
+
+### blackvrice SDK
+
+버전은 `cmake/RtsSdks.cmake` 의 커밋 해시로 고정합니다. 교체 범위와 이유는 [ADR-0011](adr/0011-blackvrice-sdks.md).
+첫 구성에는 네트워크가 필요하고, 로컬 체크아웃을 쓰려면 다음을 줍니다.
 
 ```text
-개선안 (우선순위 낮음):
-- SFML_ROOT 캐시 변수로 빼서 -DSFML_ROOT=... 로 주입
-- 또는 FetchContent로 소스 빌드 (CI 구축 시 필요해짐)
+-D FETCHCONTENT_SOURCE_DIR_AXIONTELA=E:/source/Axiontela
+-D FETCHCONTENT_SOURCE_DIR_SONORYTA=E:/source/Sonoryta
 ```
 
 ---
@@ -92,7 +108,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 RTS.exe
 data/                       DataRegistry가 읽는 JSON + 맵
 Tiny Swords (Free Pack)/    아트 에셋
-assets/audio/               사운드 (SfmlAudioManager의 AudioRoot)
+assets/audio/               사운드 (SonorytaAudioManager의 AudioRoot, WAV)
 *.dll                       SFML, tmxlite 런타임
 ```
 

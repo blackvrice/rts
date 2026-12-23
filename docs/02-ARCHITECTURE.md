@@ -56,7 +56,7 @@
    └────────────────┬────────────────────────────┘
                     │ PlayCueCommand
                     ▼
-              AudioCommandBus → AudioThread → SfmlAudioManager
+              AudioCommandBus → AudioThread → SonorytaAudioManager
 ```
 
 ---
@@ -67,8 +67,8 @@
 |---|---|---|---|
 | 메인 / 렌더 | 가변 (vsync) | 윈도우 이벤트, 렌더 큐 소비, ImGui | 렌더 리소스, 텍스처 캐시 |
 | **LogicThread** | 고정 30Hz | 시뮬레이션 전부 | `GameWorld` (write) |
-| **AudioThread** | ~60Hz 폴링 | 사운드 재생 | `sf::SoundBuffer` 캐시, 보이스 풀 |
-| **ThreadPool** | on demand | A* 경로 계산 | 없음 (순수 계산) |
+| **AudioThread** | ~60Hz 폴링 | 사운드 재생 | `sonoryta::AudioEngine`, 클립 캐시, 보이스 |
+| **axiontela::JobSystem** | on demand | A* 경로 계산 | 없음 (순수 계산) |
 
 ### 규칙
 
@@ -273,7 +273,7 @@ IProducer / IDropOff                                        (Building)
 ```text
 - 신규 요청과 주기적 재계획(replan)에 각각 별도의 틱당 예산이 있다.
 - 예산을 넘는 요청은 다음 틱으로 밀린다.  ★ 한 틱이 길어지는 것을 막는 장치
-- 독립적인 계산은 ThreadPool에 분산하되, 적용 순서는 고정한다.
+- 독립적인 계산은 `axiontela::JobSystem`에 분산하되, 적용 순서는 고정한다.
 ```
 
 ### MovementSystem

@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.22)
+# 3.28: SDK 가 요구하는 하한이자 FetchContent 의 EXCLUDE_FROM_ALL 지원 버전
+cmake_minimum_required(VERSION 3.28)
 project(RTS)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -42,15 +43,22 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 
 # SFML Root Directory 설정
-set(SFML_DIR "D:/Libs/SFML-3.0.2/lib/cmake/SFML")
+# 로컬 라이브러리 루트 (SFML-3.0.2/, imgui/). 기기마다 드라이브가 달라 캐시 변수로 둔다:
+#   -D RTS_LIBS_DIR=E:/Libs
+set(_rts_libs_default "D:/Libs")
+if(NOT EXISTS "${_rts_libs_default}" AND EXISTS "E:/Libs")
+        set(_rts_libs_default "E:/Libs")
+endif()
+set(RTS_LIBS_DIR "${_rts_libs_default}" CACHE PATH "SFML-3.0.2/ 와 imgui/ 가 있는 폴더")
+set(SFML_DIR "${RTS_LIBS_DIR}/SFML-3.0.2/lib/cmake/SFML")
 set(RTS_TINY_SWORDS_ROOT "${CMAKE_SOURCE_DIR}/Tiny Swords (Free Pack)/Tiny Swords (Free Pack)")
 # Data files (JSON) consumed at runtime by DataRegistry. Resolved via a
 # configured absolute path so the executable finds them regardless of CWD.
 set(RTS_DATA_ROOT "${CMAKE_SOURCE_DIR}/data")
-# Runtime audio assets (sfx/music) loaded by SfmlAudioManager.
+# Runtime audio assets (sfx/music) loaded by SonorytaAudioManager.
 set(RTS_AUDIO_ROOT "${CMAKE_SOURCE_DIR}/assets/audio")
 
-find_package(SFML 3 REQUIRED COMPONENTS System Window Graphics Audio)
+find_package(SFML 3 REQUIRED COMPONENTS System Window Graphics)
 find_package(OpenGL REQUIRED)
 
 configure_file(
@@ -85,10 +93,13 @@ if(MINGW AND NOT RTS_CRT_HEADERS_COMPILE)
         endif()
 endif()
 
+# blackvrice SDK (Axiontela, Sonoryta). 위의 CRT 정의가 SDK 에도 적용되도록 그 뒤에 둔다.
+include(cmake/RtsSdks.cmake)
+
 # =========================
 # ImGui 설정
 # =========================
-set(IMGUI_DIR "D:/Libs/imgui")
+set(IMGUI_DIR "${RTS_LIBS_DIR}/imgui")
 
 add_library(imgui STATIC
         ${IMGUI_DIR}/imgui.cpp
@@ -114,7 +125,6 @@ endif()
 add_executable(RTS
         src/main.cpp
         include/core/thread/ThreadBase.hpp
-        include/core/thread/ThreadPool.hpp
         include/core/di/DIContainer.hpp
         include/core/command/Command.hpp
         include/core/command/LogicCommandBus.hpp
@@ -199,8 +209,8 @@ add_executable(RTS
         src/platform/sfml/SfmlRenderManager.cpp
         include/platform/sfml/SfmlHudOverlay.hpp
         src/platform/sfml/SfmlHudOverlay.cpp
-        include/platform/sfml/SfmlAudioManager.hpp
-        src/platform/sfml/SfmlAudioManager.cpp
+        include/platform/sonoryta/SonorytaAudioManager.hpp
+        src/platform/sonoryta/SonorytaAudioManager.cpp
         include/platform/sfml/SfmlAssetPaths.hpp.in
         include/core/render/RenderContext.hpp
         src/game/login/LoginLogicManager.cpp
@@ -299,7 +309,10 @@ target_link_libraries(RTS PRIVATE
         SFML::System
         SFML::Window
         SFML::Graphics
-        SFML::Audio
+        Axiontela::IO
+        Axiontela::Task
+        Axiontela::Utility
+        Sonoryta::Audio
         OpenGL::GL
         tmxlite
         imgui
@@ -368,6 +381,9 @@ if(BUILD_TESTING)
                 target_link_libraries(${RTS_TEST_TARGET} PRIVATE
                         SFML::System
                         SFML::Window
+                        Axiontela::IO
+                        Axiontela::Task
+                        Axiontela::Utility
                         tmxlite
                 )
         endforeach()
@@ -424,14 +440,14 @@ endif()
 
 add_custom_command(TARGET RTS POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "D:/Libs/SFML-3.0.2/bin"
+        "${RTS_LIBS_DIR}/SFML-3.0.2/bin"
         $<TARGET_FILE_DIR:RTS>
 )
 foreach(RTS_TEST_TARGET IN LISTS RTS_TEST_TARGETS)
         if(TARGET ${RTS_TEST_TARGET})
                 add_custom_command(TARGET ${RTS_TEST_TARGET} POST_BUILD
                         COMMAND ${CMAKE_COMMAND} -E copy_directory
-                        "D:/Libs/SFML-3.0.2/bin"
+                        "${RTS_LIBS_DIR}/SFML-3.0.2/bin"
                         $<TARGET_FILE_DIR:${RTS_TEST_TARGET}>
                 )
         endif()

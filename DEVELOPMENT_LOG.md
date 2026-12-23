@@ -2374,3 +2374,34 @@ GameUIManager::commandBuildingId   삭제 -> 동상
 - 게임 동작은 바뀌지 않았습니다. `8959555` 의 옛 해시 공식을 현재 트리에 넣고 돌리면
   옛 골든 값 셋(0/30/90틱)이 그대로 나옵니다. 달라진 것은 해시 공식뿐입니다.
 - 재기록 뒤 `det_golden_portfolio` 통과.
+
+---
+
+## 2026-12-23 — 범용 기반 코드를 Axiontela · Sonoryta 로 교체
+
+결정과 교체하지 않은 SDK 의 이유는 `docs/adr/0011-blackvrice-sdks.md` 에 있습니다.
+
+```text
+core::thread::ThreadPool              -> axiontela::JobSystem + JobGroup
+SfmlAudioManager (sf::Sound)          -> SonorytaAudioManager (Sonoryta 엔진)
+TypeId 의 FNV-1a 구현, worldHash 상수 -> axiontela Fnv1a (해시 값 동일)
+세이브 · 리플레이 파일 쓰기           -> axiontela::io::writeFileAtomic
+```
+
+SDK 는 `cmake/RtsSdks.cmake` 가 커밋 해시로 고정해 받습니다. SFML · ImGui 경로는
+`RTS_LIBS_DIR` 로 바꿀 수 있습니다(기본 D:/Libs, 없으면 E:/Libs).
+
+### 검증
+
+- worldHash 가 교체 전과 0/30/90/300/600틱에서 동일. CTest 6/6 통과.
+- 오디오: 실제 WASAPI 장치에서 재생 · 음량 · 동시 재생 제한 점검 통과(임시 하네스).
+- `RTS.exe` 실행: 로비, 매치 시작, 선택, 부대 이동, 정상 종료 확인.
+- 이 PC 에서는 창 캡처가 매치 중에도 로비 화면을 돌려줍니다. 렌더 버그가 아닙니다.
+  gdb 로 `window.display()` 에서 멈추고 `glReadPixels` 로 읽어야 실제 화면이 보입니다.
+- SFML 공식 MinGW 바이너리는 UCRT 용이라 CLion 툴체인과 맞지 않습니다(0xC0000139).
+  소스 빌드 절차는 `docs/11-BUILD-AND-RELEASE.md` 에 적었습니다.
+
+### 남은 일
+
+- Sonoryta 는 WAV 만 읽습니다. 효과음은 WAV 로 넣어야 합니다(현재 저장소에 음원 없음).
+- `origin/master`(PR 32)와 통합.

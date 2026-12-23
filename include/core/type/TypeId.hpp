@@ -35,6 +35,8 @@
 #include <optional>
 #include <string_view>
 
+#include <axiontela/utility/Fnv1a.hpp>
+
 namespace rts::core::type {
     class TypeId {
     public:
@@ -83,12 +85,6 @@ namespace rts::core::type {
     // 문자열의 FNV-1a 64. TypeId::stableHash 와 GameWorld::worldHash 가 같은
     // 상수를 쓴다 (offset basis 0xcbf29ce484222325, prime 0x100000001b3).
     // 이 함수를 바꾸면 골든 해시가 전부 바뀝니다 — simVersion 을 올리십시오.
-    constexpr std::uint64_t fnv1a64(const std::string_view s) noexcept {
-        std::uint64_t h = 0xcbf29ce484222325ull;
-        for (const char c : s) {
-            h ^= static_cast<std::uint8_t>(c);
-            h *= 0x100000001b3ull;
-        }
-        return h;
-    }
+    // 구현은 Axiontela 의 동결된 FNV-1a 다.
+    using ::axiontela::fnv1a64;
 }

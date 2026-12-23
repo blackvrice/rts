@@ -23,7 +23,7 @@
 #include "game/lobby/LobbyUIManager.hpp"
 #include "platform/sfml/SfmlRenderManager.hpp"
 #include "platform/sfml/SfmlWindow.hpp"
-#include "platform/sfml/SfmlAudioManager.hpp"
+#include "platform/sonoryta/SonorytaAudioManager.hpp"
 #include "core/command/AudioCommand.hpp"
 #include "core/manager/IAudioManager.hpp"
 #include "core/manager/SceneManager.hpp"
@@ -94,7 +94,7 @@ namespace rts::core {
                 auto &bus = *di.resolve<command::AudioCommandBus>();
                 auto &router = *di.resolve<command::AudioCommandRouter>();
                 return std::static_pointer_cast<manager::IAudioManager>(
-                    std::make_shared<platform::sfml::SfmlAudioManager>(bus, router));
+                    std::make_shared<platform::sonoryta::SonorytaAudioManager>(bus, router));
             }
         );
 

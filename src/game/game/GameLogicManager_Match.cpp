@@ -1,5 +1,7 @@
 #include "GameLogicManagerInternal.hpp"
 
+#include <axiontela/io/FileIo.hpp>
+
 namespace rts::core::manager {
     using namespace glm_detail;
 
@@ -174,19 +176,19 @@ namespace rts::core::manager {
 
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
-        std::ofstream out(path);
-        if (!out) {
-            std::cerr << "[SaveGame] cannot write " << path << "\n";
+        // Written beside the target and renamed, so a crash never leaves a torn save.
+        if (const auto written = axiontela::io::writeFileAtomic(path, doc.dump(2)); !written) {
+            std::cerr << "[SaveGame] cannot write " << path << ": "
+                      << written.error().describe() << "\n";
             return false;
         }
-        out << doc.dump(2);
         std::cout << "[SaveGame] saved to " << path << "\n";
         return true;
     }
 
     bool GameLogicManager::loadGame(const std::string& path) {
         using json = nlohmann::json;
-        std::ifstream in(path);
+        std::ifstream in { std::filesystem::path(path) };
         if (!in) {
             std::cerr << "[LoadGame] cannot open " << path << "\n";
             return false;

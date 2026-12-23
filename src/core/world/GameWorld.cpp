@@ -12,6 +12,8 @@
 #include "core/world/GameWorldGridQuery.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 
+#include <axiontela/utility/Fnv1a.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -230,10 +232,12 @@ namespace rts::core::world {
     std::uint64_t GameWorld::worldHash() const {
         // FNV-1a over quantized, render-independent state. Floats are rounded so
         // visually-identical states hash identically.
-        std::uint64_t h = 0xcbf29ce484222325ull;
+        std::uint64_t h = axiontela::kFnv1a64Offset;
+        // Mixes whole 64-bit words, so axiontela::Fnv1a64 (byte-wise) is not a drop-in:
+        // it would change every recorded hash.
         const auto mix = [&h](const std::uint64_t v) {
             h ^= v;
-            h *= 0x100000001b3ull;
+            h *= axiontela::kFnv1a64Prime;
         };
         const auto mixF = [&mix](const float f) {
             mix(static_cast<std::uint64_t>(std::llround(f)));
