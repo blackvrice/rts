@@ -48,9 +48,16 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        tests/golden/portfolio.json  골든 해시 기준값
        CTest: det_golden_portfolio / det_repeat_run / det_save_load / det_replay_divergence
 
+추가됨 (2026-11-04, 2026-12-23 통합):
+       tests/rts_sim_scenarios.cpp  게임플레이 시나리오 (채집~승리, 세이브/로드, 리플레이, 4인 · 동맹)
+       tests/sim/SimHarness.hpp     시나리오용 하네스. 새 규칙 테스트는 여기에 추가한다
+       CTest: rts_sim_scenarios / data_validate
+
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선
 ```
+
+CTest 는 모두 7개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지
@@ -91,7 +98,7 @@ rts_sim_check --replay <file>                  # 기존 리플레이 재생
 rts_sim_check --ticks 90 --verbose             # 매 틱 해시
 ```
 
-두 타깃은 CMake의 `RTS_SIM_SOURCES` 변수로 같은 소스 목록을 공유합니다 —
+테스트 타깃들은 정적 라이브러리 `rts_sim`(CMake의 `RTS_SIM_SOURCES`)을 함께 링크합니다 —
 소스가 추가될 때 한 곳만 고치면 됩니다.
 
 ### 4.3 CTest 케이스

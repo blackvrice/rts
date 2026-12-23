@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <string>
 
+#include "core/model/PlayerSlot.hpp"
+
 namespace {
     const char* actionKey(const rts::core::model::ActionType action) {
         using A = rts::core::model::ActionType;
@@ -130,7 +132,8 @@ namespace rts::core::viewmodel {
         // id -> 셋 매핑은 data/animations.json 의 unitSpriteSets 가 정한다.
         const std::string unitId { unit->typeId().str() };
         const std::string set = registry.unitSpriteSet(unitId.empty() ? "warrior" : unitId);
-        const std::string team = unit->getTeamId() == model::TeamId::Enemy ? "red" : "blue";
+        // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
+        const std::string team = model::usesBlueSprites(unit->getTeamId()) ? "blue" : "red";
         const std::string base = "unit." + set + "." + team + ".";
         const core::data::SpriteClip* clip = findClipWithFallback(
             registry, base, unit->spriteActionKey(), m_action);

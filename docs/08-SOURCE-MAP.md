@@ -28,6 +28,8 @@ cmake-build-*/    빌드 산출물. 소스가 아님.
 README.md            프로젝트 소개
 AGENTS.md            AI 에이전트가 지켜야 할 규칙
 DEVELOPMENT_LOG.md   개발 이력 (무엇을 왜 바꿨고 어떻게 검증했나)
+GAME_COMPLETION_ROADMAP.md   2026-11 갈래의 티켓 목록과 완료 기록
+assets/LICENSES.md   외부 에셋의 출처와 라이선스. 에셋을 추가하면 한 줄 추가
 CMakeLists.txt       빌드 정의
 ```
 
@@ -40,6 +42,8 @@ CMakeLists.txt       빌드 정의
 | `src/main.cpp` | 애플리케이션 진입점 |
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
+| `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
+| `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
 
@@ -49,7 +53,7 @@ CMakeLists.txt       빌드 정의
 
 | 폴더 | 내용 | 비고 |
 |---|---|---|
-| `app/` | `GameApp`, `SessionContext` | 씬 간 전역 핸드오프 |
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig` | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
 | `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
@@ -58,7 +62,7 @@ CMakeLists.txt       빌드 정의
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
 | `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
-| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `UnitType` | [02](02-ARCHITECTURE.md) 5.3 |
+| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType` | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path` | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
@@ -91,33 +95,28 @@ core/replay/ReplayLog.cpp          9 KB
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
 | `game/` | `GameScene`, `GameLogicManager`, `GameUIManager` |
-| `game/systems/` | `MovementSystem`, `CollisionSystem`, `SelectionSystem`, `ControlGroupSystem` |
+| `game/systems/` | 게임 규칙. 아래 표 |
 
-Phase 1.3 에서 `GameLogicManager.cpp`(105 KB)를 기능별 번역 단위로 쪼갰습니다.
-**클래스는 하나입니다** — 멤버 함수 정의만 나눠 담았습니다.
+`GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`), 고정된 순서로
+시스템을 돌리고(`tick`), 매치 수명주기 · 저장/불러오기 · 리플레이를 맡습니다. **`tick`의 순서를 바꾸면
+게임 규칙이 바뀝니다** — worldHash 도 달라집니다.
 
-```text
-game/game/GameLogicManager.cpp         14 KB  생성자 · update · tick · 피드백
-game/game/GameLogicManager_Ai.cpp      16 KB
-game/game/GameLogicManager_Match.cpp   17 KB  수명주기 · save/load · 도구 진입점
-game/game/GameLogicManager_Combat.cpp  15 KB
-game/game/GameLogicManager_Economy.cpp 10 KB
-game/game/GameLogicManager_Production.cpp 8 KB
-game/game/GameLogicManager_Orders.cpp   7 KB
-game/game/GameLogicManager_Replay.cpp   5 KB
-game/game/GameLogicManager_Construction.cpp 4 KB
-game/game/GameLogicManagerInternal.hpp 12 KB  ⚠️ 공유 인클루드 + 헬퍼.
-                                              GameLogicManager*.cpp 에서만 포함한다.
-                                              공개 API 가 아니라서 include/ 가 아닌 src/ 에 있다.
+| `game/game/systems/` | 역할 |
+|---|---|
+| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼 |
+| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약 |
+| `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
+| `EconomySystem` | 채집 지시 · 재지정, 반납, 매 틱 인구 집계 |
+| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 집결지 |
+| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
+| `AiController` | AI 플레이어 한 명의 빌드오더 · 생산 · 방어 · 공격 |
+| `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
+| `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
+| `MatchSnapshot` | 세이브 JSON 형식 (v5). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
+| `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
-game/game/GameUIManager.cpp            53 KB  ⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역
-game/game/systems/MovementSystem.cpp   38 KB
-game/game/systems/CollisionSystem.cpp  12 KB
-```
-
-**어느 파일을 볼지** — 찾는 기능이 명령 처리라면 `_Orders`, 자원이면 `_Economy`,
-교전·자동획득이면 `_Combat`, 생산 큐면 `_Production`, 건설이면 `_Construction`,
-AI면 `_Ai`, 저장/불러오기/맵 교체면 `_Match`, 리플레이면 `_Replay` 입니다.
+큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 42 KB,
+`GameLogicManager.cpp` 29 KB.
 
 `[목표]` 여기에 `game/scenario/`(승패·트리거), `game/ai/`(프로필 기반 AI),
 `game/editor/`(맵 에디터)가 추가되고, `core/rules/`로 규칙 시스템이 빠져나갑니다
@@ -174,6 +173,17 @@ tests/rts_sim_check.cpp
                · det_replay_divergence
     나중에 워크샵 맵 검증 도구로 재사용된다. -> 10-TESTING 4장
 
+tests/rts_sim_scenarios.cpp
+    게임 규칙 시나리오: 채집 · 생산 · 건설 · 공격 이동으로 승리 · 전투 중 세이브/로드 ·
+    리플레이 재생 · 4인 개인전 · 2대2 동맹. 근접 유닛의 건물 공격 버그는 보고만 한다.
+
+tests/sim/SimHarness.hpp
+    맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
+    월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
+
+tests/data/maps/*.json
+    시나리오 전용 작은 맵. 게임에는 나오지 않는다.
+
 tests/golden/portfolio.json
     커밋된 기준 해시 + simVersion. 리팩터링이 동작을 바꾸지 않았다는 증거다.
 
@@ -204,19 +214,19 @@ external/json/       nlohmann/json 단일 헤더
 | 찾는 것 | 위치 |
 |---|---|
 | 우클릭이 이동 명령이 되는 곳 | `game/game/GameUIManager.cpp` → `LogicCommand` 발행 |
-| 그 명령이 처리되는 곳 | `game/game/GameLogicManager.cpp` → `handle*Command` |
+| 그 명령이 처리되는 곳 | `GameLogicManager::registerCommandHandlers` → 해당 시스템 |
 | 유닛이 실제로 움직이는 곳 | `core/model/Unit.cpp::updateMove` + `systems/MovementSystem.cpp` |
 | A* 경로 탐색 | `core/manager/PathManager.cpp` |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
-| 채집 루프 | `core/model/Unit.cpp::updateGather` + `GameLogicManager` 배달 처리 |
+| 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |
-| 생산 큐 | `core/model/Building.cpp` |
-| 인구/자원 집계 | `GameLogicManager` (팀별 재집계) |
-| 승패 판정 | `GameLogicManager::checkVictoryDefeat` ⚠️ 하드코딩 |
-| AI | `GameLogicManager` 내 `AiBuildOrderState` ⚠️ 하드코딩 |
+| 생산 큐 | `core/model/Building.cpp` + `systems/ProductionSystem.cpp`(스폰 · 집결지) |
+| 인구/자원 집계 | `systems/EconomySystem.cpp` (플레이어별 재집계) |
+| 승패 판정 | `systems/MatchRules.cpp` ⚠️ 규칙이 하나로 고정 |
+| AI | `systems/AiController.cpp` (AI 플레이어마다 하나) ⚠️ 빌드오더 하드코딩 |
 | 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
 | 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
-| 세이브/로드 | `GameWorld::saveGame` / `loadGame` |
+| 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |
 | 스프라이트 키 → 텍스처 | `DataRegistry::sprite` → `UnitViewModel` → `SceneRenderer` |

@@ -7,6 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(CTest)
 
+# Headless-only builds skip the window/render/audio SDKs and the RTS executable so
+# the simulation tests can be configured on any machine (Linux CI, cloud agents).
+# The normal Windows/CLion build leaves this OFF.
+option(RTS_HEADLESS_ONLY "Build only the headless simulation test targets" OFF)
+
 # 동시 컴파일 개수. 이 머신에서는 병렬도를 올리면 코드와 무관한 컴파일러 오류가
 # 간헐적으로 납니다 (docs/11-BUILD-AND-RELEASE.md 9장). 그렇다고 직렬 빌드가 답은
 # 아닙니다 — Ninja 는 증분 빌드이고 **실패한 컴파일 단위는 항상 다시 컴파일되므로**,
@@ -84,6 +89,8 @@ endif()
 # blackvrice SDK. 위의 CRT 정의가 SDK 에도 적용되도록 그 뒤에 둔다.
 include(cmake/RtsSdks.cmake)
 
+if(NOT RTS_HEADLESS_ONLY)
+
 # =========================
 # RTS 실행 파일
 # =========================
@@ -100,6 +107,7 @@ add_executable(RTS
         include/core/thread/AudioThread.hpp
         src/core/thread/AudioThread.cpp
         include/core/app/GameApp.hpp
+        include/core/app/MatchConfig.hpp
         src/core/di/GameApp.cpp
         include/core/ecs/EntityId.hpp
         include/core/ecs/EntityManager.hpp
@@ -117,7 +125,7 @@ add_executable(RTS
         include/platform/win32/Win32FontMetrics.hpp
         src/platform/win32/Win32FontMetrics.cpp
         include/core/model/Vector2D.hpp
-        include/core/Manager/IUIManager.hpp
+        include/core/manager/IUIManager.hpp
         include/core/type/SceneType.hpp
         include/core/factory/UnitFactory.hpp
         include/core/data/CombatTypes.hpp
@@ -126,6 +134,7 @@ add_executable(RTS
         include/core/data/ResourceStaticData.hpp
         include/core/data/SpriteData.hpp
         include/core/data/DataRegistry.hpp
+        include/core/data/TypeIdJson.hpp
         include/core/data/DataPaths.hpp.in
         src/core/data/DataRegistry.cpp
         include/core/factory/BuildingFactory.hpp
@@ -136,13 +145,12 @@ add_executable(RTS
         include/core/command/CommandRouterBase.hpp
         include/core/manager/CameraManager.hpp
         src/core/manager/CameraManager.cpp
-        include/core/Manager/SceneManager.hpp
+        include/core/manager/SceneManager.hpp
         src/core/manager/SceneManager.cpp
         include/core/scene/IScene.hpp
         include/game/game/GameScene.hpp
         src/game/game/GameScene.cpp
         include/game/game/GameLogicManager.hpp
-        src/game/game/GameLogicManagerInternal.hpp
         include/game/game/systems/CollisionSystem.hpp
         src/game/game/systems/CollisionSystem.cpp
         include/game/game/systems/ControlGroupSystem.hpp
@@ -151,6 +159,26 @@ add_executable(RTS
         src/game/game/systems/MovementSystem.cpp
         include/game/game/systems/SelectionSystem.hpp
         src/game/game/systems/SelectionSystem.cpp
+        include/game/game/systems/GameplayQueries.hpp
+        src/game/game/systems/GameplayQueries.cpp
+        include/game/game/systems/EconomySystem.hpp
+        src/game/game/systems/EconomySystem.cpp
+        include/game/game/systems/ProductionSystem.hpp
+        src/game/game/systems/ProductionSystem.cpp
+        include/game/game/systems/ConstructionSystem.hpp
+        src/game/game/systems/ConstructionSystem.cpp
+        include/game/game/systems/CombatSystem.hpp
+        src/game/game/systems/CombatSystem.cpp
+        include/game/game/systems/UnitOrderSystem.hpp
+        src/game/game/systems/UnitOrderSystem.cpp
+        include/game/game/systems/AiController.hpp
+        src/game/game/systems/AiController.cpp
+        include/game/game/systems/MatchRules.hpp
+        src/game/game/systems/MatchRules.cpp
+        include/game/game/systems/FeedbackSystem.hpp
+        src/game/game/systems/FeedbackSystem.cpp
+        include/game/game/systems/MatchSnapshot.hpp
+        src/game/game/systems/MatchSnapshot.cpp
         include/game/game/GameUIManager.hpp
         include/game/login/LoginScene.hpp
         src/game/login/LoginScene.cpp
@@ -195,14 +223,6 @@ add_executable(RTS
         src/game/lobby/LobbyUIManager.cpp
         src/game/game/GameUIManager.cpp
         src/game/game/GameLogicManager.cpp
-        src/game/game/GameLogicManager_Orders.cpp
-        src/game/game/GameLogicManager_Combat.cpp
-        src/game/game/GameLogicManager_Economy.cpp
-        src/game/game/GameLogicManager_Production.cpp
-        src/game/game/GameLogicManager_Construction.cpp
-        src/game/game/GameLogicManager_Match.cpp
-        src/game/game/GameLogicManager_Replay.cpp
-        src/game/game/GameLogicManager_Ai.cpp
         include/core/factory/SceneFacotry.hpp
         include/core/model/Key.hpp
         include/core/model/Event.hpp
@@ -217,6 +237,7 @@ add_executable(RTS
         include/core/model/components/BuildComponent.hpp
         include/core/model/components/GatherComponent.hpp
         include/core/model/PlayerResourceState.hpp
+        include/core/model/PlayerSlot.hpp
         include/core/model/State.hpp
         include/core/model/Data.hpp
         include/core/model/Entity.hpp
@@ -268,6 +289,8 @@ add_executable(RTS
         include/core/manager/IAudioManager.hpp
 )
 
+endif() # NOT RTS_HEADLESS_ONLY (RTS executable sources)
+
 # tmxlite
 add_subdirectory(external/tmxlite/tmxlite)
 
@@ -275,6 +298,7 @@ if(MINGW AND TARGET tmxlite)
         target_compile_definitions(tmxlite PRIVATE __NO_MINGW_LFS)
 endif()
 
+if(TARGET RTS)
 target_include_directories(RTS PRIVATE
         include
         "${CMAKE_BINARY_DIR}/generated"
@@ -297,9 +321,10 @@ target_link_libraries(RTS PRIVATE
         gdi32
         user32
 )
+endif()
 
 if(BUILD_TESTING)
-        # 두 테스트 타깃이 공유하는 시뮬레이션 소스. 한 곳에서만 관리한다.
+        # 모든 헤드리스 테스트 타깃이 공유하는 시뮬레이션 소스. 한 곳에서만 관리한다.
         set(RTS_SIM_SOURCES
                 src/core/data/DataRegistry.cpp
                 src/core/manager/CameraManager.cpp
@@ -324,52 +349,55 @@ if(BUILD_TESTING)
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
                 src/game/game/GameLogicManager.cpp
-                src/game/game/GameLogicManager_Orders.cpp
-                src/game/game/GameLogicManager_Combat.cpp
-                src/game/game/GameLogicManager_Economy.cpp
-                src/game/game/GameLogicManager_Production.cpp
-                src/game/game/GameLogicManager_Construction.cpp
-                src/game/game/GameLogicManager_Match.cpp
-                src/game/game/GameLogicManager_Replay.cpp
-                src/game/game/GameLogicManager_Ai.cpp
                 src/game/game/systems/CollisionSystem.cpp
                 src/game/game/systems/ControlGroupSystem.cpp
                 src/game/game/systems/MovementSystem.cpp
                 src/game/game/systems/SelectionSystem.cpp
+                src/game/game/systems/GameplayQueries.cpp
+                src/game/game/systems/EconomySystem.cpp
+                src/game/game/systems/ProductionSystem.cpp
+                src/game/game/systems/ConstructionSystem.cpp
+                src/game/game/systems/CombatSystem.cpp
+                src/game/game/systems/UnitOrderSystem.cpp
+                src/game/game/systems/AiController.cpp
+                src/game/game/systems/MatchRules.cpp
+                src/game/game/systems/FeedbackSystem.cpp
+                src/game/game/systems/MatchSnapshot.cpp
         )
 
-        # 계약 검사 (그래픽 없는 런타임 계약). docs/10-TESTING.md L2
-        add_executable(rts_headless_smoke
-                tests/rts_headless_smoke.cpp
-                ${RTS_SIM_SOURCES}
+        # Compiled once, linked into each test executable.
+        add_library(rts_sim STATIC ${RTS_SIM_SOURCES})
+        target_include_directories(rts_sim PUBLIC
+                include
+                "${CMAKE_BINARY_DIR}/generated"
+                external/json
         )
+        # Core/game code has no window, render or audio dependency.
+        target_link_libraries(rts_sim PUBLIC
+                Axiontela::IO
+                Axiontela::Task
+                Axiontela::Utility
+                tmxlite
+        )
+
+        # L2 — 런타임 계약 (그래픽 없는 검사). docs/10-TESTING.md
+        add_executable(rts_headless_smoke tests/rts_headless_smoke.cpp)
+        target_link_libraries(rts_headless_smoke PRIVATE rts_sim)
+        add_test(NAME rts_headless_smoke COMMAND rts_headless_smoke)
+
+        # Gameplay scenario tests driven through SimHarness (tests/sim).
+        add_executable(rts_sim_scenarios tests/rts_sim_scenarios.cpp)
+        target_include_directories(rts_sim_scenarios PRIVATE tests)
+        target_compile_definitions(rts_sim_scenarios PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_sim_scenarios PRIVATE rts_sim)
+        add_test(NAME rts_sim_scenarios COMMAND rts_sim_scenarios)
 
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
-        add_executable(rts_sim_check
-                tests/rts_sim_check.cpp
-                ${RTS_SIM_SOURCES}
-        )
-
-        set(RTS_TEST_TARGETS rts_headless_smoke rts_sim_check)
-
-        foreach(RTS_TEST_TARGET IN LISTS RTS_TEST_TARGETS)
-                target_include_directories(${RTS_TEST_TARGET} PRIVATE
-                        include
-                        "${CMAKE_BINARY_DIR}/generated"
-                        external/json
-                )
-                target_link_libraries(${RTS_TEST_TARGET} PRIVATE
-                        Axiontela::IO
-                        Axiontela::Task
-                        Axiontela::Utility
-                        tmxlite
-                )
-        endforeach()
+        add_executable(rts_sim_check tests/rts_sim_check.cpp)
+        target_link_libraries(rts_sim_check PRIVATE rts_sim)
 
         set(RTS_GOLDEN_PORTFOLIO "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/portfolio.json")
-
-        # L2 — 런타임 계약
-        add_test(NAME rts_headless_smoke COMMAND rts_headless_smoke)
 
         # L1 — 데이터 정합성. 시뮬레이션을 돌리지 않고 data/ 만 본다.
         # 레지스트리가 모르는 id 도 등록하게 된 뒤(Phase 1.6c-4/5) 오타가 조용히
@@ -416,40 +444,35 @@ if(MINGW)
         endif()
 endif()
 
+# Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
+# every executable that links them: the game and each headless test.
+set(RTS_RUNTIME_TARGETS)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_sim_check)
+        if(TARGET ${RTS_EXE_TARGET})
+                list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
+        endif()
+endforeach()
+
 get_target_property(RTS_TMXLITE_TYPE tmxlite TYPE)
 if(WIN32 AND RTS_TMXLITE_TYPE STREQUAL "SHARED_LIBRARY")
-        add_custom_command(TARGET RTS POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                $<TARGET_FILE:tmxlite>
-                $<TARGET_FILE_DIR:RTS>
-        )
-        foreach(RTS_TEST_TARGET IN LISTS RTS_TEST_TARGETS)
-                if(TARGET ${RTS_TEST_TARGET})
-                        add_custom_command(TARGET ${RTS_TEST_TARGET} POST_BUILD
-                                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                                $<TARGET_FILE:tmxlite>
-                                $<TARGET_FILE_DIR:${RTS_TEST_TARGET}>
-                        )
-                endif()
+        foreach(RTS_EXE_TARGET ${RTS_RUNTIME_TARGETS})
+                add_custom_command(TARGET ${RTS_EXE_TARGET} POST_BUILD
+                        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        $<TARGET_FILE:tmxlite>
+                        $<TARGET_FILE_DIR:${RTS_EXE_TARGET}>
+                )
         endforeach()
 endif()
 
 if(MINGW)
         foreach(RTS_RUNTIME_DLL libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
                 if(EXISTS "${RTS_MINGW_RUNTIME_DIR}/${RTS_RUNTIME_DLL}")
-                        add_custom_command(TARGET RTS POST_BUILD
-                                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                                "${RTS_MINGW_RUNTIME_DIR}/${RTS_RUNTIME_DLL}"
-                                $<TARGET_FILE_DIR:RTS>
-                        )
-                        foreach(RTS_TEST_TARGET IN LISTS RTS_TEST_TARGETS)
-                                if(TARGET ${RTS_TEST_TARGET})
-                                        add_custom_command(TARGET ${RTS_TEST_TARGET} POST_BUILD
-                                                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                                                "${RTS_MINGW_RUNTIME_DIR}/${RTS_RUNTIME_DLL}"
-                                                $<TARGET_FILE_DIR:${RTS_TEST_TARGET}>
-                                        )
-                                endif()
+                        foreach(RTS_EXE_TARGET ${RTS_RUNTIME_TARGETS})
+                                add_custom_command(TARGET ${RTS_EXE_TARGET} POST_BUILD
+                                        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                                        "${RTS_MINGW_RUNTIME_DIR}/${RTS_RUNTIME_DLL}"
+                                        $<TARGET_FILE_DIR:${RTS_EXE_TARGET}>
+                                )
                         endforeach()
                 endif()
         endforeach()

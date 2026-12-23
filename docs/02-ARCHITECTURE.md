@@ -197,7 +197,7 @@ loop:
 ```
 
 2번은 **이미 코드 안에 부분적으로 존재하는 패턴**입니다.
-`GameLogicManager::PendingSpawn`이 "순회 중 스폰하면 컨테이너가 무효화되므로
+`ProductionSystem::PendingSpawn`이 "순회 중 스폰하면 컨테이너가 무효화되므로
 버퍼에 쌓았다가 나중에 flush"하고 있습니다. 그것을 전투·경제로 일반화하는 것입니다.
 
 ### 5.3 GameWorld — 시뮬레이션 상태의 단일 소유자
@@ -428,10 +428,10 @@ LoginScene -> LobbyScene -> GameScene
 | # | 문제 | 근거 | 영향 |
 |---|---|---|---|
 | A1 | 타입이 C++ enum | `enum class UnitType { Marine, Warrior, Archer, Worker }` | 맵/데이터가 새 타입을 추가할 수 없음 |
-| A2 | 맵 스키마가 2인 고정 | `MapData`의 `playerGold`/`enemyGold`, `m_lastResourceLog[3]` | 3인 이상·팀 구성 불가 |
+| A2 | 맵이 팀 · 색 · 조작 주체를 정의하지 못함 | 슬롯(`PlayerSlot`)과 동맹은 있으나 `MatchConfig`에서만 정한다. 맵은 번호와 시작 자원만 준다 | 맵별 팀 구성 불가 |
 | A3 | 지형 레이어 미배선 | `TileMapSoA`는 선언만, 로더가 안 채움. `TileStaticData`는 죽은 스텁 | 맵이 지형을 정의 못 함 |
-| A4 | 승패·AI 하드코딩 | `checkVictoryDefeat()`, `findTownHall()`, `AiBuildOrderState` | 맵별 목표 불가 |
-| A5 | 규칙이 한 파일에 | `GameLogicManager.cpp` 105 KB | 트리거 훅을 끼울 경계가 없음 |
+| A4 | 승패·AI 하드코딩 | `MatchRules`, `AiController`의 빌드오더 상태 | 맵별 목표 불가 |
+| A5 | ~~규칙이 한 파일에~~ | 해결: `game/game/systems/` 로 분리 ([ADR-0013](adr/0013-merge-diverged-lines.md)). 2단계 틱은 남음 | — |
 | A6 | 모델이 God 객체 | 5.4절 | 능력이 타입에 고정됨. A1과 같은 뿌리 |
 | A7 | float 잔재 | 충돌 push, 사거리, 추격, 투사체 | 기기 간 재현성 없음 ([03](03-DETERMINISM.md)) |
 

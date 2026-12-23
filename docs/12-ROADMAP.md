@@ -362,6 +362,9 @@ divergence 를 냅니다 — 구현을 건드리면 그 단언이 먼저 깨집�
 Phase 1.3에서 구현 파일을 기계적으로 쪼개 두었고 1.5에서 컴포넌트가 나왔으므로,
 여기서는 **그 경계를 진짜 클래스로 승격**하는 작업이 됩니다.
 
+> 2026-12-23: 시스템 분리는 `origin/master` 통합으로 끝났습니다(위치는 `game/game/systems/`, ADR-0013).
+> 남은 것은 `GameLogicManager.cpp`(29 KB) 축소, 인터페이스 분할, 아래 (a) 와 (b), `game/scenario/` 입니다.
+
 ```text
 목표:
   core/rules/
@@ -539,6 +542,7 @@ Phase 1.3에서 구현 파일을 기계적으로 쪼개 두었고 1.5에서 컴�
 A. [Phase 1.0] LogicCommand에 executeAtTick 추가 + 스케줄 큐            ADR-0009
 B. [프레젠테이션] ViewModel 틱 간 보간         -> 2026-09-21 완료 (유닛 · 투사체)
 C. [프레젠테이션] 리플레이 simVersion 기록                -> 2026-09-21 완료
+D. [통합] origin/master 와 합치기 (ADR-0013, ★ simVersion 3)  -> 2026-12-23 완료
 ```
 
 B와 C는 시뮬레이션을 건드리지 않으므로 골든 해시가 바뀌지 않습니다.

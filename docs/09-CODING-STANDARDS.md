@@ -166,11 +166,13 @@ if (m_attackPhase == AttackPhase::PreCast) { cancelSwing(); }
 80 KB 넘음   분할한다. 새 기능을 추가하기 전에 먼저 쪼갠다.
 ```
 
-현재 위반: `GameLogicManager.cpp`(105 KB), `GameUIManager.cpp`(54 KB), `Unit.cpp`(45 KB).
+현재 40 KB 초과: `GameUIManager.cpp`(55 KB), `Unit.cpp`(46 KB), `MovementSystem.cpp`(42 KB).
 
 ### 기계적 분할
 
 클래스를 쪼개기 어렵다면 **구현 파일만** 나눌 수 있습니다.
+
+아래는 2026-09 에 한 예입니다. 지금은 시스템 클래스로 분리되었습니다([08](08-SOURCE-MAP.md) 4장).
 
 ```text
 GameLogicManager.cpp

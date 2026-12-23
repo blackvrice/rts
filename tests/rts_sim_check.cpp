@@ -30,6 +30,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/app/MatchConfig.hpp"
 #include "core/command/CommandRouterBase.hpp"
 #include "core/command/LogicCommandBus.hpp"
 #include "core/data/DataPaths.hpp"
@@ -137,6 +138,7 @@ struct RunOptions {
     bool        record { false };       // tick 0부터 명령 스트림을 기록한다
     std::string recordSavePath;         // 기록을 저장할 경로 (record일 때)
     bool        captureEntities { true };
+    bool        passiveAi { false };    // 적 AI 가 공격하지 않는 규칙으로 돌린다
 };
 
 void recordSample(RunResult& result,
@@ -157,10 +159,16 @@ RunResult runOnce(const RunOptions& opts) {
 
     RunResult result;
 
+    // 도구는 AppData 에 리플레이를 자동 저장하지 않는다. 기록은 --replay-roundtrip 이
+    // startRecording() 으로 직접 켠다.
+    rts::core::app::MatchConfig config;
+    config.recordReplay = false;
+    config.enemyAiPassive = opts.passiveAi;
+
     rts::core::command::LogicCommandBus   bus;
     rts::core::command::LogicCommandRouter router;
     auto world = std::make_unique<rts::core::world::GameWorld>();
-    auto logic = std::make_unique<rts::core::manager::GameLogicManager>(bus, router, *world);
+    auto logic = std::make_unique<rts::core::manager::GameLogicManager>(bus, router, *world, config);
 
     if (!opts.replayPath.empty()) {
         logic->playReplay(opts.replayPath);
@@ -194,7 +202,7 @@ RunResult runOnce(const RunOptions& opts) {
             // "스냅샷이 완전한가"가 아니라 "남아 있던 상태가 도왔는가"를 재는 셈이 된다.
             logic.reset();
             world = std::make_unique<rts::core::world::GameWorld>();
-            logic = std::make_unique<rts::core::manager::GameLogicManager>(bus, router, *world);
+            logic = std::make_unique<rts::core::manager::GameLogicManager>(bus, router, *world, config);
             if (!logic->loadMatchFrom(opts.savePath)) {
                 std::cerr << "[rts_sim_check] load failed: " << opts.savePath << '\n';
                 result.ok = false;
@@ -350,6 +358,7 @@ struct Args {
     Tick        saveAt { 0 };
     std::string replayPath;
     bool        replayRoundtrip { false };
+    bool        passiveAi { false };
     bool        verbose { false };
     bool        validateData { false };
     std::string dataDir;
@@ -367,6 +376,7 @@ void usage() {
         "  --save-at K          K틱에서 저장 -> 새 월드에 로드 -> 이어서 실행\n"
         "  --replay <file>      리플레이를 재생하고 divergence를 검사한다\n"
         "  --replay-roundtrip   기록 -> 저장 -> 재생 -> 해시 비교를 한 번에 수행한다\n"
+        "  --passive-ai         적 AI 가 공격하지 않는 규칙으로 돌린다 (기본: 공격함)\n"
         "  --verbose            매 틱 해시를 출력한다\n"
         "  --validate-data [dir]  데이터 디렉터리의 타입 정의를 검사한다 (시뮬레이션 미실행)\n";
 }
@@ -404,6 +414,7 @@ std::optional<Args> parseArgs(const int argc, char** argv) {
         else if (a == "--save-at")   args.saveAt     = static_cast<Tick>(std::stoull(next("--save-at")));
         else if (a == "--replay")    args.replayPath = next("--replay");
         else if (a == "--replay-roundtrip") args.replayRoundtrip = true;
+        else if (a == "--passive-ai") args.passiveAi = true;
         else if (a == "--verbose")   args.verbose    = true;
         else if (a == "--validate-data") {
             args.validateData = true;
@@ -548,6 +559,7 @@ int main(int argc, char** argv) {
     RunOptions opts;
     opts.mapPath    = args.mapPath;
     opts.ticks      = args.ticks;
+    opts.passiveAi  = args.passiveAi;
     opts.saveAtTick = args.saveAt;
     opts.savePath   = tempPath("rts_sim_check_save.json");
     opts.replayPath = args.replayPath;

@@ -64,7 +64,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 
 # 빌드
 & $cmake --build cmake-build-debug --target RTS -- -j 4
-& $cmake --build cmake-build-debug --target RTS rts_headless_smoke -- -j 4
+& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_sim_check -- -j 4
 
 # 테스트
 & $ctest --test-dir cmake-build-debug --output-on-failure
@@ -82,8 +82,16 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | 타깃 | 산출물 | 용도 |
 |---|---|---|
 | `RTS` | `RTS.exe` | 게임 |
+| `rts_sim` | 정적 라이브러리 | 플랫폼과 무관한 시뮬레이션 코드. 아래 테스트가 함께 쓴다 |
 | `rts_headless_smoke` | 테스트 실행 파일 | CTest. 그래픽 없이 런타임 계약 검사 |
+| `rts_sim_scenarios` | 테스트 실행 파일 | CTest. 게임플레이 시나리오 |
+| `rts_sim_check` | 테스트 실행 파일 | CTest. 결정론 회귀 · 골든 해시 |
 | `[목표]` `rts_unit_tests` | 테스트 실행 파일 | L1 단위 테스트 ([10](10-TESTING.md)) |
+
+`-DRTS_HEADLESS_ONLY=ON` 으로 구성하면 `RTS` 와 창 · 렌더 · 오디오 SDK 를 빼고 테스트만 빌드합니다.
+규칙만 고칠 때 훨씬 빠릅니다. `external/tmxlite` 서브모듈은 받아 두어야 합니다.
+
+개발용 환경 변수: `RTS_PASSIVE_AI=1`(적이 공격하지 않음), `RTS_MAP=<경로>`(시작 맵).
 
 ---
 

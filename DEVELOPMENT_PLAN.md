@@ -5,6 +5,9 @@
 > 아래 2.1 / 2.2 절은 각각 2026-06-12 / 2026-06-26 시점의 스냅샷이며 **이력으로 보존**합니다.
 > 현재 유효한 우선순위는 1장과 2.3절을 보십시오. Phase 0~ 이하의 Epic/Feature 분할은 이미 구현된
 > 기능의 설계 근거로 계속 참조 가치가 있으므로 그대로 둡니다.
+>
+> **2026-11-04 안내:** 현재 기준 개발 계획은 [`GAME_COMPLETION_ROADMAP.md`](GAME_COMPLETION_ROADMAP.md)(완성형 싱글플레이 RTS v1.0, 포트폴리오 마감 제외)이다.
+> 이 문서는 Phase 0~8 구현 이력과 세부 근거로 유지한다.
 
 > 본 문서는 `RTS_GAME_BLUEPRINT.md` 아키텍처를 기준으로 RTS 게임 개발 로드맵을 실제 개발 티켓 단위까지 세분화한 문서입니다.  
 > 각 항목은 GitHub Issue, GitHub Project, Notion, Jira 등에 바로 옮길 수 있도록 **Epic → Feature → Task → 완료 기준** 형태로 구성합니다.

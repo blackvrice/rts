@@ -7,6 +7,7 @@
 
 #include "core/command/UICommandBus.hpp"
 #include "core/data/DataRegistry.hpp"
+#include "core/model/PlayerSlot.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "platform/interforyta/SceneRenderer.hpp"
 
@@ -58,7 +59,8 @@ namespace rts::platform::interforyta {
                                      std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
             }
             if (portrait.buildingTypeId >= 0) {
-                const std::string color = portrait.team == 2 ? "Red" : "Blue";  // TeamId::Enemy == 2
+                // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
+                const std::string color = core::model::usesBlueSprites(portrait.team) ? "Blue" : "Red";
                 // BuildingType 0 is the town hall; the others share a house.
                 const char* file = portrait.buildingTypeId == 0 ? "Castle.png" : "House1.png";
                 return textures.load("Buildings/" + color + " Buildings/" + file);

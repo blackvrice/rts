@@ -32,6 +32,12 @@ FetchContent_Declare(sonoryta
 # 순서가 중요하다: Sonoryta 는 Axiontela::Base 타깃이 이미 있으면 그것을 그대로 쓴다.
 # 먼저 만들지 않으면 잠금 파일의 MSVC 패키지를 받으려 한다.
 FetchContent_MakeAvailable(axiontela)
+
+# 시뮬레이션 테스트만 빌드할 때는 여기까지면 충분하다. 나머지는 창 · 렌더 · 오디오 SDK 다.
+if(RTS_HEADLESS_ONLY)
+        return()
+endif()
+
 FetchContent_MakeAvailable(sonoryta)
 
 # ── 창 · 렌더 · UI (docs/adr/0012-interforyta-renderer.md) ──

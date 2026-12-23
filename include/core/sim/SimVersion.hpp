@@ -26,7 +26,9 @@ namespace rts::core::sim {
     //       docs/03-DETERMINISM.md 6장.
     //   v2 (2026-09-21) worldHash 와 세이브 파일의 타입 식별자를 enum 인덱스에서
     //                    문자열 id 의 안정 해시로 바꿨다 (Phase 1.6c).
-    inline constexpr std::uint32_t kSimVersion = 2;
+    //   v3 (2026-12-23) 두 갈래로 나뉜 개발을 합쳤다 (ADR-0013). worldHash 에 플레이어
+    //                    슬롯이 들어가고, 적 AI 가 기본으로 공격한다.
+    inline constexpr std::uint32_t kSimVersion = 3;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

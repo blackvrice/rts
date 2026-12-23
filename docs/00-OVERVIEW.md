@@ -76,7 +76,7 @@ Steam에 출시 가능한 RTS를 만듭니다. 단순히 "게임 하나"가 아�
 | 스크립팅 | Lua 5.4 | **계획** — `external/lua` 예정 ([05](05-SCRIPTING.md)) |
 | 맵 컨테이너 | miniz (ZIP) | **계획** — `external/miniz` 예정 ([04](04-MAP-FORMAT.md)) |
 | 아트 | [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) (Pixel Frog) | |
-| 테스트 | CTest + `rts_headless_smoke` | ([10](10-TESTING.md)) |
+| 테스트 | CTest 7개 (계약 · 시나리오 · 결정론) | ([10](10-TESTING.md)) |
 
 ---
 
@@ -88,7 +88,7 @@ Steam에 출시 가능한 RTS를 만듭니다. 단순히 "게임 하나"가 아�
 미니맵, 명령 카드 HUD, JSON/TMX 맵 로딩, Save/Load, 리플레이 기록/재생, WorldHash
 divergence 검출이 런타임에서 돌아갑니다.
 
-검증: CTest `rts_headless_smoke` 1/1 통과 + `RTS.exe` 실행 유지 (2026-08-31 기준).
+검증: CTest 7개 통과 + `RTS.exe` 실행 유지 (2026-12-23 기준).
 
 ### 요구사항 대비 격차
 
@@ -98,8 +98,8 @@ divergence 검출이 런타임에서 돌아갑니다.
 | 맵이 자원을 정의 | 위치는 정의 가능, 잔량은 룰셋 기본값 고정 | 인스턴스 속성 없음 |
 | 맵이 유닛을 정의 | 기존 타입의 배치만. 타입 자체는 C++ enum. | **새 타입 추가 불가** |
 | 맵이 트리거를 정의 | 없음 | 미구현 |
-| 맵이 플레이어를 정의 | `player`/`enemy` 2인 고정 | 슬롯 개념 없음 |
-| 맵이 승패를 정의 | `checkVictoryDefeat()` 하드코딩 | 미구현 |
+| 맵이 플레이어를 정의 | 플레이어 번호와 시작 자원만 (인원 제한 없음) | 팀 · 색 · 조작 주체는 맵이 못 정함 |
+| 맵이 승패를 정의 | `MatchRules` 하드코딩 | 미구현 |
 
 격차를 메우는 순서는 [12. 로드맵](12-ROADMAP.md)에 있습니다.
 

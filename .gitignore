@@ -19,11 +19,14 @@ Testing/
 compile_commands.json
 
 # ── 빌드 로그 / 스크래치 (저장소에 커밋되어 있던 것들) ────────────────────────
-build_log.txt
-cmake_log.txt
+*_log.txt
 cmake_version.txt
 compile_out.txt
-scratch_test.cpp
+scratch_*.cpp
+
+# 압축 푼 폴더가 추적 대상이고, 원본 압축 파일은 아니다
+*.zip
+__MACOSX/
 
 # ── IDE ──────────────────────────────────────────────────────────────────────
 .idea/

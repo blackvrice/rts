@@ -7,10 +7,13 @@
 #include <string>
 #include <string_view>
 
+#include "core/model/PlayerSlot.hpp"
+
 namespace {
     // 건물의 문자열 id 로 스프라이트 키를 만든다. enum 비교가 있던 자리다.
     std::string buildingSpriteKey(const std::string_view buildingId, int teamId) {
-        const std::string team = teamId == rts::core::model::TeamId::Enemy ? "red" : "blue";
+        // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
+        const std::string team = rts::core::model::usesBlueSprites(teamId) ? "blue" : "red";
         const std::string id { buildingId.empty() ? std::string_view { "barracks" } : buildingId };
         return "building." + id + "." + team;
     }
