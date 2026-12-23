@@ -2,13 +2,13 @@
   "_comment": "리팩터링 회귀 기준값. 갱신 규칙은 tests/golden/README.md 참조.",
   "map": "<default>",
   "ticks": 90,
-  "simVersion": 1,
-  "recordedAt": "2026-09-21",
-  "recordedBy": "8959555",
+  "simVersion": 2,
+  "recordedAt": "2026-12-23",
+  "recordedBy": "b63e012",
   "note": "의도적으로 게임을 바꾼 커밋에서만 갱신한다. 리팩터링 커밋에서는 절대 갱신하지 않는다.",
   "hashes": {
-    "0": "0x5b98b1f4e4193d5e",
-    "30": "0xb58092c78dfe22be",
-    "90": "0xdd05c543ffdd704a"
+    "0": "0xea13ec2cfad90061",
+    "30": "0xbb039bf60eeb1acd",
+    "90": "0x7527f36572bf2e81"
   }
 }
