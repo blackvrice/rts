@@ -104,13 +104,26 @@ namespace rts::core::manager::queries {
         return best;
     }
 
-    std::shared_ptr<model::Building> findBuilding(
-        const world::GameWorld& world, const int teamId, const model::BuildingType type,
-        const bool requireComplete) {
+    std::shared_ptr<model::Building> findMainBuilding(
+        const world::GameWorld& world, const int teamId) {
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (building &&
-                building->buildingType() == type &&
+                building->isMainBuilding() &&
+                building->getTeamId() == teamId &&
+                building->getAction() != model::ActionType::Dead) {
+                return building;
+            }
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<model::Building> findArmyProducer(
+        const world::GameWorld& world, const int teamId, const bool requireComplete) {
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building &&
+                building->producesArmy() &&
                 building->getTeamId() == teamId &&
                 building->getAction() != model::ActionType::Dead &&
                 (!requireComplete || building->isComplete())) {
@@ -120,12 +133,12 @@ namespace rts::core::manager::queries {
         return nullptr;
     }
 
-    std::shared_ptr<model::Building> findFirstEnemyBuilding(
-        const world::GameWorld& world, const int playerId, const model::BuildingType type) {
+    std::shared_ptr<model::Building> findFirstEnemyMainBuilding(
+        const world::GameWorld& world, const int playerId) {
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (building &&
-                building->buildingType() == type &&
+                building->isMainBuilding() &&
                 world.areEnemies(playerId, building->getTeamId()) &&
                 building->getAction() != model::ActionType::Dead) {
                 return building;
@@ -134,12 +147,12 @@ namespace rts::core::manager::queries {
         return nullptr;
     }
 
-    int countBuildings(const world::GameWorld& world, const int teamId, const model::BuildingType type) {
+    int countMainBuildings(const world::GameWorld& world, const int teamId) {
         int count = 0;
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (building &&
-                building->buildingType() == type &&
+                building->isMainBuilding() &&
                 building->getTeamId() == teamId &&
                 building->getAction() != model::ActionType::Dead) {
                 ++count;
@@ -178,10 +191,10 @@ namespace rts::core::manager::queries {
         return nullptr;
     }
 
-    std::shared_ptr<model::Unit> firstSelectedWorker(const SelectionSystem::SelectedList& selected) {
+    std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected) {
         for (const auto& weak : selected) {
             if (auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
-                unit && unit->isWorker() && unit->getAction() != model::ActionType::Dead) {
+                unit && unit->canBuild() && unit->getAction() != model::ActionType::Dead) {
                 return unit;
             }
         }

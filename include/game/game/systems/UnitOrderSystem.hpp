@@ -55,11 +55,11 @@ namespace rts::core::manager {
         void queueMoveOrderForSelected(world::GameWorld& world,
                                        const SelectionSystem::SelectedList& selected,
                                        const model::Vector2D& target);
-        // Appends one order to every selected unit's queue (workersOnly skips
-        // non-workers, e.g. for Gather), starting it immediately if the unit is idle.
+        // Appends one order to every selected unit's queue (gatherersOnly skips
+        // units that cannot gather), starting it immediately if the unit is idle.
         void enqueueOrderForSelected(world::GameWorld& world,
                                      const SelectionSystem::SelectedList& selected,
-                                     const model::UnitOrder& order, bool workersOnly);
+                                     const model::UnitOrder& order, bool gatherersOnly);
         void issueNextQueuedOrder(world::GameWorld& world, model::Unit& unit);
 
         MovementSystem& m_movement;

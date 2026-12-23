@@ -21,7 +21,9 @@ namespace rts::core::manager::snapshot {
     //     ("entityManager"), in-flight "projectiles", unit path waypoints.
     //     GameLogicManager adds "movement" (queued path requests) and
     //     "production" (spawns waiting for room).
-    inline constexpr int kSaveVersion = 4;
+    // v5: unit/building/resource types are string ids ("warrior") instead of enum
+    //     indices. Integer types from v4 and older still load.
+    inline constexpr int kSaveVersion = 5;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

@@ -1,0 +1,39 @@
+# 결정 기록 (Architecture Decision Records)
+
+되돌리기 어렵거나, 나중에 "왜 이렇게 했지?"를 묻게 될 결정을 기록합니다.
+
+## 규칙
+
+```text
+1. 기존 ADR을 수정하지 않는다. 결정이 바뀌면 새 ADR을 쓰고 기존 것을 Superseded로 표시한다.
+2. 번호는 순차. 한 번 부여하면 재사용하지 않는다.
+3. 짧게 쓴다. 맥락 / 결정 / 근거 / 결과 / 대안. 한 페이지를 넘기지 않는다.
+4. "무엇을 포기했는가"를 반드시 적는다. 그게 나중에 가장 필요한 정보다.
+```
+
+## 상태
+
+| 상태 | 뜻 |
+|---|---|
+| `Accepted` | 현재 유효 |
+| `Superseded by NNNN` | 다른 결정으로 대체됨 |
+| `Deprecated` | 더 이상 해당 없음 (대체 없이) |
+| `Proposed` | 검토 중 |
+
+## 목록
+
+| # | 제목 | 상태 | 날짜 |
+|---|---|---|---|
+| [0001](0001-map-package-format.md) | 맵을 자체 `.rtsmap` 패키지로 배포한다 | Accepted | 2026-09-21 |
+| [0002](0002-lua-triggers.md) | 트리거를 샌드박스된 Lua로 구현한다 | Accepted | 2026-09-21 |
+| [0003](0003-composition-not-ecs.md) | 조합은 쓰되 전면 ECS로 가지 않는다 | Accepted | 2026-09-21 |
+| [0004](0004-typeid-over-enum.md) | 타입을 enum 대신 문자열 id 핸들로 표현한다 | Accepted | 2026-09-21 |
+| [0005](0005-safety-net-first.md) | 리팩터링 전에 결정론 하네스를 먼저 만든다 | Accepted | 2026-09-21 |
+| [0006](0006-determinism-scope.md) | 1차 출시에서 기기 간 bit-determinism을 주장하지 않는다 | Accepted | 2026-09-21 |
+| [0007](0007-editor-in-game.md) | 맵 에디터를 게임 실행 파일에 내장한다 | Accepted | 2026-09-21 |
+| [0008](0008-two-phase-tick.md) | 틱을 의도 수집 / 일괄 적용 2단계로 나눈다 | Accepted | 2026-09-21 |
+| [0009](0009-command-execution-tick.md) | 명령에 실행 틱을 명시하고 스케줄 큐로 적용한다 | Accepted | 2026-09-21 |
+| [0010](0010-pathfinding-strategy.md) | 계층적 A* + 그룹 경로 공유. 플로우 필드 미채택 | Accepted | 2026-09-21 |
+| [0011](0011-blackvrice-sdks.md) | 범용 기반 코드를 blackvrice SDK 로 교체 (Axiontela · Sonoryta) | Accepted | 2026-12-23 |
+| [0012](0012-interforyta-renderer.md) | SFML 과 Dear ImGui 를 Interforyta(GraphicsUI) 로 교체 | Accepted | 2026-12-23 |
+| [0013](0013-merge-diverged-lines.md) | 갈라진 두 개발 갈래를 하나로 합친다 | Accepted | 2026-12-23 |

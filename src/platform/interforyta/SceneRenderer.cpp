@@ -1,0 +1,453 @@
+#include "platform/interforyta/SceneRenderer.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <numbers>
+#include <span>
+#include <string_view>
+
+#include <graphoryta/Shader.hpp>
+
+#include "core/data/DataRegistry.hpp"
+#include "core/render/RenderCommand.hpp"
+#include "platform/interforyta/GpuContext.hpp"
+
+namespace rts::platform::interforyta {
+    namespace {
+        constexpr int kWorldTileSize = 64;
+        // Fallback used only when data/animations.json lacks "world.tileset".
+        constexpr const char* kWorldTilesetPath = "Terrain/Tileset/Tilemap_color1.png";
+        // Graphoryta gives each command list 256 descriptors and every texture switch
+        // uses one, so a frame with more switches is split over several lists.
+        constexpr int kMaxBindsPerList = 250;
+
+        constexpr std::string_view kShader = R"(
+struct VertexInput { float2 position : POSITION; float2 uv : TEXCOORD; float4 color : COLOR; };
+struct VertexOutput { float4 position : SV_Position; float2 uv : TEXCOORD; float4 color : COLOR; };
+Texture2D image : register(t0);
+SamplerState nearest : register(s0);
+VertexOutput VS(VertexInput input) {
+    VertexOutput output;
+    output.position = float4(input.position, 0.0, 1.0);
+    output.uv = input.uv;
+    output.color = input.color;
+    return output;
+}
+float4 PS(VertexOutput input) : SV_Target0 {
+    return input.uv.x < 0.0 ? input.color : image.SampleLevel(nearest, input.uv, 0.0) * input.color;
+}
+)";
+
+        constexpr std::uint32_t pack(const std::uint32_t r, const std::uint32_t g, const std::uint32_t b,
+                                     const std::uint32_t a) {
+            return r | (g << 8) | (b << 16) | (a << 24);
+        }
+
+        // DrawRect/DrawFog use 0xRRGGBBAA, DrawCircle uses 0xAARRGGBB.
+        constexpr std::uint32_t fromRgba(const std::uint32_t c) {
+            return pack(c >> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        }
+        constexpr std::uint32_t fromArgb(const std::uint32_t c) {
+            return pack((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, c >> 24);
+        }
+
+        float animationSeconds() {
+            static const auto start = std::chrono::steady_clock::now();
+            return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+        }
+
+        graphoryta::GraphicsPipelineDesc pipelineDescription() {
+            using namespace graphoryta;
+            GraphicsPipelineDesc desc;
+            desc.vertex = require(compileHlsl(kShader, "VS", ShaderStage::Vertex), "Compile world vertex shader");
+            desc.fragment = require(compileHlsl(kShader, "PS", ShaderStage::Fragment), "Compile world pixel shader");
+            desc.vertexLayout.buffers = {{0, 20, VertexInputRate::Vertex}};
+            desc.vertexLayout.attributes = {
+                {"POSITION", 0, VertexFormat::Float2, 0, 0},
+                {"TEXCOORD", 0, VertexFormat::Float2, 0, 8},
+                {"COLOR", 0, VertexFormat::UNorm8x4, 0, 16},
+            };
+            desc.bindingLayout.entries = {{BindingType::Texture2D, 0, 1, 0, ShaderVisibility::Fragment}};
+            StaticSampler nearest;
+            nearest.filter = SamplerFilter::Point;
+            nearest.mipFilter = SamplerMipFilter::Nearest;
+            desc.bindingLayout.samplers = {nearest};
+            return desc;
+        }
+
+        graphoryta::BlendState blend(const graphoryta::BlendFactor source, const graphoryta::BlendFactor destination,
+                                     const graphoryta::BlendFactor sourceAlpha) {
+            graphoryta::ColorBlendAttachment attachment;
+            attachment.enabled = true;
+            attachment.srcColor = source;
+            attachment.dstColor = destination;
+            attachment.srcAlpha = sourceAlpha;
+            attachment.dstAlpha = graphoryta::BlendFactor::InvSrcAlpha;
+            return {false, {attachment}};
+        }
+    }
+
+    SceneRenderer::SceneRenderer(GpuContext& gpu, TextureStore& textures)
+        : m_gpu(gpu), m_textures(textures) {
+        static_assert(sizeof(Vertex) == 20);
+        using graphoryta::BlendFactor;
+        auto desc = pipelineDescription();
+        desc.blendState = blend(BlendFactor::SrcAlpha, BlendFactor::InvSrcAlpha, BlendFactor::One);
+        m_alphaPipeline = require(gpu.device().createGraphicsPipeline(desc), "Create world pipeline");
+        // Fog reveal: scales what is already there by (1 - source alpha).
+        desc.blendState = blend(BlendFactor::Zero, BlendFactor::InvSrcAlpha, BlendFactor::Zero);
+        m_erasePipeline = require(gpu.device().createGraphicsPipeline(desc), "Create fog reveal pipeline");
+    }
+
+    void SceneRenderer::createTargets(const int width, const int height) {
+        if (m_world) {
+            require(m_gpu.device().queue().waitIdle(), "Wait before resizing world target");
+            require(m_gpu.ui().unregisterExternalImage(m_worldImage), "Release world image");
+            require(m_gpu.ui().unregisterExternalImage(m_fogImage), "Release fog image");
+        }
+        graphoryta::TextureDesc desc;
+        desc.width = static_cast<std::uint32_t>(width);
+        desc.height = static_cast<std::uint32_t>(height);
+        desc.renderTarget = true;
+        m_world = require(m_gpu.device().createTexture(desc), "Create world target");
+        m_fog = require(m_gpu.device().createTexture(desc), "Create fog target");
+        m_worldImage = require(m_gpu.ui().registerExternalImage(m_world), "Register world image");
+        m_fogImage = require(m_gpu.ui().registerExternalImage(m_fog), "Register fog image");
+        m_width = width;
+        m_height = height;
+    }
+
+    void SceneRenderer::begin(const int width, const int height, const core::model::Vector2D& camera) {
+        if (width != m_width || height != m_height) {
+            createTargets(width, height);
+        }
+        m_origin = camera;
+        m_vertices.clear();
+        m_batches.clear();
+        m_hasFog = false;
+        m_pass = Pass::World;
+        m_blend = Blend::Alpha;
+    }
+
+    SceneRenderer::Vertex SceneRenderer::vertex(const float x, const float y, const Color color,
+                                                const float u, const float v) const {
+        // Target pixels (origin top-left, y down) to clip space (-1..1, y up).
+        return {(x - m_origin.x) * 2.0f / static_cast<float>(m_width) - 1.0f,
+                1.0f - (y - m_origin.y) * 2.0f / static_cast<float>(m_height), u, v, color};
+    }
+
+    void SceneRenderer::triangle(const Vertex& a, const Vertex& b, const Vertex& c,
+                                 const graphoryta::TexturePtr* texture) {
+        // Solid shapes ignore the bound texture, so they can join any neighbouring batch.
+        const bool joins = !m_batches.empty() && m_batches.back().pass == m_pass && m_batches.back().blend == m_blend &&
+            (!texture || !m_batches.back().texture || m_batches.back().texture == texture);
+        if (!joins) {
+            m_batches.push_back({m_pass, m_blend, texture, static_cast<std::uint32_t>(m_vertices.size()), 0});
+        }
+        auto& batch = m_batches.back();
+        if (texture) {
+            batch.texture = texture;
+        }
+        m_vertices.insert(m_vertices.end(), {a, b, c});
+        batch.count += 3;
+    }
+
+    void SceneRenderer::solidRect(const float x, const float y, const float w, const float h, const Color color) {
+        if ((color >> 24) == 0 || w <= 0.0f || h <= 0.0f) {
+            return;
+        }
+        const auto a = vertex(x, y, color), b = vertex(x + w, y, color);
+        const auto c = vertex(x + w, y + h, color), d = vertex(x, y + h, color);
+        triangle(a, b, c);
+        triangle(a, c, d);
+    }
+
+    void SceneRenderer::ring(const float cx, const float cy, const float inner, const float outer,
+                             const Color innerColor, const Color outerColor, const int segments) {
+        const auto at = [&](const float radius, const int i, const Color color) {
+            const float angle = 2.0f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(segments);
+            return vertex(cx + radius * std::cos(angle), cy + radius * std::sin(angle), color);
+        };
+        for (int i = 0; i < segments; ++i) {
+            const auto a = at(outer, i, outerColor), b = at(outer, i + 1, outerColor);
+            if (inner <= 0.0f) {
+                triangle(vertex(cx, cy, innerColor), a, b);
+                continue;
+            }
+            const auto c = at(inner, i, innerColor), d = at(inner, i + 1, innerColor);
+            triangle(c, a, b);
+            triangle(c, b, d);
+        }
+    }
+
+    void SceneRenderer::drawTileGrid() {
+        std::string path = kWorldTilesetPath;
+        if (const auto* clip = core::data::DataRegistry::global().sprite("world.tileset");
+            clip && !clip->texture.empty()) {
+            path = clip->texture;
+        }
+        TextureAsset* tileset = m_textures.load(path);
+        if (!tileset) {
+            return;
+        }
+
+        constexpr float kTile = static_cast<float>(kWorldTileSize);
+        const float left = m_origin.x, top = m_origin.y;
+        const float right = left + static_cast<float>(m_width), bottom = top + static_cast<float>(m_height);
+        const int startColumn = static_cast<int>(std::floor(left / kTile));
+        const int endColumn = static_cast<int>(std::ceil(right / kTile));
+        const int startRow = static_cast<int>(std::floor(top / kTile));
+        const int endRow = static_cast<int>(std::ceil(bottom / kTile));
+
+        // Tilemap_color1.png 기준: (1칸, 1칸) 위치의 64x64 잔디 내부 타일
+        const float u0 = kTile / static_cast<float>(tileset->width), u1 = u0 * 2.0f;
+        const float v0 = kTile / static_cast<float>(tileset->height), v1 = v0 * 2.0f;
+        constexpr Color kWhite = pack(255, 255, 255, 255);
+        for (int row = startRow; row < endRow; ++row) {
+            for (int column = startColumn; column < endColumn; ++column) {
+                const float x = static_cast<float>(column) * kTile, y = static_cast<float>(row) * kTile;
+                const auto a = vertex(x, y, kWhite, u0, v0), b = vertex(x + kTile, y, kWhite, u1, v0);
+                const auto c = vertex(x + kTile, y + kTile, kWhite, u1, v1), d = vertex(x, y + kTile, kWhite, u0, v1);
+                triangle(a, b, c, &tileset->gpu);
+                triangle(a, c, d, &tileset->gpu);
+            }
+        }
+
+        // 디버그용 격자선
+        constexpr Color kLine = pack(28, 43, 36, 96);
+        for (int column = startColumn; column <= endColumn; ++column) {
+            solidRect(static_cast<float>(column) * kTile, top, 1.0f, bottom - top, kLine);
+        }
+        for (int row = startRow; row <= endRow; ++row) {
+            solidRect(left, static_cast<float>(row) * kTile, right - left, 1.0f, kLine);
+        }
+    }
+
+    void SceneRenderer::draw(const core::render::DrawRect& r) {
+        const float x = r.rect.left(), y = r.rect.top(), w = r.rect.width(), h = r.rect.height();
+        solidRect(x, y, w, h, fromRgba(r.color));
+        // The 1px outline lies outside the rect.
+        const Color border = fromRgba(r.border_color);
+        solidRect(x - 1.0f, y - 1.0f, w + 2.0f, 1.0f, border);
+        solidRect(x - 1.0f, y + h, w + 2.0f, 1.0f, border);
+        solidRect(x - 1.0f, y, 1.0f, h, border);
+        solidRect(x + w, y, 1.0f, h, border);
+    }
+
+    void SceneRenderer::draw(const core::render::DrawCircle& c) {
+        if (c.radius <= 0.0f) {
+            return;
+        }
+        constexpr int kSegments = 48;
+        if (const Color fill = fromArgb(c.color); (fill >> 24) != 0) {
+            ring(c.cx, c.cy, 0.0f, c.radius, fill, fill, kSegments);
+        }
+        if (const Color border = fromArgb(c.border_color); (border >> 24) != 0) {
+            ring(c.cx, c.cy, c.radius, c.radius + 1.0f, border, border, kSegments);
+        }
+    }
+
+    SourceRect SceneRenderer::currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) {
+        SourceRect source{0, 0, texture.width, texture.height};
+        if (sprite.sourceW > 0 && sprite.sourceH > 0) {
+            // Tiny Swords sheets are one horizontal row of equally sized frames.
+            const int available = std::max(1, (texture.width - sprite.sourceX) / sprite.sourceW);
+            const int frames = std::clamp(sprite.frameCount, 1, available);
+            const int frame = sprite.framesPerSecond > 0.0f
+                ? static_cast<int>(std::floor(animationSeconds() * sprite.framesPerSecond)) % frames
+                : 0;
+            source = {sprite.sourceX + frame * sprite.sourceW, sprite.sourceY, sprite.sourceW, sprite.sourceH};
+        }
+        return sprite.trimTransparent ? TextureStore::trim(texture, source) : source;
+    }
+
+    void SceneRenderer::draw(const core::render::DrawSprite& r) {
+        TextureAsset* texture = m_textures.load(r.texturePath);
+        if (!texture || r.w <= 0.0f || r.h <= 0.0f) {
+            return;
+        }
+        const SourceRect source = currentFrame(*texture, r);
+        if (source.w <= 0 || source.h <= 0) {
+            return;
+        }
+
+        float x = r.x, y = r.y, w = r.w, h = r.h;
+        if (r.trimTransparent && r.rotation == 0.0f) {
+            // Trimmed unit frames stay bottom-centered so the model position can remain at the feet.
+            const float scale = std::min(r.w / static_cast<float>(source.w), r.h / static_cast<float>(source.h));
+            w = static_cast<float>(source.w) * scale;
+            h = static_cast<float>(source.h) * scale;
+            x = r.x + (r.w - w) * 0.5f;
+            y = r.y + (r.h - h);
+        }
+
+        float u0 = static_cast<float>(source.x) / static_cast<float>(texture->width);
+        float u1 = static_cast<float>(source.x + source.w) / static_cast<float>(texture->width);
+        const float v0 = static_cast<float>(source.y) / static_cast<float>(texture->height);
+        const float v1 = static_cast<float>(source.y + source.h) / static_cast<float>(texture->height);
+        // Rotated sprites (projectiles) encode their direction in the angle and are never mirrored.
+        if (r.flipX && r.rotation == 0.0f) {
+            std::swap(u0, u1);
+        }
+
+        const float cx = x + w * 0.5f, cy = y + h * 0.5f;
+        const float angle = r.rotation * std::numbers::pi_v<float> / 180.0f;
+        const float cosA = std::cos(angle), sinA = std::sin(angle);
+        const auto corner = [&](const float px, const float py, const float u, const float v) {
+            const float dx = px - cx, dy = py - cy;
+            return r.rotation == 0.0f
+                ? vertex(px, py, pack(255, 255, 255, 255), u, v)
+                : vertex(cx + dx * cosA - dy * sinA, cy + dx * sinA + dy * cosA, pack(255, 255, 255, 255), u, v);
+        };
+        const auto a = corner(x, y, u0, v0), b = corner(x + w, y, u1, v0);
+        const auto c = corner(x + w, y + h, u1, v1), d = corner(x, y + h, u0, v1);
+        triangle(a, b, c, &texture->gpu);
+        triangle(a, c, d, &texture->gpu);
+    }
+
+    bool SceneRenderer::draw(const core::render::DrawFog& fog) {
+        if (fog.tileSize <= 0.0f || fog.fogW <= 0 || fog.fogH <= 0 ||
+            fog.states.size() < static_cast<std::size_t>(fog.fogW) * static_cast<std::size_t>(fog.fogH)) {
+            return false;
+        }
+
+        // The mask is built in its own target first: overlapping vision circles must erase
+        // the shroud, never the world underneath it.
+        m_hasFog = true;
+        m_pass = Pass::Fog;
+
+        // Shroud memory layer (tile resolution): unexplored = dark, everything seen
+        // before = dim. Only camera-visible tiles are emitted, merged into row runs.
+        const float tile = fog.tileSize;
+        const int minX = std::max(0, static_cast<int>(std::floor(m_origin.x / tile)));
+        const int minY = std::max(0, static_cast<int>(std::floor(m_origin.y / tile)));
+        const int maxX = std::min(fog.fogW - 1,
+            static_cast<int>(std::ceil((m_origin.x + static_cast<float>(m_width)) / tile)));
+        const int maxY = std::min(fog.fogH - 1,
+            static_cast<int>(std::ceil((m_origin.y + static_cast<float>(m_height)) / tile)));
+        // FogOfWar::State: Unexplored = 0, Explored = 1, Visible = 2.
+        const auto unexplored = [&](const int x, const int y) {
+            return fog.states[static_cast<std::size_t>(y) * fog.fogW + x] == 0;
+        };
+        for (int y = minY; y <= maxY; ++y) {
+            for (int x = minX; x <= maxX;) {
+                const bool dark = unexplored(x, y);
+                int end = x + 1;
+                while (end <= maxX && unexplored(end, y) == dark) {
+                    ++end;
+                }
+                solidRect(static_cast<float>(x) * tile, static_cast<float>(y) * tile,
+                          static_cast<float>(end - x) * tile, tile,
+                          fromRgba(dark ? fog.unexploredColor : fog.exploredColor));
+                x = end;
+            }
+        }
+
+        // Punch the visible circles out: fully clear up to the core radius, then a
+        // feather to the rim, so the boundary is smooth instead of tile-blocky.
+        m_blend = Blend::Erase;
+        constexpr int kSegments = 48;
+        constexpr float kCoreFraction = 0.78f;
+        constexpr Color kOpaque = pack(255, 255, 255, 255), kClear = pack(255, 255, 255, 0);
+        for (const auto& source : fog.sources) {
+            if (source.radius <= 0.0f) {
+                continue;
+            }
+            const float core = source.radius * kCoreFraction;
+            ring(source.cx, source.cy, 0.0f, core, kOpaque, kOpaque, kSegments);
+            ring(source.cx, source.cy, core, source.radius, kOpaque, kClear, kSegments);
+        }
+
+        m_pass = Pass::World;
+        m_blend = Blend::Alpha;
+        return true;
+    }
+
+    void SceneRenderer::recordPass(Frame& frame, std::size_t& listIndex, const Pass pass,
+                                   const graphoryta::TexturePtr& target) {
+        using namespace graphoryta;
+        auto& device = m_gpu.device();
+        CommandList* commands = nullptr;
+        const auto open = [&](const LoadOp load) {
+            if (listIndex == frame.lists.size()) {
+                frame.lists.push_back(require(device.createCommandList(), "Create world command list"));
+            }
+            commands = frame.lists[listIndex++].get();
+            require(commands->begin(), "Begin world list");
+            if (frame.vertices) {
+                require(commands->transition(frame.vertices, ResourceState::VertexBuffer), "Prepare world vertices");
+            }
+            require(commands->transition(target, ResourceState::RenderTarget), "Prepare world target");
+            RenderPassDesc description;
+            description.colors.push_back({target, load, {0.0f, 0.0f, 0.0f, pass == Pass::World ? 1.0f : 0.0f}});
+            require(commands->beginRenderPass(description), "Begin world pass");
+        };
+        // Graphoryta tracks resource states per submission, so each list is submitted
+        // before the next one that uses the same target is recorded.
+        const auto close = [&] {
+            require(commands->endRenderPass(), "End world pass");
+            require(commands->transition(target, ResourceState::ShaderRead), "Publish world target");
+            require(commands->end(), "End world list");
+            frame.fence = require(device.queue().submit(*commands), "Submit world list");
+        };
+
+        open(LoadOp::Clear);
+        const PipelinePtr* pipeline = nullptr;
+        const TexturePtr* texture = nullptr;
+        int binds = 0;
+        for (const auto& batch : m_batches) {
+            if (batch.pass != pass) {
+                continue;
+            }
+            if (binds == kMaxBindsPerList) {
+                close();
+                open(LoadOp::Load);
+                pipeline = nullptr;
+                binds = 0;
+            }
+            const auto* wantedPipeline = batch.blend == Blend::Alpha ? &m_alphaPipeline : &m_erasePipeline;
+            // The layout needs some texture bound even when a batch has only solid shapes.
+            const auto* wantedTexture = batch.texture ? batch.texture : &m_textures.solid();
+            if (pipeline != wantedPipeline) {
+                pipeline = wantedPipeline;
+                texture = nullptr;  // changing the pipeline drops its bindings
+                require(commands->setPipeline(*pipeline), "Set world pipeline");
+                require(commands->bindVertexBuffer(0, frame.vertices, sizeof(Vertex)), "Bind world vertices");
+            }
+            if (texture != wantedTexture) {
+                texture = wantedTexture;
+                require(commands->bindResources({{{0, 0, *texture, {}}}, {}, {}, {}}), "Bind world texture");
+                ++binds;
+            }
+            require(commands->draw(batch.count, 1, batch.first), "Draw world batch");
+        }
+        close();
+    }
+
+    void SceneRenderer::finish() {
+        auto& device = m_gpu.device();
+        Frame& frame = m_frames[m_frameIndex];
+        m_frameIndex = (m_frameIndex + 1) % m_frames.size();
+        if (frame.fence.value != 0) {
+            require(device.queue().wait(frame.fence), "Wait for an earlier world frame");
+        }
+
+        const auto bytes = std::as_bytes(std::span(m_vertices));
+        if (bytes.size() > frame.capacity) {
+            frame.capacity = std::max<std::uint64_t>(bytes.size() * 2, 1u << 20);
+            frame.vertices = require(
+                device.createBuffer({frame.capacity, graphoryta::Memory::Upload}), "Create world vertex buffer");
+        }
+        if (!bytes.empty()) {
+            require(frame.vertices->write(0, bytes), "Write world vertices");
+        }
+
+        std::size_t listIndex = 0;
+        // Recorded even without batches: the pass also clears last frame's mask.
+        if (m_hasFog) {
+            recordPass(frame, listIndex, Pass::Fog, m_fog);
+        }
+        recordPass(frame, listIndex, Pass::World, m_world);
+    }
+}

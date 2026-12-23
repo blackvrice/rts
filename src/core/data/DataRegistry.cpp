@@ -1,8 +1,10 @@
 #include "core/data/DataRegistry.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <vector>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -26,12 +28,6 @@ namespace rts::core::data {
         std::optional<model::BuildingType> buildingTypeFromId(const std::string& id) {
             if (id == "town_hall") return model::BuildingType::TownHall;
             if (id == "barracks")  return model::BuildingType::Barracks;
-            return std::nullopt;
-        }
-
-        std::optional<ResourceType> resourceTypeFromId(const std::string& id) {
-            if (id == "gold") return ResourceType::Gold;
-            if (id == "wood") return ResourceType::Wood;
             return std::nullopt;
         }
 
@@ -95,17 +91,6 @@ namespace rts::core::data {
     }
 
     void DataRegistry::seedDefaults() {
-        for (const auto type : { ::rts::UnitType::Marine, ::rts::UnitType::Warrior,
-                                 ::rts::UnitType::Archer, ::rts::UnitType::Worker }) {
-            m_units[type] = defaultUnitStaticDataFor(type);
-        }
-        for (const auto type : { model::BuildingType::TownHall, model::BuildingType::Barracks }) {
-            m_buildings[type] = defaultBuildingStaticDataFor(type);
-        }
-        for (const auto type : { ResourceType::Gold, ResourceType::Wood }) {
-            m_resources[type] = defaultResourceStaticDataFor(type);
-        }
-
         m_unitIds = {
             { "lancer", ::rts::UnitType::Marine },
             { "marine", ::rts::UnitType::Marine },
@@ -121,6 +106,48 @@ namespace rts::core::data {
             { "gold", ResourceType::Gold },
             { "wood", ResourceType::Wood },
         };
+
+        // ── TypeId 다리 (Phase 1.6b) ────────────────────────────────────────
+        // 정규 id 는 data/*.json 의 "id" 와 같아야 한다. m_unitIds 에는 별칭도
+        // 있지만("lancer" -> Marine) 정규 id 는 하나다 — 별칭까지 인터닝하면
+        // 같은 유닛이 서로 다른 TypeId 두 개를 갖게 되고, 그 둘의 stableHash 가
+        // 달라 해시가 무엇을 가리키는지 알 수 없게 된다.
+        // 내장 유닛은 여기서 TypeId 를 얻고 그 키로 저장된다. enum 은 옛 코드를
+        // 위한 별칭으로만 남는다.
+        const auto bindUnit = [this](const ::rts::UnitType type, const char* id) {
+            const auto tid = type::TypeId::intern(id);
+            m_unitTypeIds[type] = tid;
+            m_unitByTypeId[tid.index()] = type;
+            auto d = defaultUnitStaticDataFor(type);
+            d.typeId = tid;
+            m_units[tid.index()] = d;
+        };
+        bindUnit(::rts::UnitType::Marine,  "marine");
+        bindUnit(::rts::UnitType::Warrior, "warrior");
+        bindUnit(::rts::UnitType::Archer,  "archer");
+        bindUnit(::rts::UnitType::Worker,  "worker");
+
+        const auto bindBuilding = [this](const model::BuildingType type, const char* id) {
+            const auto tid = type::TypeId::intern(id);
+            m_buildingTypeIds[type] = tid;
+            m_buildingByTypeId[tid.index()] = type;
+            auto d = defaultBuildingStaticDataFor(type);
+            d.typeId = tid;
+            m_buildings[tid.index()] = d;
+        };
+        bindBuilding(model::BuildingType::TownHall, "town_hall");
+        bindBuilding(model::BuildingType::Barracks, "barracks");
+
+        const auto bindResource = [this](const ResourceType type, const char* id) {
+            const auto tid = type::TypeId::intern(id);
+            m_resourceTypeIds[type] = tid;
+            m_resourceByTypeId[tid.index()] = type;
+            auto d = defaultResourceStaticDataFor(type);
+            d.typeId = tid;
+            m_resources[tid.index()] = d;
+        };
+        bindResource(ResourceType::Gold, "gold");
+        bindResource(ResourceType::Wood, "wood");
 
         seedSprites();
     }
@@ -292,15 +319,28 @@ namespace rts::core::data {
         if (json doc; readJsonFile(base + "units.json", doc)) {
             for (const auto& e : doc.value("units", json::array())) {
                 const auto id = e.value("id", std::string{});
-                const auto type = unitTypeFromId(id);
-                if (!type) {
-                    std::cerr << "[DataRegistry] unknown unit id '" << id << "', skipped\n";
+                if (id.empty()) {
+                    std::cerr << "[DataRegistry] unit entry without an id, skipped\n";
                     allOk = false;
                     continue;
                 }
-                // Merge over the seeded default so partial entries are valid.
-                UnitStaticData d = m_units[*type];
-                d.unitType = *type;
+                const auto tid = type::TypeId::intern(id);
+
+                // 이미 있으면 그 위에 덮어쓰고(부분 항목도 유효하게), 없으면
+                // 새 유닛으로 등록한다. **enum 이 없어도 등록된다** — 여기가
+                // "units.json 에 추가하면 등장한다"가 성립하는 지점이다.
+                UnitStaticData d;
+                if (const auto it = m_units.find(tid.index()); it != m_units.end()) {
+                    d = it->second;
+                } else {
+                    // 스탯 기본값은 워리어에서 가져온다. unitType(enum)은 새 유닛에
+                    // 대응하는 값이 없으므로 워리어로 남는다 — enum 에 의존하는
+                    // 옛 경로(스프라이트 키 등)는 1.6d 에서 사라진다.
+                    d = defaultUnitStaticDataFor(::rts::UnitType::Warrior);
+                    d.displayName = id;
+                    std::cout << "[DataRegistry] new unit id '" << id << "' registered\n";
+                }
+                d.typeId = tid;
                 d.displayName   = e.value("displayName", d.displayName);
                 d.portrait      = e.value("portrait", d.portrait);
                 d.maxHp         = e.value("maxHp", d.maxHp);
@@ -317,6 +357,11 @@ namespace rts::core::data {
                 d.domain        = movementDomainFromString(e.value("domain", std::string{}), d.domain);
                 d.attacksGround = e.value("attacksGround", d.attacksGround);
                 d.attacksAir    = e.value("attacksAir", d.attacksAir);
+                // 능력 플래그 — 씨드 기본값 위에 덮어쓴다 (docs/06-DATA-SCHEMA.md)
+                d.canGather           = e.value("canGather", d.canGather);
+                d.canBuild            = e.value("canBuild", d.canBuild);
+                d.autoAcquiresTargets = e.value("autoAcquiresTargets", d.autoAcquiresTargets);
+                d.countsAsArmy        = e.value("countsAsArmy", d.countsAsArmy);
                 // requirements: building string ids that must be completed to train
                 // this unit (unknown ids skipped). Upgrades have no ids defined yet.
                 if (e.contains("requirements")) {
@@ -338,7 +383,7 @@ namespace rts::core::data {
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
                 if (!requirePositive("sightRange", id, d.sightRange)) { allOk = false; continue; }
                 if (!requirePositive("collisionRadius", id, d.collisionRadius)) { allOk = false; continue; }
-                m_units[*type] = d;
+                m_units[tid.index()] = d;
                 ++unitCount;
             }
         } else {
@@ -349,14 +394,23 @@ namespace rts::core::data {
         if (json doc; readJsonFile(base + "buildings.json", doc)) {
             for (const auto& e : doc.value("buildings", json::array())) {
                 const auto id = e.value("id", std::string{});
-                const auto type = buildingTypeFromId(id);
-                if (!type) {
-                    std::cerr << "[DataRegistry] unknown building id '" << id << "', skipped\n";
+                if (id.empty()) {
+                    std::cerr << "[DataRegistry] building entry without an id, skipped\n";
                     allOk = false;
                     continue;
                 }
-                BuildingStaticData d = m_buildings[*type];
-                d.buildingType    = *type;
+                const auto tid = type::TypeId::intern(id);
+                BuildingStaticData d;
+                if (const auto it = m_buildings.find(tid.index()); it != m_buildings.end()) {
+                    d = it->second;
+                } else {
+                    // enum 대응이 없는 새 건물. buildingType 은 Barracks 로 남으며,
+                    // enum 에 기대는 경로(스프라이트 키 등)는 1.6d 에서 사라진다.
+                    d = defaultBuildingStaticDataFor(model::BuildingType::Barracks);
+                    d.displayName = id;
+                    std::cout << "[DataRegistry] new building id '" << id << "' registered\n";
+                }
+                d.typeId = tid;
                 d.displayName     = e.value("displayName", d.displayName);
                 d.portrait        = e.value("portrait", d.portrait);
                 d.maxHp           = e.value("maxHp", d.maxHp);
@@ -368,6 +422,7 @@ namespace rts::core::data {
                 d.woodCost        = e.value("woodCost", d.woodCost);
                 d.providesSupply  = e.value("providesSupply", d.providesSupply);
                 d.isDropOff       = e.value("isDropOff", d.isDropOff);
+                d.isMainBuilding  = e.value("isMainBuilding", d.isMainBuilding);
                 // produces: list of unit string ids -> UnitType (unknown ids skipped).
                 if (e.contains("produces")) {
                     d.produces.clear();
@@ -403,7 +458,7 @@ namespace rts::core::data {
                     allOk = false;
                     continue;
                 }
-                m_buildings[*type] = d;
+                m_buildings[tid.index()] = d;
                 ++buildingCount;
             }
         } else {
@@ -414,14 +469,21 @@ namespace rts::core::data {
         if (json doc; readJsonFile(base + "resources.json", doc)) {
             for (const auto& e : doc.value("resources", json::array())) {
                 const auto id = e.value("id", std::string{});
-                const auto type = resourceTypeFromId(id);
-                if (!type) {
-                    std::cerr << "[DataRegistry] unknown resource id '" << id << "', skipped\n";
+                if (id.empty()) {
+                    std::cerr << "[DataRegistry] resource entry without an id, skipped\n";
                     allOk = false;
                     continue;
                 }
-                ResourceStaticData d = m_resources[*type];
-                d.resourceType         = *type;
+                const auto tid = type::TypeId::intern(id);
+                ResourceStaticData d;
+                if (const auto it = m_resources.find(tid.index()); it != m_resources.end()) {
+                    d = it->second;
+                } else {
+                    d = defaultResourceStaticDataFor(ResourceType::Gold);
+                    d.displayName = id;
+                    std::cout << "[DataRegistry] new resource id '" << id << "' registered\n";
+                }
+                d.typeId = tid;
                 d.displayName          = e.value("displayName", d.displayName);
                 d.initialAmount        = e.value("initialAmount", d.initialAmount);
                 d.gatherAmountPerTrip  = e.value("gatherAmountPerTrip", d.gatherAmountPerTrip);
@@ -432,7 +494,7 @@ namespace rts::core::data {
                 if (!requirePositive("initialAmount", id, d.initialAmount)) { allOk = false; continue; }
                 if (!requirePositive("footprintWidth", id, d.footprintWidth)) { allOk = false; continue; }
                 if (!requirePositive("footprintHeight", id, d.footprintHeight)) { allOk = false; continue; }
-                m_resources[*type] = d;
+                m_resources[tid.index()] = d;
                 ++resourceCount;
             }
         } else {
@@ -487,16 +549,17 @@ namespace rts::core::data {
     }
 
     const UnitStaticData& DataRegistry::unit(const ::rts::UnitType type) const {
-        if (const auto it = m_units.find(type); it != m_units.end()) {
-            return it->second;
+        // enum 판은 얇은 어댑터다: enum -> TypeId -> 데이터.
+        if (const auto* d = unit(typeIdFor(type))) {
+            return *d;
         }
         static const UnitStaticData fallback = defaultUnitStaticDataFor(::rts::UnitType::Warrior);
         return fallback;
     }
 
     const BuildingStaticData& DataRegistry::building(const model::BuildingType type) const {
-        if (const auto it = m_buildings.find(type); it != m_buildings.end()) {
-            return it->second;
+        if (const auto* d = building(typeIdFor(type))) {
+            return *d;
         }
         static const BuildingStaticData fallback =
             defaultBuildingStaticDataFor(model::BuildingType::Barracks);
@@ -504,27 +567,111 @@ namespace rts::core::data {
     }
 
     const ResourceStaticData& DataRegistry::resource(const ResourceType type) const {
-        if (const auto it = m_resources.find(type); it != m_resources.end()) {
-            return it->second;
+        if (const auto* d = resource(typeIdFor(type))) {
+            return *d;
         }
         static const ResourceStaticData fallback = defaultResourceStaticDataFor(ResourceType::Gold);
         return fallback;
     }
 
+    const UnitStaticData* DataRegistry::unit(const type::TypeId id) const {
+        if (!id.valid()) return nullptr;
+        const auto it = m_units.find(id.index());
+        return it == m_units.end() ? nullptr : &it->second;
+    }
+
+    const BuildingStaticData* DataRegistry::building(const type::TypeId id) const {
+        if (!id.valid()) return nullptr;
+        const auto it = m_buildings.find(id.index());
+        return it == m_buildings.end() ? nullptr : &it->second;
+    }
+
+    const ResourceStaticData* DataRegistry::resource(const type::TypeId id) const {
+        if (!id.valid()) return nullptr;
+        const auto it = m_resources.find(id.index());
+        return it == m_resources.end() ? nullptr : &it->second;
+    }
+
+    type::TypeId DataRegistry::typeIdFor(const ::rts::UnitType type) const {
+        const auto it = m_unitTypeIds.find(type);
+        return it == m_unitTypeIds.end() ? type::TypeId {} : it->second;
+    }
+
+    type::TypeId DataRegistry::typeIdFor(const model::BuildingType type) const {
+        const auto it = m_buildingTypeIds.find(type);
+        return it == m_buildingTypeIds.end() ? type::TypeId {} : it->second;
+    }
+
+    type::TypeId DataRegistry::typeIdFor(const ResourceType type) const {
+        const auto it = m_resourceTypeIds.find(type);
+        return it == m_resourceTypeIds.end() ? type::TypeId {} : it->second;
+    }
+
+    std::optional<::rts::UnitType> DataRegistry::unitEnumFor(const type::TypeId id) const {
+        const auto it = m_unitByTypeId.find(id.index());
+        if (it == m_unitByTypeId.end()) return std::nullopt;
+        return it->second;
+    }
+
+    std::optional<model::BuildingType> DataRegistry::buildingEnumFor(const type::TypeId id) const {
+        const auto it = m_buildingByTypeId.find(id.index());
+        if (it == m_buildingByTypeId.end()) return std::nullopt;
+        return it->second;
+    }
+
+    std::optional<ResourceType> DataRegistry::resourceEnumFor(const type::TypeId id) const {
+        const auto it = m_resourceByTypeId.find(id.index());
+        if (it == m_resourceByTypeId.end()) return std::nullopt;
+        return it->second;
+    }
+
     const UnitStaticData* DataRegistry::unitById(const std::string& id) const {
+        // 정규 id 가 먼저다 — enum 에 없는 새 유닛도 이 경로로 찾힌다.
+        if (const auto tid = type::TypeId::find(id)) {
+            if (const auto* d = unit(*tid)) {
+                return d;
+            }
+        }
+        // 그 다음 별칭("lancer" 같은 옛 이름).
         const auto it = m_unitIds.find(id);
         return it == m_unitIds.end() ? nullptr : &unit(it->second);
     }
 
     const BuildingStaticData* DataRegistry::buildingById(const std::string& id) const {
+        if (const auto tid = type::TypeId::find(id)) {
+            if (const auto* d = building(*tid)) return d;
+        }
         const auto it = m_buildingIds.find(id);
         return it == m_buildingIds.end() ? nullptr : &building(it->second);
     }
 
     const ResourceStaticData* DataRegistry::resourceById(const std::string& id) const {
+        if (const auto tid = type::TypeId::find(id)) {
+            if (const auto* d = resource(*tid)) return d;
+        }
         const auto it = m_resourceIds.find(id);
         return it == m_resourceIds.end() ? nullptr : &resource(it->second);
     }
+
+    namespace {
+        // id 문자열 오름차순. 진단 출력이 기계·실행마다 같아야 한다.
+        template <typename MapT>
+        std::vector<type::TypeId> sortedIdsOf(const MapT& byIndex) {
+            std::vector<type::TypeId> out;
+            out.reserve(byIndex.size());
+            for (const auto& [index, data] : byIndex) {
+                if (data.typeId.valid()) out.push_back(data.typeId);
+            }
+            std::sort(out.begin(), out.end(), [](const type::TypeId a, const type::TypeId b) {
+                return a.str() < b.str();
+            });
+            return out;
+        }
+    }
+
+    std::vector<type::TypeId> DataRegistry::unitTypeIds() const { return sortedIdsOf(m_units); }
+    std::vector<type::TypeId> DataRegistry::buildingTypeIds() const { return sortedIdsOf(m_buildings); }
+    std::vector<type::TypeId> DataRegistry::resourceTypeIds() const { return sortedIdsOf(m_resources); }
 
     const SpriteClip* DataRegistry::sprite(const std::string& key) const {
         const auto it = m_sprites.find(key);

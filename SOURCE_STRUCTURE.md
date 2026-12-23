@@ -1,5 +1,9 @@
 # Source Structure
 
+> **2026-12-23:** the maintained version of this map is [`docs/08-SOURCE-MAP.md`](docs/08-SOURCE-MAP.md). This file is kept for
+> the notes from the 2026-11 development line. SFML and Dear ImGui are gone: where it says `platform/sfml`, `Sfml*` or ImGui, the
+> code now lives in `platform/win32`, `platform/interforyta` and `platform/sonoryta` (ADR-0011, ADR-0012).
+
 This document is a quick orientation map for future AI agents working in this repository. Keep it current when source ownership, folders, entry points, or build/runtime flow changes.
 
 ## Build And Entry Points
@@ -32,9 +36,12 @@ This document is a quick orientation map for future AI agents working in this re
 - `core/app/MatchConfig::saveDirectory` redirects the F5/F9 quick-save and F6/F7 replay slot (default `data/saves`, gitignored); tests point it at a temp folder.
   - `tests/data/maps/*.json` are small test-only scenario maps (not shown in the game).
 - `scripts/` contains offline helper scripts. `scripts/gen_portfolio_map.py` authors walls in tile space and emits the showcase scenario as both `data/maps/portfolio.json` and `data/maps/portfolio.tmx` (the latter with a CSV "collision" tile layer + point-object group), validating entity/footprint placement against the blocked tiles before writing.
+- `docs/` contains human-facing project notes: `ARCHITECTURE.md` (current runtime orientation),
+  `ENGINE_ROADMAP.md` (the map-driven engine transition plan that supersedes the older roadmap sections
+  in `DEVELOPMENT_PLAN.md`), `MAP_FORMAT_SPEC.md` (the normative `.rtsmap` package format that the loader
+  and the future in-game editor both implement), and `QA_CHECKLIST.md` (manual pass).
 - `GAME_COMPLETION_ROADMAP.md` (root) is the current development plan toward a complete single-player RTS v1.0 (milestones, epics, tickets, sprint order). `DEVELOPMENT_PLAN.md` is the earlier Phase 0-8 implementation history.
 - `assets/LICENSES.md` lists third-party asset sources and their license status; add a row for every new asset.
-- `docs/` contains human-facing project notes such as architecture orientation and the manual QA checklist.
 - `Tiny Swords (Free Pack)/` contains art assets used by the game.
 - `cmake-build-debug/` is a local build output folder and should not be treated as source.
 

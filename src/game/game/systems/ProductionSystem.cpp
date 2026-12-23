@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "core/data/DataRegistry.hpp"
+#include "core/data/TypeIdJson.hpp"
 #include "core/data/UnitStaticData.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
@@ -134,7 +135,7 @@ namespace rts::core::manager {
         nlohmann::json spawns = nlohmann::json::array();
         for (const auto& spawn : m_pendingSpawns) {
             spawns.push_back({
-                { "type", static_cast<int>(spawn.type) },
+                { "type", data::typeIdJson(spawn.type) },
                 { "anchor", { { "x", spawn.anchor.x }, { "y", spawn.anchor.y } } },
                 { "rally", { { "x", spawn.rally.x }, { "y", spawn.rally.y } } },
                 { "hasRally", spawn.hasRally },
@@ -152,7 +153,7 @@ namespace rts::core::manager {
         };
         for (const auto& s : state) {
             m_pendingSpawns.push_back(PendingSpawn {
-                static_cast<::rts::UnitType>(s.value("type", 0)),
+                data::unitTypeFromJson(s.value("type", nlohmann::json(0))),
                 vecFrom(s.value("anchor", nlohmann::json::object())),
                 vecFrom(s.value("rally", nlohmann::json::object())),
                 s.value("hasRally", false),

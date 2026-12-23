@@ -5,6 +5,11 @@
 
 - 상위 소개: [`README.md`](../README.md)
 - 진행 기록: [`DEVELOPMENT_PLAN.md`](../DEVELOPMENT_PLAN.md) · [`DEVELOPMENT_LOG.md`](../DEVELOPMENT_LOG.md)
+- 앞으로의 방향: [`ENGINE_ROADMAP.md`](ENGINE_ROADMAP.md) · [`MAP_FORMAT_SPEC.md`](MAP_FORMAT_SPEC.md)
+
+> 이 문서는 **현재 구현된 구조**를 설명합니다. 맵이 게임을 정의하는 엔진 구조로의 전환 계획과
+> 그 전환을 막고 있는 지점은 `ENGINE_ROADMAP.md`에 있습니다. 두 문서가 어긋나 보이면
+> 이 문서가 "지금", 로드맵이 "앞으로"입니다.
 
 ---
 
@@ -16,7 +21,7 @@
 | **입력과 시뮬레이션 분리** | 모든 플레이어 행동을 `LogicCommand`로 추상화, 단일 Router에서 처리 |
 | **로직과 렌더 분리** | 로직은 `RenderQueue`만 채우고 렌더러가 소비, 모델은 렌더를 모름 |
 | **데이터 주도(Data-driven)** | 유닛/건물/자원/애니메이션/맵을 JSON·`.tmx`로 정의, 콘텐츠 변경 시 무재컴파일 |
-| **레이어 경계** | `core`(엔진/도메인) → `game`(규칙) → `platform`(SFML/ImGui) 단방향 의존 |
+| **레이어 경계** | `core`(엔진/도메인) → `game`(규칙) → `platform`(Win32 / Interforyta) 단방향 의존 |
 
 ---
 
@@ -24,8 +29,8 @@
 
 ```
                         ┌──────────────────────────────────────────────┐
-   OS 입력 (SFML) ─────▶│ SfmlWindow : 이벤트 → UICommand               │
-                        │   (ImGui가 마우스를 점유하면 게이팅)          │
+   OS 입력 (Win32) ─────▶│ Win32Window : 이벤트 → UICommand               │
+                        │   (HUD가 마우스를 점유하면 게이팅)          │
                         └───────────────┬──────────────────────────────┘
                                         │ UICommandBus
                                         ▼
@@ -59,8 +64,8 @@
                         └───────────────┬──────────────────────────────┘
                                         ▼
                         ┌──────────────────────────────────────────────┐
-                        │ SfmlRenderManager : World(카메라) / UI 분리   │
-                        │   + SfmlHudOverlay (Dear ImGui)               │
+                        │ InterforytaRenderManager : World / UI 분리  │
+                        │   + HudOverlay (Interforyta)                │
                         └──────────────────────────────────────────────┘
 ```
 
@@ -95,13 +100,13 @@ include/ , src/
 │  │  └─ systems/         Movement, Collision, Selection, ControlGroup
 │  ├─ login/ , lobby/     씬
 └─ platform/
-   └─ sfml/               SfmlWindow, SfmlRenderManager, SfmlHudOverlay
+   └─ win32/ interforyta/ sonoryta/   창 · 입력 / 렌더 · HUD / 오디오
 data/                     units.json, buildings.json, resources.json, animations.json
 data/maps/                skirmish.json, tiled_skirmish.tmx
-external/                 imgui, tmxlite, json (vendoring)
+external/                 tmxlite, json (vendoring)
 ```
 
-의존 방향: `platform → game → core`. `core`는 SFML/ImGui를 모릅니다(렌더는 추상 `RenderQueue`로만 표현).
+의존 방향: `platform → game → core`. `core`는 창 · 그래픽 API 를 모릅니다(렌더는 추상 `RenderQueue`로만 표현).
 
 ---
 
@@ -109,7 +114,7 @@ external/                 imgui, tmxlite, json (vendoring)
 
 - **두 종류의 커맨드**: `UICommand`(마우스/키/HUD 의도)와 `LogicCommand`(Move/Attack/Build/Train/Select…).
 - `CommandRouterBase<T>`는 타입별 핸들러를 등록(`on<T>`)하고 `dispatch(cmd)`로 분배합니다.
-- 흐름: **SFML 이벤트 → UICommand → GameUIManager(해석) → LogicCommand → LogicThread에서 dispatch → 시스템 실행.**
+- 흐름: **Win32 메시지 → UICommand → GameUIManager(해석) → LogicCommand → LogicThread에서 dispatch → 시스템 실행.**
 - 이렇게 "플레이어 의도 = 직렬화 가능한 커맨드"로 모으면 **세이브/리플레이/(미래의)네트워킹**이 한 지점에서 가능해집니다.
 
 > 참고: `core/command/CommandRouterBase.hpp`, `LogicCommand.hpp`, `UICommand.hpp`
@@ -166,11 +171,11 @@ loop:
 ## 8. 렌더링
 
 - **모델은 그리지 않는다.** `ViewModel`이 모델을 관찰해 `RenderQueue`에 `RenderCommand`(DrawSprite/DrawRect/DrawCircle/DrawText + HUD 갱신)를 쌓습니다.
-- `SfmlRenderManager`가 큐를 두 번 순회: **World 레이어**(카메라 뷰, z-정렬)와 **UI 레이어**(스크린). 스프라이트시트 프레임 애니메이션·좌우 반전(flipX) 지원.
-- **HUD**는 `SfmlHudOverlay`(Dear ImGui): 자원 패널, 컨텍스트 명령 카드, 워커 빌드 메뉴/생산 리스트, 다중 선택 초상화 그리드, 인터랙티브 미니맵. 데이터는 `UpdateHudSelection`/`UpdateMinimap` 커맨드로 전달.
+- `InterforytaRenderManager`가 큐를 두 번 순회: **World 레이어**(카메라 뷰, z-정렬)와 **UI 레이어**(스크린). 스프라이트시트 프레임 애니메이션·좌우 반전(flipX) 지원.
+- **HUD**는 `HudOverlay`(Interforyta): 자원 패널, 컨텍스트 명령 카드, 워커 빌드 메뉴/생산 리스트, 다중 선택 초상화 그리드, 인터랙티브 미니맵. 데이터는 `UpdateHudSelection`/`UpdateMinimap` 커맨드로 전달.
 - **전장의 안개**: 시야 밖 적은 ViewModel 단계에서 제외하고, 미탐색/탐색 타일은 World 레이어 위에 shroud 사각형으로 덮음.
 
-> `core/render/RenderCommand.hpp`, `platform/sfml/SfmlRenderManager.cpp`, `SfmlHudOverlay.cpp`
+> `core/render/RenderCommand.hpp`, `platform/interforyta/`
 
 ---
 
@@ -197,6 +202,11 @@ loop:
 - 맵: `MapLoader`가 확장자로 분기 — 자체 JSON 또는 **Tiled `.tmx`**(tmxlite). `.tmx`의 오브젝트 레이어 = 스폰(class=building/unit/resource, `kind`/`team` 프로퍼티), "collision" 타일 레이어 = 막힘 타일, 맵 프로퍼티 = 시작 자원.
 - 효과: 스탯·초상화·맵·애니메이션을 **재컴파일 없이** 교체. (id 규칙 예: `town_hall`, `barracks`, `worker`, `gold` …)
 
+> **한계:** 문자열 id는 `UnitType`/`BuildingType`/`ResourceType` **enum으로 가는 별칭**입니다.
+> 기존 타입의 스탯은 데이터로 바꿀 수 있지만, 맵이나 데이터가 **새 타입을 추가할 수는 없습니다**.
+> 또한 `MapData`는 2인(player/enemy) 시작 자원과 `blockedTiles`만 담고 있어 타일 레이어·플레이어
+> 슬롯·트리거를 표현하지 못합니다. 이 두 제약을 걷어내는 계획이 `ENGINE_ROADMAP.md` Phase 1·2입니다.
+
 ---
 
 ## 11. 새 콘텐츠 추가 (확장 가이드)
@@ -204,7 +214,7 @@ loop:
 | 추가 대상 | 방법 |
 |-----------|------|
 | 유닛 스탯/초상화 | `data/units.json` 항목 수정 (무재컴파일) |
-| 새 유닛/건물 **타입** | `UnitType`/`BuildingType` enum + 팩토리 기본값 + JSON id 매핑 |
+| 새 유닛/건물 **타입** | `UnitType`/`BuildingType` enum + 팩토리 기본값 + JSON id 매핑 **(재컴파일 필요 — Phase 1에서 `TypeId` 문자열 핸들로 전환 예정)** |
 | 맵 | Tiled로 `.tmx` 제작(오브젝트=스폰) → 시나리오 경로 지정 |
 | 새 명령 | `LogicCommand` 파생 + `GameLogicManager::registerCommandHandlers`에서 `router.on<T>` 등록, 실제 처리는 해당 시스템(`game/game/systems`)에 구현 |
 | 새 게임 규칙/시스템 | `game/game/systems`에 시스템 추가 후 `GameLogicManager::tick`의 고정 순서에 끼워 넣기. 순서 변경은 리플레이 hash를 바꾸는 게임플레이 변경으로 취급 |
@@ -218,3 +228,13 @@ loop:
 - 리플레이 **재생 속도 조절**은 LogicThread 고정 틱 특성상 후속 과제.
 - 업그레이드/연구 콘텐츠는 미존재(검증기·요구 구조는 준비됨).
 - 충돌 경계 일부 상수(맵 한계 등)는 대형 맵을 위해 동적화 여지가 있음.
+
+### 엔진화 관점의 한계 (→ [`ENGINE_ROADMAP.md`](ENGINE_ROADMAP.md))
+
+| 지점 | 현재 | 문제 |
+|---|---|---|
+| 타입 시스템 | `enum class UnitType { Marine, Warrior, Archer, Worker }` | 맵/데이터가 새 타입을 정의할 수 없음 |
+| 맵 스키마 | `MapData`에 `playerGold/enemyGold`, `blockedTiles` | 3인 이상·팀 구성·타일 레이어 표현 불가 |
+| 지형 | `TileMapSoA`는 선언만, 로더가 채우지 않음. `TileStaticData`는 미사용 스텁 | 지형 종류·이동비용·시야차단을 맵이 정의 못 함 |
+| 승패·AI | `checkVictoryDefeat()`, `findTownHall()`, `AiBuildOrderState` | 시나리오별 목표 불가, AI가 특정 건물 id를 코드로 앎 |
+| 규칙 배치 | `GameLogicManager.cpp` 105 KB 단일 파일 | 트리거 훅을 끼울 경계가 없음 |

@@ -209,7 +209,7 @@ namespace rts::core::manager {
             if (!unit || unit->getAction() != model::ActionType::Idle) {
                 continue;
             }
-            if (unit->isWorker() ||
+            if (!unit->autoAcquiresTargets() ||
                 unit->isAttackMoveActive() ||
                 unit->isPatrolActive() ||
                 unit->needsAttackRetarget() ||

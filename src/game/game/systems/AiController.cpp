@@ -59,7 +59,7 @@ namespace rts::core::manager {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit &&
                 unit->getTeamId() == teamId &&
-                unit->isWorker() &&
+                unit->canGather() &&
                 unit->getAction() == model::ActionType::Idle) {
                 return unit;
             }
@@ -74,7 +74,7 @@ namespace rts::core::manager {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit &&
                 unit->getTeamId() == teamId &&
-                !unit->isWorker() &&
+                unit->countsAsArmy() &&
                 unit->getAction() != model::ActionType::Dead &&
                 (!idleOnly || unit->getAction() == model::ActionType::Idle)) {
                 ++count;
@@ -84,8 +84,8 @@ namespace rts::core::manager {
     }
 
     model::Vector2D AiController::rallyPoint(const world::GameWorld& world) const {
-        const auto ownHall = queries::findBuilding(world, m_playerId, model::BuildingType::TownHall);
-        const auto targetHall = queries::findFirstEnemyBuilding(world, m_playerId, model::BuildingType::TownHall);
+        const auto ownHall = queries::findMainBuilding(world, m_playerId);
+        const auto targetHall = queries::findFirstEnemyMainBuilding(world, m_playerId);
         if (ownHall && targetHall) {
             const auto a = ownHall->getPosition();
             const auto b = targetHall->getPosition();
@@ -95,11 +95,11 @@ namespace rts::core::manager {
     }
 
     bool AiController::tryStartBarracks(world::GameWorld& world, ProductionSystem& production) const {
-        if (queries::findBuilding(world, m_playerId, model::BuildingType::Barracks)) {
+        if (queries::findArmyProducer(world, m_playerId)) {
             return false;
         }
         auto worker = findIdleWorker(world, m_playerId);
-        auto townHall = queries::findBuilding(world, m_playerId, model::BuildingType::TownHall);
+        auto townHall = queries::findMainBuilding(world, m_playerId);
         if (!worker || !townHall) {
             return false;
         }
@@ -164,7 +164,7 @@ namespace rts::core::manager {
     }
 
     void AiController::updateBuildOrder(world::GameWorld& world, ProductionSystem& production) {
-        const auto barracks = queries::findBuilding(world, m_playerId, model::BuildingType::Barracks);
+        const auto barracks = queries::findArmyProducer(world, m_playerId);
         const int combat = countCombatUnits(world, m_playerId, false);
         if (!barracks) {
             m_state = combat > 0 ? BuildOrderState::Rebuild : BuildOrderState::BuildBarracks;
@@ -172,7 +172,7 @@ namespace rts::core::manager {
         } else if (combat >= kAiWaveArmySize) {
             m_state = BuildOrderState::Attack;
         } else if (combat > 0 ||
-                   queries::findBuilding(world, m_playerId, model::BuildingType::Barracks, true)) {
+                   queries::findArmyProducer(world, m_playerId, true)) {
             m_state = BuildOrderState::ProduceArmy;
         } else {
             m_state = BuildOrderState::Gather;
@@ -193,7 +193,7 @@ namespace rts::core::manager {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit && unit->getTeamId() == m_playerId &&
-                unit->isWorker() && unit->getAction() != model::ActionType::Dead) {
+                unit->canGather() && unit->getAction() != model::ActionType::Dead) {
                 ++workerCount;
             }
         }
@@ -210,14 +210,14 @@ namespace rts::core::manager {
                 continue;
             }
 
-            ::rts::UnitType unitType;
-            if (building->buildingType() == model::BuildingType::TownHall) {
+            // 병력을 생산하지 않는 건물은 경제 건물이다 — 일꾼 상한을 적용하고
+            // 집결점을 주지 않는다. "타운홀인가"가 아니라 "무엇을 생산하는가"로 가른다.
+            if (!building->producesArmy()) {
                 if (workerCount >= kAiMaxWorkers) continue;
-                unitType = ::rts::UnitType::Worker;
             } else {
                 building->setRallyPoint(rallyPoint(world));
-                unitType = ProductionSystem::defaultUnitFor(building->buildingType());
             }
+            const auto unitType = ProductionSystem::defaultUnitFor(building->buildingType());
 
             const auto cost = core::data::unitStaticDataFor(unitType).cost();
             if (resources.canAfford(cost) && building->trainUnit(unitType)) {
@@ -242,7 +242,7 @@ namespace rts::core::manager {
             auto worker = std::dynamic_pointer_cast<model::Unit>(element);
             if (!worker ||
                 worker->getTeamId() != m_playerId ||
-                !worker->isWorker() ||
+                !worker->canGather() ||
                 worker->getAction() != model::ActionType::Idle) {
                 continue;
             }
@@ -288,7 +288,7 @@ namespace rts::core::manager {
                 auto unit = std::dynamic_pointer_cast<model::Unit>(nearby);
                 if (unit &&
                     world.areEnemies(m_playerId, unit->getTeamId()) &&
-                    !unit->isWorker() &&
+                    unit->countsAsArmy() &&
                     unit->getAction() != model::ActionType::Dead) {
                     threatPos = unit->getPosition();
                     break;
@@ -305,7 +305,7 @@ namespace rts::core::manager {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit &&
                 unit->getTeamId() == m_playerId &&
-                !unit->isWorker() &&
+                unit->countsAsArmy() &&
                 unit->getAction() == model::ActionType::Idle) {
                 movement.issueAttackMove(world, *unit, *threatPos);
             }
@@ -321,7 +321,7 @@ namespace rts::core::manager {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit &&
                 unit->getTeamId() == m_playerId &&
-                !unit->isWorker() &&
+                unit->countsAsArmy() &&
                 unit->getAction() == model::ActionType::Idle) {
                 ++idleSoldiers;
             }
@@ -338,7 +338,7 @@ namespace rts::core::manager {
                     auto unit = std::dynamic_pointer_cast<model::Unit>(element);
                     if (unit &&
                         unit->getTeamId() == m_playerId &&
-                        !unit->isWorker() &&
+                        unit->countsAsArmy() &&
                         unit->getAction() == model::ActionType::Idle &&
                         queries::distanceSq(unit->getPosition(), rally) > 80.0f * 80.0f) {
                         movement.issueMove(world, *unit, rally, false);
@@ -349,7 +349,7 @@ namespace rts::core::manager {
         }
         m_waveTimer = 0.f;
 
-        auto target = queries::findFirstEnemyBuilding(world, m_playerId, model::BuildingType::TownHall);
+        auto target = queries::findFirstEnemyMainBuilding(world, m_playerId);
         if (!target) {
             return;
         }
@@ -357,7 +357,7 @@ namespace rts::core::manager {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit &&
                 unit->getTeamId() == m_playerId &&
-                !unit->isWorker() &&
+                unit->countsAsArmy() &&
                 unit->getAction() == model::ActionType::Idle) {
                 movement.issueAttackMove(world, *unit, target->getPosition());
             }

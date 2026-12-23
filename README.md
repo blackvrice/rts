@@ -1,127 +1,169 @@
 # RTS
 
-C++23과 SFML로 고정 틱 시뮬레이션, 명령 리플레이, A* 이동을 구성한 실시간 전략 게임 Vertical Slice입니다.
+**맵 파일이 게임을 정의하고, 프로그램은 그 맵을 해석해 돌리는 엔진이 되는 실시간 전략 게임.**
 
-**Gameplay GIF:** To be added
+C++23 · Interforyta · Graphoryta (Direct3D 12) · CMake
 
-[![RTS Portfolio Gameplay Video](https://img.youtube.com/vi/g9drIxSF76o/maxresdefault.jpg)](https://youtu.be/g9drIxSF76o)
+[![Gameplay Video](https://img.youtube.com/vi/g9drIxSF76o/maxresdefault.jpg)](https://youtu.be/g9drIxSF76o)
 
-**Gameplay Video:** [RTS Portfolio Gameplay Edit (YouTube)](https://youtu.be/g9drIxSF76o)
+[게임플레이 영상 (YouTube)](https://youtu.be/g9drIxSF76o)
 
-| 개발 | Engine / Framework | Language | 핵심 | 검증 |
-|---|---|---|---|---|
-| 개인 프로젝트 / 1인 개발 | SFML 3 · Dear ImGui · CMake | C++23 | Fixed Tick · Command/Replay · WorldHash · A* | CTest Headless Smoke · Manual QA Checklist |
+---
 
-## Overview
+## 무엇을 만들고 있나
 
-일꾼으로 자원을 모으고 건물을 지어 병력을 생산한 뒤, 유닛을 지휘해 적 기지를 파괴하는 RTS입니다. 렌더링 기능보다 게임 내부 시스템 설계에 초점을 두고 입력을 Command로 변환해 30Hz Logic Tick에서 처리하며, 결과를 렌더 스레드에 전달하는 구조로 구현했습니다.
-
-## Core Gameplay
-
-`Gather → Build → Produce → Control Units → Combat → Victory / Defeat`
-
-선택·컨트롤 그룹·명령 큐, 채집·건설·생산, 근접/원거리 전투, 적 AI, Fog of War와 미니맵이 하나의 매치 흐름으로 연결됩니다. JSON 또는 Tiled `.tmx` 맵에서 유닛·건물·자원 배치를 읽어 같은 시스템으로 실행합니다.
-
-## Technical Highlights
-
-1. **Fixed-Tick Command Simulation** — 화면 입력을 `LogicCommand`로 변환하고 단일 Router를 거쳐 30Hz Logic Tick에 적용합니다. 렌더 프레임 시간과 게임 규칙의 시간 기준을 분리했습니다.
-2. **Command Replay + WorldHash** — 명령을 Tick과 함께 기록·재생하고, 30 Tick마다 렌더 상태를 제외한 WorldHash를 비교해 divergence를 찾습니다. Save/Load 뒤에도 해시를 비교할 수 있습니다.
-3. **A* Pathfinding / Unit Movement** — 정적 footprint와 동적 유닛 점유를 분리하고, A* 요청을 여러 Tick과 worker thread에 분산한 뒤 결과는 고정 순서로 적용합니다.
-4. **Entity / Data-driven Architecture** — `EntityId(index + generation)`로 재사용 슬롯의 stale handle을 무효화하고, 유닛·건물·자원·애니메이션·맵 데이터는 JSON/TMX로 분리했습니다.
-
-## Architecture
+Steam 출시를 목표로 하는 RTS입니다. 단순히 게임 하나가 아니라,
+**맵 에디터가 이 프로그램을 게임 엔진처럼 쓸 수 있는 구조**를 목표로 합니다.
 
 ```text
-Input / UI
-    │
-    ▼
-LogicCommand Bus → Router
-    │
-    ▼
-Logic Thread (Fixed 30Hz)
-    ├─ Movement / A* / Collision
-    ├─ Combat / Economy / Tech / AI
-    └─ GameWorld / Entity / Fog / WorldHash
-    │
-    ▼
-ViewModel / RenderQueue → SFML Render Thread
+요구사항 1.  맵 파일이 게임의 기본 설정을 소유한다.
+             지형 · 자원 · 유닛 배치와 속성 · 플레이어 슬롯 · 승패 조건 · 트리거
+
+요구사항 2.  프로그램은 HUD / Command / 게임 로직만 소유한다.
+             어떤 맵이 들어와도 동일하게 동작한다.
 ```
 
-게임 모델은 SFML draw call을 직접 호출하지 않습니다. Logic은 World State를 변경하고 `RenderQueue`를 만들며, 렌더 계층이 이를 소비합니다. 상세 클래스와 데이터 흐름은 [Architecture](docs/ARCHITECTURE.md)에서 확인할 수 있습니다.
+1차 출시 범위는 **싱글 스커미시 + 내장 맵 에디터 + Steam 워크샵**입니다.
 
-## Problem Solving
+---
 
-### 대형 TMX 맵의 A* Tick Stall
+## 현재 상태
 
-**Problem** 256×256 포트폴리오 맵에서 첫 적 웨이브가 길을 찾을 때 Logic Thread가 수 초 동안 World write lock을 점유했습니다.
+한 판이 끝까지 플레이됩니다. 선택·이동·채집·건설·생산·전투·적 AI·승패, 전장의 안개,
+미니맵, 명령 카드 HUD, JSON/TMX 맵 로딩, Save/Load, 리플레이 기록/재생,
+WorldHash divergence 검출이 동작합니다.
 
-**Cause** A*의 동적 장애물 질의마다 모든 Entity를 선형 탐색했고, 한 Tick에 여러 cross-map 경로를 함께 계산했습니다.
+다만 **맵이 게임을 정의하는 단계까지는 가지 못했습니다.**
 
-**Solution** 유닛 점유 grid를 캐시해 질의를 O(1)로 바꾸고, 요청 수를 Tick에 분산했습니다. 이후 독립 A* 계산은 thread pool에서 수행하되 적용 순서는 고정했습니다.
+| 요구사항 | 현재 | 격차 |
+|---|---|---|
+| 맵이 지형을 정의 | `blockedTiles` 목록만 | 타일 레이어 없음 |
+| 맵이 유닛을 정의 | 기존 타입의 배치만 | 타입이 C++ enum이라 추가 불가 |
+| 맵이 트리거를 정의 | — | 미구현 |
+| 맵이 플레이어를 정의 | 2인 고정 | 슬롯 개념 없음 |
+| 맵이 승패를 정의 | 하드코딩 | 미구현 |
 
-**Verification** `rts_headless_smoke`에 포트폴리오 맵 90 Tick 실행을 추가했습니다. 기록상 최대 Tick은 수정 전 약 3.1초에서 수정 후 30ms 미만으로 줄었고, 현재 smoke도 통과합니다.
+격차를 메우는 순서는 [로드맵](docs/12-ROADMAP.md)에 있습니다.
 
-### Fog of War 밖 정보 노출
+---
 
-**Problem** 시야 밖 전투의 소리와 월드 이펙트가 재생되면 보이지 않는 적의 위치를 추측할 수 있었습니다.
+## 핵심 설계
 
-**Cause** Entity 렌더는 Fog 상태를 확인했지만 전투 feedback 경로는 같은 visibility 규칙을 사용하지 않았습니다.
-
-**Solution** 위치가 있는 공격·피격·사망·폭발 feedback만 `FogOfWar::Visible`일 때 출력하고, 선택·생산·자원·승패 같은 UI cue는 유지했습니다.
-
-**Verification** RTS와 headless target을 다시 빌드하고 전체 smoke를 통과시켰습니다. 시각·청각 결과는 [QA Checklist](docs/QA_CHECKLIST.md)의 수동 항목으로 분리했습니다.
-
-## Testing / Verification
-
-2026-08-31 현재 `master`에서 CTest `rts_headless_smoke` **1/1 통과**와 `RTS.exe` 5초 실행 유지를 확인했습니다. 이 테스트는 다음 범위를 다룹니다.
-
-- Runtime JSON과 JSON/TMX 맵 로딩
-- Tech Tree 선행 조건과 데이터 ID 해석
-- Replay 명령 직렬화, metadata와 hash checkpoint 저장/복원
-- Fixed-point 이동 kernel
-- 포트폴리오 맵 60 Tick 실행, 카메라·맵 경계·구조물 clearance
-
-```powershell
-& 'C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.exe' --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios -- -j 4
-& 'C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.exe' --build cmake-build-debug --target test
+```text
+입력은 자유 프레임, 시뮬레이션은 고정 틱, 렌더는 큐 소비.
+세 영역이 커맨드 버스와 렌더 큐로만 연결된다.
 ```
 
-Headless Smoke는 실제 화면 조작을 대신하지 않습니다. 선택, 채집, 건설, 전투, Fog, Save/Load, Replay는 [Manual QA Checklist](docs/QA_CHECKLIST.md)로 별도 확인합니다.
+| 설계 | 내용 |
+|---|---|
+| **고정 틱 시뮬레이션** | 30Hz. 렌더 프레임과 게임 규칙의 시간 기준을 분리 |
+| **Command 추상화** | 플레이어 의도를 직렬화 가능한 `LogicCommand`로. 기록·재생·검증·네트워크가 한 지점에서 |
+| **로직 / 렌더 분리** | 모델은 그리지 않는다. `RenderQueue`를 채울 뿐 |
+| **결정론 + WorldHash** | 같은 입력 = 같은 결과. 30틱마다 해시 비교로 divergence 검출 |
+| **EntityId (index+generation)** | 슬롯 재사용 시 stale handle 무효화 |
+| **데이터 주도** | 스탯·맵·애니메이션을 재컴파일 없이 교체 |
 
-## AI-assisted Development
+```
+   입력 ──▶ UICommand ──▶ GameUIManager ──▶ LogicCommand
+                                                  │
+   ═══════════════════════════════════════════════╪══ 스레드 경계
+                                                  ▼
+                        LogicThread (고정 30Hz)
+                          Movement · Collision · Combat
+                          Economy · Fog · AI
+                          GameWorld · EntityId · worldHash
+                                                  │
+                                                  ▼
+                        ViewModel ──▶ RenderQueue ──▶ 메인 스레드 렌더러
+```
 
-생성형 AI는 코드 탐색, 구현 초안, 반복 코드와 테스트 작성 보조에 활용했습니다. 요구사항, 시스템 경계, 게임 규칙과 검증 기준은 개발자가 정의하고 생성 코드를 직접 검토·수정했습니다. 최종 판단은 빌드, headless test, 짧은 실행과 수동 게임플레이 결과를 기준으로 했습니다.
+상세: [시스템 아키텍처](docs/02-ARCHITECTURE.md)
 
-## Technical Documentation
+---
 
-- [Architecture](docs/ARCHITECTURE.md) — Thread, Command, World, Replay, Data 흐름
-- [Source Structure](SOURCE_STRUCTURE.md) — 폴더와 주요 entry point
-- [Development Plan](DEVELOPMENT_PLAN.md) — 구현 범위와 남은 작업
-- [Development Log](DEVELOPMENT_LOG.md) — 문제 원인, 변경, 검증 기록
-- [QA Checklist](docs/QA_CHECKLIST.md) — 실제 플레이 수동 검증 항목
+## 빌드
 
-## Build & Run
-
-현재 CMake 설정은 Windows에서 SFML 3.0.2와 Dear ImGui의 로컬 경로를 사용합니다. `tmxlite`와 `nlohmann/json`은 저장소에 포함되어 있습니다.
+CMake는 **CLion 번들 경로**를 써야 합니다. 시스템 CMake와 툴체인이 달라 링크 에러가 납니다.
 
 ```powershell
-& 'C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.exe' -S . -B cmake-build-debug -G Ninja
-& 'C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.exe' --build cmake-build-debug --target RTS -- -j 4
+$cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.exe"
+
+& $cmake -S . -B cmake-build-debug -G Ninja
+& $cmake --build cmake-build-debug --target RTS -- -j 4
 .\cmake-build-debug\RTS.exe
 ```
 
+테스트:
+
+```powershell
+& "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\ctest.exe" `
+    --test-dir cmake-build-debug --output-on-failure
+```
+
+상세: [빌드와 배포](docs/11-BUILD-AND-RELEASE.md)
+
+---
+
+## 조작
+
 | 입력 | 동작 |
 |---|---|
-| 좌클릭 / Drag / Shift | 선택 / 다중 선택 |
-| 우클릭 / A | 상황 명령 / Attack Move |
-| 1–9 + Ctrl/Shift | Control Group |
-| F3 | Tick / WorldHash Overlay |
-| F5 / F9 | Quick Save / Load |
-| F6 / F7 | Replay Record / Play |
+| 좌클릭 / 드래그 / Shift | 선택 / 다중 선택 / 명령 큐잉 |
+| 우클릭 | 상황 명령 (이동 · 공격 · 채집 · 반납) |
+| `A` | Attack-Move |
+| `M` `S` `H` `P` `G` `B` `R` | Move / Stop / Hold / Patrol / Gather / Build / Repair |
+| `Ctrl` + 1~9 / 1~9 | 컨트롤 그룹 지정 / 선택 |
+| `F3` | Tick · WorldHash 오버레이 |
+| `F5` / `F9` | 퀵세이브 / 퀵로드 |
+| `F6` / `F7` | 리플레이 기록 / 재생 |
 
-## Current Scope
+전체 목록과 게임 규칙: [게임 디자인](docs/01-GAME-DESIGN.md)
 
-- 동일 실행 환경의 고정 Tick·안정적 순서와 WorldHash 검출은 구현했지만, float 기반 충돌·사거리·투사체가 남아 있어 **cross-platform bit-level determinism 완료를 주장하지 않습니다**.
-- Multiplayer networking과 실제 Upgrade 콘텐츠는 제출 기능에 포함하지 않습니다.
-- Gameplay GIF와 전체 Manual QA 재실행은 아직 필요합니다.
-- 아트는 [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) (Pixel Frog) 에셋을 사용했습니다.
+---
+
+## 문서
+
+`docs/`가 이 프로젝트의 단일 진실원입니다. 코드와 어긋나면 둘 중 하나가 버그입니다.
+
+| 문서 | 내용 |
+|---|---|
+| [00. 개요](docs/00-OVERVIEW.md) | 목표, 범위, 기술 스택, 용어집 |
+| [01. 게임 디자인](docs/01-GAME-DESIGN.md) | 규칙, 수치, 밸런스 |
+| [02. 아키텍처](docs/02-ARCHITECTURE.md) | 스레드, 커맨드, 월드, 렌더, 알려진 문제 |
+| [03. 결정론 규약](docs/03-DETERMINISM.md) | 시뮬레이션 코드의 최우선 계약 |
+| [04. 맵 포맷](docs/04-MAP-FORMAT.md) | `.rtsmap` 패키지 스펙 |
+| [05. 트리거 스크립팅](docs/05-SCRIPTING.md) | Lua API + 결정론 계약 |
+| [06. 데이터 스키마](docs/06-DATA-SCHEMA.md) | 룰셋 JSON |
+| [07. 맵 에디터](docs/07-EDITOR.md) | 에디터 설계 |
+| [08. 소스 구조 지도](docs/08-SOURCE-MAP.md) | "이 코드 어디 있지?" |
+| [09. 코딩 규칙](docs/09-CODING-STANDARDS.md) | 스타일, 결정론 규칙, 리뷰 체크리스트 |
+| [10. 테스트 전략](docs/10-TESTING.md) | 자동 검증 + 수동 QA 체크리스트 |
+| [11. 빌드와 배포](docs/11-BUILD-AND-RELEASE.md) | 의존성, 패키징, Steam |
+| [12. 로드맵](docs/12-ROADMAP.md) | 다음에 뭘 할지 |
+| [결정 기록 (ADR)](docs/adr/README.md) | "왜 이렇게 했지?" |
+
+이력은 [`DEVELOPMENT_LOG.md`](DEVELOPMENT_LOG.md), AI 에이전트 규칙은 [`AGENTS.md`](AGENTS.md)입니다.
+
+처음 읽는다면 **00 → 02 → 08** 순서를 권합니다.
+
+---
+
+## 알려진 한계
+
+- **cross-platform bit-level determinism을 주장하지 않습니다.** 고정 틱·안정적 순서·
+  WorldHash 검출은 구현했지만 float 기반 충돌·사거리·투사체가 남아 있습니다.
+  같은 기기에서의 리플레이·세이브는 정상 동작합니다. ([ADR-0006](docs/adr/0006-determinism-scope.md))
+- 멀티플레이어와 업그레이드 콘텐츠는 현재 범위 밖입니다.
+- `GameLogicManager.cpp`가 105 KB입니다. 분해 예정입니다. ([12. 로드맵](docs/12-ROADMAP.md) Phase 3)
+
+---
+
+## AI 활용
+
+생성형 AI를 코드 탐색, 구현 초안, 반복 코드와 테스트 작성 보조에 활용했습니다.
+요구사항, 시스템 경계, 게임 규칙과 검증 기준은 개발자가 정의하고 생성 코드를 직접 검토·수정했습니다.
+최종 판단은 빌드, headless test, 실제 플레이 결과를 기준으로 했습니다.
+
+## 에셋
+
+아트는 [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) (Pixel Frog)를 사용했습니다.

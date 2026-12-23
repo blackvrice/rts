@@ -25,7 +25,7 @@ namespace rts::core::manager {
             auto element = weak.lock();
             auto worker = std::dynamic_pointer_cast<model::Unit>(element);
             if (!worker ||
-                !worker->isWorker() ||
+                !worker->canGather() ||
                 worker->getAction() == model::ActionType::Dead) {
                 continue;
             }
@@ -75,7 +75,7 @@ namespace rts::core::manager {
     void EconomySystem::handleGatherRedirects(world::GameWorld& world) const {
         for (const auto& element : world.getElements()) {
             auto worker = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!worker || !worker->isWorker() ||
+            if (!worker || !worker->canGather() ||
                 worker->getAction() == model::ActionType::Dead) {
                 continue;
             }
@@ -105,7 +105,7 @@ namespace rts::core::manager {
         // for deaths, cancels and spawns, per player slot:
         //   capacity = sum of providesSupply over completed buildings
         //   foodUsed = food of live units + food of units still in training queues
-        //   army     = count of live combat (non-worker) units
+        //   army     = count of live units whose data sets countsAsArmy
         struct Tally {
             int capacity { 0 };
             int used { 0 };
@@ -134,7 +134,7 @@ namespace rts::core::manager {
                 const auto it = tally.find(unit->getTeamId());
                 if (it == tally.end()) continue;
                 it->second.used += registry.unit(unit->unitType()).foodCost;
-                if (!unit->isWorker()) ++it->second.army;
+                if (unit->countsAsArmy()) ++it->second.army;
             }
         }
 

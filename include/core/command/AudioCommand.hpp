@@ -54,7 +54,7 @@ namespace rts::core::command {
         float m_volume;
     };
 
-    // Plays a semantic gameplay cue (e.g. "select", "attack", "death"). The SFML
+    // Plays a semantic gameplay cue (e.g. "select", "attack", "death"). The audio
     // backend synthesizes a one-shot tone per cue key, so no asset is required.
     // This is how gameplay feedback (SoundCue) reaches the audio thread.
     class PlayCueCommand final : public AudioCommand {

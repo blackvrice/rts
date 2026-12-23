@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/command/LogicCommand.hpp"
+#include "core/sim/SimVersion.hpp"
 
 namespace rts::core::replay {
     // One recorded player command, stamped with the simulation tick it applied on.
@@ -28,6 +29,15 @@ namespace rts::core::replay {
         void setEnemyAiPassive(bool passive) { m_enemyAiPassive = passive; }
         bool enemyAiPassive() const noexcept { return m_enemyAiPassive; }
         void setMetadata(std::string result, std::uint64_t durationTicks);
+
+        // 이 리플레이가 기록된 시뮬레이션 규칙 버전. 새 리플레이는 항상 현재
+        // 버전으로 시작하고, 파일에 버전이 없으면 kUnversionedSim 으로 읽힌다.
+        std::uint32_t simVersion() const noexcept { return m_simVersion; }
+        // 지금 실행 중인 규칙으로 기록된 리플레이인가. false 면 divergence 는
+        // 버그가 아니라 규칙 차이일 수 있다. docs/03-DETERMINISM.md 6장
+        bool recordedWithCurrentRules() const noexcept {
+            return m_simVersion == sim::kSimVersion;
+        }
         const std::string& result() const noexcept { return m_result; }
         std::uint64_t durationTicks() const noexcept { return m_durationTicks; }
 
@@ -47,6 +57,7 @@ namespace rts::core::replay {
 
     private:
         std::string m_mapPath;
+        std::uint32_t m_simVersion { sim::kSimVersion };
         bool m_enemyAiPassive { false };
         std::string m_result { "in_progress" };
         std::vector<ReplayEntry> m_entries;

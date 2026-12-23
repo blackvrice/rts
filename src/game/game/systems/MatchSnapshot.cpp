@@ -8,6 +8,7 @@
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/ResourceStaticData.hpp"
+#include "core/data/TypeIdJson.hpp"
 #include "core/ecs/EntityId.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/Projectile.hpp"
@@ -97,7 +98,7 @@ namespace {
             { "patrolHeadingToEnd", state.patrolHeadingToEnd },
             { "attackRetargetRequested", state.attackRetargetRequested },
             { "orderQueue", queue },
-            { "carryingType", static_cast<int>(state.carryingType) },
+            { "carryingType", rts::core::data::typeIdJson(state.carryingType) },
             { "carryingAmount", state.carryingAmount },
             { "maxCarryAmount", state.maxCarryAmount },
             { "gatherProgressSeconds", state.gatherProgressSeconds },
@@ -138,7 +139,7 @@ namespace {
         for (const auto& order : j.value("orderQueue", nlohmann::json::array())) {
             state.orderQueue.push_back(orderFromJson(order, remap));
         }
-        state.carryingType = static_cast<rts::core::model::ResourceNode::ResourceType>(j.value("carryingType", 0));
+        state.carryingType = rts::core::data::resourceTypeFromJson(j.value("carryingType", nlohmann::json(0)));
         state.carryingAmount = j.value("carryingAmount", 0);
         state.maxCarryAmount = j.value("maxCarryAmount", 10);
         state.gatherProgressSeconds = j.value("gatherProgressSeconds", 0.0f);
@@ -159,7 +160,7 @@ namespace {
     nlohmann::json buildingRuntimeJson(const rts::core::model::Building::RuntimeState& state) {
         nlohmann::json queue = nlohmann::json::array();
         for (const auto type : state.trainQueue) {
-            queue.push_back(static_cast<int>(type));
+            queue.push_back(rts::core::data::typeIdJson(type));
         }
         return nlohmann::json {
             { "queue", queue },
@@ -175,7 +176,7 @@ namespace {
     rts::core::model::Building::RuntimeState buildingRuntimeFromJson(const nlohmann::json& j) {
         rts::core::model::Building::RuntimeState state {};
         for (const auto& type : j.value("queue", nlohmann::json::array())) {
-            state.trainQueue.push_back(static_cast<rts::UnitType>(type.get<int>()));
+            state.trainQueue.push_back(rts::core::data::unitTypeFromJson(type));
         }
         state.trainTimer = j.value("trainTimer", 0.0f);
         state.rallyPoint = vecFromJson(j.value("rallyPoint", nlohmann::json::object()));
@@ -243,17 +244,17 @@ namespace rts::core::manager::snapshot {
             };
             if (auto u = std::dynamic_pointer_cast<model::Unit>(el)) {
                 entity["kind"] = "unit";
-                entity["type"] = static_cast<int>(u->unitType());
+                entity["type"] = data::typeIdJson(u->unitType());
                 entity["hp"] = u->getHp();
                 entity["runtime"] = unitRuntimeJson(u->runtimeState());
             } else if (auto b = std::dynamic_pointer_cast<model::Building>(el)) {
                 entity["kind"] = "building";
-                entity["type"] = static_cast<int>(b->buildingType());
+                entity["type"] = data::typeIdJson(b->buildingType());
                 entity["hp"] = b->getHp();
                 entity["runtime"] = buildingRuntimeJson(b->runtimeState());
             } else if (auto rn = std::dynamic_pointer_cast<model::ResourceNode>(el)) {
                 entity["kind"] = "resource";
-                entity["type"] = static_cast<int>(rn->type());
+                entity["type"] = data::typeIdJson(rn->type());
                 entity["totalAmount"] = rn->totalAmount();
                 entity["remaining"] = rn->remaining();
                 entity["gatherAmount"] = rn->gatherAmountPerTrip();
@@ -366,7 +367,7 @@ namespace rts::core::manager::snapshot {
 
                 std::shared_ptr<model::IGameElement> created;
                 if (kind == "building") {
-                    const auto type = static_cast<model::BuildingType>(e.value("type", 0));
+                    const auto type = data::buildingTypeFromJson(e.value("type", json(0)));
                     auto building = std::make_shared<model::Building>(type, pos, team);
                     onBuilding(*building);
                     building->setHp(e.value("hp", building->getMaxHp()));
@@ -374,14 +375,14 @@ namespace rts::core::manager::snapshot {
                     pendingBuildingRuntime.emplace_back(building, e.value("runtime", json::object()));
                 } else if (kind == "unit") {
                     auto unit = std::make_shared<model::Unit>(
-                        static_cast<::rts::UnitType>(e.value("type", 0)));
+                        data::unitTypeFromJson(e.value("type", json(0))));
                     unit->setPosition(pos);
                     unit->setTeamId(team);
                     unit->setHp(e.value("hp", unit->getMaxHp()));
                     created = unit;
                     pendingUnitRuntime.emplace_back(unit, e.value("runtime", json::object()));
                 } else if (kind == "resource") {
-                    const auto type = static_cast<model::ResourceNode::ResourceType>(e.value("type", 0));
+                    const auto type = data::resourceTypeFromJson(e.value("type", json(0)));
                     const auto data = core::data::resourceStaticDataFor(type);
                     auto node = std::make_shared<model::ResourceNode>(
                         pos,

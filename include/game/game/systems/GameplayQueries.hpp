@@ -19,7 +19,6 @@ namespace rts::core::model {
     class Building;
     class IGameElement;
     class Unit;
-    enum class BuildingType;
 }
 
 namespace rts::core::world {
@@ -61,17 +60,23 @@ namespace rts::core::manager::queries {
         model::ResourceNode::ResourceType type,
         const model::Unit& requester);
 
-    // First live building of the type for the team (optionally completed only).
-    std::shared_ptr<model::Building> findBuilding(
-        const world::GameWorld& world, int teamId, model::BuildingType type,
-        bool requireComplete = false);
+    // Buildings are looked up by role (isMainBuilding / producesArmy, both derived
+    // from data) rather than by BuildingType, so new buildings need no code here.
 
-    // First live building of the type owned by any enemy of playerId, in world
-    // element order (the AI's default attack/rally target).
-    std::shared_ptr<model::Building> findFirstEnemyBuilding(
-        const world::GameWorld& world, int playerId, model::BuildingType type);
+    // First live main building of the team. Unfinished ones count: a hall under
+    // construction still keeps its owner in the match.
+    std::shared_ptr<model::Building> findMainBuilding(const world::GameWorld& world, int teamId);
 
-    int countBuildings(const world::GameWorld& world, int teamId, model::BuildingType type);
+    // First live building of the team that trains army units.
+    std::shared_ptr<model::Building> findArmyProducer(
+        const world::GameWorld& world, int teamId, bool requireComplete = false);
+
+    // First live main building owned by any enemy of playerId, in world element
+    // order (the AI's default attack/rally target).
+    std::shared_ptr<model::Building> findFirstEnemyMainBuilding(
+        const world::GameWorld& world, int playerId);
+
+    int countMainBuildings(const world::GameWorld& world, int teamId);
 
     // A team's completed buildings (and researched upgrades) for the TechTreeValidator.
     tech::TechState buildTechState(const world::GameWorld& world, int teamId);
@@ -81,5 +86,5 @@ namespace rts::core::manager::queries {
                                  const data::BuildingStaticData& data);
 
     std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected);
-    std::shared_ptr<model::Unit> firstSelectedWorker(const SelectionSystem::SelectedList& selected);
+    std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected);
 }

@@ -1,0 +1,247 @@
+# 08. 소스 구조 지도
+
+> **참조 문서.** "이 기능 코드가 어디 있나"에 답합니다.
+> 구조를 바꾸면(모듈·폴더·진입점·소유권 추가/이동/삭제) **같은 커밋에서** 이 문서를 고칩니다.
+
+기준: 2026-09-21 (Phase 1.5c 시점)
+
+---
+
+## 1. 최상위
+
+```text
+include/          헤더. src/와 폴더 구조가 대칭.
+src/              구현.
+data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06-DATA-SCHEMA
+docs/             이 문서들.
+tests/            headless 테스트 실행 파일.
+scripts/          오프라인 도구 (맵 생성 등).
+external/         vendoring된 서드파티. 작업 대상이 아님.
+cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
+Tiny Swords (Free Pack)/   아트 에셋.
+cmake-build-*/    빌드 산출물. 소스가 아님.
+```
+
+### 저장소 루트 문서
+
+```text
+README.md            프로젝트 소개
+AGENTS.md            AI 에이전트가 지켜야 할 규칙
+DEVELOPMENT_LOG.md   개발 이력 (무엇을 왜 바꿨고 어떻게 검증했나)
+GAME_COMPLETION_ROADMAP.md   2026-11 갈래의 티켓 목록과 완료 기록
+assets/LICENSES.md   외부 에셋의 출처와 라이선스. 에셋을 추가하면 한 줄 추가
+CMakeLists.txt       빌드 정의
+```
+
+---
+
+## 2. 진입점
+
+| 파일 | 역할 |
+|---|---|
+| `src/main.cpp` | 애플리케이션 진입점 |
+| `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
+| `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
+| `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
+| `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
+
+빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
+
+---
+
+## 3. `core/` — 엔진과 도메인 (플랫폼 비의존)
+
+| 폴더 | 내용 | 비고 |
+|---|---|---|
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig` | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 적 AI 수동 여부, 저장 폴더) |
+| `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
+| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
+| `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
+| `ecs/` | `EntityId`(index+generation), `EntityManager` | 죽은 스텁은 Phase 1.1에서 제거됨 |
+| `factory/` | `UnitFactory`, `BuildingFactory` | |
+| `font/` | `FontManager`, `FontMetrics` | |
+| `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
+| `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
+| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType` | [02](02-ARCHITECTURE.md) 5.3 |
+| `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
+| `path/` | `IGridQuery`, `GridTypes`, `Path` | |
+| `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
+| `replay/` | `ReplayLog` | 명령 직렬화 + 해시 체크포인트 |
+| `scene/` | `IScene` | |
+| `sim/` | `SimClock`(고정 dt), `Fixed`(16.16), `SimVersion`(규칙 버전) | [03](03-DETERMINISM.md) |
+| `tech/` | `TechTreeValidator` | |
+| `thread/` | `LogicThread`, `AudioThread`, `ThreadBase` | A* 병렬 계산은 `axiontela::JobSystem` |
+| `type/` | `SceneType`, `TypeId` | `TypeId` = 문자열 id 로 식별되는 타입 핸들. worldHash 에는 `stableHash()` 만 넣는다 ([03](03-DETERMINISM.md) H2) |
+| `ui/` | `SelectBox`, `TextBox`, `Signal` | |
+| `viewmodel/` | `Unit`/`Building`/`ResourceNode`/`Projectile` ViewModel, `ViewSyncContext`, `TickInterpolator` | 모델 → RenderQueue. 틱 간 보간이 여기 있다 ([02](02-ARCHITECTURE.md) 7.1) |
+| `world/` | `GameWorld`, `GameWorldGridQuery`, `GridTransform`, `WorldRuntimeServices` | |
+
+### 주요 파일 몇 개
+
+```text
+core/world/GameWorld.cpp          27 KB   시뮬레이션 상태의 단일 소유자
+core/model/Unit.cpp               45 KB   ⚠️ 분해 진행 중. Gather/Build 는 컴포넌트로 나감
+core/data/DataRegistry.cpp        28 KB   기본값 시드 + JSON 오버레이
+core/map/MapLoader.cpp            11 KB   JSON / .tmx 분기
+core/replay/ReplayLog.cpp          9 KB
+```
+
+---
+
+## 4. `game/` — 게임 규칙과 씬
+
+| 폴더 | 내용 |
+|---|---|
+| `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
+| `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager` |
+| `game/systems/` | 게임 규칙. 아래 표 |
+
+`GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`), 고정된 순서로
+시스템을 돌리고(`tick`), 매치 수명주기 · 저장/불러오기 · 리플레이를 맡습니다. **`tick`의 순서를 바꾸면
+게임 규칙이 바뀝니다** — worldHash 도 달라집니다.
+
+| `game/game/systems/` | 역할 |
+|---|---|
+| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼 |
+| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약 |
+| `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
+| `EconomySystem` | 채집 지시 · 재지정, 반납, 매 틱 인구 집계 |
+| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 집결지 |
+| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
+| `AiController` | AI 플레이어 한 명의 빌드오더 · 생산 · 방어 · 공격 |
+| `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
+| `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
+| `MatchSnapshot` | 세이브 JSON 형식 (v5). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
+| `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
+
+큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 42 KB,
+`GameLogicManager.cpp` 29 KB.
+
+`[목표]` 여기에 `game/scenario/`(승패·트리거), `game/ai/`(프로필 기반 AI),
+`game/editor/`(맵 에디터)가 추가되고, `core/rules/`로 규칙 시스템이 빠져나갑니다
+([02](02-ARCHITECTURE.md) 10장).
+
+---
+
+## 5. `platform/` — Win32 / Interforyta / Sonoryta
+
+| 파일 | 역할 |
+|---|---|
+| `IWindow.hpp` | 창 추상화. 화면 표시(present)는 렌더 매니저가 맡는다 |
+| `AssetPaths.hpp.in` | 빌드 시 에셋 경로 주입 |
+| `win32/Win32Window` | 창, OS 메시지 → UICommand. HUD 영역의 마우스는 `takeMouseFrame()` 으로 따로 전달 |
+| `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
+| `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
+| `interforyta/GpuContext` | D3D12 장치 · 스왑체인 · Interforyta 렌더러 소유 (Graphoryta) |
+| `interforyta/SceneRenderer` | 월드 레이어: 타일, 스프라이트, 원, 안개를 오프스크린 텍스처에 그린다 |
+| `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
+| `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
+| `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 상태와 입력 없음 |
+| `interforyta/HudOverlay` | HUD 패널 구성, 버튼 입력 → UICommand |
+| `sonoryta/SonorytaAudioManager` | `IAudioManager` 구현 (Sonoryta SDK). AudioThread에서만 구동 |
+
+---
+
+## 6. `data/`
+
+[06. 데이터 스키마](06-DATA-SCHEMA.md) 참조.
+
+```text
+data/units.json  buildings.json  resources.json  animations.json
+data/maps/skirmish.json          레거시 JSON 시나리오
+data/maps/tiled_skirmish.tmx     레거시 Tiled 맵
+data/maps/portfolio.json/.tmx    256x256 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
+```
+
+---
+
+## 7. `tests/` 와 `scripts/`
+
+```text
+tests/rts_headless_smoke.cpp
+    CTest로 연결된 그래픽 없는 검사:
+    데이터 로딩 · 맵 로딩 · 테크트리 선행조건 · 리플레이 라운드트립 ·
+    Fixed 수학 · portfolio 맵 틱 예산
+    "계약이 지켜지는가"를 본다.
+
+tests/rts_sim_check.cpp
+    결정론 회귀 하네스. "같은 입력이 같은 결과를 내는가"만 본다.
+    --golden(기준 해시 비교) · --repeat(실행 간) · --save-at(세이브 라운드트립)
+    · --replay-roundtrip(명령 스트림) · --print-hash(골든 갱신용 출력)
+    CTest 4종: det_golden_portfolio · det_repeat_run · det_save_load
+               · det_replay_divergence
+    나중에 워크샵 맵 검증 도구로 재사용된다. -> 10-TESTING 4장
+
+tests/rts_sim_scenarios.cpp
+    게임 규칙 시나리오: 채집 · 생산 · 건설 · 공격 이동으로 승리 · 전투 중 세이브/로드 ·
+    리플레이 재생 · 4인 개인전 · 2대2 동맹. 근접 유닛의 건물 공격 버그는 보고만 한다.
+
+tests/sim/SimHarness.hpp
+    맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
+    월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
+
+tests/data/maps/*.json
+    시나리오 전용 작은 맵. 게임에는 나오지 않는다.
+
+tests/golden/portfolio.json
+    커밋된 기준 해시 + simVersion. 리팩터링이 동작을 바꾸지 않았다는 증거다.
+
+scripts/gen_portfolio_map.py
+    타일 공간에서 벽을 저작해 portfolio.json + portfolio.tmx를 생성.
+    엔티티/footprint 배치를 blocked 타일과 대조해 검증한 뒤 쓴다.
+    -> 이 검증 로직은 C++ 검증기로 옮길 예정 (04-MAP-FORMAT 6장)
+```
+
+---
+
+## 8. `external/` — vendoring
+
+```text
+external/tmxlite/    .tmx 파서 (레거시 경로 전용)
+external/json/       nlohmann/json 단일 헤더
+[목표] external/miniz/   ZIP — .rtsmap 컨테이너
+[목표] external/lua/     Lua 5.4 — 트리거
+```
+
+**서드파티 코드는 수정하지 않습니다.** 수정이 필요하면 래퍼를 만들고
+`DEVELOPMENT_LOG.md`에 이유를 남깁니다.
+
+---
+
+## 9. "이 기능 어디 있지?" 빠른 조회
+
+| 찾는 것 | 위치 |
+|---|---|
+| 우클릭이 이동 명령이 되는 곳 | `game/game/GameUIManager.cpp` → `LogicCommand` 발행 |
+| 그 명령이 처리되는 곳 | `GameLogicManager::registerCommandHandlers` → 해당 시스템 |
+| 유닛이 실제로 움직이는 곳 | `core/model/Unit.cpp::updateMove` + `systems/MovementSystem.cpp` |
+| A* 경로 탐색 | `core/manager/PathManager.cpp` |
+| 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
+| 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
+| 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |
+| 생산 큐 | `core/model/Building.cpp` + `systems/ProductionSystem.cpp`(스폰 · 집결지) |
+| 인구/자원 집계 | `systems/EconomySystem.cpp` (플레이어별 재집계) |
+| 승패 판정 | `systems/MatchRules.cpp` ⚠️ 규칙이 하나로 고정 |
+| AI | `systems/AiController.cpp` (AI 플레이어마다 하나) ⚠️ 빌드오더 하드코딩 |
+| 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
+| 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
+| 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
+| 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
+| WorldHash | `GameWorld::worldHash` |
+| 스프라이트 키 → 텍스처 | `DataRegistry::sprite` → `UnitViewModel` → `SceneRenderer` |
+| 사운드 재생 경로 | 로직 → `RenderQueue(PlaySound)` → 렌더러 → `AudioCommandBus` → `AudioThread` |
+| 맵 로딩 | `core/map/MapLoader.cpp` → `GameLogicManager::setupInitialWorld` |
+
+---
+
+## 10. 유지 규칙
+
+```text
+1. 새 .cpp / 헤더를 추가하면 CMakeLists.txt를 같은 커밋에서 갱신한다.
+2. 헤더와 구현 폴더를 대칭으로 유지한다.
+3. 새 서브시스템 / 씬 / 플랫폼 백엔드 / 에셋 루트 / 빌드 타깃을 도입하면
+   이 문서를 같은 커밋에서 갱신한다.
+4. 파일이 40 KB를 넘으면 분할을 검토한다. 80 KB를 넘으면 분할한다.
+   -> 09-CODING-STANDARDS 참조
+```

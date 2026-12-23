@@ -67,6 +67,198 @@ Roadmap tickets: M0-E1-01/02/03, M0-E4-01/02 (`GAME_COMPLETION_ROADMAP.md`).
 - Verification: documentation-only change; checked roadmap facts against `include/core/model/Building.hpp`, `include/core/data/TechTree.hpp`, `include/core/command/LogicCommand.hpp` (grep found no handlers for the listed commands), `include/core/model/IGameElement.hpp`, `src/game/game/GameLogicManager.cpp`, `src/game/game/systems/CollisionSystem.cpp`, `data/*.json`, and the Tiny Swords asset folders. Build/run was not repeated: no source, build configuration, data, or asset changed, and this Linux cloud session has no access to the Windows CLion CMake toolchain required by `AGENTS.md`.
 - Follow-up: confirm or change the design decisions in roadmap section 3 (D1-D8), then start sprint S1 (M0-E1 cleanup + headless simulation harness).
 
+## 2026-09-21 - Phase 0 Complete: Golden Hashes Recorded
+
+- `rts_sim_check` 빌드 및 검증 완료. **Phase 1 착수 조건이 성립했다.**
+- `--repeat` 통과: 같은 맵·같은 입력으로 두 번 실행한 결과가 전 구간 동일하다.
+  즉 현재 코드는 **실행 간 재현성을 갖고 있다.** 이것을 확인하기 전에 골든 값을
+  박았다면 아무 의미 없는 숫자가 될 뻔했다.
+- 골든 해시 기록 (`tests/golden/portfolio.json`, HEAD 8959555, simVersion 1):
+    tick  0   0x5b98b1f4e4193d5e
+    tick 30   0xb58092c78dfe22be
+    tick 90   0xdd05c543ffdd704a
+- 실측 성능 (Debug, portfolio 256x256, 90틱): max 0.85 ms/tick, total 66.8 ms.
+  docs/10-TESTING.md 6장에 기준선으로 기록했다. 현재 예산 30 ms 는 실측의 35배로
+  너무 헐거워 회귀를 못 잡으므로 5 ms 정도로 조일 것을 권고로 적었다
+  (Debug 빌드 변동폭을 몇 번 더 측정한 뒤에).
+- 빌드 환경 이슈 두 건:
+    - 병렬 빌드에서 툴체인이 무작위로 죽는다. -j 1 로 통과. 원인 미확정.
+      docs/11-BUILD-AND-RELEASE.md 9장에 실측과 판정 기준을 기록했다.
+    - git 이 `detected dubious ownership` 로 거부. 저장소 소유자 SID가 현재 계정과
+      다르기 때문이며, `git config --global --add safe.directory D:/Game/RTS` 로 해결.
+- Phase 1.1 완료: 죽은 헤더 6개 삭제됨 (`include/core/entity/` 디렉터리 자체가 사라졌고
+  `include/core/ecs/` 에는 EntityId.hpp 와 EntityManager.hpp 만 남았다).
+  CMakeLists.txt 의 헤더 나열은 앞선 커밋에서 이미 정리했다.
+- 커밋되어 있던 빌드 부산물 6개를 `git rm --cached` 로 추적 해제했다.
+- docs/12-ROADMAP.md 의 Phase 0 절과 착수 티켓을 완료 상태로 갱신했다.
+- Follow-up: 다음은 Phase 1.3 — `GameLogicManager.cpp`(105 KB)를 기능별 번역 단위로
+  기계 분할한다. 클래스 구조를 바꾸지 않으므로 동작이 바뀔 수 없고,
+  이제 `det_golden_portfolio` 로 그것을 증명할 수 있다.
+
+## 2026-09-21 - Phase 1.1/1.2: Dead Code Removal and Role Survey
+
+- **빌드 경로 정정.** 문서와 AGENTS.md에 박혀 있던
+  `C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\...` 가 이 기기에 존재하지 않는다
+  (`Program Files\JetBrains` 에는 Rider만 있음). `cmake-build-debug/CMakeCache.txt` 에서
+  실제 툴체인을 확인했다 — CLion은 Toolbox 설치라 사용자 폴더에 있다:
+    cmake  %LOCALAPPDATA%\Programs\CLion\bin\cmake\win\x64\bin\cmake.exe   (CMake 4.3)
+    ninja  %LOCALAPPDATA%\Programs\CLion\bin\ninja\win\x64\ninja.exe
+    g++    %LOCALAPPDATA%\Programs\CLion\bin\mingw\bin\g++.exe
+  AGENTS.md와 docs/11-BUILD-AND-RELEASE.md를 고치고, 버전 번호를 하드코딩하지 말고
+  CMakeCache.txt를 보라는 지침을 추가했다.
+
+- **Phase 1.1 죽은 코드 제거 (CMake 정리분).** 전수 조사 결과 아래 헤더들은
+  `CMakeLists.txt` 의 헤더 나열에만 등장하고 `#include` 하는 코드가 한 곳도 없었다.
+  `add_executable` 의 헤더 항목은 IDE 표시용이라 제거해도 빌드가 바뀌지 않는다.
+    core/ecs/Entity.hpp · Registry.hpp
+    core/entity/UnitEntity.hpp · BuildingEntity.hpp · TileInstance.hpp
+    core/prototype/UnitPrototypeLoader.hpp
+  유지: core/ecs/EntityId.hpp · EntityManager.hpp (실제로 쓰임),
+        core/data/TileStaticData.hpp (죽은 코드가 아니라 Phase 2 재작성 대상)
+  파일 자체의 삭제(git rm)는 남은 작업이다.
+
+- **Phase 1.2 특성화 조사 완료 → docs/13-ROLE-SURVEY.md 신규.**
+  `UnitType::` / `BuildingType::` / `ResourceType::` 의 모든 출현을 전수 조사해
+  "이 코드가 실제로 알고 싶었던 것"으로 번역했다. 주요 결과:
+    - 총 132곳 (enum 리터럴 75 + 접근자 호출 57). GameLogicManager 41 + GameUIManager 20 =
+      61곳(46%)이 두 파일에 몰려 있다. 문서가 "150 KB 전반에 흩어져 있다"고 적은 것은
+      과장이었으며, Phase 1.4의 작업량 추정을 낮춰 잡아도 된다.
+    - **isWorker() 25곳이 넷으로 갈린다**: canGather / canBuild / autoAcquiresTargets /
+      countsAsArmy. 일꾼은 attackDamage 4 를 갖고 있어 명령하면 공격한다. 즉
+      "공격 가능한가", "스스로 교전을 시작하는가", "병력으로 집계되는가"는 서로 다른
+      질문인데 지금은 isWorker() 하나가 셋을 다 대신하고 있다.
+    - **세이브 파일에 enum 인덱스가 직렬화된다** (GameLogicManager 1632/1637의
+      static_cast<int>). enum 값을 앞에 끼워 넣으면 기존 세이브가 조용히 다른 유닛으로
+      복원된다. 지금도 잠재 버그이므로 Phase 1 이전에도 enum 순서를 건드리지 않는다.
+      TypeId 전환 시 문자열화 + 세이브 포맷 v2 -> v3 마이그레이션이 필요하다.
+    - **PlayerResourceState 가 gold/wood 를 필드로 보유**해 새 자원을 데이터로 추가할 수
+      없다. worldHash와 세이브 포맷을 함께 건드리므로 Phase 2(맵 패키지)로 이관을 권한다.
+    - GameUIManager 171-182의 enum->문자열 switch 12줄은 TypeId가 들어오면 통째로
+      사라진다. DataRegistry::unitSpriteSet 과 이미 중복이다.
+    - 렌더 커맨드가 타입 인덱스(int)를 싣고 있다(GameUIManager 659/665). 렌더 계층이
+      타입 id를 알 이유가 없으므로 아이콘 경로/스프라이트 키로 대체한다.
+  산출물로 StaticData 속성 목록 · 컴포넌트 목록 · 데이터 예시 셋을 만들고 일치 검사를 했다.
+  tags 만 컴포넌트에 대응하지 않는데, 능력이 아니라 트리거/승패 프리셋이 참조하는
+  식별 라벨이므로 정상이다.
+  1.4 치환 순서도 확정했다: canGather -> canBuild -> autoAcquiresTargets -> countsAsArmy
+  -> isDropOff -> tags:main_building -> AI 프로필 -> 스프라이트셋 -> 직렬화 -> 자원 구조.
+
+- docs/12-ROADMAP.md 1.1/1.2 절과 docs/README.md 색인을 갱신했다.
+- Verification: 코드 변경은 CMakeLists.txt 헤더 나열 6줄 제거뿐이며 빌드 그래프에 영향이
+  없다. 조사 자체는 코드를 바꾸지 않는다. 빌드는 이 세션에서 실행할 수 없었다.
+- Follow-up: Phase 0 안전망이 아직 검증되지 않았다 (rts_sim_check 빌드 + --repeat +
+  골든 해시). 1.4 이후는 해시 검증 없이 진행하면 안 된다. 남은 git rm 6개 파일도 있다.
+
+## 2026-09-21 - Phase 0: Determinism Regression Harness (rts_sim_check)
+
+- 리팩터링 착수 전 안전망을 구현했다. docs/adr/0005-safety-net-first.md 의 이행이다.
+- `tests/rts_sim_check.cpp` 신규: 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구.
+  `rts_headless_smoke`(계약 검사, L2)와 역할을 분리했다 — 전자는 "계약이 지켜지는가",
+  후자는 "같은 입력이 같은 결과를 내는가"만 본다.
+    --map / --ticks / --hash-at / --print-hash / --golden
+    --repeat            같은 실행 2회 비교            (D1 실행 간 재현성)
+    --save-at K         K틱 저장 -> 새 월드 로드 -> 이어서 실행 (D2 스냅샷 완전성)
+    --replay-roundtrip  기록 -> 저장 -> 재생 -> 비교   (D3 명령 스트림 재현성)
+    --replay <file>     기존 리플레이 재생
+    --verbose           매 틱 해시
+- 실패 진단: 매 틱 worldHash와 엔티티 스냅샷(handle/kind/name/위치/HP/action/team)을
+  기록해 두고, 해시가 갈라진 **첫 틱**을 찾아 그 틱의 엔티티를 대조한다. 어느 엔티티의
+  어느 필드가 다른지 출력하고, 차이 패턴에서 의심 범주(spawn/death, movement/collision,
+  combat/projectile, orders/ai, economy/production)를 제시한다.
+- `--save-at` 은 저장 후 **새 GameWorld / 새 GameLogicManager** 로 복원한다. 같은 객체에
+  다시 로드하면 "스냅샷이 완전한가"가 아니라 "남아 있던 상태가 도왔는가"를 재게 된다.
+- `GameLogicManager` 에 public 도구 진입점 추가. 기존 private 수명주기 API로 넘기는 얇은
+  전달자이며 동작을 바꾸지 않는다:
+    loadMatch(mapPath)   m_currentMapPath 를 세우고 restartMatch() — startReplayFrom 과 같은 패턴
+    saveMatch / loadMatchFrom / playReplay / startRecording
+    saveReplayTo         기록 중인 명령 스트림을 지정 경로에 쓴다 (AppData 자동 저장과 무관)
+  게임 자체는 현재 맵을 재시작할 뿐이지만 도구는 맵을 골라 로드해야 하므로 필요했다.
+- `CMakeLists.txt`: 두 테스트 타깃이 공유하는 소스 목록을 `RTS_SIM_SOURCES` 변수로 추출하고
+  `rts_sim_check` 타깃을 추가했다. post-build DLL 복사 블록 3개를 `RTS_TEST_TARGETS` 루프로
+  바꿔 두 타깃에 동일하게 적용된다. CTest 케이스 4종 등록:
+    det_golden_portfolio / det_repeat_run / det_save_load / det_replay_divergence
+- `tests/golden/portfolio.json` 신규 (값은 비어 있음) + `tests/golden/README.md`:
+  값을 채우는 절차, 언제 갱신하고 언제 갱신하지 않는지, 실패 시 좁히는 방법.
+  **골든 값을 채우기 전에 --repeat 이 통과해야 한다** — 지금 코드가 이미 비결정적이라면
+  그 상태의 값을 기준으로 박는 순간 기준 자체가 무의미해진다.
+- `.gitignore` 신규: 빌드 산출물, 커밋되어 있던 빌드 로그(build_log.txt, cmake_log.txt,
+  cmake_version.txt, compile_out.txt, Building.o, scratch_test.cpp), IDE, 런타임 산출물.
+- `docs/10-TESTING.md` 3장·4.2절, `docs/12-ROADMAP.md` Phase 0 갱신.
+- Verification: **빌드하지 않았다.** 이 세션에서는 해당 기기의 셸을 쓸 수 없어 컴파일과
+  실행을 할 수 없다. 작성한 코드는 다음 파일의 현재 시그니처와 락 규약에 맞춰 썼다 —
+  GameWorld(acquireReadLock/worldHash/currentTick/getElements), GameLogicManager
+  (tick/restartMatch/saveGame/loadGame/startReplayFrom 의 내부 락 사용 여부를 .cpp에서 확인),
+  IGameElement(entityId/displayName/getAction/getTeamId/getPosition),
+  Unit::getHp / Building::getHp / ResourceNode::remaining, ReplayLog::save.
+- Follow-up (사람이 실행해야 하는 것):
+    1. cmake --build ... --target rts_sim_check    (컴파일 오류가 나면 보고 필요)
+    2. rts_sim_check --ticks 90 --repeat            -> 통과해야 한다
+    3. rts_sim_check --ticks 90 --hash-at 0,30,90 --print-hash
+       -> 출력을 tests/golden/portfolio.json 에 옮기고 recordedAt/recordedBy 기입
+    4. ctest --test-dir cmake-build-debug --output-on-failure  -> 4종 전부 통과 확인
+    5. git rm --cached 로 빌드 부산물 제거
+  이 다섯이 끝나야 Phase 0 완료이며 Phase 1 착수 조건이 성립한다.
+
+## 2026-09-21 - Refactor Track: Composition Over Inheritance + Safety Net First
+
+- 모델이 상속 기반 God 객체라는 점을 엔진화 블로커 B6으로 문서화했다. `IGameElement`가 move/attack/
+  gather/build/cast를 전부 선언해 `Unit`에 `build(){}`·`cast(){}` 빈 override가 존재하고 `ResourceNode`가
+  `attack()`을 강제 구현하며, `Unit`은 멤버 40여 개로 이동·전투·채집·건설·순찰 상태를 모두 보유한다
+  (Warrior 인스턴스도 `WorkerGatherState`를 들고 다닌다).
+- B1(타입 enum)과 B6이 같은 작업의 양면임을 확인했다. `unitType() == UnitType::Worker`를 지우려면
+  그 자리를 "채집 능력을 가졌는가"가 대신해야 하고 그것이 곧 컴포넌트의 유무이므로, 두 리팩터링을
+  하나의 트랙(Phase 1)으로 묶었다. 따로 진행하면 같은 파일을 두 번 고치게 된다.
+- 미사용·미컴파일 ECS 잔재를 제거 대상으로 식별했다: `core/ecs/Registry.hpp`(unordered_map 기반이라
+  순회 순서가 비결정적), `core/ecs/Entity.hpp`, `core/entity/UnitEntity.hpp`·`BuildingEntity.hpp`·
+  `TileInstance.hpp`(존재하지 않는 경로를 참조해 컴파일 불가). 유지 대상은 `EntityId.hpp`/`EntityManager.hpp`.
+- 전면 ECS(SoA 컴포넌트 배열 + 쿼리)는 **채택하지 않기로** 했다. 캐시 이득은 엔티티 수천~수만 규모에서
+  의미가 있는데 현재는 수백이고 실제 병목이던 A* 틱 스톨은 이미 해결된 반면, 비용은 worldHash·save/load·
+  replay를 전부 재검증하는 것이다. 컴포넌트 보유(조합) 구조까지만 가고, 필요해지면 그 위에서 확장한다.
+- `docs/ENGINE_ROADMAP.md` 개정:
+  - Phase 0을 "기준선 + 안전망"으로 확장. 골든 해시(초기/30틱/90틱) 기록과 `rts_headless_smoke`의
+    `--map/--ticks/--verify-hash` 확장, 2회 실행 비교·Save/Load 해시·리플레이 divergence의 CTest 등록을
+    리팩터링 착수의 선행 조건으로 못박았다. 이 하네스는 이후 워크샵 맵 검증 도구로 재사용된다.
+  - Phase 1을 리팩터링 트랙 A로 재구성: 1.1 죽은 코드 제거 → 1.2 특성화 조사 → 1.3 GameLogicManager
+    기계적 TU 분할 → 1.4 능력 질의 치환 → 1.5 컴포넌트 추출 → 1.6 TypeId 전환 → 1.7 데이터가 능력 결정.
+  - Phase 3을 리팩터링 트랙 B로 명명하고 인터페이스 분할(IDamageable/IMovable/IAttacker/IGatherable/
+    IProducer)을 여기로 배치했다. 컴포넌트가 나오기 전에는 무엇을 떼어낼지 알 수 없기 때문이다.
+  - 리팩터링 구간(Phase 1·3)에 신기능을 넣지 않는다는 규칙을 명시했다. 회귀 원인이 리팩터링인지
+    신기능인지 구분할 수 없게 되면 해시 회귀 검사가 무용지물이 된다.
+  - 착수 티켓을 8개로 교체하고, 안전망(1~3번)이 끝나기 전에는 4번 이후를 시작하지 않도록 못박았다.
+- Verification: 문서 전용 변경. 인용한 구조는 `core/model/IGameElement.hpp`, `core/model/Unit.hpp`,
+  `core/ecs/Registry.hpp`, `core/ecs/EntityManager.hpp`, `core/entity/UnitEntity.hpp`,
+  `core/entity/BuildingEntity.hpp`, `core/world/GameWorld.hpp`의 현재 내용과 대조해 확인했다.
+- Follow-up: Phase 0 안전망 구현(골든 해시 커밋 + smoke 하네스 확장)이 다음 실제 코드 작업이다.
+
+## 2026-09-21 - Engine Direction: Map-Driven Architecture Plan
+
+- 프로젝트 목표를 "포트폴리오용 Vertical Slice"에서 **"스팀 출시 가능한, 맵이 게임을 정의하는 RTS 엔진"**으로
+  재정의하고, 그에 맞춰 상위 계획 문서를 새로 작성했다.
+- `docs/MAP_FORMAT_SPEC.md` 신규: `.rtsmap` 패키지 포맷 v1의 규범 정의. ZIP 컨테이너 구성, `map.json`
+  매니페스트(다중 플레이어 슬롯·룰셋 오버레이·승패 프리셋·스크립트 예산), `terrain.bin` 타일 레이어
+  바이너리, `entities.json` 인스턴스 속성(owner/hpPercent/amount/tag), 타일셋·영역 정의, contentHash
+  규약, 워크샵 입력 검증 규칙, 레거시 `.json`/`.tmx` 마이그레이션 경로를 포함한다.
+- `docs/ENGINE_ROADMAP.md` 신규: 현행 코드에서 엔진화를 막는 5개 지점(타입 enum, 2인 고정 맵 스키마,
+  지형 레이어 부재, 승패·AI 하드코딩, `GameLogicManager` 105KB 비대화)과 Phase 0~6 전환 계획,
+  전 Phase 공통 불변식, Lua 트리거의 결정론 계약(샌드박스 화이트리스트, 정수 전용 API, 고정 실행 순서,
+  `rts.state` 지속 저장, 인스트럭션 예산), 리스크와 완화책을 정리했다.
+- `DEVELOPMENT_PLAN.md`: 1장 우선순위를 엔진화 기준으로 재작성하고, 2.1/2.2절을 이력 스냅샷으로 표기했다.
+  2.2의 "가장 먼저 착수할 티켓" 5개 중 4개가 Sprint 0~3에서 완료되었음을 반영하고, 미착수였던
+  RallyPoint 월드 마커를 Phase 6으로 이관했다. 새 2.3절에 현재 유효한 전환 계획을 추가했다.
+- `README.md`: Technical Documentation에 두 신규 문서를 추가하고 "Next Direction — 맵 주도 엔진" 절을 추가했다.
+- `docs/ARCHITECTURE.md`: 이 문서가 "현재", 로드맵이 "앞으로"임을 명시하는 안내를 추가하고, 10절에
+  문자열 id가 enum 별칭에 불과하다는 한계, 11절 확장 가이드에 재컴파일 필요 표기, 12절에 엔진화 관점의
+  한계 표를 추가했다.
+- `SOURCE_STRUCTURE.md`: `docs/` 설명을 4개 문서 각각의 역할로 확장했다.
+- 확정된 설계 선택: 맵 포맷은 자체 `.rtsmap` 패키지 + 게임 내장 에디터, 트리거는 Lua 임베딩,
+  1차 출시 범위는 싱글 스커미시 + 맵 에디터 + Steam 워크샵.
+- Verification: 문서 전용 변경이므로 빌드/실행을 반복하지 않았다. 스펙에 인용한 타입과 경로는
+  `core/model/UnitType.hpp`, `core/map/MapData.hpp`, `core/map/TileMapSoA.hpp`, `core/data/TileStaticData.hpp`,
+  `core/data/DataRegistry.hpp`, `core/replay/ReplayLog.hpp`, `game/game/GameLogicManager.hpp`의 현재 내용과
+  대조해 확인했다.
+- Follow-up: Phase 0의 남은 항목 — portfolio 맵의 초기/90틱 worldHash를 회귀 기준값으로 저장소에 기록하는 것.
+  이후 Phase 1의 첫 작업은 `UnitType::`/`BuildingType::` 출현 전수 조사와 역할(role) 목록 도출이다.
+
 ## 2026-09-01 - README Gameplay Video
 
 - Replaced the README's gameplay-video placeholder with the published `RTS Portfolio Gameplay Edit` YouTube link and a clickable YouTube thumbnail.
@@ -1403,3 +1595,1003 @@ Roadmap tickets: M0-E1-01/02/03, M0-E4-01/02 (`GAME_COMPLETION_ROADMAP.md`).
 - Updated `AGENTS.md` to require Markdown development notes for completed tasks.
 - Future agents should record what changed, why it changed, how it was verified, and any remaining follow-up.
 - Verification: reviewed the `AGENTS.md` diff and left unrelated local changes untouched.
+
+---
+
+## 2026-09-21 — Phase 1.3 / 1.4 리팩터링
+
+### Phase 1.3 · GameLogicManager 기계적 TU 분할
+
+`GameLogicManager.cpp` 2,447줄(105 KB)을 기능별 번역 단위 9개로 쪼갰습니다.
+클래스 선언은 그대로이고 멤버 함수 정의만 옮겼으므로 **동작이 바뀔 수 없습니다.**
+
+```text
+GameLogicManager.cpp               13.8 KB   생성자 · update · tick · 피드백
+GameLogicManager_Ai.cpp            16.3 KB   15 함수
+GameLogicManager_Match.cpp         16.7 KB   11 함수 (수명주기 · save/load · 도구 진입점)
+GameLogicManager_Combat.cpp        14.6 KB   12 함수
+GameLogicManager_Economy.cpp       10.2 KB   10 함수
+GameLogicManager_Production.cpp     8.0 KB    8 함수
+GameLogicManager_Orders.cpp         7.2 KB   11 함수
+GameLogicManager_Replay.cpp         5.0 KB    8 함수
+GameLogicManager_Construction.cpp   3.9 KB    3 함수
+GameLogicManagerInternal.hpp       12.2 KB   공유 인클루드 + 헬퍼 17개 (inline)
+```
+
+원래 익명 네임스페이스에 있던 파일 로컬 헬퍼는 여러 TU가 쓰므로
+`rts::core::manager::glm_detail` 로 옮기고 `inline`을 붙였습니다.
+
+### Phase 1.4 · 타입 질문 → 능력 질문
+
+`unit->isWorker()`(= `m_unitType == UnitType::Worker`)를 능력 플래그로 바꿨습니다.
+맵 에디터가 "일꾼 역할을 하는 새 유닛"을 만들 수 있으려면 코드가 타입 이름을
+알아서는 안 됩니다.
+
+`UnitStaticData` + `data/units.json`에 4개를 추가했습니다:
+
+| 플래그 | 뜻 | worker | 전투 유닛 |
+|---|---|---|---|
+| `canGather` | 자원을 채집할 수 있다 | true | false |
+| `canBuild` | 건물을 짓고 수리할 수 있다 | true | false |
+| `autoAcquiresTargets` | idle에서 스스로 교전한다 | false | true |
+| `countsAsArmy` | 병력 수 집계에 포함된다 | false | true |
+
+치환한 곳(13):
+
+```text
+canGather            Unit.cpp 채집 가드 2 · _Economy 2 · _Orders 3 · _Ai 3
+canBuild             Unit.cpp 건설 가드 2 · _Construction 1
+                     firstSelectedWorker -> firstSelectedBuilder 로 개명
+autoAcquiresTargets  _Combat idle 자동 교전 1
+countsAsArmy         _Economy 병력 집계 1 · _Ai 6
+표시                 Unit::spriteActionKey -> canGather
+                     GameUIManager HUD 종류 2 -> canBuild || canGather
+```
+
+`enqueueOrderForSelected(order, workersOnly)` 의 인자도 `gatherersOnly` 로 바꿨습니다.
+
+**의도적으로 동작은 동일합니다.** 네 플래그 모두 worker 에서만 기존 조건과 같은
+값을 갖도록 시드했으므로 `tests/golden/portfolio.json` 해시가 그대로여야 합니다.
+해시가 달라지면 치환 중 하나가 조건을 뒤집은 것입니다.
+
+`Unit::isWorker()` 는 `[[deprecated]]` 로 표시만 해 두었습니다. 빌드 경고가
+0이면 선언과 정의를 지웁니다.
+
+### 남은 것
+
+- 건물 쪽 `isDropOff` / `produces` 호출부 정리 (이미 데이터임)
+- `tags:main_building` 3곳, AI 하드코딩 6곳 (13-ROLE-SURVEY 7장 5~7번)
+- 세이브 포맷의 raw enum index 직렬화 (★ 포맷 v3, 별도 커밋)
+
+---
+
+## 2026-09-21 — 트랙 C · 시뮬레이션 규칙 버전 (simVersion)
+
+`simVersion`은 문서와 골든 JSON의 문자열로만 존재했고 코드에는 없었습니다.
+`include/core/sim/SimVersion.hpp` 에 단일 출처를 만들었습니다.
+
+```cpp
+inline constexpr std::uint32_t kSimVersion = 1;
+inline constexpr std::uint32_t kUnversionedSim = 0;  // 버전 기록 이전 파일
+```
+
+상수보다 그 옆의 주석이 중요합니다 — **언제 올리고 언제 올리지 않는가**를
+코드 옆에 적어 두지 않으면 아무도 올리지 않고, 올리지 않으면 이 장치는 없는 것과 같습니다.
+
+### 해결하는 문제
+
+게임 규칙이 바뀌면 옛 리플레이는 **정당하게** divergence를 냅니다. 그것을 진짜 버그와
+구분할 수 없으면 리플레이 검증은 "가끔 실패하는 테스트"가 되고, 곧 아무도 보지 않게 됩니다.
+
+### 읽는 쪽 네 곳
+
+| 어디 | 동작 |
+|---|---|
+| `ReplayLog::save` | 파일에 `simVersion` 기록 |
+| `ReplayLog::load` | 다르면 로드 시점 경고. 필드 없으면 `kUnversionedSim` |
+| `GameLogicManager::tick` (Play) | 버전이 다르면 divergence를 stderr 오류 → stdout 안내로 낮춤 |
+| `rts_sim_check --golden` | 버전이 다르면 **해시를 비교하지 않고** "골든 갱신 필요"로 실패 |
+
+마지막이 핵심입니다. 버전이 다른데 해시를 비교하면 "회귀"라는 잘못된 진단이 나옵니다.
+`--print-hash` 출력에도 `simVersion` 을 넣어, 골든을 다시 뽑으면 버전이 자동으로 따라오게 했습니다.
+
+### 시뮬레이션에 미치는 영향
+
+**없습니다.** 파일 헤더와 진단 출력만 바뀌었고 상태나 전이는 건드리지 않았습니다.
+`tests/golden/portfolio.json` 의 해시는 그대로여야 합니다. `rts_headless_smoke` 에
+라운드트립 단언 2개를 추가했습니다.
+
+### 왜 지금인가
+
+Phase 1.4가 아직 빌드 검증 전이라 Phase 1.5(컴포넌트 추출)를 그 위에 쌓으면,
+해시가 깨졌을 때 1.4 탓인지 1.5 탓인지 구분할 수 없습니다.
+`12-ROADMAP.md` 가 B·C를 "리팩터링 구간에 끼워 넣어도 회귀 판정을 흐리지 않는
+유일한 항목"으로 지정해 둔 이유가 이것입니다.
+
+---
+
+## 2026-09-21 — Phase 1.4 종료 · Phase 1.5a GatherComponent 분리
+
+### Phase 1.4 종료
+
+빌드 경고 0건과 `det_golden_portfolio` 통과를 확인하고 `Unit::isWorker()` 의 선언과
+정의를 지웠습니다. 전체 트리 검색으로 호출처가 없음을 한 번 더 확인했습니다.
+
+**타입을 직접 묻는 함수가 `Unit` 에서 사라졌습니다.** 이제 "일꾼"은 코드가 아는
+개념이 아니라 `data/units.json` 이 정하는 능력 조합입니다. 맵 에디터가 새 유닛에
+`canGather: true` 를 주면 그 유닛은 코드 수정 없이 채집합니다 — 요구사항 1이
+유닛 쪽에서 성립한 첫 지점입니다.
+
+### Phase 1.5a — GatherComponent 타입 분리
+
+`include/core/model/components/GatherComponent.hpp` 로 `GatherPhase` 와
+`WorkerGatherState`(-> `GatherComponent`)를 옮겼습니다. `Unit::GatherPhase` 는
+저장/복원 코드가 참조하므로 별칭으로 남겼습니다.
+
+채집 상태 접근 59곳을 멤버 직접 접근에서 접근자 두 줄로 모았습니다.
+
+```cpp
+const GatherComponent& gatherState() const noexcept { return m_gatherState; }
+GatherComponent& gatherState() noexcept { return m_gatherState; }
+```
+
+**멤버는 아직 값입니다.** 연산이 한 줄도 바뀌지 않았으므로 해시가 같아야 합니다.
+
+### 왜 1.5 를 a/b 로 끊는가
+
+호출처를 59곳 고치는 작업과 의미를 바꾸는 작업(`std::optional` 화)을 한 커밋에
+넣으면, 해시가 깨졌을 때 59곳 중 어디가 원인인지 알 수 없습니다.
+a 가 통과하면 b 의 diff 는 접근자 두 줄입니다.
+
+### 다음 단계에서 밟을 지뢰 (미리 기록)
+
+`GameWorld::worldHash()` 는 채집 능력이 **없는** 유닛에 대해서도 채집 필드 8개를
+먹습니다. 전사의 `maxCarryAmount` 도 지금 10 입니다. 1.5b 에서 컴포넌트가 없는
+유닛의 `runtimeState()` 가 0 을 보고하면 아무도 채집하지 않은 상태에서 해시가
+바뀝니다. const 접근자는 반드시 `GatherComponent{}` 의 기본값을 돌려줘야 합니다.
+
+같은 이유로 `GatherComponent` 의 기본값은 바꾸면 안 됩니다. 헤더 주석에 적어 두었습니다.
+
+---
+
+## 2026-09-21 — Phase 1.5b · 컴포넌트의 유무 = 능력의 유무
+
+```cpp
+std::optional<GatherComponent> m_gather {};
+bool canGather() const noexcept { return m_gather.has_value(); }
+```
+
+`m_canGather` 플래그를 지웠습니다. 채집 능력은 이제 **별도의 bool 이 아니라
+컴포넌트의 존재 여부**입니다. 둘이 어긋날 수 있는 상태 자체가 없어집니다.
+수명은 `applyStaticData` 가 쥐고, `data/units.json` 의 `canGather` 가 그것을 정합니다.
+
+### 밟은 함정 둘
+
+**1. 접근자를 오버로드하면 안 된다.**
+
+1.5a 에서 `gatherState()` 를 const/비-const 오버로드로 두었습니다. optional 로
+바꾸자마자 문제가 드러났습니다 — 비-const 함수 안의 *읽기*도 비-const 판을 타므로,
+읽었다는 이유만으로 컴포넌트가 생깁니다. `clearGatherState()` 는 전사의 이동·공격
+전환에서도 불리므로 **전사가 채집 컴포넌트를 갖게 됩니다.** 해시는 안 바뀌지만
+(기본값이라) 이 단계의 목적이 조용히 무너집니다.
+
+이름을 나눴습니다: 읽기는 `gatherState() const` 하나, 쓰기는 `mutableGather()`.
+const 판만 그 이름을 가지므로 비-const 함수 안의 읽기도 자동으로 const 판을 탑니다.
+쓰기 22곳만 `mutableGather()` 로 바꿨고, 나머지 39곳은 읽기입니다.
+
+**2. const 접근자의 기본값을 0 으로 채우면 해시가 바뀐다.**
+
+```cpp
+const GatherComponent& gatherState() const noexcept {
+    static const GatherComponent kEmpty {};   // maxCarryAmount 는 10 이다
+    return m_gather ? *m_gather : kEmpty;
+}
+```
+
+`GameWorld::worldHash()` 는 채집할 수 없는 유닛에 대해서도 채집 필드 8개를 먹습니다.
+전사의 `maxCarryAmount` 도 지금 10 입니다. 여기서 0 을 돌려주면 **아무도 채집하지
+않은 상태에서 해시가 바뀝니다.** 이 기본값은 `GatherComponent` 의 선언과 반드시
+같아야 하며, 양쪽 주석에 적어 두었습니다.
+
+(근본 해결은 worldHash 가 "없는 컴포넌트의 필드"를 먹지 않게 하는 것입니다.
+그건 해시를 바꾸는 변경이므로 골든 갱신 + `simVersion` 증가와 한 커밋이어야 하고,
+지금은 리팩터링 구간이라 미룹니다.)
+
+### 수명 경계
+
+```text
+applyStaticData   canGather 면 emplace, 아니면 reset  (유일한 생성/파괴 지점)
+clearGatherState  if (m_gather) *m_gather = {}        없으면 지울 것도 없다
+restoreRuntimeState  if (canGather()) 일 때만 복원    없는 유닛의 저장값은 늘 기본값
+```
+
+---
+
+## 2026-09-21 — Phase 1.5c · BuildComponent
+
+건설 상태(`m_buildTargetId` 한 개)를 `BuildComponent` 로 빼고
+`std::optional` 로 들게 했습니다. `m_canBuild` 플래그를 지웠고,
+`canBuild()` 는 이제 컴포넌트의 존재 여부입니다.
+
+Gather 와 같은 규칙이므로 새로 설명할 것은 없지만, **한 가지 새 함정**이 있었습니다.
+
+`buildAt()` 과 `updateBuild()` 의 실패 분기는 이렇게 생겼습니다.
+
+```cpp
+if (!canBuild() || !site || ...) {
+    clearBuildTarget();   // 여기가 !canBuild() 일 때도 실행된다
+    ...
+}
+```
+
+여기서 `mutableBuild().targetSiteId = InvalidEntityId` 를 부르면 **건설 못 하는
+유닛에 컴포넌트가 생깁니다.** 해제는 "있으면 비운다"여야 합니다.
+
+```cpp
+void clearBuildTarget() noexcept {
+    if (m_build) m_build->targetSiteId = ecs::InvalidEntityId;
+}
+```
+
+1.5b 의 "읽기로 컴포넌트가 생긴다"와 같은 뿌리입니다 — **쓰기 접근자는 생성
+의도가 있는 자리에서만 부른다.** 해제·정리·리셋은 별도 경로여야 합니다.
+
+### 컴포넌트를 두 종류로 나눴습니다
+
+```text
+능력형  Gather · Build      일부 유닛만 가진다. optional. 유무 = 능력.
+그룹형  Combat · Movement · Order   모든 유닛이 가진다. 값 멤버.
+```
+
+Combat / Movement / Order 를 optional 로 만들 이유가 없습니다 — 모든 유닛이
+가지므로 유무가 능력을 뜻하지 않고, worldHash 가 "없는 컴포넌트의 필드"를 먹는
+문제만 커집니다. 그쪽은 타입 분리(a)까지만 하고 값으로 둡니다.
+로드맵 Phase 1.5 에 적어 두었습니다.
+
+### 문서
+
+`docs/08-SOURCE-MAP.md` 가 Phase 1.3 분할 이후 3주째 틀린 상태였습니다
+(`GameLogicManager.cpp 105 KB` 로 적혀 있었음). 갱신했습니다 —
+분할된 9개 파일과 "어느 파일을 볼지" 표, `model/components/`,
+`sim/SimVersion`, `tests/rts_sim_check.cpp` 와 골든 파일.
+
+---
+
+## 2026-09-21 — 트랙 B · 틱 간 보간
+
+시뮬레이션은 30Hz, 화면은 60~144Hz 입니다. 틱 위치를 그대로 그리면 초당 30번만
+위치가 갱신되어 미세한 끊김으로 보입니다. 유닛 렌더 좌표를 이전 틱과 현재 틱
+사이에서 보간하도록 했습니다.
+
+```text
+core/viewmodel/ViewSyncContext.hpp   { tick, tickAlpha } — 표현 계층 전용
+UnitViewModel                        prev / curr 스냅샷 + renderPosition
+GameUIManager::update()              벽시계를 읽어 tickAlpha 를 만든다
+```
+
+### 왜 지금 이것을 했는가
+
+Phase 1.5b·1.5c 의 빌드 검증 결과를 아직 못 받았습니다. 그 위에 1.5d 를 쌓으면
+해시가 깨졌을 때 용의자가 셋이 되어 안전망이 무의미해집니다.
+`12-ROADMAP.md` 가 트랙 B·C 를 "리팩터링 구간에 끼워 넣어도 회귀 판정을 흐리지
+않는 유일한 항목"으로 지정해 둔 이유가 이것입니다. **시뮬레이션 코드를 한 줄도
+건드리지 않았으므로 골든 해시가 바뀔 수 없습니다.**
+
+### 설계에서 지킨 것
+
+**1. 벽시계는 표현 계층에서만 읽는다.** `GameWorld` 나 `LogicThread` 에 타임스탬프를
+넣지 않았습니다. `GameUIManager::update()` 가 `m_world.currentTick()` 의 변화를
+감지한 순간의 `steady_clock::now()` 를 기억하고, 그 뒤 흐른 비율을 alpha 로 씁니다.
+시뮬레이션 쪽 파일이 변경 목록에 아예 없습니다.
+
+**2. 스냅샷은 틱이 바뀔 때만 밀어 넣는다.** `update()` 는 프레임마다 불립니다.
+프레임마다 `prev = curr` 를 하면 둘이 같은 틱의 값이 되어 **보간할 간격이 사라집니다**
+(위치는 그대로 나오지만 보간이 아무 일도 하지 않습니다). `ctx.tick` 변화가 유일한
+트리거입니다.
+
+**3. 틱 간격은 측정값을 쓴다.** `kFixedDeltaSeconds` 로 나누면 게임 속도 설정
+(02-ARCH 7.2 — 속도는 `dt` 가 아니라 틱 간격을 바꾼다)이 들어올 때 alpha 가 틀립니다.
+관측 간격을 지수 평활(0.8/0.2)하고 [1ms, 1s] 로 클램프해 프레임 튐을 흡수합니다.
+일시정지·리플레이 정지에서는 alpha 가 1 로 포화되어 현재 틱을 그대로 그립니다.
+
+**4. 순간이동은 보간하지 않는다.** 스폰·세이브 복원·리플레이 되감기는 한 틱에 먼
+거리를 움직입니다. 그대로 보간하면 유닛이 화면을 가로질러 미끄러집니다.
+임계값은 데이터에서 나옵니다 — `moveSpeed * kFixedDeltaSeconds * 4 + 8`.
+상수 타일 수를 박지 않았으므로 빠른 유닛이 추가돼도 스스로 맞습니다.
+
+### 부수 효과
+
+스프라이트 좌우 반전 판정을 프레임 간 차이에서 **틱 간 차이**로 바꿨습니다.
+보간 좌표로 판정하면 낮은 프레임레이트에서 방향이 흔들립니다.
+
+### 알려진 한계
+
+- **표시가 한 틱(최대 33ms) 뒤를 따라갑니다.** 보간의 정상 동작입니다.
+  입력 반응성에는 영향이 없습니다 — 명령은 즉시 로직 스레드로 갑니다.
+- 틱 변화를 프레임 단위로 감지하므로 최대 한 프레임 늦게 인식합니다.
+  렌더가 그만큼 더 뒤를 따라갈 뿐 어긋나지는 않습니다.
+- 투사체는 아직 보간하지 않습니다. 수명이 짧아 끊김이 덜 보입니다.
+- HUD 미니맵과 선택 판정은 모델의 틱 위치를 그대로 씁니다 —
+  **의도적입니다.** 클릭 판정이 보간 좌표를 보면 프레임레이트가 조작감을 바꿉니다.
+
+---
+
+## 2026-09-21 — 보간 규칙 통합 + 투사체 보간
+
+투사체에도 보간을 넣었습니다. 투사체는 유닛보다 훨씬 빨라서(틱당 10 월드 단위
+이상) 보간이 없을 때 끊김이 더 잘 보입니다.
+
+넣으면서 **규칙을 복사하지 않고 `core/viewmodel/TickInterpolator.hpp` 로 합쳤습니다.**
+유닛과 투사체가 각자 구현하면 순간이동 임계값이나 스냅샷 시점 같은 규칙이 조용히
+어긋납니다. 어긋나도 화면은 그럴싸하게 나오므로 발견이 늦습니다.
+
+```cpp
+m_interp.sample(ctx, unit->getPosition(), unit->getMoveSpeed());
+// ...
+const model::Vector2D pos = m_interp.render();
+```
+
+투사체에는 **객체 풀 재사용** 문제가 하나 더 있습니다. `Projectile::reset()` 이
+같은 객체를 새 발사에 다시 쓰므로, ViewModel 이 아직 살아 있으면 위치가 한 틱에
+화면 반대편으로 뜁니다. `TickInterpolator` 의 순간이동 스냅이 이 경우도 함께
+막습니다 — 임계값이 `speed()` 기반이므로 빠른 투사체도 스스로 맞습니다.
+
+### 여전히 검증 대기
+
+시뮬레이션은 건드리지 않았으므로 해시는 바뀔 수 없습니다. 다만 Phase 1.5b ·
+1.5c · 보간이 모두 빌드 검증 전이고, **`rts_sim_check.exe` 가 Windows
+애플리케이션 제어 정책에 막혀 실행되지 않습니다** (11-BUILD-AND-RELEASE 9.0).
+안전망이 돌지 않는 동안에는 시뮬레이션 리팩터링을 더 쌓지 않습니다.
+
+---
+
+## 2026-09-21 — Phase 1.4g · 건물 역할 치환
+
+유닛에서 했던 것을 건물에 했습니다. `BuildingType::` **동작 비교가 0건**이 됐습니다.
+
+| 옛 질문 | 새 질문 | 곳 |
+|---|---|---|
+| `buildingType() == TownHall` | `isMainBuilding()` | `findMainBuilding` · `countMainBuildings` · 시작 카메라 |
+| `buildingType() == Barracks` | `producesArmy()` | `findArmyProducer` · AI 생산 분기 |
+
+함수 이름도 바꿨습니다: `findTownHall` → `findMainBuilding`,
+`findBarracks` → `findArmyProducer`, `countTownHalls` → `countMainBuildings`.
+이름이 타입을 말하는 한 코드는 타입을 아는 것입니다.
+
+### `producesArmy` 는 새 플래그가 아닙니다
+
+`isMainBuilding` 은 `BuildingStaticData` 에 플래그로 넣었습니다 — "잃으면 패배한다"는
+다른 데이터에서 유도할 수 없는 시나리오 규칙이기 때문입니다.
+
+반면 "병력 생산 건물인가"는 **이미 있는 데이터에서 파생됩니다.**
+
+```cpp
+bool Building::producesArmy() const noexcept {
+    const auto& produces = registry.building(m_type).produces;
+    return std::any_of(produces.begin(), produces.end(),
+                       [&](UnitType ut) { return registry.unit(ut).countsAsArmy; });
+}
+```
+
+Phase 1.4a 에서 유닛에 넣은 `countsAsArmy` 가 여기서 두 번째로 값을 냅니다.
+플래그를 하나 더 만들면 `produces` 와 어긋날 수 있는 상태가 생깁니다 —
+"병력 생산 건물인데 병력을 안 만드는" 데이터가 가능해집니다.
+
+### AI 생산 분기
+
+```cpp
+// before: 타운홀이면 일꾼, 아니면 병력
+if (buildingType() == TownHall) { 일꾼 상한 검사; unitType = Worker; }
+else { setRallyPoint(...); unitType = defaultUnitFor(...); }
+
+// after: 병력을 생산하지 않으면 경제 건물이다
+if (!producesArmy()) { 일꾼 상한 검사; }
+else { setRallyPoint(...); }
+unitType = defaultUnitFor(buildingType());
+```
+
+`unitType = Worker` 하드코딩도 없앴습니다 — `defaultUnitFor` 는 `produces.front()`
+이고 타운홀의 `produces` 는 `["worker"]` 이므로 결과가 같습니다.
+
+### 남은 `BuildingType::`
+
+동작 비교는 없고, 다음 네 종류만 남았습니다.
+
+```text
+DataRegistry     id <-> enum 매핑        레지스트리의 본업. TypeId(1.6)와 함께 사라진다.
+Building.cpp     시드 기본값 · displayName  데이터 기본값과 enum->문자열 switch (조사 8번)
+_Ai.cpp 139/155  AI 가 Barracks 를 짓도록 하드코딩  AI 프로필로 이관 (조사 7번)
+GameUIManager    스프라이트 키 switch · 빌드 메뉴 목록  조사 8번 + TypeId
+```
+
+### 순서를 바꿨습니다
+
+Phase 1.5d(Combat/Movement/Order 묶기)를 Phase 3 직전으로 미루고 **1.6 TypeId 로
+갑니다.** 1.5d 는 Phase 1 의 완료 기준 어느 것도 진전시키지 않습니다 — 그 이득은
+시스템으로 승격할 때 나옵니다. TypeId 는 "새 유닛을 units.json 에 추가하는 것만으로
+등장한다"와 "enum 비교 0건"을 직접 막고 있고, 요구사항 1 의 마지막 관문입니다.
+
+---
+
+## 2026-09-21 — Phase 1.6a · TypeId 도입
+
+`core/type/TypeId.{hpp,cpp}`. 문자열 id 로 식별되는 타입 핸들입니다.
+**아직 아무도 쓰지 않습니다** — 순수 추가이므로 동작이 바뀔 수 없습니다.
+
+```cpp
+const auto worker = TypeId::intern("worker");   // 없으면 만든다
+TypeId::find("worker");                          // 있는 것만 찾는다 (nullopt 가능)
+worker.str();          // "worker"
+worker.index();        // 런타임 배열 인덱싱 전용
+worker.stableHash();   // worldHash 에 넣을 수 있는 유일한 표현
+```
+
+### 왜 이걸 따로 끊었는가
+
+TypeId 를 추가하는 것만으로는 아무 동작도 바뀌지 않습니다. 이 상태에서 골든 해시가
+그대로임을 확인해 두면, 다음 단계에서 해시가 깨졌을 때 **TypeId 구현이 아니라
+전환 과정을 의심**할 수 있습니다. 용의자를 미리 하나 줄여 두는 것입니다.
+
+### 결정론 설계 세 가지
+
+**1. `index()` 는 해시·저장·전송에 쓸 수 없습니다.** 인터닝 순서는 맵/룰셋 로드
+순서에 따라 달라집니다. 같은 게임 상태가 로드 순서만 달라도 다른 해시를 내면
+리플레이와 세이브 검증이 전부 무의미해집니다 (03-DETERMINISM H2).
+`worldHash` 에는 `stableHash()`(문자열의 FNV-1a 64) 만 넣습니다.
+
+**2. `stableHash()` 값을 얼렸습니다.** `rts_headless_smoke` 가 값을 손으로 박아
+단언합니다.
+
+```cpp
+expect(worker.stableHash() == 0xa51a677d5b590177ull, "stableHash(\"worker\") is frozen");
+```
+
+이 함수를 고치면 커밋된 골든 해시가 전부 무효가 되고 옛 리플레이·세이브가
+divergence 를 냅니다. 그걸 나중에 발견하지 않도록, 구현을 건드리면 이 단언이
+먼저 깨지게 했습니다.
+
+**3. 내부 맵을 순회하지 않습니다.** 인덱스 맵이 `unordered_map` 이라 순서가
+비결정적입니다. Phase 1.1 에서 제거한 `core/ecs/Registry.hpp` 가 바로 이 이유로
+쓰이지 않았습니다. 전체 타입을 열거해야 하면 `index()` 0..`count()-1` 로 돕니다.
+헤더와 구현 양쪽에 "순회 금지"를 적어 두었습니다.
+
+### 저장소를 deque 로 둔 이유
+
+`str()` 이 돌려주는 `string_view` 가 나중에 다른 id 를 인터닝해도 무효화되지
+않아야 합니다. `vector<std::string>` 은 재할당 시 전부 무효화됩니다.
+스모크 테스트가 이것도 단언합니다 — id 하나를 인터닝해 view 를 들고 있다가
+256개를 더 인터닝한 뒤 그 view 가 살아 있는지 봅니다.
+
+### 뮤텍스와 결정론
+
+인터닝 표는 뮤텍스로 보호됩니다. 로드 중에 쓰이고 시뮬레이션 중에는 읽기만
+합니다. **뮤텍스는 결정론과 무관합니다** — 인터닝 *순서*가 결정론적이면
+(로드 순서가 같으면) 결과도 같습니다. 잠금이 결과를 바꾸지는 않습니다.
+
+---
+
+## 2026-09-21 — Phase 1.6b · DataRegistry 에 TypeId 주소 지정
+
+```cpp
+const auto workerId = registry.typeIdFor(::rts::UnitType::Worker);  // 다리
+registry.unit(workerId);          // const UnitStaticData*  (없으면 nullptr)
+registry.unitEnumFor(workerId);   // optional<UnitType>     (반대 방향)
+staticData.typeId;                // 모든 *StaticData 가 자기 id 를 든다
+```
+
+`UnitStaticData` · `BuildingStaticData` · `ResourceStaticData` 에 `typeId` 필드를
+넣고 시드 시점에 채웁니다. 저장 키는 **아직 enum** 입니다.
+
+### enum 판과 TypeId 판의 계약을 다르게 했습니다
+
+```cpp
+const UnitStaticData& unit(::rts::UnitType type) const;   // 참조 + 폴백
+const UnitStaticData* unit(type::TypeId id) const;        // 포인터 + nullptr
+```
+
+enum 은 컴파일러가 유효성을 보장하므로 폴백이 합리적입니다. **TypeId 는 어떤
+문자열로도 만들 수 있습니다.** 여기서 폴백을 돌려주면 맵 파일의 오타가 조용히
+워리어로 둔갑하고, 맵 검증기(04-MAP-FORMAT 6장)가 아무것도 잡지 못합니다.
+"모르는 타입"은 정상적인 결과이고 호출자가 처리해야 합니다.
+
+스모크 테스트가 이 계약을 단언합니다 — `registry.unit(TypeId::intern("definitely_not_a_unit"))`
+가 `nullptr` 이어야 합니다.
+
+### 별칭은 정규 id 가 아닙니다
+
+`m_unitIds` 에는 `"lancer" -> Marine` 별칭이 있습니다(옛 스프라이트셋 이름).
+**별칭을 인터닝하지 않았습니다.** 인터닝하면 같은 유닛이 서로 다른 TypeId 두 개를
+갖게 되고, 두 `stableHash` 가 달라 해시가 무엇을 가리키는지 알 수 없게 됩니다.
+정규 id 는 `data/*.json` 의 `"id"` 와 같은 하나입니다 — marine, warrior, archer,
+worker, town_hall, barracks, gold, wood.
+
+문자열 조회(`unitById("lancer")`)는 그대로 동작합니다.
+
+### 저장 키를 아직 안 뒤집은 이유
+
+모델이 아직 enum 을 들고 있으므로, 저장 키만 TypeId 로 바꾸면 모든 조회가
+"enum -> TypeId -> 데이터" 로 한 번 더 도는 것뿐이고 얻는 것이 없습니다.
+같은 파일을 두 번 고치게 되므로 1.6c 에서 모델 교체와 함께 뒤집습니다.
+
+---
+
+## 2026-09-21 — Phase 1.6c-1 · 타입 식별자를 문자열 id 로 (★ simVersion 2)
+
+**이 커밋은 worldHash 를 바꿉니다.** 리팩터링이 아니라 의도된 변경입니다.
+`kSimVersion` 을 2로 올리고 골든 해시를 다시 기록해야 합니다.
+
+### 무엇을 바꿨나
+
+```text
+worldHash   유닛/건물/자원 타입 · 채집 중인 자원 종류 · 생산 큐
+            -> enum 인덱스 대신 TypeId::stableHash() (문자열 id 의 FNV-1a 64)
+
+세이브      entity["type"] · 생산 큐 · carryingType
+            -> 정수 인덱스 대신 문자열 id ("worker", "town_hall", ...)
+```
+
+### 왜
+
+Phase 1.2 조사에서 찾은 잠재 버그였습니다 — 세이브가 `static_cast<int>(unitType())`
+를 그대로 씁니다. `enum class UnitType` 의 **선언 순서를 바꾸면 옛 세이브가
+조용히 다른 유닛으로 복원됩니다.** 경고도 오류도 없습니다.
+
+맵이 유닛을 정의하게 되면(요구사항 1) 이 문제는 훨씬 나빠집니다. 룰셋이 유닛을
+추가·삭제할 때마다 인덱스가 밀리기 때문입니다. 문자열 id 는 그 자체로 정체성이라
+순서에 의존하지 않습니다.
+
+worldHash 도 같은 이유입니다 — `index()` 는 로드 순서에 의존하므로 해시에 넣을 수
+없습니다 (03-DETERMINISM H2).
+
+### 옛 세이브는 계속 읽힙니다
+
+읽기는 두 형태를 모두 받습니다.
+
+```cpp
+if (node.is_string())          -> TypeId 로 해석 (새 포맷)
+else if (node.is_number_integer()) -> enum 인덱스 (v2 이전 포맷)
+```
+
+모르는 문자열 id 는 폴백으로 복원하고 계속 갑니다. 세이브 로드는 게임 중이므로
+여기서 멈추는 것보다 낫습니다 — 맵 로드(검증기가 붙는 자리)와 다른 판단입니다.
+
+### 골든 해시 재기록이 필요합니다
+
+이번 빌드에서 `det_golden_portfolio` 는 **실패해야 정상입니다.**
+
+```text
+[rts_sim_check] FAIL: 골든 파일의 시뮬레이션 규칙 버전이 다릅니다
+      골든   v1
+      현재   v2
+      -> 규칙을 바꾼 커밋이라면 --print-hash 로 골든을 다시 뽑으십시오.
+```
+
+simVersion 장치가 처음으로 실제 일을 하는 순간입니다. 이 장치가 없었다면
+"해시 불일치 = 회귀" 로 잘못 진단했을 것입니다.
+
+---
+
+## 2026-09-21 — Phase 1.6c-2 · 리플레이 명령의 타입 식별자
+
+리플레이 파일의 `"ut"`(생산할 유닛)와 `"bt"`(지을 건물)가 raw enum 인덱스였습니다.
+세이브에서 고친 것과 같은 문제입니다 — enum 선언 순서를 바꾸면 **옛 리플레이가
+조용히 다른 유닛을 생산합니다.**
+
+```jsonc
+// before
+{ "t": "train", "bid": 7, "ut": 2 }
+// after
+{ "t": "train", "bid": 7, "ut": "archer" }
+```
+
+### simVersion 을 올리지 않았습니다
+
+worldHash 를 건드리지 않았고, 읽기가 두 형태를 모두 받으므로 **옛 리플레이가
+그대로 재생됩니다.** 새 기록도 같은 경기를 냅니다. 규칙이 바뀌지 않았으니
+`simVersion` 을 올릴 이유가 없습니다 — 올리면 골든을 또 다시 뽑아야 하고,
+"버전이 올랐다" 는 신호가 값싸져서 나중에 무시하게 됩니다.
+
+로드맵에는 이 단계도 simVersion 3 이라고 적어 두었는데, 잘못된 계획이었으므로
+근거와 함께 고쳤습니다.
+
+### 명령 클래스 API 는 그대로 둡니다
+
+`TrainUnitCommand` 는 여전히 `int unitTypeId()` 를 들고 다닙니다. UI 가 enum 을
+캐스팅해 넣는 구조라, 여기를 바꾸면 명령 계층과 HUD 가 함께 딸려 옵니다.
+파일 포맷만 먼저 고치고 API 는 1.6c-3 에서 모델과 함께 바꿉니다.
+
+### 음수는 타입이 아니라 센티널
+
+`-1` 은 "기본 유닛" · "지정 안 됨" 입니다. 변환하지 않고 숫자 그대로 씁니다.
+모르는 문자열 id 는 `-1` 로 떨어뜨립니다 — **엉뚱한 유닛을 만드는 것보다
+아무것도 안 만드는 쪽이 낫습니다.** 스모크 테스트가 네 경우를 모두 단언합니다:
+정상 왕복, 센티널 보존, 옛 숫자 포맷 읽기, 모르는 id 의 폴백.
+
+---
+
+## 2026-09-21 — Phase 1.6c-1 골든 재기록 · 1.6c-3 모델의 TypeId
+
+### 골든 해시 갱신 (simVersion 2)
+
+```text
+tick 0   0xea13ec2cfad90061
+tick 30  0xbb039bf60eeb1acd
+tick 90  0x7527f36572bf2e81
+```
+
+`--repeat` 통과를 먼저 확인한 뒤 기록했습니다. 재현되지 않는 값을 기준으로 박으면
+안전망이 아니라 소음이 됩니다.
+
+골든 파일의 `"map"` 은 **저장소 상대 경로**로 적었습니다. `--print-hash` 는 실행에
+쓴 절대 경로(`D:/Game/RTS/...`)를 출력하는데, 그걸 그대로 커밋하면 다른 머신에서
+거짓말이 됩니다. 실제 기준 맵은 `CMakeLists.txt` 의 `RTS_GOLDEN_MAP` 이 `--map` 으로
+넘기며, 이 필드는 정보용이라는 주석을 함께 남겼습니다.
+
+### 기준 맵을 테스트가 정하게 했습니다
+
+`det_*` 네 개가 `--map` 없이 돌아서 `defaultMapPath()` 를 타고 있었습니다.
+이름은 `det_golden_portfolio` 인데 기준 맵은 그 함수가 정하는 구조였고, 지금
+우연히 일치할 뿐이었습니다. `defaultMapPath()` 를 `tiled_skirmish.tmx` 로 되돌리면
+(주석에 그 안내가 있습니다) 골든이 깨지고, 원인을 "리팩터링이 동작을 바꿨다" 로
+잘못 읽게 됩니다. 네 테스트 모두 `--map` 을 명시합니다.
+
+### Phase 1.6c-3 — 모델이 자기 TypeId 를 든다
+
+```cpp
+unit->typeId();       // Unit 은 applyStaticData 에서 캐시
+building->typeId();   // 레지스트리 조회 (isDropOff 와 같은 방식)
+resource->typeId();
+```
+
+`worldHash` 가 이제 엔티티에게 직접 묻습니다. 레지스트리를 거쳐 enum 을 id 로
+번역하던 것이 사라졌습니다. **해시 값은 같습니다** — 같은 TypeId 의 같은
+stableHash 이므로, 골든이 그대로여야 합니다.
+
+`ResourceNode::typeId()` 만 정의를 `.cpp` 에 두었습니다. 헤더에서
+`DataRegistry` 를 인클루드하면 순환이 됩니다
+(`DataRegistry` -> `ResourceStaticData` -> `ResourceNode`).
+
+### 문자열 id 로 유닛을 만들 수 있습니다
+
+```cpp
+rts::core::model::Unit u(TypeId::intern("worker"));   // enum 없이
+```
+
+요구사항 1 이 필요로 하는 능력의 첫 조각입니다. 다만 **아직 반쪽입니다** —
+레지스트리가 enum 키로 저장하므로 `units.json` 에 enum 이 없는 새 id 를 넣으면
+여전히 로드에서 건너뜁니다. 그 마지막 한 걸음이 1.6c-4 입니다.
+
+모르는 id 로 만들면 기본 스탯으로 떨어집니다. 생성자는 실패를 돌려줄 수 없으므로,
+**호출 전에 `DataRegistry::unit(TypeId)` 로 확인하는 것이 계약**이고 주석과
+테스트에 적어 두었습니다.
+
+---
+
+## 2026-09-21 — Phase 1.6c-4 · 유닛 저장 키를 TypeId 로
+
+```cpp
+// before
+std::unordered_map<::rts::UnitType, UnitStaticData> m_units;
+// after
+std::unordered_map<std::uint32_t, UnitStaticData> m_units;   // TypeId::index()
+```
+
+`units.json` 에 **enum 에 없는 id** 가 들어와도 레지스트리가 등록합니다.
+전에는 `unknown unit id '...', skipped` 로 버렸습니다.
+
+```cpp
+const auto* scout = registry.unitById("scout_smoke_test");   // enum 없음
+scout->maxHp;          // 55.0  (파일에 적은 값)
+scout->typeId.str();   // "scout_smoke_test"
+rts::core::model::Unit built(scout->typeId);   // 생성도 된다
+```
+
+`enum` 오버로드는 이제 어댑터입니다: `unit(enum)` -> `typeIdFor(enum)` -> `unit(TypeId)`.
+
+### 아직 반쪽입니다 — 정직하게
+
+새 유닛은 **레지스트리와 모델 수준에서만** 존재합니다. 화면에 세우려면 더 필요합니다.
+
+```text
+남은 것
+  UnitStaticData::unitType (enum) 이 새 유닛에서는 Warrior 로 남는다.
+  enum 에 의존하는 경로가 아직 있다:
+    - GameUIManager 의 스프라이트 키 switch (unitIdStr)
+    - 맵 로더의 유닛 배치
+    - 생산 명령 (TrainUnitCommand 가 int 를 나른다)
+  그래서 지금 새 유닛을 맵에 넣으면 워리어 스프라이트로 그려진다.
+```
+
+이것들을 한 커밋에 다 넣지 않은 이유는 늘 같습니다 — 저장 구조 변경과 스폰 경로
+변경을 섞으면, 해시나 동작이 깨졌을 때 어느 쪽인지 알 수 없습니다.
+`1.6d` 가 그 나머지입니다.
+
+### 건물·자원은 다음 단계
+
+같은 패턴이지만 로더가 세 벌이라 한 번에 옮기면 diff 가 커집니다. 유닛 하나로
+패턴을 검증한 뒤 반복합니다. 그동안 레지스트리에 두 가지 저장 방식이 공존하는데,
+헤더 주석에 어느 쪽이 어느 단계인지 적어 두었습니다.
+
+### 테스트가 전역 상태를 건드립니다
+
+`testUnitFromJsonWithoutEnum` 은 임시 디렉터리의 `units.json` 을 전역 레지스트리에
+읽힙니다. **끝에서 반드시 실제 `data/` 를 다시 읽혀 원상복구**하고, 복구되었는지도
+단언합니다. 그렇게 하지 않으면 뒤따르는 `testPortfolioGameTicks` 가 오염된 데이터로
+돌아 엉뚱한 실패를 냅니다.
+
+### 앞선 빌드 실패에서 배운 것
+
+지난 커밋이 인클루드 세 개를 빠뜨린 채 나갔습니다. 원인은 제 편집 스크립트가
+여러 파일을 고친 뒤 **맨 끝에 한꺼번에 쓰는** 구조여서, 중간 assert 가 걸리자
+앞서 성공한 수정까지 버려진 것이었습니다. 이번 단계부터는 파일별로 쓰고 **바로
+다시 읽어 확인**합니다.
+
+---
+
+## 2026-09-23 — Phase 1.6c-5 · 건물·자원 저장 키도 TypeId 로
+
+유닛에서 검증한 패턴을 그대로 건물과 자원에 적용했습니다. **레지스트리의 세 저장소가
+이제 한 가지 방식입니다.**
+
+```cpp
+std::unordered_map<std::uint32_t, UnitStaticData>     m_units;
+std::unordered_map<std::uint32_t, BuildingStaticData> m_buildings;
+std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
+```
+
+`buildings.json` 에 `watchtower`, `resources.json` 에 `crystal` 을 적으면 C++ enum 없이
+등록됩니다. 스모크 테스트가 셋(유닛·건물·자원)을 모두 확인합니다.
+
+### 부분 로드는 덮어쓰기지 교체가 아니다
+
+테스트가 새 항목 하나만 담은 `buildings.json` 을 읽히는데, 그 뒤에도 `town_hall` 과
+`gold` 가 살아 있어야 합니다. 로더는 시드된 기본값 위에 **병합**하기 때문입니다.
+이 성질에 의존하는 코드가 생길 수 있어서 단언으로 못 박았습니다.
+
+### 죽은 코드 제거
+
+`resourceTypeFromId` 가 마지막 호출처를 잃었습니다. 남겨 두면 익명 네임스페이스의
+미사용 함수라 `-Wunused-function` 경고가 납니다. 지웠습니다.
+`unitTypeFromId` 와 `buildingTypeFromId` 는 아직 `produces` / `requirements` 목록을
+읽는 데 쓰입니다 — 그 필드들이 여전히 enum 벡터이기 때문입니다.
+
+### 남은 enum 의존 (1.6d)
+
+```text
+BuildingStaticData::produces      vector<UnitType>      새 유닛을 생산 목록에 못 넣는다
+BuildingStaticData::requirements  vector<BuildingType>  새 건물을 선행 조건에 못 넣는다
+UnitStaticData::requirement       requiredBuildings     동상
+*StaticData::unitType/buildingType/resourceType        새 타입에서는 기본값으로 남는다
+GameUIManager 의 스프라이트 키 switch                   새 타입이 기본 스프라이트로 그려진다
+맵 로더 / 생산 명령                                     아직 enum 을 나른다
+```
+
+이 목록이 1.6d 의 작업 범위이고, 그때 `요구사항 1` 의 유닛 쪽이 실제로 성립합니다.
+
+---
+
+## 2026-09-23 — Phase 1.6d-1 · 스프라이트·아이콘 키를 id 기반으로
+
+표현 계층의 `enum switch` 네 개를 지웠습니다. 시뮬레이션을 건드리지 않았으므로
+골든 해시가 바뀔 수 없습니다.
+
+```text
+UnitViewModel::unitIdStr           삭제 -> unit->typeId().str()
+BuildingViewModel::buildingIdStr   삭제 -> building->typeId().str()
+GameUIManager::commandUnitId       삭제 -> registry.typeIdFor(type).str()
+GameUIManager::commandBuildingId   삭제 -> 동상
+```
+
+### 지우는 김에 버그 하나를 막았습니다
+
+`UnitViewModel::unitIdStr` 은 `Marine` 을 **"lancer"** 로 바꿔치기하고 있었습니다.
+스프라이트셋 이름이 그렇기 때문입니다. 그 switch 를 지우면 정규 id `"marine"` 이
+쓰이는데, `data/animations.json` 의 `unitSpriteSets` 에는 marine 항목이 **없었습니다.**
+
+```jsonc
+// before
+"unitSpriteSets": { "warrior": "warrior", "archer": "archer",
+                    "lancer": "lancer", "worker": "pawn" }
+```
+
+시드 기본값에는 `"marine" -> "lancer"` 가 있지만, `loadFromDirectory` 가 이 맵을
+**통째로 교체**합니다(`m_unitSpriteSets.clear()`). 그대로 두고 switch 만 지웠다면
+`unitSpriteSet("marine")` 이 `"marine"` 을 돌려주고, `unit.marine.*` 스프라이트가
+없으니 **마린이 화면에서 사라졌을 것**입니다.
+
+`animations.json` 에 `"marine": "lancer"` 를 넣었습니다. id -> 스프라이트셋 매핑은
+원래 데이터가 정할 일이고, C++ switch 가 그 역할을 몰래 대신하고 있던 것입니다.
+
+### 왜 1.6d 를 통째로 하지 않았나
+
+1.6c-4 와 1.6c-5 의 빌드 결과를 아직 못 받았습니다. 그 위에 맵 로더·생산 명령까지
+한꺼번에 얹으면 미검증 레이어가 셋이 되고, 깨졌을 때 범위를 좁힐 수 없습니다.
+이번 조각은 **표현 계층만** 건드리므로 해시와 무관하고, 나머지와 독립적으로
+되돌릴 수 있습니다.
+
+---
+
+## 2026-12-23 — Phase 0 ~ 1.6d-1 작업을 브랜치로 보존
+
+커밋 없이 쌓여 있던 9월 작업(문서 세트, 결정론 테스트, 컴포넌트, TypeId, 렌더 보간)을
+`refactor/phase1-typeid` 브랜치에 그대로 보존했습니다. 기준은 `8959555` 이고,
+시스템 분리를 다르게 진행한 `origin/master` 의 이후 커밋과는 아직 합치지 않았습니다.
+
+### 검증
+
+- 별도 폴더에서 `D:/Libs` 만 `E:/Libs` 로 바꿔 디버그 빌드: 성공
+  (컴파일러 segfault 가 무작위 파일에서 발생해 재시도 필요)
+- CTest 6개 중 5개 통과. `det_golden_portfolio` 는 실패: 코드는 simVersion 2,
+  골든 파일은 1. 의도한 변경(1.6c-1)이므로 골든 재기록이 필요합니다.
+- 실행: `RTS.exe` 가 0xC0000139 로 시작하지 못함. SFML DLL 은 UCRT 용,
+  CLion MinGW 의 `libstdc++-6.dll` 은 msvcrt 용이라 `codecvt` 심볼이 없습니다.
+  같은 툴체인으로 SFML 을 다시 빌드해야 합니다.
+
+### 남은 일
+
+골든 해시 재기록, SFML 재빌드 후 실행 확인, `origin/master` 와 통합.
+
+---
+
+## 2026-12-23 — simVersion 2 골든 해시 재기록
+
+1.6c-1 이 worldHash 의 타입 식별자를 문자열 id 로 바꿨지만 골든 파일은 simVersion 1
+이었습니다. `b63e012` 를 빌드해 다시 기록했습니다.
+
+- 게임 동작은 바뀌지 않았습니다. `8959555` 의 옛 해시 공식을 현재 트리에 넣고 돌리면
+  옛 골든 값 셋(0/30/90틱)이 그대로 나옵니다. 달라진 것은 해시 공식뿐입니다.
+- 재기록 뒤 `det_golden_portfolio` 통과.
+
+---
+
+## 2026-12-23 — 범용 기반 코드를 Axiontela · Sonoryta 로 교체
+
+결정과 교체하지 않은 SDK 의 이유는 `docs/adr/0011-blackvrice-sdks.md` 에 있습니다.
+
+```text
+core::thread::ThreadPool              -> axiontela::JobSystem + JobGroup
+SfmlAudioManager (sf::Sound)          -> SonorytaAudioManager (Sonoryta 엔진)
+TypeId 의 FNV-1a 구현, worldHash 상수 -> axiontela Fnv1a (해시 값 동일)
+세이브 · 리플레이 파일 쓰기           -> axiontela::io::writeFileAtomic
+```
+
+SDK 는 `cmake/RtsSdks.cmake` 가 커밋 해시로 고정해 받습니다. SFML · ImGui 경로는
+`RTS_LIBS_DIR` 로 바꿀 수 있습니다(기본 D:/Libs, 없으면 E:/Libs).
+
+### 검증
+
+- worldHash 가 교체 전과 0/30/90/300/600틱에서 동일. CTest 6/6 통과.
+- 오디오: 실제 WASAPI 장치에서 재생 · 음량 · 동시 재생 제한 점검 통과(임시 하네스).
+- `RTS.exe` 실행: 로비, 매치 시작, 선택, 부대 이동, 정상 종료 확인.
+- 이 PC 에서는 창 캡처가 매치 중에도 로비 화면을 돌려줍니다. 렌더 버그가 아닙니다.
+  gdb 로 `window.display()` 에서 멈추고 `glReadPixels` 로 읽어야 실제 화면이 보입니다.
+- SFML 공식 MinGW 바이너리는 UCRT 용이라 CLion 툴체인과 맞지 않습니다(0xC0000139).
+  소스 빌드 절차는 `docs/11-BUILD-AND-RELEASE.md` 에 적었습니다.
+
+### 남은 일
+
+- Sonoryta 는 WAV 만 읽습니다. 효과음은 WAV 로 넣어야 합니다(현재 저장소에 음원 없음).
+- `origin/master`(PR 32)와 통합.
+
+---
+
+## 2026-12-23 — SFML · Dear ImGui 를 Interforyta(GraphicsUI) 로 교체
+
+결정과 대안은 `docs/adr/0012-interforyta-renderer.md`, 파일별 역할은 `docs/08-SOURCE-MAP.md` 5장.
+
+```text
+sf::RenderWindow, 이벤트     -> platform/win32 (Win32 API)
+SFML 월드 · 안개 그리기      -> SceneRenderer (Graphoryta, Direct3D 12)
+sf::Text, ImGui HUD          -> UiCanvas · HudWidgets · HudOverlay (Interforyta)
+sf::Image / sf::Texture      -> TextureStore (Imagoryta)
+```
+
+한 프레임의 합성 순서는 월드 텍스처 → 월드 라벨 → 안개 마스크 → UI · HUD → 커서입니다.
+라벨을 안개 뒤에 그리면 안개 속 자원량이 드러나므로 순서를 바꾸면 안 됩니다.
+시뮬레이션 코드는 바꾸지 않았고 골든 worldHash 도 그대로입니다.
+
+### 검증
+
+- SDK 를 GitHub 에서 받아 새 폴더에 구성 · 빌드. CTest 6/6 통과.
+- `RTS.exe` 실행: 로비, 매치, 단일/박스 선택, 이동 명령, 생산 버튼과 대기열, 건설 메뉴,
+  미니맵 이동, F3, 최소화 복구, 창 크기 변경, 종료 코드 0. SFML 판 화면과 비교해 배치가 같다.
+- 입력은 창 메시지를 보내 확인했다. 한글 IME 와 다른 GPU 는 확인하지 않았다.
+
+### 함정
+
+- Graphoryta 의 명령 목록은 디스크립터가 256개다. 텍스처 전환이 그보다 많으면 목록을 나눈다.
+- Interforyta 는 잘못된 UTF-8 이 하나라도 있으면 프레임 전체를 거부한다. `UiCanvas` 가 걸러 낸다.
+- SDK 저장소에 260자를 넘는 경로가 있어 `core.longpaths` 로 받는다.
+
+### 남은 일
+
+- Graphoryta 의 GCC 컴파일 오류를 상류에 반영하면 `cmake/patches/` 를 지울 수 있다.
+- 가장자리 스크롤이 프레임당 8px 이라 속도가 주사율에 비례한다. 시간 기준으로 바꿔야 한다.
+
+---
+
+## 2026-12-23 — 가장자리 스크롤을 주사율과 무관하게
+
+카메라가 프레임당 8px 움직여서 60Hz 에서는 초당 480px, 144Hz 에서는 초당 1152px 이었습니다.
+이제 `GameUIManager::update()` 가 직전 프레임부터 지난 시간으로 이동량을 정합니다(초당 480px).
+
+- 카메라는 여전히 정수 픽셀만 움직입니다. 1px 미만은 `m_scrollRemainder` 로 다음 프레임에 넘깁니다.
+- 한 프레임에 반영하는 시간은 최대 0.1초입니다. 최소화했다가 돌아올 때 카메라가 튀지 않게 합니다.
+- 벽시계는 표현 계층에서만 읽습니다. 시뮬레이션은 바꾸지 않았고 골든 worldHash 도 그대로입니다.
+- ADR-0012 의 "프레임당 8px" 문장은 결정 당시의 기록이라 고치지 않았습니다.
+
+### 검증
+
+- Debug · Release 빌드, CTest 각각 6/6 통과. 두 빌드 모두 실행 · 스크롤 · 종료 코드 0.
+- 프레임 지연을 넣은 임시 계측판으로 측정: 144fps, 24~33fps, 16~22fps 에서 모두 초당 477~484px.
+- 144fps 를 넘는 환경은 측정하지 못했다.
+
+---
+
+## 2026-12-23 — v1.0 게임 완성 설계 (제안)
+
+`docs/14-GAME-COMPLETION-DESIGN.md` 를 추가했습니다. 콘텐츠, 수치, AI, 화면, 만드는 순서를 정한 제안이며
+승인 전이라 `12-ROADMAP.md` 와 `01-GAME-DESIGN.md` 는 바꾸지 않았습니다. 코드도 바꾸지 않았습니다.
+
+### 측정에서 나온 것
+
+`origin/master` 7d504dc 를 임시 폴더에 복사해 측정했습니다(측정 프로그램은 커밋하지 않음).
+
+- AI 대 AI 경기가 30분에도 끝나지 않습니다. 원인은 둘이고, 둘 다 현재 브랜치에 같은 코드가 있습니다.
+  - 집결지로 보낸 유닛이 한 점에 몰려 영원히 Move 상태로 남습니다(`GameLogicManager_Production.cpp:125`).
+  - `Unit::updateAttack` 이 사거리 경계까지만 다가가 반올림 오차만큼 모자란 채 굳습니다(`Unit.cpp:524`).
+- 두 번째 원인을 고치면 전사 6기의 공성 시간이 116.5초에서 48.5초로 줄어듭니다.
+- `buildings.json` 의 `maxHp` 는 쓰이지 않습니다. `Building.cpp:8` 에 값이 박혀 있습니다.
+
+### 남은 일
+
+- 설계 승인. 승인되면 ADR 을 추가하고 로드맵 순서를 바꿉니다.
+- 다음 작업은 `origin/master` 통합, 그다음 위 버그 수정입니다.
+
+---
+
+## 2026-12-23 — origin/master 통합 (★ simVersion 3)
+
+`8959555` 이후 갈라진 `origin/master` 7d504dc 와 `feature/blackvrice-sdks` edbbf50 을 `integration/master-merge`
+브랜치에서 합쳤습니다. 결정과 근거는 ADR-0013 에 있습니다.
+
+### 바뀐 것
+
+- 규칙은 `origin/master` 의 시스템 클래스로, 타입과 화면은 우리 갈래의 `TypeId` · 능력 판정 · Interforyta 로 통일.
+  `GameLogicManager_*.cpp` 8개와 `platform/sfml` 은 없어졌습니다.
+- 시스템 클래스의 `UnitType::Worker`, `BuildingType::TownHall` 같은 타입 비교를 능력 · 역할 질의로 바꿨습니다
+  (`canGather`, `canBuild`, `countsAsArmy`, `isMainBuilding`, `producesArmy`).
+- 세이브 v5: v4 의 정확한 왕복에 문자열 타입 id 를 더함. v4 이하도 읽고, 옛 세이브는 해시 계산이 달라 해시 비교를 건너뜀.
+- `rts_sim` 정적 라이브러리를 테스트 세 개가 함께 씀. `RTS_HEADLESS_ONLY` 는 창 · 렌더 · 오디오 SDK 를 받지 않음.
+- `rts_sim_check --passive-ai` 추가. 기본은 게임과 같은 공격형 AI.
+
+### 플레이에서 달라지는 것
+
+- **적 AI 가 이제 공격합니다.** 끄려면 `RTS_PASSIVE_AI=1`.
+- 옛 리플레이는 규칙 버전이 다르다고 안내합니다.
+
+### 골든 해시
+
+| 틱 | 이전 (v2) | 이후 (v3) |
+|---|---|---|
+| 0 | `0xea13ec2cfad90061` | `0x2f3ae1e71b324380` |
+| 30 | `0xbb039bf60eeb1acd` | `0x1aa8ffd6bef8026` |
+| 90 | `0x7527f36572bf2e81` | `0x79d315a60cdb8f5f` |
+
+이유는 둘입니다. worldHash 에 플레이어 슬롯이 들어갔고, 적 AI 가 공격형이 됐습니다.
+
+### 검증
+
+- **우리 갈래의 규칙이 그대로인가:** 해시에서 새 플레이어 슬롯 항목만 빼고 수동 AI 로 돌리면 이전 골든 세 값과 정확히 같습니다.
+- **`origin/master` 의 규칙이 그대로인가:** 타입 해시 방식이 달라 직접 비교할 수 없으므로, 위치 · 체력 · 행동 · 공격 단계 ·
+  경로 · 생산 · 자원 · 투사체를 따로 해시해 원본과 1초마다 비교했습니다. 네 경우 모두 전 구간 같습니다.
+  AI 대전 portfolio 300초, 명령을 섞은 tiled_skirmish 180초 · skirmish 180초 · portfolio(수동 AI) 120초.
+- 원본에서 저장한 v4 세이브를 읽어 20초를 더 돌린 유닛 · 건물 수, 체력 합, 위치 합, 자원이 원본과 같습니다.
+- CTest 7/7 통과 (Debug, Release).
+- `RTS.exe`(Debug) 실행: 로그인 → 로비 → 경기, 드래그 선택, 이동, 채집, 퀵세이브, 정상 종료(코드 0).
+- 비교용 프로그램은 커밋하지 않았습니다.
+
+### 남은 일
+
+- `docs/14-GAME-COMPLETION-DESIGN.md` 2.2절 버그 A~G. 기능 변경을 섞지 않으려고 이번에는 고치지 않았습니다.
+- 한 판을 끝까지 사람이 플레이한 확인은 하지 않았습니다.

@@ -14,7 +14,7 @@ namespace rts::core::manager {
         // Elimination is permanent: a rebuilt Town Hall does not bring a player back.
         for (const auto& slot : world.players()) {
             if (!slot.eliminated &&
-                queries::countBuildings(world, slot.id, model::BuildingType::TownHall) == 0) {
+                queries::countMainBuildings(world, slot.id) == 0) {
                 world.player(slot.id)->eliminated = true;
             }
         }

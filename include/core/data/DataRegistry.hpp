@@ -1,12 +1,16 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/data/SpriteData.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::data {
     // Central authority for design-time (static) data. Seeded with the built-in
@@ -29,10 +33,35 @@ namespace rts::core::data {
         const BuildingStaticData& building(::rts::core::model::BuildingType type) const;
         const ResourceStaticData& resource(ResourceType type) const;
 
+        // ── TypeId 로 찾기 (Phase 1.6b) ──────────────────────────────────
+        // enum 오버로드는 참조를 돌려주고 못 찾으면 폴백을 준다. TypeId 판은
+        // **포인터를 돌려주고 못 찾으면 nullptr** 이다 — TypeId 는 어떤 문자열로도
+        // 만들 수 있으므로 "모르는 타입"이 정상적인 결과이고, 폴백으로 뭉개면
+        // 맵의 오타가 워리어로 조용히 둔갑한다.
+        const UnitStaticData* unit(type::TypeId id) const;
+        const BuildingStaticData* building(type::TypeId id) const;
+        const ResourceStaticData* resource(type::TypeId id) const;
+
+        // enum <-> TypeId 다리. enum 이 사라질 때까지만 존재한다 (Phase 1.6d).
+        type::TypeId typeIdFor(::rts::UnitType type) const;
+        type::TypeId typeIdFor(::rts::core::model::BuildingType type) const;
+        type::TypeId typeIdFor(ResourceType type) const;
+        std::optional<::rts::UnitType> unitEnumFor(type::TypeId id) const;
+        std::optional<::rts::core::model::BuildingType> buildingEnumFor(type::TypeId id) const;
+        std::optional<ResourceType> resourceEnumFor(type::TypeId id) const;
+
         // String id -> typed data; nullptr when the id is unknown.
         const UnitStaticData* unitById(const std::string& id) const;
         const BuildingStaticData* buildingById(const std::string& id) const;
         const ResourceStaticData* resourceById(const std::string& id) const;
+
+        // ── 열거 (검증 도구용) ──────────────────────────────────────────
+        // 등록된 모든 타입을 **id 문자열 오름차순**으로 돌려준다.
+        // TypeId::index() 순서로 돌리면 인터닝 순서 = 로드 순서에 따라 달라져
+        // 기계마다 보고가 달라진다. 진단 출력은 재현 가능해야 한다.
+        std::vector<type::TypeId> unitTypeIds() const;
+        std::vector<type::TypeId> buildingTypeIds() const;
+        std::vector<type::TypeId> resourceTypeIds() const;
 
         // Sprite/animation clip by key (e.g. "unit.warrior.blue.move",
         // "building.barracks.red", "resource.gold.3"); nullptr when unknown.
@@ -46,9 +75,19 @@ namespace rts::core::data {
         void seedDefaults();
         void seedSprites();
 
-        std::unordered_map<::rts::UnitType, UnitStaticData> m_units;
-        std::unordered_map<::rts::core::model::BuildingType, BuildingStaticData> m_buildings;
-        std::unordered_map<ResourceType, ResourceStaticData> m_resources;
+        // 정적 데이터는 전부 **TypeId::index() 로** 저장한다. enum 에 없는 id 도
+        // 담을 수 있어야 맵/룰셋이 새 타입을 정의할 수 있다 (요구사항 1).
+        std::unordered_map<std::uint32_t, UnitStaticData> m_units;
+        std::unordered_map<std::uint32_t, BuildingStaticData> m_buildings;
+        std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
+
+        // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
+        std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;
+        std::unordered_map<std::uint32_t, ::rts::core::model::BuildingType> m_buildingByTypeId;
+        std::unordered_map<std::uint32_t, ResourceType> m_resourceByTypeId;
+        std::unordered_map<::rts::UnitType, type::TypeId> m_unitTypeIds;
+        std::unordered_map<::rts::core::model::BuildingType, type::TypeId> m_buildingTypeIds;
+        std::unordered_map<ResourceType, type::TypeId> m_resourceTypeIds;
 
         std::unordered_map<std::string, ::rts::UnitType> m_unitIds;
         std::unordered_map<std::string, ::rts::core::model::BuildingType> m_buildingIds;

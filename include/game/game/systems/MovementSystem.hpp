@@ -11,7 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/model/Vector2D.hpp"
-#include "core/thread/ThreadPool.hpp"
+#include <axiontela/task/JobSystem.hpp>
 #include "game/game/systems/SelectionSystem.hpp"
 
 namespace rts::core::model {
@@ -115,6 +115,6 @@ namespace rts::core::manager {
         std::unordered_map<const model::Unit*, std::uint64_t> m_latestPathRequestByUnit;
         std::uint64_t m_nextPathRequestId { 1 };
         float m_repathTimer { 0.0f };
-        core::thread::ThreadPool m_pathPool;
+        axiontela::JobSystem m_pathPool;
     };
 }

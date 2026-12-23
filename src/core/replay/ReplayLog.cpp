@@ -1,19 +1,76 @@
 #include "core/replay/ReplayLog.hpp"
 
+#include "core/data/DataRegistry.hpp"
+#include "core/type/TypeId.hpp"
+
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <utility>
 
+#include <axiontela/io/FileIo.hpp>
+
 namespace rts::core::replay {
     namespace cmd = ::rts::core::command;
     using json = nlohmann::json;
+
+    namespace {
+        // ── 명령 안의 타입 식별자 (Phase 1.6c-2) ──────────────────────────
+        //
+        // 명령은 타입을 int 로 나릅니다 (UI 가 enum 을 캐스팅해 넣습니다).
+        // 그 int 를 리플레이 파일에 그대로 쓰면, enum 선언 순서를 바꿨을 때
+        // 옛 리플레이가 **조용히 다른 유닛을 생산합니다.**
+        //
+        // 그래서 파일에는 문자열 id 를 씁니다. 명령 클래스의 API 는 그대로
+        // 두었습니다 — 그건 1.6c-3 에서 모델과 함께 바꿉니다.
+        //
+        // 음수는 센티널입니다 ("기본 유닛", "지정 안 됨"). 타입이 아니므로
+        // 변환하지 않고 그대로 보냅니다.
+        template <typename EnumT>
+        json typeIdJson(const int raw) {
+            if (raw < 0) {
+                return raw;
+            }
+            const auto tid = data::DataRegistry::global().typeIdFor(static_cast<EnumT>(raw));
+            return tid.valid() ? json(std::string { tid.str() }) : json(raw);
+        }
+
+        // 문자열이면 새 포맷, 숫자면 옛 포맷. 모르는 id 는 -1 로 떨어뜨려
+        // 핸들러가 "지정 안 됨" 으로 처리하게 한다 — 엉뚱한 유닛을 만드는 것보다
+        // 아무것도 안 만드는 쪽이 낫다.
+        template <typename ResolveFn>
+        int typeIdFromJson(const json& node, ResolveFn resolve) {
+            if (node.is_string()) {
+                if (const auto tid = type::TypeId::find(node.get<std::string>())) {
+                    if (const auto e = resolve(*tid)) {
+                        return static_cast<int>(*e);
+                    }
+                }
+                return -1;
+            }
+            return node.is_number_integer() ? node.get<int>() : -1;
+        }
+
+        int unitTypeIdFromJson(const json& node) {
+            return typeIdFromJson(node, [](const type::TypeId t) {
+                return data::DataRegistry::global().unitEnumFor(t);
+            });
+        }
+
+        int buildingTypeIdFromJson(const json& node) {
+            return typeIdFromJson(node, [](const type::TypeId t) {
+                return data::DataRegistry::global().buildingEnumFor(t);
+            });
+        }
+    }
 
     void ReplayLog::clear() {
         m_entries.clear();
         m_checkpoints.clear();
         m_lastTick = 0;
         m_mapPath.clear();
+        m_simVersion = sim::kSimVersion;
         m_enemyAiPassive = false;
         m_result = "in_progress";
         m_durationTicks = 0;
@@ -55,6 +112,9 @@ namespace rts::core::replay {
     bool ReplayLog::save(const std::string& path) const {
         json doc;
         doc["map"] = m_mapPath;
+        // 재생 측이 "규칙이 달라서 어긋난 것"과 "코드가 틀려서 어긋난 것"을
+        // 구분할 수 있게 규칙 버전을 함께 남긴다. docs/03-DETERMINISM.md 6장
+        doc["simVersion"] = sim::kSimVersion;
         doc["lastTick"] = m_lastTick;
         doc["metadata"] = {
             { "map", m_mapPath },
@@ -73,18 +133,18 @@ namespace rts::core::replay {
         }
         doc["checkpoints"] = cps;
 
-        std::ofstream out(path);
-        if (!out) {
-            std::cerr << "[Replay] cannot write " << path << "\n";
+        // Written beside the target and renamed, so a crash never leaves a torn file.
+        if (const auto written = axiontela::io::writeFileAtomic(path, doc.dump(1)); !written) {
+            std::cerr << "[Replay] cannot write " << path << ": "
+                      << written.error().describe() << "\n";
             return false;
         }
-        out << doc.dump(1);
         std::cout << "[Replay] saved " << m_entries.size() << " commands to " << path << "\n";
         return true;
     }
 
     bool ReplayLog::load(const std::string& path) {
-        std::ifstream in(path);
+        std::ifstream in { std::filesystem::path(path) };
         if (!in) {
             std::cerr << "[Replay] cannot open " << path << "\n";
             return false;
@@ -98,6 +158,8 @@ namespace rts::core::replay {
         }
         clear();
         m_mapPath = doc.value("map", std::string{});
+        // 버전 기록 이전 파일은 필드가 없다 -> kUnversionedSim.
+        m_simVersion = doc.value("simVersion", sim::kUnversionedSim);
         if (const auto meta = doc.value("metadata", json::object()); !meta.empty()) {
             m_mapPath = meta.value("map", m_mapPath);
             m_result = meta.value("result", m_result);
@@ -113,6 +175,17 @@ namespace rts::core::replay {
         m_lastTick = std::max(m_lastTick, doc.value<std::uint64_t>("lastTick", 0));
         m_lastTick = std::max(m_lastTick, m_durationTicks);
         std::cout << "[Replay] loaded " << path << " (" << m_entries.size() << " commands)\n";
+        if (!recordedWithCurrentRules()) {
+            std::cout << "[Replay] 주의: 이 리플레이는 시뮬레이션 규칙 ";
+            if (m_simVersion == sim::kUnversionedSim) {
+                std::cout << "버전 기록 이전";
+            } else {
+                std::cout << "v" << m_simVersion;
+            }
+            std::cout << " 에서 기록되었습니다 (현재 v" << sim::kSimVersion << ").\n"
+                         "          재생 결과가 달라질 수 있으며, divergence 가 나와도"
+                         " 버그가 아닙니다.\n";
+        }
         return true;
     }
 
@@ -148,11 +221,13 @@ namespace rts::core::replay {
             return json{ { "t", "gather" }, { "x", g->target().x }, { "y", g->target().y } };
         }
         if (const auto* b = dynamic_cast<const cmd::BuildCommand*>(&c)) {
-            return json{ { "t", "build" }, { "bt", b->buildingTypeId() },
+            return json{ { "t", "build" },
+                         { "bt", typeIdJson<model::BuildingType>(b->buildingTypeId()) },
                          { "x", b->position().x }, { "y", b->position().y } };
         }
         if (const auto* t = dynamic_cast<const cmd::TrainUnitCommand*>(&c)) {
-            return json{ { "t", "train" }, { "bid", t->buildingId() }, { "ut", t->unitTypeId() } };
+            return json{ { "t", "train" }, { "bid", t->buildingId() },
+                         { "ut", typeIdJson<::rts::UnitType>(t->unitTypeId()) } };
         }
         if (dynamic_cast<const cmd::CancelProductionCommand*>(&c)) {
             return json{ { "t", "cancel" } };
@@ -203,10 +278,12 @@ namespace rts::core::replay {
             return std::make_unique<cmd::GatherCommand>(vec("x", "y"));
         }
         if (t == "build") {
-            return std::make_unique<cmd::BuildCommand>(j.value("bt", -1), vec("x", "y"));
+            return std::make_unique<cmd::BuildCommand>(
+                buildingTypeIdFromJson(j.value("bt", json(-1))), vec("x", "y"));
         }
         if (t == "train") {
-            return std::make_unique<cmd::TrainUnitCommand>(j.value("bid", -1), j.value("ut", -1));
+            return std::make_unique<cmd::TrainUnitCommand>(
+                j.value("bid", -1), unitTypeIdFromJson(j.value("ut", json(-1))));
         }
         if (t == "cancel") {
             return std::make_unique<cmd::CancelProductionCommand>(-1);

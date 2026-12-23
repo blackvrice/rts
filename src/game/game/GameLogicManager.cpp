@@ -9,6 +9,7 @@
 #include <memory>
 #include <utility>
 
+#include <axiontela/io/FileIo.hpp>
 #include <nlohmann/json.hpp>
 
 #include "core/app/SessionContext.hpp"
@@ -20,6 +21,7 @@
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
+#include "core/sim/SimVersion.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
@@ -207,7 +209,7 @@ namespace rts::core::manager {
             if (!acceptPlayerCommand(cmd)) return;
             auto lock = m_world.acquireWriteLock();
             if (inputLocked()) return;
-            if (auto worker = queries::firstSelectedWorker(m_selection.selected())) {
+            if (auto worker = queries::firstSelectedBuilder(m_selection.selected())) {
                 ConstructionSystem::orderWorkerToBuild(
                     m_world, m_production, m_movement, *worker,
                     cmd.buildingTypeId(), cmd.position());
@@ -391,6 +393,33 @@ namespace rts::core::manager {
         return std::string(core::data::DataRoot) + "/maps/portfolio.tmx";
     }
 
+    // ── Headless / tooling ──────────────────────────────────────────────────
+    // private 수명주기 API로 넘기는 얇은 전달자. 동작을 바꾸지 않는다.
+    // startReplayFrom 과 같은 패턴으로, m_currentMapPath 를 먼저 세우고
+    // restartMatch() 가 그 경로에서 월드를 다시 만들게 한다.
+    void GameLogicManager::loadMatch(const std::string& mapPath) {
+        m_replayMode = ReplayMode::Off;
+        m_replaySaved = true;   // 도구 실행은 리플레이를 자동 저장하지 않는다
+        m_currentMapPath = mapPath.empty() ? defaultMapPath() : mapPath;
+        restartMatch();
+    }
+
+    bool GameLogicManager::saveMatch(const std::string& path) {
+        return saveGame(path);
+    }
+
+    bool GameLogicManager::loadMatchFrom(const std::string& path) {
+        return loadGame(path);
+    }
+
+    void GameLogicManager::playReplay(const std::string& path) {
+        startReplayFrom(path);
+    }
+
+    void GameLogicManager::startRecording() {
+        beginRecording();
+    }
+
     // =========================================================
     // Save / Load (format lives in systems/MatchSnapshot)
     // =========================================================
@@ -417,19 +446,19 @@ namespace rts::core::manager {
 
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
-        std::ofstream out(path);
-        if (!out) {
-            std::cerr << "[SaveGame] cannot write " << path << "\n";
+        // Written beside the target and renamed, so a crash never leaves a torn save.
+        if (const auto written = axiontela::io::writeFileAtomic(path, doc.dump(2)); !written) {
+            std::cerr << "[SaveGame] cannot write " << path << ": "
+                      << written.error().describe() << "\n";
             return false;
         }
-        out << doc.dump(2);
         std::cout << "[SaveGame] saved to " << path << "\n";
         return true;
     }
 
     bool GameLogicManager::loadGame(const std::string& path) {
         using json = nlohmann::json;
-        std::ifstream in(path);
+        std::ifstream in { std::filesystem::path(path) };
         if (!in) {
             std::cerr << "[LoadGame] cannot open " << path << "\n";
             return false;
@@ -492,7 +521,9 @@ namespace rts::core::manager {
         }
         m_world.updateFog();
 
-        if (doc.contains("worldHash")) {
+        // Older saves were hashed with a different recipe, so only the current
+        // version can be compared.
+        if (doc.value("version", 0) == snapshot::kSaveVersion && doc.contains("worldHash")) {
             const auto expected = doc.value<std::uint64_t>("worldHash", 0);
             const auto actual = m_world.worldHash();
             if (expected == actual) {
@@ -643,7 +674,14 @@ namespace rts::core::manager {
         // Play
         if (const auto h = m_replay.hashForTick(t)) {
             const auto actual = m_world.worldHash();
-            if (*h != actual) {
+            if (*h != actual && !m_replay.recordedWithCurrentRules()) {
+                // 규칙 버전이 다르면 어긋나는 것이 정상이다. 그 경우를 버그로
+                // 보고하면 진짜 divergence 가 묻힌다.
+                std::cout << "[Replay] tick " << t
+                          << " 해시 불일치 (규칙 v" << m_replay.simVersion()
+                          << " 로 기록 / 현재 v" << core::sim::kSimVersion
+                          << ") - 예상된 차이입니다.\n";
+            } else if (*h != actual) {
                 std::cerr << "[Replay] divergence at tick " << t
                           << ": expected " << *h
                           << ", actual " << actual

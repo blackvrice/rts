@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.22)
+# 3.28: SDK 가 요구하는 하한이자 FetchContent 의 EXCLUDE_FROM_ALL 지원 버전
+cmake_minimum_required(VERSION 3.28)
 project(RTS)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -6,34 +7,56 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(CTest)
 
-# Headless-only builds skip SFML, OpenGL, ImGui and the RTS executable so the
-# SFML-free simulation tests can be configured on any machine (Linux CI, cloud
-# agents). The normal Windows/CLion build leaves this OFF.
-option(RTS_HEADLESS_ONLY "Build only the SFML-free headless test targets" OFF)
+# Headless-only builds skip the window/render/audio SDKs and the RTS executable so
+# the simulation tests can be configured on any machine (Linux CI, cloud agents).
+# The normal Windows/CLion build leaves this OFF.
+option(RTS_HEADLESS_ONLY "Build only the headless simulation test targets" OFF)
 
-if(CMAKE_GENERATOR MATCHES "Ninja")
-        # GCC 16 UCRT debug builds can fail with temp-file/ICE errors under high CLion -j values.
-        set_property(GLOBAL PROPERTY JOB_POOLS rts_compile_pool=4)
+# 동시 컴파일 개수. 이 머신에서는 병렬도를 올리면 코드와 무관한 컴파일러 오류가
+# 간헐적으로 납니다 (docs/11-BUILD-AND-RELEASE.md 9장). 그렇다고 직렬 빌드가 답은
+# 아닙니다 — Ninja 는 증분 빌드이고 **실패한 컴파일 단위는 항상 다시 컴파일되므로**,
+# 높은 병렬도로 몇 번 재시도하는 것이 -j 1 로 한 번 돌리는 것보다 전체 시간이 짧습니다.
+# 실패한 명령의 산출물은 Ninja 가 완료로 기록하지 않기 때문에, 깨진 .obj 가 링크에
+# 섞여 들어갈 수는 없습니다.
+#
+# 재시도는 scripts/build.ps1 이 대신 해 줍니다.
+# 값을 바꾸려면 재구성 없이 캐시만 고치면 됩니다:
+#   cmake -B cmake-build-debug -D RTS_COMPILE_JOBS=4
+set(RTS_COMPILE_JOBS "12" CACHE STRING
+        "Ninja 동시 컴파일 개수 (0 = 제한 없음)")
+
+if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT RTS_COMPILE_JOBS STREQUAL "0")
+        set_property(GLOBAL PROPERTY JOB_POOLS rts_compile_pool=${RTS_COMPILE_JOBS})
         set(CMAKE_JOB_POOL_COMPILE rts_compile_pool)
+        message(STATUS "RTS: 동시 컴파일 ${RTS_COMPILE_JOBS}개로 제한 (RTS_COMPILE_JOBS)")
 endif()
 
-# SFML Root Directory 설정
-set(SFML_DIR "D:/Libs/SFML-3.0.2/lib/cmake/SFML")
+# MinGW/GCC 는 기본적으로 cc1plus 의 어셈블리 출력을 %TEMP%\cc*.s 에 쓴 뒤
+# as 가 그 파일을 읽습니다. 이 프로젝트에서 그 임시 파일이 쓰는 도중 사라지거나
+# (error writing ...: No such file or directory) 읽는 도중 깨지는 실패가 반복됐습니다.
+#
+#   GameLogicManager_Match.cpp:358:1: fatal error: error writing to
+#       C:\Users\...\Temp\cc7Nq0ge.s: No such file or directory
+#
+# 코드와 무관한 실패이고 같은 파일이 다시 돌리면 통과하므로, 원인은 컴파일러가
+# 아니라 %TEMP% 를 건드리는 무언가(정리 도구·보안 소프트웨어·동시성)입니다.
+# -pipe 는 그 중간 파일을 아예 만들지 않고 cc1plus 와 as 를 파이프로 잇습니다.
+# 원인이 무엇이든 이 실패 경로 자체가 사라지고, 디스크 I/O 도 줄어듭니다.
+# docs/11-BUILD-AND-RELEASE.md 9.1
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        add_compile_options(-pipe)
+endif()
+
 set(RTS_TINY_SWORDS_ROOT "${CMAKE_SOURCE_DIR}/Tiny Swords (Free Pack)/Tiny Swords (Free Pack)")
 # Data files (JSON) consumed at runtime by DataRegistry. Resolved via a
 # configured absolute path so the executable finds them regardless of CWD.
 set(RTS_DATA_ROOT "${CMAKE_SOURCE_DIR}/data")
-# Runtime audio assets (sfx/music) loaded by SfmlAudioManager.
+# Runtime audio assets (sfx/music) loaded by SonorytaAudioManager.
 set(RTS_AUDIO_ROOT "${CMAKE_SOURCE_DIR}/assets/audio")
 
-if(NOT RTS_HEADLESS_ONLY)
-        find_package(SFML 3 REQUIRED COMPONENTS System Window Graphics Audio)
-        find_package(OpenGL REQUIRED)
-endif()
-
 configure_file(
-        "${CMAKE_SOURCE_DIR}/include/platform/sfml/SfmlAssetPaths.hpp.in"
-        "${CMAKE_BINARY_DIR}/generated/platform/sfml/SfmlAssetPaths.hpp"
+        "${CMAKE_SOURCE_DIR}/include/platform/AssetPaths.hpp.in"
+        "${CMAKE_BINARY_DIR}/generated/platform/AssetPaths.hpp"
         @ONLY
 )
 
@@ -63,29 +86,10 @@ if(MINGW AND NOT RTS_CRT_HEADERS_COMPILE)
         endif()
 endif()
 
+# blackvrice SDK. 위의 CRT 정의가 SDK 에도 적용되도록 그 뒤에 둔다.
+include(cmake/RtsSdks.cmake)
+
 if(NOT RTS_HEADLESS_ONLY)
-# =========================
-# ImGui 설정
-# =========================
-set(IMGUI_DIR "D:/Libs/imgui")
-
-add_library(imgui STATIC
-        ${IMGUI_DIR}/imgui.cpp
-        ${IMGUI_DIR}/imgui_draw.cpp
-        ${IMGUI_DIR}/imgui_widgets.cpp
-        ${IMGUI_DIR}/imgui_tables.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
-)
-
-target_include_directories(imgui PUBLIC
-        ${IMGUI_DIR}
-        ${IMGUI_DIR}/backends
-)
-
-if(WIN32)
-        target_link_libraries(imgui PUBLIC gdi32 dwmapi)
-endif()
 
 # =========================
 # RTS 실행 파일
@@ -93,7 +97,6 @@ endif()
 add_executable(RTS
         src/main.cpp
         include/core/thread/ThreadBase.hpp
-        include/core/thread/ThreadPool.hpp
         include/core/di/DIContainer.hpp
         include/core/command/Command.hpp
         include/core/command/LogicCommandBus.hpp
@@ -104,37 +107,38 @@ add_executable(RTS
         include/core/thread/AudioThread.hpp
         src/core/thread/AudioThread.cpp
         include/core/app/GameApp.hpp
+        include/core/app/MatchConfig.hpp
         src/core/di/GameApp.cpp
-        include/core/ecs/Entity.hpp
-        include/core/ecs/Registry.hpp
         include/core/ecs/EntityId.hpp
         include/core/ecs/EntityManager.hpp
         include/core/sim/SimClock.hpp
+        include/core/sim/SimVersion.hpp
         include/core/sim/Fixed.hpp
         src/core/sim/Fixed.cpp
+        include/core/type/TypeId.hpp
+        src/core/type/TypeId.cpp
         include/core/ui/IUIElement.hpp
         include/core/manager/ILogicManager.hpp
         include/platform/IWindow.hpp
-        include/platform/sfml/sfmlWindow.hpp
-        src/platform/sfml/SfmlWindow.cpp
+        include/platform/win32/Win32Window.hpp
+        src/platform/win32/Win32Window.cpp
+        include/platform/win32/Win32FontMetrics.hpp
+        src/platform/win32/Win32FontMetrics.cpp
         include/core/model/Vector2D.hpp
         include/core/manager/IUIManager.hpp
         include/core/type/SceneType.hpp
         include/core/factory/UnitFactory.hpp
-        include/core/prototype/UnitPrototypeLoader.hpp
-        include/core/entity/UnitEntity.hpp
         include/core/data/CombatTypes.hpp
         include/core/data/UnitStaticData.hpp
         include/core/data/BuildingStaticData.hpp
         include/core/data/ResourceStaticData.hpp
         include/core/data/SpriteData.hpp
         include/core/data/DataRegistry.hpp
+        include/core/data/TypeIdJson.hpp
         include/core/data/DataPaths.hpp.in
         src/core/data/DataRegistry.cpp
-        include/core/entity/BuildingEntity.hpp
         include/core/factory/BuildingFactory.hpp
         include/core/data/TileStaticData.hpp
-        include/core/entity/TileInstance.hpp
         include/core/command/UICommandBus.hpp
         include/core/command/UICommand.hpp
         include/core/command/LogicCommand.hpp
@@ -196,13 +200,23 @@ add_executable(RTS
         include/core/render/RenderCommand.hpp
         include/core/render/IRenderManager.hpp
         include/core/render/RenderManager.hpp
-        include/platform/sfml/SfmlRenderManager.hpp
-        src/platform/sfml/SfmlRenderManager.cpp
-        include/platform/sfml/SfmlHudOverlay.hpp
-        src/platform/sfml/SfmlHudOverlay.cpp
-        include/platform/sfml/SfmlAudioManager.hpp
-        src/platform/sfml/SfmlAudioManager.cpp
-        include/platform/sfml/SfmlAssetPaths.hpp.in
+        include/platform/interforyta/GpuContext.hpp
+        src/platform/interforyta/GpuContext.cpp
+        include/platform/interforyta/TextureStore.hpp
+        src/platform/interforyta/TextureStore.cpp
+        include/platform/interforyta/SceneRenderer.hpp
+        src/platform/interforyta/SceneRenderer.cpp
+        include/platform/interforyta/UiCanvas.hpp
+        src/platform/interforyta/UiCanvas.cpp
+        include/platform/interforyta/HudWidgets.hpp
+        src/platform/interforyta/HudWidgets.cpp
+        include/platform/interforyta/HudOverlay.hpp
+        src/platform/interforyta/HudOverlay.cpp
+        include/platform/interforyta/InterforytaRenderManager.hpp
+        src/platform/interforyta/InterforytaRenderManager.cpp
+        include/platform/sonoryta/SonorytaAudioManager.hpp
+        src/platform/sonoryta/SonorytaAudioManager.cpp
+        include/platform/AssetPaths.hpp.in
         include/core/render/RenderContext.hpp
         src/game/login/LoginLogicManager.cpp
         src/game/lobby/LobbyLogicManager.cpp
@@ -213,7 +227,6 @@ add_executable(RTS
         include/core/model/Key.hpp
         include/core/model/Event.hpp
         include/core/font/FontMetrics.hpp
-        include/platform/sfml/SfmlFontMetrics.hpp
         include/core/font/FontTypes.hpp
         include/core/font/FontManager.hpp
         src/core/font/FontManager.cpp
@@ -221,6 +234,8 @@ add_executable(RTS
         include/core/model/IGameElement.hpp
         include/core/model/IUIElement.hpp
         include/core/model/Unit.hpp
+        include/core/model/components/BuildComponent.hpp
+        include/core/model/components/GatherComponent.hpp
         include/core/model/PlayerResourceState.hpp
         include/core/model/PlayerSlot.hpp
         include/core/model/State.hpp
@@ -230,6 +245,8 @@ add_executable(RTS
         src/core/ui/SelectBox.cpp
         include/core/model/Rect.hpp
         include/core/model/IViewModel.hpp
+        include/core/viewmodel/ViewSyncContext.hpp
+        include/core/viewmodel/TickInterpolator.hpp
         include/core/model/UnitPanelViewModel.hpp
         include/core/viewmodel/UnitViewModel.hpp
         src/core/model/Unit.cpp
@@ -272,7 +289,7 @@ add_executable(RTS
         include/core/manager/IAudioManager.hpp
 )
 
-endif() # NOT RTS_HEADLESS_ONLY (ImGui + RTS executable sources)
+endif() # NOT RTS_HEADLESS_ONLY (RTS executable sources)
 
 # tmxlite
 add_subdirectory(external/tmxlite/tmxlite)
@@ -288,19 +305,26 @@ target_include_directories(RTS PRIVATE
         external/json
 )
 
+# MinGW 헤더는 기본으로 Windows 7 API 까지만 선언한다. 모니터별 DPI 인식에는 10 이 필요하다.
+set_source_files_properties(src/platform/win32/Win32Window.cpp PROPERTIES
+        COMPILE_DEFINITIONS "_WIN32_WINNT=0x0A00")
+
 target_link_libraries(RTS PRIVATE
-        SFML::System
-        SFML::Window
-        SFML::Graphics
-        SFML::Audio
-        OpenGL::GL
+        Axiontela::IO
+        Axiontela::Task
+        Axiontela::Utility
+        Sonoryta::Audio
+        Graphoryta::Core
+        Imagoryta::Imagoryta
+        Interforyta::Renderer
         tmxlite
-        imgui
+        gdi32
+        user32
 )
 endif()
 
 if(BUILD_TESTING)
-        # SFML-free simulation sources shared by every headless test target.
+        # 모든 헤드리스 테스트 타깃이 공유하는 시뮬레이션 소스. 한 곳에서만 관리한다.
         set(RTS_SIM_SOURCES
                 src/core/data/DataRegistry.cpp
                 src/core/manager/CameraManager.cpp
@@ -314,6 +338,7 @@ if(BUILD_TESTING)
                 src/core/replay/ReplayLog.cpp
                 src/core/sim/Fixed.cpp
                 src/core/tech/TechTreeValidator.cpp
+                src/core/type/TypeId.cpp
                 src/core/ui/SelectBox.cpp
                 src/core/viewmodel/BuildingViewModel.cpp
                 src/core/viewmodel/ProjectileViewModel.cpp
@@ -347,9 +372,15 @@ if(BUILD_TESTING)
                 "${CMAKE_BINARY_DIR}/generated"
                 external/json
         )
-        # Core/game code is SFML-free, so the simulation links only tmxlite.
-        target_link_libraries(rts_sim PUBLIC tmxlite)
+        # Core/game code has no window, render or audio dependency.
+        target_link_libraries(rts_sim PUBLIC
+                Axiontela::IO
+                Axiontela::Task
+                Axiontela::Utility
+                tmxlite
+        )
 
+        # L2 — 런타임 계약 (그래픽 없는 검사). docs/10-TESTING.md
         add_executable(rts_headless_smoke tests/rts_headless_smoke.cpp)
         target_link_libraries(rts_headless_smoke PRIVATE rts_sim)
         add_test(NAME rts_headless_smoke COMMAND rts_headless_smoke)
@@ -361,6 +392,46 @@ if(BUILD_TESTING)
                 RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
         target_link_libraries(rts_sim_scenarios PRIVATE rts_sim)
         add_test(NAME rts_sim_scenarios COMMAND rts_sim_scenarios)
+
+        # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
+        add_executable(rts_sim_check tests/rts_sim_check.cpp)
+        target_link_libraries(rts_sim_check PRIVATE rts_sim)
+
+        set(RTS_GOLDEN_PORTFOLIO "${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/portfolio.json")
+
+        # L1 — 데이터 정합성. 시뮬레이션을 돌리지 않고 data/ 만 본다.
+        # 레지스트리가 모르는 id 도 등록하게 된 뒤(Phase 1.6c-4/5) 오타가 조용히
+        # 새 타입이 되므로, 그것을 잡는 것이 이 검사의 목적이다.
+        add_test(NAME data_validate
+                COMMAND rts_sim_check --validate-data "${CMAKE_SOURCE_DIR}/data")
+
+        # L3 — 결정론 회귀. docs/03-DETERMINISM.md 의 D1~D4 에 각각 대응한다.
+        #
+        # 기준 맵을 **명시**한다. --map 을 생략하면 GameLogicManager::defaultMapPath()
+        # 를 타는데, 그 값이 바뀌면 테스트 이름은 그대로인 채 기준 맵이 조용히
+        # 달라지고 골든 해시가 깨진다. 그때 원인을 "리팩터링이 동작을 바꿨다"로
+        # 잘못 읽게 된다. 골든 값은 맵에 종속되므로 맵은 테스트가 정한다.
+        set(RTS_GOLDEN_MAP "${CMAKE_SOURCE_DIR}/data/maps/portfolio.tmx")
+
+        # D4: 골든 해시와 동일한가 (리팩터링이 동작을 바꾸지 않았다는 증명)
+        add_test(NAME det_golden_portfolio
+                COMMAND rts_sim_check --map "${RTS_GOLDEN_MAP}"
+                        --ticks 90 --hash-at 0,30,90
+                        --golden "${RTS_GOLDEN_PORTFOLIO}")
+        # D1: 같은 입력을 2회 실행하면 같은 결과인가
+        add_test(NAME det_repeat_run
+                COMMAND rts_sim_check --map "${RTS_GOLDEN_MAP}" --ticks 90 --repeat)
+        # D2: 45틱에서 Save -> 새 월드에 Load -> 이어서 실행해도 같은가
+        add_test(NAME det_save_load
+                COMMAND rts_sim_check --map "${RTS_GOLDEN_MAP}" --ticks 90 --save-at 45)
+        # D3: 기록한 명령 스트림을 재생하면 같은 경기가 나오는가
+        add_test(NAME det_replay_divergence
+                COMMAND rts_sim_check --map "${RTS_GOLDEN_MAP}" --ticks 90 --replay-roundtrip)
+
+        # 골든 값이 아직 채워지지 않았으면 det_golden_portfolio 는 사용법을 안내하며
+        # 종료 코드 2로 실패한다. tests/golden/README.md 참조.
+        set_tests_properties(det_golden_portfolio PROPERTIES
+                FAIL_REGULAR_EXPRESSION "FAIL:")
 endif()
 
 if(MINGW)
@@ -373,18 +444,10 @@ if(MINGW)
         endif()
 endif()
 
-if(TARGET RTS)
-        add_custom_command(TARGET RTS POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "D:/Libs/SFML-3.0.2/bin"
-                $<TARGET_FILE_DIR:RTS>
-        )
-endif()
-
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

@@ -21,7 +21,7 @@
 
 namespace rts::core::manager {
     namespace {
-        // 0xRRGGBBAA (SFML color order).
+        // 0xRRGGBBAA (R in the top byte).
         constexpr std::uint32_t kBg        = 0x10141Affu;
         constexpr std::uint32_t kTitle     = 0xE6F2FFFFu;
         constexpr std::uint32_t kSubtitle  = 0x8FA6B4FFu;

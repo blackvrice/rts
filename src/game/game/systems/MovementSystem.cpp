@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <iostream>
 #include <iterator>
-#include <latch>
 #include <limits>
 #include <optional>
 #include <thread>
@@ -617,14 +616,14 @@ namespace {
         PathPlan plan {};
     };
 
-    std::size_t pathPoolWorkerCount() {
+    axiontela::u32 pathPoolWorkerCount() {
         const unsigned hardware = std::thread::hardware_concurrency();
         // Reserve a core for the logic thread (and render/audio); fall back to
         // single-threaded resolution on low-core machines.
         if (hardware <= 2) {
             return 0;
         }
-        return static_cast<std::size_t>(hardware - 1);
+        return static_cast<axiontela::u32>(hardware - 1);
     }
 }
 
@@ -1034,14 +1033,13 @@ namespace rts::core::manager {
         // apply results in `jobs` order — so the outcome is independent of how the
         // worker threads interleave and the simulation stays deterministic.
         if (jobs.size() > 1 && m_pathPool.workerCount() > 0) {
-            std::latch done(static_cast<std::ptrdiff_t>(jobs.size()));
+            axiontela::JobGroup group;
             for (std::size_t i = 0; i < jobs.size(); ++i) {
-                m_pathPool.submit([&jobs, i, &world, &options, &done] {
+                m_pathPool.submit(group, [&jobs, i, &world, &options] {
                     jobs[i].plan = resolvePathPlan(world, jobs[i].unitPos, jobs[i].target, options);
-                    done.count_down();
                 });
             }
-            done.wait();
+            group.wait();
         } else {
             for (auto& job : jobs) {
                 job.plan = resolvePathPlan(world, job.unitPos, job.target, options);

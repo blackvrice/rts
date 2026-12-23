@@ -13,7 +13,10 @@
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/model/components/BuildComponent.hpp"
+#include "core/model/components/GatherComponent.hpp"
 #include "core/path/GridTypes.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::world {
     struct GridTransform;
@@ -44,6 +47,10 @@ namespace rts::core::model {
     public:
         explicit Unit();
         explicit Unit(::rts::UnitType unitType);
+        // 문자열 id 로 만든다. 모르는 id 면 유효하지 않은 유닛이 아니라
+        // 기본 스탯으로 떨어진다 — 생성 실패를 여기서 처리할 수 없기 때문이다.
+        // 호출 전에 DataRegistry::unit(TypeId) 로 확인하십시오.
+        explicit Unit(type::TypeId typeId);
         explicit Unit(const core::data::UnitStaticData& staticData);
 
         struct ResourceDelivery {
@@ -51,15 +58,9 @@ namespace rts::core::model {
             int amount { 0 };
         };
 
-        enum class GatherPhase {
-            None,
-            MoveToResource,
-            Gathering,
-            MoveToDropOff,
-            DropResource,
-            NeedNewResource,
-            NeedNewDropOff
-        };
+        // GatherPhase 는 GatherComponent 와 함께 옮겼다. 저장/복원 코드가
+        // Unit::GatherPhase 로 참조하므로 별칭을 남겨 둔다.
+        using GatherPhase = ::rts::core::model::GatherPhase;
 
         enum class AttackPhase {
             Ready,
@@ -140,7 +141,16 @@ namespace rts::core::model {
         // 이 유닛의 지상/공중 공격 능력이 대상 레이어를 커버할 때만 true.
         bool canAttackTarget(const IGameElement* target) const;
         ::rts::UnitType unitType() const noexcept;
-        bool isWorker() const noexcept;
+        // 이 유닛의 타입 id. 해시·저장·전송에 쓸 수 있는 유일한 타입 표현이다
+        // (docs/03-DETERMINISM.md H2). enum 은 1.6d 에서 사라진다.
+        type::TypeId typeId() const noexcept { return m_typeId; }
+        // 능력 질의 — 타입이 아니라 데이터가 정한다. docs/13-ROLE-SURVEY.md
+        // 채집 능력은 이제 플래그가 아니라 컴포넌트의 존재 여부다.
+        // 컴포넌트의 유무 = 능력의 유무 (docs/12-ROADMAP.md Phase 1.5).
+        bool canGather() const noexcept { return m_gather.has_value(); }
+        bool canBuild() const noexcept { return m_build.has_value(); }
+        bool autoAcquiresTargets() const noexcept { return m_autoAcquiresTargets; }
+        bool countsAsArmy() const noexcept { return m_countsAsArmy; }
         bool hasResourceDeliveryReady() const noexcept;
         bool isNeedingResourceRedirect() const noexcept;
         bool isNeedingDropOffRedirect() const noexcept;
@@ -206,16 +216,41 @@ namespace rts::core::model {
         void restoreRuntimeState(const RuntimeState& state);
 
     private:
-        struct WorkerGatherState {
-            ecs::EntityId targetResourceId { ecs::InvalidEntityId };
-            ecs::EntityId targetDropOffId { ecs::InvalidEntityId };
-            ResourceNode::ResourceType carryingType {};
-            int carryingAmount { 0 };
-            int maxCarryAmount { 10 };
-            float gatherProgressSeconds { 0.0f };
-            GatherPhase phase { GatherPhase::None };
-            bool deliveryReady { false };
-        };
+        // 읽기 — 컴포넌트가 없으면 "빈 기본값"을 돌려준다.
+        //
+        // 이 기본값은 바꾸면 안 된다. GameWorld::worldHash() 는 채집할 수 없는
+        // 유닛에 대해서도 채집 필드 8개를 먹는다 (전사의 maxCarryAmount 도 10이다).
+        // 여기서 0 을 돌려주면 아무도 채집하지 않은 상태에서 해시가 바뀐다.
+        const GatherComponent& gatherState() const noexcept {
+            static const GatherComponent kEmpty {};
+            return m_gather ? *m_gather : kEmpty;
+        }
+        // 쓰기 — 이름을 따로 둔다. gatherState() 를 오버로드로 두면 비-const
+        // 함수 안의 *읽기*까지 비-const 판을 타서, 읽었다는 이유만으로 컴포넌트가
+        // 생긴다. 그러면 "유무 = 능력"이 조용히 깨진다.
+        // 정상 경로에서는 applyStaticData 가 이미 만들어 두었으므로 아래 생성은
+        // 방어적이다.
+        GatherComponent& mutableGather() {
+            if (!m_gather) m_gather.emplace();
+            return *m_gather;
+        }
+
+        // 건설도 같은 규칙. 없을 때 돌려주는 targetSiteId 는 InvalidEntityId 여야
+        // 한다 — worldHash 가 건설 못 하는 유닛의 buildTargetId 도 먹는다.
+        const BuildComponent& buildState() const noexcept {
+            static const BuildComponent kEmpty {};
+            return m_build ? *m_build : kEmpty;
+        }
+        BuildComponent& mutableBuild() {
+            if (!m_build) m_build.emplace();
+            return *m_build;
+        }
+        // 해제는 "있으면 비운다". buildAt/updateBuild 의 실패 분기는 건설 능력이
+        // 없는 유닛에서도 실행되므로, 거기서 mutableBuild() 를 부르면 전사에게
+        // 건설 컴포넌트가 생긴다.
+        void clearBuildTarget() noexcept {
+            if (m_build) m_build->targetSiteId = ecs::InvalidEntityId;
+        }
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
         void updateHold(float dt);
@@ -269,8 +304,12 @@ namespace rts::core::model {
         bool m_attackRetargetRequested { false };
 
         ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
-        WorkerGatherState m_gatherState {};
-        ecs::EntityId m_buildTargetId { ecs::InvalidEntityId };
+        type::TypeId m_typeId {};
+        // 채집할 수 있는 유닛만 이 묶음을 들고 다닌다. applyStaticData 가
+        // units.json 의 canGather 를 보고 만들거나 버린다.
+        std::optional<GatherComponent> m_gather {};
+        // 건물을 지을 수 있는 유닛만 이 묶음을 들고 다닌다.
+        std::optional<BuildComponent> m_build {};
         std::string m_displayName { "Unit" };
         float moveSpeed = 120.f;
 
@@ -292,6 +331,8 @@ namespace rts::core::model {
         core::data::MovementDomain m_domain = core::data::MovementDomain::Ground;
         bool m_attacksGround = true;
         bool m_attacksAir = true;
+        bool m_autoAcquiresTargets = true;
+        bool m_countsAsArmy = true;
 
         float m_hp = 100.f;
         float m_maxHp = 100.f;

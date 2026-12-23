@@ -89,7 +89,7 @@ namespace rts::core::manager {
                     world, selected,
                     model::UnitOrder { .type = model::OrderType::Gather,
                                        .targetEntityId = target->entityId() },
-                    /*workersOnly=*/true);
+                    /*gatherersOnly=*/true);
                 world::emitSound(world, world::SoundCue::ResourceGather,
                                  target->getPosition(), 42.0f);
             } else if (world.areEnemies(attackerTeam, target->getTeamId())) {
@@ -97,7 +97,7 @@ namespace rts::core::manager {
                     world, selected,
                     model::UnitOrder { .type = model::OrderType::Attack,
                                        .targetEntityId = target->entityId() },
-                    /*workersOnly=*/false);
+                    /*gatherersOnly=*/false);
                 world::emitSound(world, world::SoundCue::AttackOrder,
                                  target->getPosition(), 56.0f);
             } else {
@@ -230,13 +230,13 @@ namespace rts::core::manager {
 
     void UnitOrderSystem::enqueueOrderForSelected(
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
-        const model::UnitOrder& order, const bool workersOnly) {
+        const model::UnitOrder& order, const bool gatherersOnly) {
         for (const auto& weak : selected) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
             if (!unit || unit->getAction() == model::ActionType::Dead) {
                 continue;
             }
-            if (workersOnly && !unit->isWorker()) {
+            if (gatherersOnly && !unit->canGather()) {
                 continue;
             }
             unit->enqueueOrder(order);
@@ -273,7 +273,7 @@ namespace rts::core::manager {
                 case model::OrderType::Gather: {
                     auto resource = std::dynamic_pointer_cast<model::ResourceNode>(
                         world.resolve(order->targetEntityId));
-                    if (unit.isWorker() && resource && !resource->isDepleted()) {
+                    if (unit.canGather() && resource && !resource->isDepleted()) {
                         if (auto dropOff = queries::findClosestDropOffFor(world, unit)) {
                             unit.gather(resource.get(), dropOff.get());
                             return;

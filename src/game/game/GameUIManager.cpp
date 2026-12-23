@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 #include <unordered_set>
 #include <utility>
 
@@ -24,6 +25,7 @@
 #include "core/model/ResourceNode.hpp"
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/map/FogOfWar.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
@@ -32,6 +34,7 @@
 #include "core/ui/SelectBox.hpp"
 #include "core/ui/TextBox.hpp"
 #include "core/model/IViewModel.hpp"
+#include "core/viewmodel/ViewSyncContext.hpp"
 #include "core/viewmodel/UnitViewModel.hpp"
 #include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/viewmodel/ResourceNodeViewModel.hpp"
@@ -44,7 +47,9 @@ namespace rts::core::manager {
     namespace {
         constexpr float kCameraStep = 128.0f;
         constexpr float kEdgeThreshold = 20.0f;
-        constexpr float kEdgeScrollSpeed = 8.0f;
+        constexpr float kEdgeScrollPixelsPerSecond = 480.0f;
+        // 멈췄던 프레임(최소화, 창 끌기) 뒤에 카메라가 한 번에 멀리 튀지 않게 하는 상한.
+        constexpr float kMaxScrollFrameSeconds = 0.1f;
 
         model::Vector2D mapWorldSize(const world::GameWorld& world) {
             const float tile = std::max(world.gridTransform().tileSize, 1.0f);
@@ -166,30 +171,16 @@ namespace rts::core::manager {
             return {};
         }
 
-        const char* commandUnitId(const ::rts::UnitType type) {
-            switch (type) {
-                case ::rts::UnitType::Marine:  return "lancer";
-                case ::rts::UnitType::Warrior: return "warrior";
-                case ::rts::UnitType::Archer:  return "archer";
-                case ::rts::UnitType::Worker:  return "worker";
-            }
-            return "warrior";
-        }
-
-        const char* commandBuildingId(const core::model::BuildingType type) {
-            switch (type) {
-                case core::model::BuildingType::TownHall: return "town_hall";
-                case core::model::BuildingType::Barracks: return "barracks";
-            }
-            return "barracks";
-        }
-
+        // 명령 아이콘 키도 문자열 id 에서 나온다. enum switch 두 개가 있던 자리다.
+        // 아이콘이 없는 타입은 렌더러가 기본 아이콘으로 떨어뜨린다.
         std::string trainCommandIconKey(const ::rts::UnitType type) {
-            return std::string("command.train.") + commandUnitId(type);
+            const auto id = core::data::DataRegistry::global().typeIdFor(type).str();
+            return "command.train." + std::string { id.empty() ? std::string_view { "warrior" } : id };
         }
 
         std::string buildCommandIconKey(const core::model::BuildingType type) {
-            return std::string("command.build.") + commandBuildingId(type);
+            const auto id = core::data::DataRegistry::global().typeIdFor(type).str();
+            return "command.build." + std::string { id.empty() ? std::string_view { "barracks" } : id };
         }
 
         void emitRuntimeEffect(core::render::RenderQueue& queue,
@@ -591,16 +582,76 @@ namespace rts::core::manager {
     }
 
 
+    float GameUIManager::tickAlphaNow(
+        const std::chrono::steady_clock::time_point now) const {
+        if (!m_tickClockSeeded || m_measuredTickSeconds <= 0.0f) {
+            return 1.0f;
+        }
+        const float elapsed =
+            std::chrono::duration<float>(now - m_lastTickSeenAt).count();
+        return std::clamp(elapsed / m_measuredTickSeconds, 0.0f, 1.0f);
+    }
+
     void GameUIManager::update() {
+        // 틱이 바뀐 순간의 벽시계를 기록해 두고, 그 뒤 흐른 비율을 보간 계수로 쓴다.
+        // 이 함수는 프레임마다 호출되므로 틱(30Hz) 변화를 최대 한 프레임 늦게
+        // 감지한다 — 렌더가 그만큼 더 뒤를 따라갈 뿐 어긋나지는 않는다.
+        const auto nowWall = std::chrono::steady_clock::now();
+        const auto worldTick = m_world.currentTick();
+        if (!m_tickClockSeeded) {
+            m_lastSeenTick = worldTick;
+            m_lastTickSeenAt = nowWall;
+            m_tickClockSeeded = true;
+        } else if (worldTick != m_lastSeenTick) {
+            const float observed =
+                std::chrono::duration<float>(nowWall - m_lastTickSeenAt).count();
+            const auto ticksPassed = static_cast<float>(
+                worldTick > m_lastSeenTick ? worldTick - m_lastSeenTick : 1);
+            // 여러 틱이 한 프레임에 지나갔으면 나눠서 한 틱분으로 만든다.
+            // 튀는 값이 보간을 망치지 않게 지수 평활 + 넉넉한 클램프.
+            const float perTick = observed / ticksPassed;
+            if (perTick > 0.001f && perTick < 1.0f) {
+                m_measuredTickSeconds = m_measuredTickSeconds * 0.8f + perTick * 0.2f;
+            }
+            m_lastSeenTick = worldTick;
+            m_lastTickSeenAt = nowWall;
+        }
+        const core::viewmodel::ViewSyncContext syncCtx {
+            .tick = worldTick,
+            .tickAlpha = tickAlphaNow(nowWall)
+        };
+
+        // 첫 프레임은 이전 시각이 없으므로 스크롤하지 않는다.
+        const float frameSeconds = m_lastFrameAt == std::chrono::steady_clock::time_point {}
+            ? 0.0f
+            : std::min(std::chrono::duration<float>(nowWall - m_lastFrameAt).count(), kMaxScrollFrameSeconds);
+        m_lastFrameAt = nowWall;
+
         if (m_hasMousePos) {
             const auto& vp = m_camera.viewportSize();
             core::model::Vector2D delta{0.0f, 0.0f};
+            // 화면 갱신은 주사율을 따르므로 프레임 수가 아니라 경과 시간으로 이동량을 정한다.
+            const float step = kEdgeScrollPixelsPerSecond * frameSeconds;
 
             // Edge-scroll continues while the cursor rests near the viewport border.
-            if (m_mousePos.x <= kEdgeThreshold)          delta.x -= kEdgeScrollSpeed;
-            if (m_mousePos.x >= vp.x - kEdgeThreshold)   delta.x += kEdgeScrollSpeed;
-            if (m_mousePos.y <= kEdgeThreshold)          delta.y -= kEdgeScrollSpeed;
-            if (m_mousePos.y >= vp.y - kEdgeThreshold)   delta.y += kEdgeScrollSpeed;
+            if (m_mousePos.x <= kEdgeThreshold)          delta.x -= step;
+            if (m_mousePos.x >= vp.x - kEdgeThreshold)   delta.x += step;
+            if (m_mousePos.y <= kEdgeThreshold)          delta.y -= step;
+            if (m_mousePos.y >= vp.y - kEdgeThreshold)   delta.y += step;
+
+            // 카메라는 정수 픽셀만 움직인다(소수 위치는 타일과 글자를 흐리게 한다).
+            // 남은 소수는 다음 프레임으로 넘겨야 고주사율에서 느려지지 않는다.
+            const auto wholePixels = [](const float move, float& remainder) {
+                if (move == 0.0f) {
+                    remainder = 0.0f;
+                    return 0.0f;
+                }
+                const float total = move + remainder;
+                const float whole = std::trunc(total);
+                remainder = total - whole;
+                return whole;
+            };
+            delta = {wholePixels(delta.x, m_scrollRemainder.x), wholePixels(delta.y, m_scrollRemainder.y)};
             if (delta.x != 0.0f || delta.y != 0.0f)
                 m_camera.moveBy(delta);
         }
@@ -614,7 +665,7 @@ namespace rts::core::manager {
             }
 
             if (vm->visible()) {
-                vm->update();
+                vm->update(syncCtx);
             }
 
             ++it;
@@ -653,7 +704,7 @@ namespace rts::core::manager {
             portrait.entityGeneration = gameElement->entityId().generation;
             portrait.team = gameElement->getTeamId();
             if (auto unit = std::dynamic_pointer_cast<core::model::Unit>(element)) {
-                portrait.kind = unit->isWorker()
+                portrait.kind = (unit->canBuild() || unit->canGather())
                     ? core::render::HudSelectionKind::Worker
                     : core::render::HudSelectionKind::CombatUnit;
                 portrait.unitTypeId = static_cast<int>(unit->unitType());
@@ -686,7 +737,7 @@ namespace rts::core::manager {
                     selection.attackDamage = unit->getAttackDamage();
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
-                    selection.kind = unit->isWorker()
+                    selection.kind = (unit->canBuild() || unit->canGather())
                         ? core::render::HudSelectionKind::Worker
                         : core::render::HudSelectionKind::CombatUnit;
                 } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
@@ -1057,14 +1108,14 @@ namespace rts::core::manager {
 
         // Open the match looking at the player's base instead of the map corner.
         // Done once, the first sync where the world is populated. Prefers the player
-        // Town Hall, then any player building, then any player unit.
+        // main building, then any player building, then any player unit.
         if (!m_cameraCentered) {
             core::model::Vector2D focus {};
             bool found = false;
             for (const auto& element : m_world.getElements()) {
                 auto building = std::dynamic_pointer_cast<core::model::Building>(element);
                 if (building && building->getTeamId() == m_world.localPlayerId() &&
-                    building->buildingType() == core::model::BuildingType::TownHall) {
+                    building->isMainBuilding()) {
                     focus = building->getPosition();
                     found = true;
                     break;

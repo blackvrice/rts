@@ -1,29 +1,46 @@
-# Build output (CLion/CMake profiles and ad-hoc builds)
+# ── 빌드 산출물 ──────────────────────────────────────────────────────────────
 cmake-build-*/
 build/
 out/
-
-# Compiler / linker artifacts
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
 *.o
 *.obj
 *.a
 *.lib
+*.so
+*.dylib
 *.exe
 *.pdb
 *.ilk
+compile_commands.json
 
-# Ad-hoc build/compile logs and scratch files
+# ── 빌드 로그 / 스크래치 (저장소에 커밋되어 있던 것들) ────────────────────────
 *_log.txt
-compile_out.txt
 cmake_version.txt
+compile_out.txt
 scratch_*.cpp
 
-# Asset pack archives (the extracted folder is the tracked source)
+# 압축 푼 폴더가 추적 대상이고, 원본 압축 파일은 아니다
 *.zip
-
-# macOS archive metadata
 __MACOSX/
-.DS_Store
 
-# Runtime save output (F5 quick-save, F6 replay slot)
+# ── IDE ──────────────────────────────────────────────────────────────────────
+.idea/
+.vs/
+.vscode/
+*.user
+
+# ── 런타임 산출물 ────────────────────────────────────────────────────────────
+saves/
+replays/
 data/saves/
+*.autosave.rtsmap
+
+# ── OS ───────────────────────────────────────────────────────────────────────
+Thumbs.db
+desktop.ini
+.DS_Store

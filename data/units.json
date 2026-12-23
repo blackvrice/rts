@@ -2,6 +2,10 @@
   "units": [
     {
       "id": "warrior",
+      "canGather": false,
+      "canBuild": false,
+      "autoAcquiresTargets": true,
+      "countsAsArmy": true,
       "displayName": "Warrior",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_02.png",
       "maxHp": 120.0,
@@ -21,6 +25,10 @@
     },
     {
       "id": "archer",
+      "canGather": false,
+      "canBuild": false,
+      "autoAcquiresTargets": true,
+      "countsAsArmy": true,
       "displayName": "Archer",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
       "maxHp": 80.0,
@@ -40,6 +48,10 @@
     },
     {
       "id": "worker",
+      "canGather": true,
+      "canBuild": true,
+      "autoAcquiresTargets": false,
+      "countsAsArmy": false,
       "displayName": "Worker",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_01.png",
       "maxHp": 70.0,
@@ -59,6 +71,10 @@
     },
     {
       "id": "marine",
+      "canGather": false,
+      "canBuild": false,
+      "autoAcquiresTargets": true,
+      "countsAsArmy": true,
       "displayName": "Marine",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_04.png",
       "maxHp": 80.0,

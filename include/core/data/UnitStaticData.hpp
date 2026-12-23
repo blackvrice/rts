@@ -3,6 +3,7 @@
 #include <string>
 
 #include "core/data/CombatTypes.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/UnitType.hpp"
@@ -30,6 +31,19 @@ namespace rts::core::data {
         MovementDomain domain { MovementDomain::Ground };  // layer this unit occupies
         bool attacksGround { true };   // can target Ground-domain enemies
         bool attacksAir { true };      // can target Air-domain enemies
+
+        // ── 능력 (capability) ──────────────────────────────────────────────
+        // "일꾼인가"가 아니라 "무엇을 할 수 있는가"를 묻기 위한 플래그.
+        // 일꾼도 공격력이 있어 명령하면 싸우므로, "공격 가능"과 "스스로 교전"과
+        // "병력 집계"는 서로 다른 질문이다. docs/13-ROLE-SURVEY.md 2.1
+        bool canGather { false };           // 자원을 채집할 수 있다
+        bool canBuild { false };            // 건물을 짓고 수리할 수 있다
+        bool autoAcquiresTargets { true };  // idle 상태에서 스스로 적을 찾아 교전한다
+        bool countsAsArmy { true };         // 병력 수(army) 집계에 포함된다
+
+        // 이 데이터의 문자열 id 핸들. DataRegistry 가 시드·로드 시에 채운다.
+        // 모델이 enum 대신 이것을 들게 되는 것이 Phase 1.6c 다.
+        ::rts::core::type::TypeId typeId {};
         Requirement requirement {};    // tech gate to produce this unit
         int goldCost { 0 };
         int woodCost { 0 };
@@ -100,6 +114,10 @@ namespace rts::core::data {
             .buildTimeSeconds = 12.0f,
             .weaponType = WeaponType::Normal,
             .armorType = ArmorType::Light,
+            .canGather = true,
+            .canBuild = true,
+            .autoAcquiresTargets = false,
+            .countsAsArmy = false,
             .goldCost = 50,
             .woodCost = 0,
             .foodCost = 1

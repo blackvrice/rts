@@ -14,6 +14,7 @@
       "produces": ["worker"],
       "providesSupply": 20,
       "isDropOff": true,
+      "isMainBuilding": true,
       "requirements": []
     },
     {
@@ -30,6 +31,7 @@
       "produces": ["warrior", "archer", "marine"],
       "providesSupply": 0,
       "isDropOff": false,
+      "isMainBuilding": false,
       "requirements": ["town_hall"]
     }
   ]

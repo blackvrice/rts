@@ -48,6 +48,20 @@ namespace rts::core::manager {
 
         void tick(float dt) override;
 
+        // ── Headless / tooling ──────────────────────────────────────────────
+        // tests/rts_sim_check.cpp (결정론 회귀 하네스이자 미래의 워크샵 맵 검증
+        // 도구)를 위한 진입점. 게임 자체는 현재 맵을 재시작할 뿐이지만, 도구는
+        // 맵을 골라 로드하고 임의 시점의 스냅샷을 만들 수 있어야 한다.
+        // 아래 함수들은 월드 락을 내부에서 잡는다 — 호출 시 락을 들고 있지 말 것
+        // (tick / restartMatch 와 같은 규약).
+        void loadMatch(const std::string& mapPath);      // 맵을 지정해 한 판을 새로 구성
+        bool saveMatch(const std::string& path);         // JSON 스냅샷 저장
+        bool loadMatchFrom(const std::string& path);     // 스냅샷 복원
+        void playReplay(const std::string& path);        // 리플레이 파일 재생
+        void startRecording();                           // 현재 매치를 tick 0부터 기록
+        // 기록 중인 명령 스트림을 파일로 쓴다 (AppData 자동 저장과 무관).
+        bool saveReplayTo(const std::string& path) const { return m_replay.save(path); }
+
     private:
         void registerCommandHandlers();
         bool inputLocked() const;

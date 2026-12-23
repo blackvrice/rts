@@ -7,6 +7,7 @@
 #include <core/manager/IUIManager.hpp>
 #include "core/model/Building.hpp"  // BuildingType (member by value)
 #include "core/model/Vector2D.hpp"
+#include "core/sim/SimClock.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -86,5 +87,20 @@ namespace rts::core::manager {
         bool m_showDebugOverlay { false };  // F3 toggles tick/world-hash readout
         bool m_cameraCentered { false };    // one-time center on the player's base at match start
         std::uint64_t m_lastFeedbackSerial { 0 };
+
+        // ── 틱 간 보간용 시계 (docs/02-ARCHITECTURE.md 7.1) ─────────────────
+        // 벽시계는 **표현 계층에서만** 읽는다. 시뮬레이션은 kFixedDeltaSeconds 만
+        // 쓰며, 여기서 만든 값은 시뮬레이션으로 되돌아가지 않는다.
+        core::sim::TickCount m_lastSeenTick { 0 };
+        std::chrono::steady_clock::time_point m_lastTickSeenAt {};
+        bool m_tickClockSeeded { false };
+        // 가장자리 스크롤을 주사율과 무관하게 만드는 직전 프레임 시각과, 아직 옮기지 못한 1px 미만 이동량.
+        std::chrono::steady_clock::time_point m_lastFrameAt {};
+        core::model::Vector2D m_scrollRemainder {};
+        // 관측된 틱 간격. 고정값이 아니라 측정값을 쓰는 이유는 게임 속도 설정이
+        // 틱 간격을 바꾸기 때문이다 (7.2) — dt 는 영원히 고정이고 간격만 변한다.
+        float m_measuredTickSeconds { core::sim::kFixedDeltaSeconds };
+        // 이번 프레임의 보간 계수. update() 가 계산해 ViewModel 에 넘긴다.
+        float tickAlphaNow(std::chrono::steady_clock::time_point now) const;
     };
 }

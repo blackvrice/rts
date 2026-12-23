@@ -2,6 +2,7 @@
 #include <memory>
 #include "core/model/IViewModel.hpp"
 #include "core/model/Projectile.hpp"
+#include "core/viewmodel/TickInterpolator.hpp"
 
 namespace rts::core::viewmodel {
 
@@ -9,7 +10,9 @@ namespace rts::core::viewmodel {
     public:
         explicit ProjectileViewModel(std::shared_ptr<model::Projectile> proj);
 
-        void update() override {}  // projectiles are advanced by GameWorld, not the VM
+        // 투사체는 GameWorld 가 매 틱 전진시킨다. 유닛보다 훨씬 빠르므로 (틱당
+        // 10 월드 단위 이상) 보간이 없으면 끊김이 더 잘 보인다.
+        void update(const ViewSyncContext& ctx) override;
         bool visible() const override { return m_visible; }
         void setVisible(bool v) override { m_visible = v; }
         const char* name() const override { return "Projectile"; }
@@ -19,6 +22,10 @@ namespace rts::core::viewmodel {
 
     private:
         std::shared_ptr<model::Projectile> m_proj;
+        // 투사체는 객체 풀에서 재사용된다 (Projectile::reset). 재사용되면 위치가
+        // 한 틱에 화면 반대편으로 뛰므로, TickInterpolator 의 순간이동 스냅이
+        // 여기서도 필요하다.
+        TickInterpolator m_interp {};
         bool m_visible { true };
     };
 

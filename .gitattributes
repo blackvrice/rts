@@ -1,0 +1,21 @@
+# 줄바꿈을 저장소 안에서 LF 로 통일한다.
+#
+# 이 저장소에는 CRLF 와 LF 가 한 파일 안에 섞인 파일이 있다 (예: SfmlHudOverlay.cpp
+# 는 CRLF 771줄 + LF 428줄). 그대로 두면 도구가 파일을 건드릴 때마다 내용과 무관한
+# 거대한 diff 가 생기고, 골든 해시 회귀 판정에서 진짜 변경을 가린다.
+#
+# 한 번에 정규화하려면:
+#   git add --renormalize .
+#   git commit -m "chore: 줄바꿈 LF 로 정규화"
+# 정규화 커밋은 코드 변경과 절대 섞지 않는다.
+
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.ttf  binary
+*.otf  binary
+*.dll  binary
+*.wav  binary
+*.ogg  binary
+*.tmx  text eol=lf
