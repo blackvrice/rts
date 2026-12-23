@@ -66,8 +66,10 @@ Steam에 출시 가능한 RTS를 만듭니다. 단순히 "게임 하나"가 아�
 | 항목 | 선택 | 비고 |
 |---|---|---|
 | 언어 | C++23 | CMake에서 지정 |
-| 렌더링/윈도우/오디오 | SFML 3.0.2 | Windows 로컬 경로 참조 |
-| 디버그 UI / HUD | Dear ImGui | `external/imgui` |
+| 창 · 입력 | Win32 API | `platform/win32`. 외부 의존 없음 |
+| 렌더링 | Graphoryta 0.3 (Direct3D 12) | FetchContent. 텍스처 디코드는 Imagoryta |
+| 오디오 | Sonoryta | FetchContent |
+| HUD · 텍스트 | Interforyta 1.3 (GraphicsUI) | FetchContent. [ADR-0012](adr/0012-interforyta-renderer.md) |
 | 빌드 | CMake + Ninja | CLion 번들 CMake 사용 ([11](11-BUILD-AND-RELEASE.md)) |
 | JSON | nlohmann/json | `external/json` vendoring |
 | 타일맵 임포트 | tmxlite | `external/tmxlite`. 레거시 `.tmx` 경로 전용. |
@@ -124,7 +126,7 @@ divergence 검출이 런타임에서 돌아갑니다.
    "재컴파일이 필요한가"가 엔진과 콘텐츠를 가르는 선이다.
 
 5. 레이어는 단방향이다.
-   platform -> game -> core. core는 SFML도 ImGui도 모른다.
+   platform -> game -> core. core는 창 · 그래픽 API 를 모른다.
 ```
 
 ---

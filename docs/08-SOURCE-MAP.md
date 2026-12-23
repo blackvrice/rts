@@ -125,17 +125,22 @@ AI면 `_Ai`, 저장/불러오기/맵 교체면 `_Match`, 리플레이면 `_Repla
 
 ---
 
-## 5. `platform/` — SFML / ImGui / Sonoryta
+## 5. `platform/` — Win32 / Interforyta / Sonoryta
 
 | 파일 | 역할 |
 |---|---|
-| `IWindow.hpp` | 창 추상화 |
-| `sfml/SfmlWindow` | 창, 이벤트 → UICommand |
-| `sfml/SfmlRenderManager` | RenderQueue 소비. World/UI 레이어 분리 |
-| `sfml/SfmlHudOverlay` | ImGui HUD. ⚠️ **59 KB** — 패널별 분리 대상 |
+| `IWindow.hpp` | 창 추상화. 화면 표시(present)는 렌더 매니저가 맡는다 |
+| `AssetPaths.hpp.in` | 빌드 시 에셋 경로 주입 |
+| `win32/Win32Window` | 창, OS 메시지 → UICommand. HUD 영역의 마우스는 `takeMouseFrame()` 으로 따로 전달 |
+| `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
+| `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
+| `interforyta/GpuContext` | D3D12 장치 · 스왑체인 · Interforyta 렌더러 소유 (Graphoryta) |
+| `interforyta/SceneRenderer` | 월드 레이어: 타일, 스프라이트, 원, 안개를 오프스크린 텍스처에 그린다 |
+| `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
+| `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
+| `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 상태와 입력 없음 |
+| `interforyta/HudOverlay` | HUD 패널 구성, 버튼 입력 → UICommand |
 | `sonoryta/SonorytaAudioManager` | `IAudioManager` 구현 (Sonoryta SDK). AudioThread에서만 구동 |
-| `sfml/SfmlFontMetrics` | |
-| `sfml/SfmlAssetPaths.hpp.in` | 빌드 시 에셋 경로 주입 |
 
 ---
 
@@ -183,7 +188,6 @@ scripts/gen_portfolio_map.py
 ## 8. `external/` — vendoring
 
 ```text
-external/imgui/      Dear ImGui
 external/tmxlite/    .tmx 파서 (레거시 경로 전용)
 external/json/       nlohmann/json 단일 헤더
 [목표] external/miniz/   ZIP — .rtsmap 컨테이너
@@ -211,11 +215,11 @@ external/json/       nlohmann/json 단일 헤더
 | 승패 판정 | `GameLogicManager::checkVictoryDefeat` ⚠️ 하드코딩 |
 | AI | `GameLogicManager` 내 `AiBuildOrderState` ⚠️ 하드코딩 |
 | 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
-| 미니맵 | `platform/sfml/SfmlHudOverlay.cpp` + `UpdateMinimap` |
+| 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
 | 세이브/로드 | `GameWorld::saveGame` / `loadGame` |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |
-| 스프라이트 키 → 텍스처 | `DataRegistry::sprite` → `UnitViewModel` → `SfmlRenderManager` |
+| 스프라이트 키 → 텍스처 | `DataRegistry::sprite` → `UnitViewModel` → `SceneRenderer` |
 | 사운드 재생 경로 | 로직 → `RenderQueue(PlaySound)` → 렌더러 → `AudioCommandBus` → `AudioThread` |
 | 맵 로딩 | `core/map/MapLoader.cpp` → `GameLogicManager::setupInitialWorld` |
 

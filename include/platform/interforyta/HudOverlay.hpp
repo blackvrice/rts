@@ -1,0 +1,90 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/command/UICommand.hpp"
+#include "core/model/PlayerResourceState.hpp"
+#include "core/model/Rect.hpp"
+#include "platform/interforyta/HudWidgets.hpp"
+#include "platform/win32/Win32Window.hpp"
+
+namespace rts::core::command {
+    class UICommandBus;
+}
+
+namespace rts::core::render {
+    struct DrawSprite;
+    struct HudPortrait;
+    struct HudProductionQueueItem;
+    struct UpdateHudSelection;
+    struct UpdateMinimap;
+}
+
+namespace rts::platform::interforyta {
+    // The in-game console: resources, minimap, selection panel and command card.
+    // Immediate mode: every frame draws from the render queue's snapshot and turns the
+    // mouse edges of that frame into UI commands.
+    class HudOverlay {
+    public:
+        explicit HudOverlay(core::command::UICommandBus& uiBus);
+
+        // Screen area whose mouse input belongs to the HUD.
+        static core::model::Rect area(const Vector2D& screen);
+
+        // `liveSprite` is the world sprite of the selected unit, shown as its portrait so
+        // the panel plays the same animation.
+        void draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
+                  const core::model::PlayerResourceState& resources,
+                  const core::render::UpdateHudSelection& selection,
+                  const core::render::UpdateMinimap& minimap,
+                  const std::optional<core::render::DrawSprite>& liveSprite);
+
+    private:
+        struct Layout {
+            hud::Box console, minimap, status, command;
+        };
+        struct Button {
+            bool clicked = false;
+            bool hovered = false;
+            bool held = false;
+        };
+        struct CommandButton {
+            // What a click does: fire a gameplay action, open/close the worker build
+            // submenu, arm a specific building, or train a specific unit.
+            enum class Kind { Action, OpenBuildMenu, SelectBuild, CloseBuildMenu, SelectTrain };
+            std::string label;
+            std::string iconKey;       // data/animations.json key, e.g. command.move
+            const char* hotkey = "";   // matches starCraftHotkeyAction
+            Kind kind = Kind::Action;
+            core::command::GameplayInputAction action{};
+            int payloadId = -1;        // buildingTypeId (SelectBuild) or unitTypeId (SelectTrain)
+            bool locked = false;       // greyed out and ignores clicks
+        };
+
+        static Layout layout(const Vector2D& screen);
+
+        // Clicks need the press and the release on the same button.
+        Button button(const std::string& id, const hud::Box& box);
+
+        void drawResources(UiCanvas& canvas, const core::model::PlayerResourceState& resources) const;
+        void drawMinimapPanel(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateMinimap& minimap);
+        void drawPortraitGrid(UiCanvas& canvas, const hud::Box& status, const core::render::UpdateHudSelection& selection);
+        void drawSingleSelection(UiCanvas& canvas, const hud::Box& status,
+                                 const core::render::UpdateHudSelection& selection,
+                                 const std::optional<core::render::DrawSprite>& liveSprite);
+        void drawProduction(UiCanvas& canvas, const hud::Box& status, const Vector2D& info,
+                            const core::render::UpdateHudSelection& selection);
+        void drawCommandCard(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateHudSelection& selection);
+        std::vector<CommandButton> commandButtons(const core::render::UpdateHudSelection& selection) const;
+        void activate(const CommandButton& command);
+
+        core::command::UICommandBus& m_uiBus;
+        win32::MouseFrame m_mouse;
+        std::string m_heldId;           // button that received the current press
+        Vector2D m_lastMinimapDrag;
+        std::string m_lastCommand = "Move";
+        bool m_buildMenuOpen = false;   // worker build submenu is showing structures
+    };
+}

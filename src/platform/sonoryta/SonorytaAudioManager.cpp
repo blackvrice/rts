@@ -10,7 +10,7 @@
 
 #include "core/command/AudioCommand.hpp"
 #include "core/command/CommandRouterBase.hpp"
-#include "platform/sfml/SfmlAssetPaths.hpp"
+#include "platform/AssetPaths.hpp"
 
 namespace rts::platform::sonoryta {
 
@@ -57,7 +57,7 @@ namespace rts::platform::sonoryta {
     SonorytaAudioManager::SonorytaAudioManager(core::command::AudioCommandBus &bus,
                                                core::command::AudioCommandRouter &router)
         : IAudioManager(bus, router),
-          m_audioRoot(platform::sfml::AudioRoot),
+          m_audioRoot(platform::AudioRoot),
           m_engine(engineConfig()) {
         registerHandlers();
     }

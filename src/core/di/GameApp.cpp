@@ -21,8 +21,8 @@
 #include "game/lobby/LobbyLogicManager.hpp"
 #include "game/lobby/LobbyScene.hpp"
 #include "game/lobby/LobbyUIManager.hpp"
-#include "platform/sfml/SfmlRenderManager.hpp"
-#include "platform/sfml/SfmlWindow.hpp"
+#include "platform/interforyta/InterforytaRenderManager.hpp"
+#include "platform/win32/Win32Window.hpp"
 #include "platform/sonoryta/SonorytaAudioManager.hpp"
 #include "core/command/AudioCommand.hpp"
 #include "core/manager/IAudioManager.hpp"
@@ -214,14 +214,21 @@ namespace rts::core {
             [](DIContainer &di) {
                 auto &uiBus = *di.resolve<command::UICommandBus>();
                 auto &audioBus = *di.resolve<command::AudioCommandBus>();
-                return std::make_shared<platform::sfml::SfmlRenderManager>(uiBus, audioBus);
+                auto window = di.resolve<platform::win32::Win32Window>();
+                return std::make_shared<platform::interforyta::InterforytaRenderManager>(window, uiBus, audioBus);
+            }
+        );
+
+        di.registerSingleton<platform::win32::Win32Window>(
+            [](DIContainer &di) {
+                auto &bus = *di.resolve<command::UICommandBus>();
+                return std::make_shared<platform::win32::Win32Window>(bus);
             }
         );
 
         di.registerSingleton<platform::IWindow>(
             [](DIContainer &di) {
-                auto &bus = *di.resolve<command::UICommandBus>();
-                return std::static_pointer_cast<platform::IWindow>(std::make_shared<platform::sfml::SfmlWindow>(bus));
+                return std::static_pointer_cast<platform::IWindow>(di.resolve<platform::win32::Win32Window>());
             }
         );
 
@@ -262,7 +269,6 @@ namespace rts::core {
         m_logicThread->start();
         m_audioThread->start();
         while (window.isOpen()) {
-            window.clear();
             // 1️⃣ OS 이벤트 수집
             window.pollEvents();
 
@@ -281,8 +287,6 @@ namespace rts::core {
             m_sceneManager->render();
 
             m_renderManager->execute(*m_renderQueue, *m_renderContext);
-
-            window.display();
         }
         m_audioThread->stop();
         m_logicThread->stop();

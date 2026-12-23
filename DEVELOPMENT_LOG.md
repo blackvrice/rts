@@ -2405,3 +2405,38 @@ SDK 는 `cmake/RtsSdks.cmake` 가 커밋 해시로 고정해 받습니다. SFML 
 
 - Sonoryta 는 WAV 만 읽습니다. 효과음은 WAV 로 넣어야 합니다(현재 저장소에 음원 없음).
 - `origin/master`(PR 32)와 통합.
+
+---
+
+## 2026-12-23 — SFML · Dear ImGui 를 Interforyta(GraphicsUI) 로 교체
+
+결정과 대안은 `docs/adr/0012-interforyta-renderer.md`, 파일별 역할은 `docs/08-SOURCE-MAP.md` 5장.
+
+```text
+sf::RenderWindow, 이벤트     -> platform/win32 (Win32 API)
+SFML 월드 · 안개 그리기      -> SceneRenderer (Graphoryta, Direct3D 12)
+sf::Text, ImGui HUD          -> UiCanvas · HudWidgets · HudOverlay (Interforyta)
+sf::Image / sf::Texture      -> TextureStore (Imagoryta)
+```
+
+한 프레임의 합성 순서는 월드 텍스처 → 월드 라벨 → 안개 마스크 → UI · HUD → 커서입니다.
+라벨을 안개 뒤에 그리면 안개 속 자원량이 드러나므로 순서를 바꾸면 안 됩니다.
+시뮬레이션 코드는 바꾸지 않았고 골든 worldHash 도 그대로입니다.
+
+### 검증
+
+- SDK 를 GitHub 에서 받아 새 폴더에 구성 · 빌드. CTest 6/6 통과.
+- `RTS.exe` 실행: 로비, 매치, 단일/박스 선택, 이동 명령, 생산 버튼과 대기열, 건설 메뉴,
+  미니맵 이동, F3, 최소화 복구, 창 크기 변경, 종료 코드 0. SFML 판 화면과 비교해 배치가 같다.
+- 입력은 창 메시지를 보내 확인했다. 한글 IME 와 다른 GPU 는 확인하지 않았다.
+
+### 함정
+
+- Graphoryta 의 명령 목록은 디스크립터가 256개다. 텍스처 전환이 그보다 많으면 목록을 나눈다.
+- Interforyta 는 잘못된 UTF-8 이 하나라도 있으면 프레임 전체를 거부한다. `UiCanvas` 가 걸러 낸다.
+- SDK 저장소에 260자를 넘는 경로가 있어 `core.longpaths` 로 받는다.
+
+### 남은 일
+
+- Graphoryta 의 GCC 컴파일 오류를 상류에 반영하면 `cmake/patches/` 를 지울 수 있다.
+- 가장자리 스크롤이 프레임당 8px 이라 속도가 주사율에 비례한다. 시간 기준으로 바꿔야 한다.

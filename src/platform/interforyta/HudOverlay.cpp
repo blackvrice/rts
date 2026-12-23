@@ -1,0 +1,475 @@
+#include "platform/interforyta/HudOverlay.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <utility>
+
+#include "core/command/UICommandBus.hpp"
+#include "core/data/DataRegistry.hpp"
+#include "core/render/RenderCommand.hpp"
+#include "platform/interforyta/SceneRenderer.hpp"
+
+namespace rts::platform::interforyta {
+    using namespace hud;
+    using core::render::HudSelectionKind;
+
+    namespace {
+        // HUD ADJUST: swap these paths when testing different Tiny Swords HUD png pieces.
+        constexpr const char* kWoodTable = "UI Elements/UI Elements/Wood Table/WoodTable.png";
+        constexpr const char* kWoodSlots = "UI Elements/UI Elements/Wood Table/WoodTable_Slots.png";
+        constexpr const char* kBannerSlots = "UI Elements/UI Elements/Banners/Banner_Slots.png";
+        constexpr const char* kButtonRegular = "UI Elements/UI Elements/Buttons/SmallBlueSquareButton_Regular.png";
+        constexpr const char* kButtonPressed = "UI Elements/UI Elements/Buttons/SmallBlueSquareButton_Pressed.png";
+        constexpr const char* kAvatar = "UI Elements/UI Elements/Human Avatars/Avatars_01.png";
+        constexpr const char* kSwords = "UI Elements/UI Elements/Swords/Swords.png";
+        constexpr const char* kAttackIcon = "UI Elements/UI Elements/Icons/Icon_04.png";
+        constexpr const char* kArmorIcon = "UI Elements/UI Elements/Icons/Icon_05.png";
+        constexpr const char* kDefaultCommandIcon = "command.default";
+        constexpr float kMargin = 16.0f;
+
+        std::string formatNumber(const int value) {
+            std::string text = std::to_string(value);
+            for (int insertAt = static_cast<int>(text.size()) - 3; insertAt > 0; insertAt -= 3) {
+                text.insert(static_cast<std::size_t>(insertAt), ",");
+            }
+            return text;
+        }
+
+        std::string formatRounded(const float value) {
+            return std::to_string(static_cast<int>(std::lround(value)));
+        }
+
+        const core::data::SpriteClip* commandIcon(const std::string& key) {
+            const auto& registry = core::data::DataRegistry::global();
+            const auto* clip = registry.sprite(key);
+            return clip ? clip : registry.sprite(kDefaultCommandIcon);
+        }
+
+        TextureAsset* portraitArt(TextureStore& textures, const core::render::HudPortrait& portrait) {
+            // Prefer the data-driven portrait configured in units.json / buildings.json.
+            if (TextureAsset* icon = textures.load(portrait.iconPath)) {
+                return icon;
+            }
+            if (portrait.unitTypeId >= 0) {
+                // One of the 25 Human Avatars, picked deterministically per unit type.
+                const int index = (portrait.unitTypeId % 25) + 1;
+                return textures.load("UI Elements/UI Elements/Human Avatars/Avatars_" +
+                                     std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
+            }
+            if (portrait.buildingTypeId >= 0) {
+                const std::string color = portrait.team == 2 ? "Red" : "Blue";  // TeamId::Enemy == 2
+                // BuildingType 0 is the town hall; the others share a house.
+                const char* file = portrait.buildingTypeId == 0 ? "Castle.png" : "House1.png";
+                return textures.load("Buildings/" + color + " Buildings/" + file);
+            }
+            return nullptr;
+        }
+
+        UiColor kindColor(const HudSelectionKind kind) {
+            switch (kind) {
+                case HudSelectionKind::Worker:     return kGas;
+                case HudSelectionKind::CombatUnit: return kMineral;
+                case HudSelectionKind::Building:   return {82, 145, 158, 255};
+                case HudSelectionKind::Resource:   return kWarning;
+                default:                           return {120, 130, 134, 255};
+            }
+        }
+
+        // The selected unit's current world frame, standing on the bottom of the portrait.
+        void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const core::render::DrawSprite& sprite) {
+            TextureAsset* texture = canvas.textures().load(sprite.texturePath);
+            if (!texture) {
+                return;
+            }
+            const SourceRect source = SceneRenderer::currentFrame(*texture, sprite);
+            if (source.w <= 0 || source.h <= 0) {
+                return;
+            }
+            const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
+                            {portrait.max.x - 14.0f, portrait.max.y - 10.0f}};
+            const float scale = std::min(inner.width() / static_cast<float>(source.w),
+                                         inner.height() / static_cast<float>(source.h));
+            const float w = static_cast<float>(source.w) * scale, h = static_cast<float>(source.h) * scale;
+            const float x = inner.min.x + (inner.width() - w) * 0.5f;
+            canvas.fill(inner.min, inner.max, {5, 10, 15, 230});
+            canvas.image(texture, static_cast<float>(source.x), static_cast<float>(source.y),
+                         static_cast<float>(source.w), static_cast<float>(source.h),
+                         {x, inner.max.y - h}, {x + w, inner.max.y});
+        }
+    }
+
+    HudOverlay::HudOverlay(core::command::UICommandBus& uiBus)
+        : m_uiBus(uiBus) {
+    }
+
+    HudOverlay::Layout HudOverlay::layout(const Vector2D& screen) {
+        const float width = std::max(screen.x, 1280.0f);
+        const float height = std::max(screen.y, 720.0f);
+        // HUD ADJUST: section bounds of the lower console.
+        const float top = height - std::clamp(height * 0.24f, 220.0f, 270.0f);
+        const float minimapWidth = std::clamp(width * 0.18f, 285.0f, 340.0f);
+        const float commandWidth = std::clamp(width * 0.22f, 360.0f, 420.0f);
+        const float panelTop = top + kMargin, panelBottom = height - kMargin;
+
+        Layout result;
+        result.console = {{0.0f, top}, {width, height}};
+        result.minimap = {{kMargin, panelTop}, {kMargin + minimapWidth, panelBottom}};
+        result.command = {{width - commandWidth - kMargin, panelTop}, {width - kMargin, panelBottom}};
+        result.status = {{result.minimap.max.x + kMargin, panelTop}, {result.command.min.x - kMargin, panelBottom}};
+        return result;
+    }
+
+    core::model::Rect HudOverlay::area(const Vector2D& screen) {
+        const Box console = layout(screen).console;
+        return {console.min, console.max};
+    }
+
+    HudOverlay::Button HudOverlay::button(const std::string& id, const Box& box) {
+        if (m_mouse.leftPressed && box.contains(m_mouse.leftPressPosition)) {
+            m_heldId = id;
+        }
+        Button result;
+        const bool inside = box.contains(m_mouse.position);
+        result.hovered = inside && (m_heldId.empty() || m_heldId == id);
+        result.held = m_heldId == id;
+        // Judged where the button went up: by the time the frame is drawn the cursor may have left.
+        result.clicked = result.held && m_mouse.leftReleased && box.contains(m_mouse.leftReleasePosition);
+        return result;
+    }
+
+    void HudOverlay::draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
+                          const core::model::PlayerResourceState& resources,
+                          const core::render::UpdateHudSelection& selection,
+                          const core::render::UpdateMinimap& minimap,
+                          const std::optional<core::render::DrawSprite>& liveSprite) {
+        m_mouse = mouse;
+        if (m_mouse.leftPressed) {
+            m_heldId.clear();
+        }
+
+        const Layout panels = layout(canvas.size());
+        canvas.fill(panels.console.min, panels.console.max, kConsoleFill);
+        canvas.horizontalLine(0.0f, panels.console.max.x, panels.console.min.y - 1.0f, kPanelEdge, 2.0f);
+        drawResources(canvas, resources);
+
+        // HUD ADJUST: last two numbers are the source and on-screen corner size of each png.
+        drawPanelFrame(canvas, panels.minimap, "MINI MAP", canvas.textures().load(kBannerSlots), 64, 32.0f);
+        drawPanelFrame(canvas, panels.status, "SELECTION", canvas.textures().load(kWoodTable), 128, 56.0f);
+        drawPanelFrame(canvas, panels.command, "COMMAND", canvas.textures().load(kWoodSlots), 64, 32.0f);
+
+        drawMinimapPanel(canvas, panels.minimap, minimap);
+        if (selection.selectedCount > 1) {
+            drawPortraitGrid(canvas, panels.status, selection);
+        } else {
+            drawSingleSelection(canvas, panels.status, selection, liveSprite);
+        }
+        drawCommandCard(canvas, panels.command, selection);
+
+        if (m_mouse.leftReleased) {
+            m_heldId.clear();
+        }
+    }
+
+    void HudOverlay::drawResources(UiCanvas& canvas, const core::model::PlayerResourceState& resources) const {
+        // HUD ADJUST: top-right resource pills are positioned and spaced in this block.
+        const Vector2D size{142.0f, 34.0f};
+        constexpr float kTop = 12.0f, kGap = 12.0f;
+        float x = std::max(canvas.size().x, 1280.0f) - kMargin - size.x * 4.0f - kGap * 3.0f;
+        const auto pill = [&](const char* label, const std::string& value, const UiColor color,
+                              const core::data::SpriteClip* icon, const UiColor valueColor = kTextMain) {
+            drawResourcePill(canvas, {{x, kTop}, {x + size.x, kTop + size.y}}, label, value, color, icon, valueColor);
+            x += size.x + kGap;
+        };
+
+        const auto& registry = core::data::DataRegistry::global();
+        // Population at/over capacity blocks new production: flag it red.
+        const bool supplyCapped = resources.foodUsed >= resources.foodCapacity;
+        core::data::SpriteClip sword;
+        sword.texture = kSwords;
+        sword.sourceW = 96;
+        sword.sourceH = 128;
+        pill("Gold", formatNumber(resources.gold), kMineral, registry.sprite("resource.gold.6"));
+        pill("Wood", formatNumber(resources.wood), kGas, registry.sprite("resource.wood"));
+        pill("Food", std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
+             registry.sprite("resource.meat"), supplyCapped ? kDanger : kTextMain);
+        pill("Army", formatNumber(resources.army), kPanelHigh, &sword);
+    }
+
+    void HudOverlay::drawMinimapPanel(UiCanvas& canvas, const Box& panel, const core::render::UpdateMinimap& minimap) {
+        drawMinimap(canvas, panel, minimap);
+
+        // Left click or drag recenters the camera; right click issues a world order there.
+        const Box area = minimapArea(panel, minimap);
+        const auto send = [&](const Vector2D& at, const bool order) {
+            const float u = std::clamp((at.x - area.min.x) / std::max(1.0f, area.width()), 0.0f, 1.0f);
+            const float v = std::clamp((at.y - area.min.y) / std::max(1.0f, area.height()), 0.0f, 1.0f);
+            m_uiBus.push(std::make_unique<core::command::MinimapCommand>(u, v, order));
+        };
+        const Button map = button("minimap", area);
+        if (m_mouse.leftPressed && map.held) {
+            m_lastMinimapDrag = m_mouse.leftPressPosition;
+            send(m_lastMinimapDrag, false);
+        }
+        if (map.held && map.hovered && !(m_mouse.position == m_lastMinimapDrag)) {
+            m_lastMinimapDrag = m_mouse.position;
+            send(m_lastMinimapDrag, false);
+        }
+        if (m_mouse.rightPressed && area.contains(m_mouse.rightPressPosition)) {
+            send(m_mouse.rightPressPosition, true);
+        }
+    }
+
+    void HudOverlay::drawPortraitGrid(UiCanvas& canvas, const Box& status,
+                                      const core::render::UpdateHudSelection& selection) {
+        // A StarCraft-style grid of portraits with HP bars; clicking one selects just that unit.
+        const Box grid{{status.min.x + 18.0f, status.min.y + 44.0f}, {status.max.x - 18.0f, status.max.y - 18.0f}};
+        const int count = static_cast<int>(selection.portraits.size());
+        if (count == 0) {
+            return;
+        }
+        const int columns = count <= 6 ? 3 : (count <= 12 ? 4 : 6);
+        const int rows = (count + columns - 1) / columns;
+        constexpr float kGap = 4.0f;
+        const float cell = std::floor(std::min({
+            44.0f,
+            (grid.width() - kGap * static_cast<float>(columns - 1)) / static_cast<float>(columns),
+            (grid.height() - kGap * static_cast<float>(rows - 1)) / static_cast<float>(rows)}));
+
+        for (int i = 0; i < count; ++i) {
+            const auto& portrait = selection.portraits[static_cast<std::size_t>(i)];
+            const Vector2D min{grid.min.x + static_cast<float>(i % columns) * (cell + kGap),
+                               grid.min.y + static_cast<float>(i / columns) * (cell + kGap)};
+            const Box box{min, {min.x + cell, min.y + cell}};
+            const Button state = button("portrait" + std::to_string(i), box);
+
+            canvas.fill(box.min, box.max, kPanelDark);
+            canvas.image(portraitArt(canvas.textures(), portrait),
+                         {box.min.x + 3.0f, box.min.y + 3.0f}, {box.max.x - 3.0f, box.max.y - 8.0f});
+            canvas.frame(box.min, box.max, state.hovered ? kWhite : kindColor(portrait.kind), state.hovered ? 2.0f : 1.0f);
+            const float ratio = std::clamp(portrait.hp01, 0.0f, 1.0f);
+            canvas.fill({box.min.x + 2.0f, box.max.y - 6.0f},
+                        {box.min.x + 2.0f + (cell - 4.0f) * ratio, box.max.y - 2.0f}, healthColor(ratio));
+            if (state.clicked) {
+                m_uiBus.push(std::make_unique<core::command::SelectEntityUICommand>(
+                    portrait.entityIndex, portrait.entityGeneration));
+            }
+        }
+    }
+
+    void HudOverlay::drawSingleSelection(UiCanvas& canvas, const Box& status,
+                                         const core::render::UpdateHudSelection& selection,
+                                         const std::optional<core::render::DrawSprite>& liveSprite) {
+        auto& textures = canvas.textures();
+        const Box portrait{{status.min.x + 18.0f, status.min.y + 44.0f}, {status.min.x + 150.0f, status.max.y - 18.0f}};
+        drawPortrait(canvas, portrait, selection.portraits.empty()
+            ? textures.load(kAvatar) : portraitArt(textures, selection.portraits.front()));
+        if (selection.selectedCount == 1 && liveSprite) {
+            drawLivePortrait(canvas, portrait, *liveSprite);
+        }
+        if (selection.hasPrimaryUnit && selection.maxHp > 0.0f) {
+            const float ratio = std::clamp(selection.hp / selection.maxHp, 0.0f, 1.0f);
+            drawBar(canvas, {portrait.min.x, portrait.max.y + 6.0f}, {portrait.width(), 10.0f}, ratio, healthColor(ratio));
+        }
+
+        const Vector2D info{portrait.max.x + 24.0f, status.min.y + 48.0f};
+        const auto line = [&](const float y, const UiColor color, const std::string& text) {
+            canvas.hudText({info.x, info.y + y}, color, text);
+        };
+        line(0.0f, kTextMain, selection.primaryName);
+        line(28.0f, kTextDim, "Selected: " + std::to_string(selection.selectedCount) +
+             (selection.selectedCount == 1 ? " unit" : " units"));
+        line(56.0f, kTextDim, "Action: " + selection.action);
+        const float statsY = info.y + 84.0f;
+        if (selection.hasCombatStats) {
+            drawStatIcon(canvas, {info.x, statsY}, textures.load(kAttackIcon), kWarning);
+            canvas.hudText({info.x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage));
+            drawStatIcon(canvas, {info.x + 78.0f, statsY}, textures.load(kArmorIcon), kMineral);
+            canvas.hudText({info.x + 102.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
+            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim, "Rng " + formatRounded(selection.attackRange));
+        } else {
+            canvas.hudText({info.x, statsY}, kTextDim, "Stats -");
+        }
+        line(116.0f, selection.hasPrimaryUnit ? kTextMain : kTextDim, selection.hasPrimaryUnit
+             ? "HP " + formatRounded(selection.hp) + " / " + formatRounded(selection.maxHp) : "HP -");
+        line(148.0f, kTextMain, selection.hasPrimaryUnit
+             ? "Position " + formatRounded(selection.position.x) + ", " + formatRounded(selection.position.y)
+             : "Position -");
+        line(180.0f, kWarning, "Last command: " + m_lastCommand);
+
+        if (selection.kind == HudSelectionKind::Building) {
+            drawProduction(canvas, status, info, selection);
+        }
+    }
+
+    void HudOverlay::drawProduction(UiCanvas& canvas, const Box& status, const Vector2D& info,
+                                    const core::render::UpdateHudSelection& selection) {
+        constexpr float kCell = 32.0f;
+        constexpr float kGap = 5.0f;
+        constexpr int kMaxCells = 5;
+        const float listWidth = kCell * kMaxCells + kGap * (kMaxCells - 1);
+        const float listX = std::max(info.x + 230.0f, status.max.x - 18.0f - listWidth);
+        const auto cellAt = [&](const int index, const float y) {
+            const float x = listX + static_cast<float>(index) * (kCell + kGap);
+            return Box{{x, y}, {x + kCell, y + kCell}};
+        };
+        const auto drawCell = [&](const Box& box, const std::string& iconKey, const bool locked,
+                                  const bool hovered, const float progress) {
+            canvas.fill(box.min, box.max, kPanelDark);
+            if (const auto* clip = commandIcon(iconKey)) {
+                drawSpriteClip(canvas, *clip, {{box.min.x + 3.0f, box.min.y + 3.0f}, {box.max.x - 3.0f, box.max.y - 7.0f}},
+                               locked ? UiColor{140, 148, 150, 190} : kWhite);
+            }
+            canvas.fill({box.min.x + 2.0f, box.max.y - 5.0f},
+                        {box.min.x + 2.0f + (kCell - 4.0f) * std::clamp(progress, 0.0f, 1.0f), box.max.y - 2.0f}, kWarning);
+            canvas.frame(box.min, box.max, hovered ? kWhite : (locked ? kTextDim : kPanelEdge), hovered ? 2.0f : 1.0f);
+        };
+
+        if (selection.producesUnits) {
+            const float producesY = info.y + 84.0f;
+            canvas.hudText({listX, producesY - 17.0f}, kTextDim, "Produces");
+            const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
+            for (int i = 0; i < options; ++i) {
+                const auto& option = selection.trainOptions[static_cast<std::size_t>(i)];
+                const bool locked = !selection.canProduce || option.locked;
+                const Box box = cellAt(i, producesY);
+                const Button state = button("produce" + std::to_string(i), box);
+                drawCell(box, option.iconKey, locked, state.hovered && !locked, 0.0f);
+                if (state.clicked && !locked) {
+                    m_lastCommand = option.label;
+                    m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(option.unitTypeId));
+                }
+            }
+
+            if (!selection.trainQueue.empty()) {
+                const float queueY = info.y + 144.0f;
+                canvas.hudText({listX, queueY - 17.0f}, kTextDim,
+                               "Queue " + std::to_string(selection.trainQueue.size()) + "/" + std::to_string(kMaxCells));
+                const int queued = std::min(static_cast<int>(selection.trainQueue.size()), kMaxCells);
+                for (int i = 0; i < queued; ++i) {
+                    const auto& item = selection.trainQueue[static_cast<std::size_t>(i)];
+                    drawCell(cellAt(i, queueY), item.iconKey, false, false, i == 0 ? item.progress01 : 0.0f);
+                }
+            }
+        }
+
+        // Construction hides training: a building cannot do both.
+        const Vector2D bar{listX, status.max.y - 24.0f};
+        if (selection.underConstruction) {
+            drawLabeledProgress(canvas, bar, {listWidth, 12.0f}, "Building", selection.buildProgress01, kGas);
+        } else if (selection.trainQueueCount > 0) {
+            drawLabeledProgress(canvas, bar, {listWidth, 12.0f}, "Training x" + std::to_string(selection.trainQueueCount),
+                                selection.trainProgress01, kWarning);
+        }
+    }
+
+    std::vector<HudOverlay::CommandButton> HudOverlay::commandButtons(
+        const core::render::UpdateHudSelection& selection) const {
+        using Action = core::command::GameplayInputAction;
+        using Kind = CommandButton::Kind;
+        const CommandButton move{"Move", "command.move", "M", Kind::Action, Action::Move};
+        const CommandButton stop{"Stop", "command.stop", "S", Kind::Action, Action::Stop};
+        const CommandButton hold{"Hold", "command.hold", "H", Kind::Action, Action::HoldPosition};
+        const CommandButton attackMove{"A-Move", "command.attack_move", "A", Kind::Action, Action::AttackMove};
+
+        std::vector<CommandButton> commands;
+        switch (selection.kind) {
+            case HudSelectionKind::Building:
+                // One button per trainable unit, locked while the building is not ready
+                // or the unit is unaffordable / prerequisite-locked.
+                if (selection.producesUnits) {
+                    for (const auto& option : selection.trainOptions) {
+                        commands.push_back({option.label, option.iconKey, "", Kind::SelectTrain, {},
+                                            option.unitTypeId, !selection.canProduce || option.locked});
+                    }
+                }
+                commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
+                break;
+            case HudSelectionKind::Worker:
+                if (m_buildMenuOpen) {
+                    for (const auto& option : selection.buildOptions) {
+                        commands.push_back({option.label, option.iconKey, "", Kind::SelectBuild, {},
+                                            option.buildingTypeId, option.locked});
+                    }
+                    commands.push_back({"Cancel", "command.cancel", "Esc", Kind::CloseBuildMenu});
+                } else {
+                    commands = {move, stop, hold,
+                                {"Gather", "command.gather", "G", Kind::Action, Action::Gather},
+                                {"Build", "command.build", "B", Kind::OpenBuildMenu, Action::Build},
+                                attackMove};
+                }
+                break;
+            case HudSelectionKind::CombatUnit:
+                commands = {move, stop, hold, attackMove,
+                            {"Patrol", "command.patrol", "P", Kind::Action, Action::Patrol}};
+                break;
+            case HudSelectionKind::Resource:
+            case HudSelectionKind::None:
+                break;
+        }
+        return commands;
+    }
+
+    void HudOverlay::drawCommandCard(UiCanvas& canvas, const Box& panel,
+                                     const core::render::UpdateHudSelection& selection) {
+        // The build submenu only applies to a worker selection.
+        if (selection.kind != HudSelectionKind::Worker) {
+            m_buildMenuOpen = false;
+        }
+
+        // HUD ADJUST: command button grid, three columns.
+        constexpr float kGap = 8.0f;
+        const float gridTop = panel.min.y + 44.0f;
+        const float cellW = (panel.width() - 28.0f - kGap * 2.0f) / 3.0f;
+        const float cellH = (panel.max.y - gridTop - 16.0f - kGap * 2.0f) / 3.0f;
+        TextureAsset* regular = canvas.textures().load(kButtonRegular);
+        TextureAsset* pressed = canvas.textures().load(kButtonPressed);
+
+        const auto commands = commandButtons(selection);
+        for (std::size_t i = 0; i < commands.size(); ++i) {
+            const auto& command = commands[i];
+            const Vector2D min{panel.min.x + 14.0f + static_cast<float>(i % 3) * (cellW + kGap),
+                               gridTop + static_cast<float>(i / 3) * (cellH + kGap)};
+            const Box box{min, {min.x + cellW, min.y + cellH}};
+            const Button state = button("command" + std::to_string(i), box);
+
+            const UiColor tint = command.locked ? UiColor{120, 130, 134, 200}
+                : state.hovered ? kWhite : UiColor{225, 235, 240, 245};
+            canvas.image(state.held && !command.locked ? pressed : regular, box.min, box.max, tint);
+            if (const auto* clip = commandIcon(command.iconKey)) {
+                const Vector2D iconMin{min.x + cellW * 0.5f - 15.0f, min.y + 10.0f};
+                drawSpriteClip(canvas, *clip, {iconMin, {iconMin.x + 30.0f, iconMin.y + 30.0f}},
+                               command.locked ? UiColor{140, 148, 150, 200} : kWhite);
+            }
+            canvas.hudText({min.x + cellW * 0.5f, box.max.y - 21.0f}, command.locked ? kTextDim : kTextMain,
+                           command.label, UiCanvas::Align::Center);
+            canvas.hudText({min.x + 6.0f, min.y + 4.0f}, command.locked ? kTextDim : kWarning, command.hotkey);
+
+            if (state.clicked && !command.locked) {
+                activate(command);
+            }
+        }
+    }
+
+    void HudOverlay::activate(const CommandButton& command) {
+        m_lastCommand = command.label;
+        switch (command.kind) {
+            case CommandButton::Kind::Action:
+                m_uiBus.push(std::make_unique<core::command::GameplayInputCommand>(command.action));
+                break;
+            case CommandButton::Kind::OpenBuildMenu:
+                m_buildMenuOpen = true;
+                break;
+            case CommandButton::Kind::SelectBuild:
+                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.payloadId));
+                m_buildMenuOpen = false;
+                break;
+            case CommandButton::Kind::CloseBuildMenu:
+                m_buildMenuOpen = false;
+                break;
+            case CommandButton::Kind::SelectTrain:
+                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.payloadId));
+                break;
+        }
+    }
+}

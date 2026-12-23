@@ -115,7 +115,7 @@ D-9. 스레드 결과는 완료 순서가 아니라 고정 순서로 적용한�
 platform -> game -> core   단방향.
 
 core에 있으면 안 되는 것:
-  SFML / ImGui 타입, 창 핸들, draw call, 파일 대화상자, 텍스처 객체
+  Win32 / Graphoryta / Interforyta 타입, 창 핸들, draw call, 파일 대화상자, 텍스처 객체
 
 core에 있어도 되는 것:
   스프라이트 "키"(문자열), 논리 좌표, RenderCommand (렌더 의도의 데이터 표현)
@@ -166,8 +166,7 @@ if (m_attackPhase == AttackPhase::PreCast) { cancelSwing(); }
 80 KB 넘음   분할한다. 새 기능을 추가하기 전에 먼저 쪼갠다.
 ```
 
-현재 위반: `GameLogicManager.cpp`(105 KB), `SfmlHudOverlay.cpp`(59 KB),
-`GameUIManager.cpp`(54 KB), `Unit.cpp`(45 KB).
+현재 위반: `GameLogicManager.cpp`(105 KB), `GameUIManager.cpp`(54 KB), `Unit.cpp`(45 KB).
 
 ### 기계적 분할
 
@@ -292,7 +291,7 @@ X  포인터 값 비교
 X  시뮬레이션에 새 float
 X  worldHash에 넣지 않은 새 상태
 X  중첩 락
-X  core에서 SFML/ImGui 참조
+X  core에서 Win32/Graphoryta/Interforyta 참조
 X  서드파티 코드 직접 수정
 X  조용한 실패
 X  80 KB 넘는 파일에 기능 추가

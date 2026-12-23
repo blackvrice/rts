@@ -174,7 +174,7 @@ namespace rts::core::render {
     };
 
     struct PlaySound {
-        // Semantic cue resolved by the platform renderer. The SFML backend currently
+        // Semantic cue resolved by the platform renderer. The audio backend currently
         // uses synthesized one-shot tones, so no external audio assets are required.
         std::string cue {};
         float volume { 70.0f };

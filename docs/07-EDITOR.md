@@ -63,7 +63,7 @@ LoginScene -> LobbyScene ─┬─> GameScene
 └────────────────────────────────────────────────────────────┘
 ```
 
-ImGui로 구현합니다. 도킹 레이아웃은 쓰지 않습니다 — 고정 3분할이 충분하고 상태 저장이 단순합니다.
+`HudOverlay`처럼 Interforyta 위에 구현합니다([ADR-0012](adr/0012-interforyta-renderer.md)). 도킹 레이아웃은 쓰지 않습니다 — 고정 3분할이 충분하고 상태 저장이 단순합니다.
 
 ---
 
@@ -152,7 +152,7 @@ v1은 사각형만입니다([04](04-MAP-FORMAT.md) 4.2).
 ### 4.6 스크립트
 
 ```text
-텍스트 편집기 (ImGui InputTextMultiline + 줄 번호)
+텍스트 편집기 (여러 줄 입력 + 줄 번호)
 문법 오류 표시 (Lua 컴파일만 해보고 에러 라인 표시)
 금지 API 사용 경고 (pairs, math.random, io 등 -> 05-SCRIPTING 3.1)
 트리거 마법사 (아래 5장)

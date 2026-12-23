@@ -1,4 +1,4 @@
-﻿//
+//
 // Created by black on 25. 12. 22..
 //
 
@@ -8,16 +8,16 @@ namespace rts::core::command {
 }
 
 namespace rts::platform {
+    // Presentation is not part of this interface: the render manager owns the
+    // swapchain and presents at the end of execute().
     class IWindow {
     public:
         explicit IWindow(core::command::UICommandBus& bus)
       : m_bus(bus) {}
         virtual ~IWindow() = default;
 
-        virtual void clear() = 0;
         virtual bool isOpen() const = 0;
         virtual void pollEvents() = 0;
-        virtual void display() = 0;
         virtual void* getNativeHandle() = 0;
     protected:
         core::command::UICommandBus& m_bus;

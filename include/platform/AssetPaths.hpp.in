@@ -1,6 +1,6 @@
 #pragma once
 
-namespace rts::platform::sfml {
+namespace rts::platform {
     inline constexpr const char* TinySwordsRoot = R"RTS(@RTS_TINY_SWORDS_ROOT@)RTS";
     // Root of runtime audio assets (sfx/music), resolved at configure time so the
     // SonorytaAudioManager finds files regardless of working directory.

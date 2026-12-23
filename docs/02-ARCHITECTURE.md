@@ -14,11 +14,11 @@
 세 영역이 커맨드 버스와 렌더 큐로만 연결되어 서로의 내부를 모릅니다.
 
 ```
-   OS 입력 (SFML)
-        │  ImGui가 마우스를 점유하면 게이팅
+   OS 입력 (Win32)
+        │  HUD가 마우스를 점유하면 게이팅
         ▼
    ┌─────────────────────────────────────────────┐
-   │ SfmlWindow : 이벤트 → UICommand              │
+   │ Win32Window : 이벤트 → UICommand              │
    └────────────────┬────────────────────────────┘
                     │ UICommandBus
                     ▼
@@ -51,8 +51,8 @@
    └────────────────┬────────────────────────────┘
                     ▼
    ┌─────────────────────────────────────────────┐
-   │ SfmlRenderManager : World(카메라) / UI 분리  │
-   │   + SfmlHudOverlay (Dear ImGui)              │
+   │ InterforytaRenderManager : World / UI 분리  │
+   │   + HudOverlay (Interforyta)               │
    └────────────────┬────────────────────────────┘
                     │ PlayCueCommand
                     ▼
@@ -65,7 +65,7 @@
 
 | 스레드 | 주기 | 역할 | 소유 데이터 |
 |---|---|---|---|
-| 메인 / 렌더 | 가변 (vsync) | 윈도우 이벤트, 렌더 큐 소비, ImGui | 렌더 리소스, 텍스처 캐시 |
+| 메인 / 렌더 | 가변 (vsync) | 윈도우 이벤트, 렌더 큐 소비, HUD | 렌더 리소스, 텍스처 캐시 |
 | **LogicThread** | 고정 30Hz | 시뮬레이션 전부 | `GameWorld` (write) |
 | **AudioThread** | ~60Hz 폴링 | 사운드 재생 | `sonoryta::AudioEngine`, 클립 캐시, 보이스 |
 | **axiontela::JobSystem** | on demand | A* 경로 계산 | 없음 (순수 계산) |
@@ -94,14 +94,14 @@
 platform  ──▶  game  ──▶  core
 ```
 
-의존은 단방향입니다. `core`는 SFML도 ImGui도 모릅니다 — 렌더링은 추상 `RenderQueue`로만
+의존은 단방향입니다. `core`는 창 · 그래픽 API 를 모릅니다 — 렌더링은 추상 `RenderQueue`로만
 표현됩니다. 이 경계 덕분에 headless 테스트가 가능하고, 맵 에디터가 같은 렌더러를 재사용할 수 있습니다.
 
 | 레이어 | 아는 것 | 모르는 것 |
 |---|---|---|
 | `core` | 게임 도메인, 시뮬레이션, 데이터 | 창, 그래픽 API, 입력 장치 |
 | `game` | 씬 흐름, 게임 규칙 조립, UI 해석 | 구체 렌더러 |
-| `platform` | SFML, ImGui, 파일 시스템 | 게임 규칙 |
+| `platform` | Win32, Graphoryta, Interforyta, 파일 시스템 | 게임 규칙 |
 
 **이 경계를 어기는 가장 흔한 실수**는 `core`에서 렌더링 편의를 위해 float 좌표나
 스프라이트 경로를 다루는 것입니다. 스프라이트 키는 데이터이므로 `core`에 있어도 되지만,
@@ -313,7 +313,7 @@ RenderCommand (variant)
   PlaySound
 ```
 
-`SfmlRenderManager`가 큐를 두 번 순회합니다.
+`InterforytaRenderManager`가 큐를 두 번 순회합니다.
 
 ```text
 World 레이어  카메라 뷰 적용, z-정렬, 스프라이트시트 프레임 애니메이션, flipX
@@ -400,10 +400,10 @@ O  벽시계 기준 틱 간격을 33ms에서 50ms로 -> 틱 수열은 동일. �
 
 ### HUD
 
-`SfmlHudOverlay`(Dear ImGui)가 자원 패널, 컨텍스트 명령 카드, 빌드 메뉴/생산 리스트,
+`HudOverlay`(Interforyta)가 자원 패널, 컨텍스트 명령 카드, 빌드 메뉴/생산 리스트,
 다중 선택 초상화 그리드, 인터랙티브 미니맵을 그립니다.
 
-**`[문제]` `SfmlHudOverlay.cpp`가 59 KB입니다.** 패널별로 분리해야 합니다.
+패널별 그리기 도우미는 `HudWidgets`, 입력과 패널 구성은 `HudOverlay`에 있습니다.
 
 ---
 
@@ -471,7 +471,9 @@ game/
   ai/          AiController (프로필 데이터 기반)
   editor/      맵 에디터 씬
 platform/
-  sfml/        창 / 렌더 / 오디오 / HUD (패널별 분리)
+  win32/       창 / 입력
+  interforyta/ 렌더 / HUD
+  sonoryta/    오디오
 ```
 
 핵심 규칙: **시스템은 서로를 직접 호출하지 않고 틱 내 고정 순서로 실행됩니다.**

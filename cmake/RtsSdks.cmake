@@ -33,3 +33,43 @@ FetchContent_Declare(sonoryta
 # 먼저 만들지 않으면 잠금 파일의 MSVC 패키지를 받으려 한다.
 FetchContent_MakeAvailable(axiontela)
 FetchContent_MakeAvailable(sonoryta)
+
+# ── 창 · 렌더 · UI (docs/adr/0012-interforyta-renderer.md) ──
+set(GRAPHORYTA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GRAPHORYTA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(IMAGORYTA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(IMAGORYTA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(IMAGORYTA_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(IMAGORYTA_INSTALL OFF CACHE BOOL "" FORCE)
+set(INTERFORYTA_BUILD_RENDERER ON CACHE BOOL "" FORCE)
+# EXTERNAL: 아래에서 먼저 만든 Graphoryta::Core 를 게임과 UI 렌더러가 함께 쓴다.
+set(INTERFORYTA_GRAPHORYTA_MODE EXTERNAL CACHE STRING "" FORCE)
+
+FetchContent_Declare(graphoryta
+        GIT_REPOSITORY https://github.com/blackvrice/Graphoryta.git
+        GIT_TAG e0c44ed40fb2d7b05600b135d08b0a34f55a1556 # v0.3.1
+        # 저장소의 벤치마크 보고서 경로가 Windows 의 260자 제한을 넘는다.
+        GIT_CONFIG core.longpaths=true
+        # GCC 는 반환형이 auto 인 함수의 재귀 사용을 거부한다. 상류에 반영되면 지운다.
+        PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_LIST_DIR}/patches/graphoryta-gcc.cmake
+        EXCLUDE_FROM_ALL
+)
+FetchContent_Declare(imagoryta
+        GIT_REPOSITORY https://github.com/blackvrice/Imagoryta.git
+        GIT_TAG b15c3e7b09ddadd91062e227a982f5c1913567f7 # v0.1.0
+        EXCLUDE_FROM_ALL
+)
+FetchContent_Declare(interforyta
+        GIT_REPOSITORY https://github.com/blackvrice/Interforyta.git
+        GIT_TAG 23b484f962d8cb8227bde7654be31bafcabe0b26 # v1.3.0
+        GIT_CONFIG core.longpaths=true
+        EXCLUDE_FROM_ALL
+)
+
+# Interforyta 는 테스트 여부를 BUILD_TESTING 으로만 정한다. 같은 이름의 일반 변수로
+# 이 구간에서만 가려서, 게임 자신의 테스트 설정(캐시 값)은 건드리지 않는다.
+set(BUILD_TESTING OFF)
+FetchContent_MakeAvailable(graphoryta)
+FetchContent_MakeAvailable(imagoryta)
+FetchContent_MakeAvailable(interforyta)
+unset(BUILD_TESTING)

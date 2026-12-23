@@ -8,9 +8,8 @@
 
 | 의존성 | 방식 | 위치 |
 |---|---|---|
-| SFML 3.0.2 (System · Window · Graphics) | 로컬 설치 경로 참조 | `RTS_LIBS_DIR` |
 | Axiontela 0.3.0 · Sonoryta 0.1.0 | FetchContent (커밋 고정, 소스 빌드) | `cmake/RtsSdks.cmake` |
-| Dear ImGui | 로컬 경로 참조 | `RTS_LIBS_DIR` 아래 `imgui/` |
+| Graphoryta 0.3.1 · Interforyta 1.3.0 · Imagoryta 0.1.0 | FetchContent (커밋 고정, 소스 빌드) | `cmake/RtsSdks.cmake` |
 | tmxlite | vendoring | `external/tmxlite/` |
 | nlohmann/json | vendoring (단일 헤더) | `external/json/` |
 | miniz `[목표]` | vendoring | `external/miniz/` |
@@ -19,29 +18,17 @@
 
 **vendoring한 코드는 수정하지 않습니다.** 수정이 필요하면 래퍼를 만들고 `DEVELOPMENT_LOG.md`에 이유를 남깁니다.
 
-### 로컬 라이브러리 (`RTS_LIBS_DIR`)
-
-`SFML-3.0.2/` 와 `imgui/` 가 들어 있는 폴더입니다. 기본값은 `D:/Libs`, 없으면 `E:/Libs` 이고
-`-D RTS_LIBS_DIR=...` 로 바꿉니다.
-
-**SFML 공식 MinGW 바이너리를 쓰면 안 됩니다.** UCRT 용이라, msvcrt 기반인 CLion 번들 MinGW 로 빌드한
-`RTS.exe` 가 시작하자마자 `0xc0000139`(진입점 없음)로 종료됩니다. 링크와 CTest 는 통과하므로 실행해 봐야
-드러납니다. 같은 컴파일러로 소스를 빌드해 설치하십시오.
-
-```powershell
-& $cmake -S SFML-3.0.2 -B sfml-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=ON `
-    -DSFML_BUILD_AUDIO=OFF -DSFML_BUILD_NETWORK=OFF -DCMAKE_INSTALL_PREFIX=E:/Libs/SFML-3.0.2
-& $cmake --build sfml-debug --target install     # Release 도 같은 방법으로 한 번 더
-```
-
 ### blackvrice SDK
 
-버전은 `cmake/RtsSdks.cmake` 의 커밋 해시로 고정합니다. 교체 범위와 이유는 [ADR-0011](adr/0011-blackvrice-sdks.md).
+버전은 `cmake/RtsSdks.cmake` 의 커밋 해시로 고정합니다. 교체 범위와 이유는 [ADR-0011](adr/0011-blackvrice-sdks.md) · [ADR-0012](adr/0012-interforyta-renderer.md).
+Graphoryta 는 GCC 에서 한 줄이 컴파일되지 않아 받은 뒤 `cmake/patches/graphoryta-gcc.cmake` 로 고칩니다.
+로컬 체크아웃을 쓰면 이 패치가 적용되지 않으므로 그 저장소가 이미 고쳐져 있어야 합니다.
 첫 구성에는 네트워크가 필요하고, 로컬 체크아웃을 쓰려면 다음을 줍니다.
 
 ```text
 -D FETCHCONTENT_SOURCE_DIR_AXIONTELA=E:/source/Axiontela
 -D FETCHCONTENT_SOURCE_DIR_SONORYTA=E:/source/Sonoryta
+-D FETCHCONTENT_SOURCE_DIR_INTERFORYTA=E:/source/GraphicsUI
 ```
 
 ---
@@ -109,11 +96,11 @@ RTS.exe
 data/                       DataRegistry가 읽는 JSON + 맵
 Tiny Swords (Free Pack)/    아트 에셋
 assets/audio/               사운드 (SonorytaAudioManager의 AudioRoot, WAV)
-*.dll                       SFML, tmxlite 런타임
+*.dll                       tmxlite, MinGW 런타임
 ```
 
 경로는 빌드 시 `include/core/data/DataPaths.hpp.in`과
-`include/platform/sfml/SfmlAssetPaths.hpp.in`을 통해 주입됩니다.
+`include/platform/AssetPaths.hpp.in`을 통해 주입됩니다.
 
 ### 사용자 데이터
 
@@ -201,7 +188,7 @@ RTS/
 [ ] 모든 DLL 동봉 (의존성 검사 도구로 확인)
 [ ] 깨끗한 VM에서 실행 — 개발 도구 없는 환경에서 뜨는가
 [ ] data/ 와 assets/ 경로가 상대 경로로 해석되는가
-[ ] LICENSES.txt: SFML(zlib), ImGui(MIT), tmxlite(zlib), nlohmann/json(MIT),
+[ ] LICENSES.txt: blackvrice SDK, tmxlite(zlib), nlohmann/json(MIT),
                   miniz(MIT), Lua(MIT), Tiny Swords(에셋 라이선스)
 [ ] Steamworks SDK를 재배포 패키지에 넣지 않았는가 (라이선스 위반)
 ```

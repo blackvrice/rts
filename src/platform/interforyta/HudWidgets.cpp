@@ -1,0 +1,226 @@
+#include "platform/interforyta/HudWidgets.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+
+#include "core/data/SpriteData.hpp"
+#include "core/render/RenderCommand.hpp"
+
+namespace rts::platform::interforyta::hud {
+    namespace {
+        void drawSource(UiCanvas& canvas, TextureAsset* texture, const SourceRect& source, const Box& box,
+                        const UiColor tint) {
+            canvas.image(texture, static_cast<float>(source.x), static_cast<float>(source.y),
+                         static_cast<float>(source.w), static_cast<float>(source.h), box.min, box.max, tint);
+        }
+
+        // Repeats a source rect over the box; the last tile is cropped so pieces end flush.
+        void drawTiled(UiCanvas& canvas, TextureAsset* texture, const SourceRect& source, const Box& box,
+                       const Vector2D tile, const UiColor tint) {
+            if (tile.x <= 0.0f || tile.y <= 0.0f) {
+                return;
+            }
+            for (float y = box.min.y; y < box.max.y; y += tile.y) {
+                const float h = std::min(tile.y, box.max.y - y);
+                for (float x = box.min.x; x < box.max.x; x += tile.x) {
+                    const float w = std::min(tile.x, box.max.x - x);
+                    canvas.image(texture, static_cast<float>(source.x), static_cast<float>(source.y),
+                                 static_cast<float>(source.w) * w / tile.x, static_cast<float>(source.h) * h / tile.y,
+                                 {x, y}, {x + w, y + h}, tint);
+                }
+            }
+        }
+    }
+
+    void drawSpriteClip(UiCanvas& canvas, const core::data::SpriteClip& clip, const Box& box, const UiColor tint) {
+        TextureAsset* texture = canvas.textures().load(clip.texture);
+        if (!texture) {
+            return;
+        }
+        SourceRect source{clip.sourceX, clip.sourceY,
+                          clip.sourceW > 0 ? clip.sourceW : texture->width,
+                          clip.sourceH > 0 ? clip.sourceH : texture->height};
+        if (clip.trim) {
+            source = TextureStore::trim(*texture, source);
+        }
+        drawSource(canvas, texture, source, box, tint);
+    }
+
+    void drawNineSlice(UiCanvas& canvas, TextureAsset* texture, const Box& box,
+                       const int sourceEdge, const float targetEdge, const UiColor tint) {
+        if (!texture || sourceEdge <= 0) {
+            return;
+        }
+        const int centerW = texture->width - sourceEdge * 2;
+        const int centerH = texture->height - sourceEdge * 2;
+        const float edge = std::min({targetEdge, box.width() * 0.5f, box.height() * 0.5f});
+        const float scale = edge / static_cast<float>(sourceEdge);
+
+        const std::array sourceX{0, sourceEdge, sourceEdge + centerW};
+        const std::array sourceY{0, sourceEdge, sourceEdge + centerH};
+        const std::array sourceW{sourceEdge, centerW, sourceEdge};
+        const std::array sourceH{sourceEdge, centerH, sourceEdge};
+        const std::array x{box.min.x, box.min.x + edge, box.max.x - edge, box.max.x};
+        const std::array y{box.min.y, box.min.y + edge, box.max.y - edge, box.max.y};
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (std::size_t column = 0; column < 3; ++column) {
+                if (sourceW[column] <= 0 || sourceH[row] <= 0) {
+                    continue;
+                }
+                // Tiny Swords pieces carry transparent padding that would open gaps between slices.
+                const SourceRect source = TextureStore::trim(
+                    *texture, {sourceX[column], sourceY[row], sourceW[column], sourceH[row]});
+                // Edges and centre repeat along their free axis; corners fill their cell once.
+                const Vector2D tile{column == 1 ? static_cast<float>(source.w) * scale : edge,
+                                    row == 1 ? static_cast<float>(source.h) * scale : edge};
+                drawTiled(canvas, texture, source, {{x[column], y[row]}, {x[column + 1], y[row + 1]}}, tile, tint);
+            }
+        }
+    }
+
+    void drawPanelFrame(UiCanvas& canvas, const Box& box, const std::string_view title,
+                        TextureAsset* texture, const int sourceEdge, const float targetEdge) {
+        if (texture) {
+            drawNineSlice(canvas, texture, box, sourceEdge, targetEdge, {255, 255, 255, 238});
+            canvas.fill(box.min, box.max, {12, 11, 8, 72});
+        } else {
+            canvas.fill(box.min, box.max, kPanelFill);
+        }
+        canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
+        const Box inner = box.inset(4.0f);
+        canvas.frame(inner.min, inner.max, kPanelHigh);
+        canvas.hudText({box.min.x + 12.0f, box.min.y + 8.0f}, kTextDim, title);
+        canvas.horizontalLine(box.min.x + 8.0f, box.max.x - 8.0f, box.min.y + 30.0f, {70, 120, 132, 180});
+    }
+
+    void drawResourcePill(UiCanvas& canvas, const Box& box, const std::string_view label,
+                          const std::string_view value, const UiColor color, const core::data::SpriteClip* icon,
+                          const UiColor valueColor) {
+        canvas.fill(box.min, box.max, {8, 16, 22, 232});
+        canvas.frame(box.min, box.max, {70, 126, 138, 210});
+        const Box iconBox{{box.min.x + 8.0f, box.min.y + 5.0f}, {box.min.x + 30.0f, box.min.y + 27.0f}};
+        if (icon && canvas.textures().load(icon->texture)) {
+            drawSpriteClip(canvas, *icon, iconBox);
+        } else {
+            const Box swatch = iconBox.inset(5.0f);
+            canvas.fill(swatch.min, swatch.max, color);
+        }
+        canvas.hudText({box.min.x + 34.0f, box.min.y + 10.0f}, kTextDim, label);
+        canvas.hudText({box.max.x - 12.0f, box.min.y + 10.0f}, valueColor, value, UiCanvas::Align::Right);
+    }
+
+    void drawPortrait(UiCanvas& canvas, const Box& box, TextureAsset* art) {
+        canvas.fill(box.min, box.max, kPanelDark);
+        canvas.frame(box.min, box.max, kPanelHigh, 2.0f);
+        if (art) {
+            const Box inner = box.inset(10.0f);
+            canvas.image(art, inner.min, inner.max);
+            return;
+        }
+        const Vector2D center{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f};
+        canvas.fill({center.x - 42.0f, center.y - 42.0f}, {center.x + 42.0f, center.y + 42.0f}, {42, 98, 108, 255});
+        canvas.hudText({center.x, center.y - 7.0f}, kTextMain, "HERO", UiCanvas::Align::Center);
+    }
+
+    UiColor healthColor(const float ratio) {
+        if (ratio > 0.6f) return {78, 200, 96, 255};
+        if (ratio > 0.3f) return kWarning;
+        return kDanger;
+    }
+
+    void drawBar(UiCanvas& canvas, const Vector2D& position, const Vector2D& size, const float ratio,
+                 const UiColor color) {
+        const Vector2D max = position + size;
+        canvas.fill(position, max, {12, 18, 22, 230});
+        canvas.fill(position, {position.x + size.x * std::clamp(ratio, 0.0f, 1.0f), max.y}, color);
+        canvas.frame(position, max, {70, 126, 138, 210});
+    }
+
+    void drawLabeledProgress(UiCanvas& canvas, const Vector2D& position, const Vector2D& size,
+                             const std::string_view label, const float ratio, const UiColor color) {
+        canvas.hudText({position.x, position.y - 16.0f}, kTextDim, label);
+        drawBar(canvas, position, size, ratio, color);
+        const int percent = static_cast<int>(std::lround(std::clamp(ratio, 0.0f, 1.0f) * 100.0f));
+        canvas.hudText({position.x + size.x - 4.0f, position.y - 16.0f}, kTextMain,
+                       std::to_string(percent) + "%", UiCanvas::Align::Right);
+    }
+
+    void drawStatIcon(UiCanvas& canvas, const Vector2D& position, TextureAsset* icon, const UiColor fallback) {
+        const Vector2D max{position.x + 18.0f, position.y + 18.0f};
+        if (icon) {
+            canvas.image(icon, position, max);
+        } else {
+            canvas.fill(position, max, fallback);
+        }
+    }
+
+    Box minimapArea(const Box& panel, const core::render::UpdateMinimap& minimap) {
+        const Box inner{{panel.min.x + 14.0f, panel.min.y + 38.0f}, {panel.max.x - 14.0f, panel.max.y - 14.0f}};
+        float aspect = 1.0f;
+        if (minimap.worldW > 0.0f && minimap.worldH > 0.0f &&
+            std::isfinite(minimap.worldW) && std::isfinite(minimap.worldH)) {
+            aspect = minimap.worldW / minimap.worldH;
+        } else if (minimap.fogW > 0 && minimap.fogH > 0) {
+            aspect = static_cast<float>(minimap.fogW) / static_cast<float>(minimap.fogH);
+        }
+
+        const float w = std::min(inner.width(), inner.height() * aspect);
+        const float h = w / aspect;
+        const Vector2D min{inner.min.x + (inner.width() - w) * 0.5f, inner.min.y + (inner.height() - h) * 0.5f};
+        return {min, {min.x + w, min.y + h}};
+    }
+
+    void drawMinimap(UiCanvas& canvas, const Box& panel, const core::render::UpdateMinimap& minimap) {
+        const Box area = minimapArea(panel, minimap);
+        canvas.fill({panel.min.x + 14.0f, panel.min.y + 38.0f}, {panel.max.x - 14.0f, panel.max.y - 14.0f}, {3, 8, 10, 255});
+        canvas.fill(area.min, area.max, {6, 14, 16, 255});
+
+        // Fog grid, one cell per tile. Equal neighbours merge into runs, which turns
+        // thousands of rects per frame into a few hundred.
+        if (minimap.fogW > 0 && minimap.fogH > 0 &&
+            minimap.fog.size() >= static_cast<std::size_t>(minimap.fogW) * static_cast<std::size_t>(minimap.fogH)) {
+            const float cellW = area.width() / static_cast<float>(minimap.fogW);
+            const float cellH = area.height() / static_cast<float>(minimap.fogH);
+            for (int y = 0; y < minimap.fogH; ++y) {
+                const auto* row = minimap.fog.data() + static_cast<std::size_t>(y) * minimap.fogW;
+                for (int x = 0; x < minimap.fogW;) {
+                    const std::uint8_t state = row[x];
+                    int end = x + 1;
+                    while (end < minimap.fogW && row[end] == state) {
+                        ++end;
+                    }
+                    const UiColor color = state == 2 ? UiColor{36, 92, 70, 255}   // visible terrain
+                        : state == 1 ? UiColor{20, 48, 44, 255}                  // explored
+                        : UiColor{8, 16, 18, 255};                               // unexplored
+                    canvas.fill({area.min.x + static_cast<float>(x) * cellW, area.min.y + static_cast<float>(y) * cellH},
+                                {area.min.x + static_cast<float>(end) * cellW,
+                                 area.min.y + static_cast<float>(y + 1) * cellH}, color);
+                    x = end;
+                }
+            }
+        }
+
+        // Entity blips; GameUIManager already omits fogged enemies.
+        for (const auto& dot : minimap.dots) {
+            const Vector2D p{area.min.x + std::clamp(dot.u, 0.0f, 1.0f) * area.width(),
+                             area.min.y + std::clamp(dot.v, 0.0f, 1.0f) * area.height()};
+            const UiColor color = dot.team == 1 ? UiColor{232, 86, 74, 255}  // enemy
+                : dot.team == 2 ? kWarning                                   // neutral / resource
+                : UiColor{86, 200, 235, 255};                                // player
+            canvas.fill({p.x - 2.0f, p.y - 2.0f}, {p.x + 2.0f, p.y + 2.0f}, color);
+        }
+
+        if (minimap.camW > 0.0f && minimap.camH > 0.0f) {
+            const auto at = [&](const float u, const float v) {
+                return Vector2D{area.min.x + std::clamp(u, 0.0f, 1.0f) * area.width(),
+                                area.min.y + std::clamp(v, 0.0f, 1.0f) * area.height()};
+            };
+            canvas.frame(at(minimap.camU, minimap.camV),
+                         at(minimap.camU + minimap.camW, minimap.camV + minimap.camH), {220, 240, 232, 235});
+        }
+        canvas.frame(area.min, area.max, kPanelHigh);
+    }
+}

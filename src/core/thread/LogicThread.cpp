@@ -7,10 +7,8 @@
 #include <core/command/CommandRouterBase.hpp>
 #include <core/command/LogicCommand.hpp>
 #include <core/command/LogicCommandBus.hpp>
-#include <SFML/System/Clock.hpp>
 #include <thread>
 #include <chrono>
-#include <SFML/System/Time.hpp>
 
 #include "core/manager/ILogicManager.hpp"
 #include "core/sim/SimClock.hpp"

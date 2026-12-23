@@ -35,3 +35,4 @@
 | [0009](0009-command-execution-tick.md) | 명령에 실행 틱을 명시하고 스케줄 큐로 적용한다 | Accepted | 2026-09-21 |
 | [0010](0010-pathfinding-strategy.md) | 계층적 A* + 그룹 경로 공유. 플로우 필드 미채택 | Accepted | 2026-09-21 |
 | [0011](0011-blackvrice-sdks.md) | 범용 기반 코드를 blackvrice SDK 로 교체 (Axiontela · Sonoryta) | Accepted | 2026-12-23 |
+| [0012](0012-interforyta-renderer.md) | SFML 과 Dear ImGui 를 Interforyta(GraphicsUI) 로 교체 | Accepted | 2026-12-23 |

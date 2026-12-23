@@ -2,8 +2,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <SFML/System.hpp>
-#include <SFML/Window.hpp>
 
 #include <core/command/Command.hpp>
 

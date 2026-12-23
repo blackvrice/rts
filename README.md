@@ -2,7 +2,7 @@
 
 **맵 파일이 게임을 정의하고, 프로그램은 그 맵을 해석해 돌리는 엔진이 되는 실시간 전략 게임.**
 
-C++23 · SFML 3 · Dear ImGui · CMake
+C++23 · Interforyta · Graphoryta (Direct3D 12) · CMake
 
 [![Gameplay Video](https://img.youtube.com/vi/g9drIxSF76o/maxresdefault.jpg)](https://youtu.be/g9drIxSF76o)
 
@@ -74,7 +74,7 @@ WorldHash divergence 검출이 동작합니다.
                           GameWorld · EntityId · worldHash
                                                   │
                                                   ▼
-                        ViewModel ──▶ RenderQueue ──▶ SFML 렌더 스레드
+                        ViewModel ──▶ RenderQueue ──▶ 메인 스레드 렌더러
 ```
 
 상세: [시스템 아키텍처](docs/02-ARCHITECTURE.md)

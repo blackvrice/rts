@@ -42,15 +42,6 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         add_compile_options(-pipe)
 endif()
 
-# SFML Root Directory 설정
-# 로컬 라이브러리 루트 (SFML-3.0.2/, imgui/). 기기마다 드라이브가 달라 캐시 변수로 둔다:
-#   -D RTS_LIBS_DIR=E:/Libs
-set(_rts_libs_default "D:/Libs")
-if(NOT EXISTS "${_rts_libs_default}" AND EXISTS "E:/Libs")
-        set(_rts_libs_default "E:/Libs")
-endif()
-set(RTS_LIBS_DIR "${_rts_libs_default}" CACHE PATH "SFML-3.0.2/ 와 imgui/ 가 있는 폴더")
-set(SFML_DIR "${RTS_LIBS_DIR}/SFML-3.0.2/lib/cmake/SFML")
 set(RTS_TINY_SWORDS_ROOT "${CMAKE_SOURCE_DIR}/Tiny Swords (Free Pack)/Tiny Swords (Free Pack)")
 # Data files (JSON) consumed at runtime by DataRegistry. Resolved via a
 # configured absolute path so the executable finds them regardless of CWD.
@@ -58,12 +49,9 @@ set(RTS_DATA_ROOT "${CMAKE_SOURCE_DIR}/data")
 # Runtime audio assets (sfx/music) loaded by SonorytaAudioManager.
 set(RTS_AUDIO_ROOT "${CMAKE_SOURCE_DIR}/assets/audio")
 
-find_package(SFML 3 REQUIRED COMPONENTS System Window Graphics)
-find_package(OpenGL REQUIRED)
-
 configure_file(
-        "${CMAKE_SOURCE_DIR}/include/platform/sfml/SfmlAssetPaths.hpp.in"
-        "${CMAKE_BINARY_DIR}/generated/platform/sfml/SfmlAssetPaths.hpp"
+        "${CMAKE_SOURCE_DIR}/include/platform/AssetPaths.hpp.in"
+        "${CMAKE_BINARY_DIR}/generated/platform/AssetPaths.hpp"
         @ONLY
 )
 
@@ -93,31 +81,8 @@ if(MINGW AND NOT RTS_CRT_HEADERS_COMPILE)
         endif()
 endif()
 
-# blackvrice SDK (Axiontela, Sonoryta). 위의 CRT 정의가 SDK 에도 적용되도록 그 뒤에 둔다.
+# blackvrice SDK. 위의 CRT 정의가 SDK 에도 적용되도록 그 뒤에 둔다.
 include(cmake/RtsSdks.cmake)
-
-# =========================
-# ImGui 설정
-# =========================
-set(IMGUI_DIR "${RTS_LIBS_DIR}/imgui")
-
-add_library(imgui STATIC
-        ${IMGUI_DIR}/imgui.cpp
-        ${IMGUI_DIR}/imgui_draw.cpp
-        ${IMGUI_DIR}/imgui_widgets.cpp
-        ${IMGUI_DIR}/imgui_tables.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
-        ${IMGUI_DIR}/backends/imgui_impl_win32.cpp
-)
-
-target_include_directories(imgui PUBLIC
-        ${IMGUI_DIR}
-        ${IMGUI_DIR}/backends
-)
-
-if(WIN32)
-        target_link_libraries(imgui PUBLIC gdi32 dwmapi)
-endif()
 
 # =========================
 # RTS 실행 파일
@@ -147,8 +112,10 @@ add_executable(RTS
         include/core/ui/IUIElement.hpp
         include/core/manager/ILogicManager.hpp
         include/platform/IWindow.hpp
-        include/platform/sfml/sfmlWindow.hpp
-        src/platform/sfml/SfmlWindow.cpp
+        include/platform/win32/Win32Window.hpp
+        src/platform/win32/Win32Window.cpp
+        include/platform/win32/Win32FontMetrics.hpp
+        src/platform/win32/Win32FontMetrics.cpp
         include/core/model/Vector2D.hpp
         include/core/Manager/IUIManager.hpp
         include/core/type/SceneType.hpp
@@ -205,13 +172,23 @@ add_executable(RTS
         include/core/render/RenderCommand.hpp
         include/core/render/IRenderManager.hpp
         include/core/render/RenderManager.hpp
-        include/platform/sfml/SfmlRenderManager.hpp
-        src/platform/sfml/SfmlRenderManager.cpp
-        include/platform/sfml/SfmlHudOverlay.hpp
-        src/platform/sfml/SfmlHudOverlay.cpp
+        include/platform/interforyta/GpuContext.hpp
+        src/platform/interforyta/GpuContext.cpp
+        include/platform/interforyta/TextureStore.hpp
+        src/platform/interforyta/TextureStore.cpp
+        include/platform/interforyta/SceneRenderer.hpp
+        src/platform/interforyta/SceneRenderer.cpp
+        include/platform/interforyta/UiCanvas.hpp
+        src/platform/interforyta/UiCanvas.cpp
+        include/platform/interforyta/HudWidgets.hpp
+        src/platform/interforyta/HudWidgets.cpp
+        include/platform/interforyta/HudOverlay.hpp
+        src/platform/interforyta/HudOverlay.cpp
+        include/platform/interforyta/InterforytaRenderManager.hpp
+        src/platform/interforyta/InterforytaRenderManager.cpp
         include/platform/sonoryta/SonorytaAudioManager.hpp
         src/platform/sonoryta/SonorytaAudioManager.cpp
-        include/platform/sfml/SfmlAssetPaths.hpp.in
+        include/platform/AssetPaths.hpp.in
         include/core/render/RenderContext.hpp
         src/game/login/LoginLogicManager.cpp
         src/game/lobby/LobbyLogicManager.cpp
@@ -230,7 +207,6 @@ add_executable(RTS
         include/core/model/Key.hpp
         include/core/model/Event.hpp
         include/core/font/FontMetrics.hpp
-        include/platform/sfml/SfmlFontMetrics.hpp
         include/core/font/FontTypes.hpp
         include/core/font/FontManager.hpp
         src/core/font/FontManager.cpp
@@ -305,17 +281,21 @@ target_include_directories(RTS PRIVATE
         external/json
 )
 
+# MinGW 헤더는 기본으로 Windows 7 API 까지만 선언한다. 모니터별 DPI 인식에는 10 이 필요하다.
+set_source_files_properties(src/platform/win32/Win32Window.cpp PROPERTIES
+        COMPILE_DEFINITIONS "_WIN32_WINNT=0x0A00")
+
 target_link_libraries(RTS PRIVATE
-        SFML::System
-        SFML::Window
-        SFML::Graphics
         Axiontela::IO
         Axiontela::Task
         Axiontela::Utility
         Sonoryta::Audio
-        OpenGL::GL
+        Graphoryta::Core
+        Imagoryta::Imagoryta
+        Interforyta::Renderer
         tmxlite
-        imgui
+        gdi32
+        user32
 )
 
 if(BUILD_TESTING)
@@ -379,8 +359,6 @@ if(BUILD_TESTING)
                         external/json
                 )
                 target_link_libraries(${RTS_TEST_TARGET} PRIVATE
-                        SFML::System
-                        SFML::Window
                         Axiontela::IO
                         Axiontela::Task
                         Axiontela::Utility
@@ -437,21 +415,6 @@ if(MINGW)
                 set(RTS_MINGW_RUNTIME_DIR "${RTS_COMPILER_RUNTIME_DIR}")
         endif()
 endif()
-
-add_custom_command(TARGET RTS POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${RTS_LIBS_DIR}/SFML-3.0.2/bin"
-        $<TARGET_FILE_DIR:RTS>
-)
-foreach(RTS_TEST_TARGET IN LISTS RTS_TEST_TARGETS)
-        if(TARGET ${RTS_TEST_TARGET})
-                add_custom_command(TARGET ${RTS_TEST_TARGET} POST_BUILD
-                        COMMAND ${CMAKE_COMMAND} -E copy_directory
-                        "${RTS_LIBS_DIR}/SFML-3.0.2/bin"
-                        $<TARGET_FILE_DIR:${RTS_TEST_TARGET}>
-                )
-        endif()
-endforeach()
 
 get_target_property(RTS_TMXLITE_TYPE tmxlite TYPE)
 if(WIN32 AND RTS_TMXLITE_TYPE STREQUAL "SHARED_LIBRARY")

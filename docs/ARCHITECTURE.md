@@ -21,7 +21,7 @@
 | **입력과 시뮬레이션 분리** | 모든 플레이어 행동을 `LogicCommand`로 추상화, 단일 Router에서 처리 |
 | **로직과 렌더 분리** | 로직은 `RenderQueue`만 채우고 렌더러가 소비, 모델은 렌더를 모름 |
 | **데이터 주도(Data-driven)** | 유닛/건물/자원/애니메이션/맵을 JSON·`.tmx`로 정의, 콘텐츠 변경 시 무재컴파일 |
-| **레이어 경계** | `core`(엔진/도메인) → `game`(규칙) → `platform`(SFML/ImGui) 단방향 의존 |
+| **레이어 경계** | `core`(엔진/도메인) → `game`(규칙) → `platform`(Win32 / Interforyta) 단방향 의존 |
 
 ---
 
@@ -29,8 +29,8 @@
 
 ```
                         ┌──────────────────────────────────────────────┐
-   OS 입력 (SFML) ─────▶│ SfmlWindow : 이벤트 → UICommand               │
-                        │   (ImGui가 마우스를 점유하면 게이팅)          │
+   OS 입력 (Win32) ─────▶│ Win32Window : 이벤트 → UICommand               │
+                        │   (HUD가 마우스를 점유하면 게이팅)          │
                         └───────────────┬──────────────────────────────┘
                                         │ UICommandBus
                                         ▼
@@ -61,8 +61,8 @@
                         └───────────────┬──────────────────────────────┘
                                         ▼
                         ┌──────────────────────────────────────────────┐
-                        │ SfmlRenderManager : World(카메라) / UI 분리   │
-                        │   + SfmlHudOverlay (Dear ImGui)               │
+                        │ InterforytaRenderManager : World / UI 분리  │
+                        │   + HudOverlay (Interforyta)                │
                         └──────────────────────────────────────────────┘
 ```
 
@@ -97,13 +97,13 @@ include/ , src/
 │  │  └─ systems/         Movement, Collision, Selection, ControlGroup
 │  ├─ login/ , lobby/     씬
 └─ platform/
-   └─ sfml/               SfmlWindow, SfmlRenderManager, SfmlHudOverlay
+   └─ win32/ interforyta/ sonoryta/   창 · 입력 / 렌더 · HUD / 오디오
 data/                     units.json, buildings.json, resources.json, animations.json
 data/maps/                skirmish.json, tiled_skirmish.tmx
-external/                 imgui, tmxlite, json (vendoring)
+external/                 tmxlite, json (vendoring)
 ```
 
-의존 방향: `platform → game → core`. `core`는 SFML/ImGui를 모릅니다(렌더는 추상 `RenderQueue`로만 표현).
+의존 방향: `platform → game → core`. `core`는 창 · 그래픽 API 를 모릅니다(렌더는 추상 `RenderQueue`로만 표현).
 
 ---
 
@@ -111,7 +111,7 @@ external/                 imgui, tmxlite, json (vendoring)
 
 - **두 종류의 커맨드**: `UICommand`(마우스/키/HUD 의도)와 `LogicCommand`(Move/Attack/Build/Train/Select…).
 - `CommandRouterBase<T>`는 타입별 핸들러를 등록(`on<T>`)하고 `dispatch(cmd)`로 분배합니다.
-- 흐름: **SFML 이벤트 → UICommand → GameUIManager(해석) → LogicCommand → LogicThread에서 dispatch → 시스템 실행.**
+- 흐름: **Win32 메시지 → UICommand → GameUIManager(해석) → LogicCommand → LogicThread에서 dispatch → 시스템 실행.**
 - 이렇게 "플레이어 의도 = 직렬화 가능한 커맨드"로 모으면 **세이브/리플레이/(미래의)네트워킹**이 한 지점에서 가능해집니다.
 
 > 참고: `core/command/CommandRouterBase.hpp`, `LogicCommand.hpp`, `UICommand.hpp`
@@ -168,11 +168,11 @@ loop:
 ## 8. 렌더링
 
 - **모델은 그리지 않는다.** `ViewModel`이 모델을 관찰해 `RenderQueue`에 `RenderCommand`(DrawSprite/DrawRect/DrawCircle/DrawText + HUD 갱신)를 쌓습니다.
-- `SfmlRenderManager`가 큐를 두 번 순회: **World 레이어**(카메라 뷰, z-정렬)와 **UI 레이어**(스크린). 스프라이트시트 프레임 애니메이션·좌우 반전(flipX) 지원.
-- **HUD**는 `SfmlHudOverlay`(Dear ImGui): 자원 패널, 컨텍스트 명령 카드, 워커 빌드 메뉴/생산 리스트, 다중 선택 초상화 그리드, 인터랙티브 미니맵. 데이터는 `UpdateHudSelection`/`UpdateMinimap` 커맨드로 전달.
+- `InterforytaRenderManager`가 큐를 두 번 순회: **World 레이어**(카메라 뷰, z-정렬)와 **UI 레이어**(스크린). 스프라이트시트 프레임 애니메이션·좌우 반전(flipX) 지원.
+- **HUD**는 `HudOverlay`(Interforyta): 자원 패널, 컨텍스트 명령 카드, 워커 빌드 메뉴/생산 리스트, 다중 선택 초상화 그리드, 인터랙티브 미니맵. 데이터는 `UpdateHudSelection`/`UpdateMinimap` 커맨드로 전달.
 - **전장의 안개**: 시야 밖 적은 ViewModel 단계에서 제외하고, 미탐색/탐색 타일은 World 레이어 위에 shroud 사각형으로 덮음.
 
-> `core/render/RenderCommand.hpp`, `platform/sfml/SfmlRenderManager.cpp`, `SfmlHudOverlay.cpp`
+> `core/render/RenderCommand.hpp`, `platform/interforyta/`
 
 ---
 
