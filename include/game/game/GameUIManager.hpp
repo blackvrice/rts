@@ -94,6 +94,9 @@ namespace rts::core::manager {
         core::sim::TickCount m_lastSeenTick { 0 };
         std::chrono::steady_clock::time_point m_lastTickSeenAt {};
         bool m_tickClockSeeded { false };
+        // 가장자리 스크롤을 주사율과 무관하게 만드는 직전 프레임 시각과, 아직 옮기지 못한 1px 미만 이동량.
+        std::chrono::steady_clock::time_point m_lastFrameAt {};
+        core::model::Vector2D m_scrollRemainder {};
         // 관측된 틱 간격. 고정값이 아니라 측정값을 쓰는 이유는 게임 속도 설정이
         // 틱 간격을 바꾸기 때문이다 (7.2) — dt 는 영원히 고정이고 간격만 변한다.
         float m_measuredTickSeconds { core::sim::kFixedDeltaSeconds };

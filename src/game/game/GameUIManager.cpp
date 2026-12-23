@@ -47,7 +47,9 @@ namespace rts::core::manager {
     namespace {
         constexpr float kCameraStep = 128.0f;
         constexpr float kEdgeThreshold = 20.0f;
-        constexpr float kEdgeScrollSpeed = 8.0f;
+        constexpr float kEdgeScrollPixelsPerSecond = 480.0f;
+        // 멈췄던 프레임(최소화, 창 끌기) 뒤에 카메라가 한 번에 멀리 튀지 않게 하는 상한.
+        constexpr float kMaxScrollFrameSeconds = 0.1f;
 
         model::Vector2D mapWorldSize(const world::GameWorld& world) {
             const float tile = std::max(world.gridTransform().tileSize, 1.0f);
@@ -619,15 +621,37 @@ namespace rts::core::manager {
             .tickAlpha = tickAlphaNow(nowWall)
         };
 
+        // 첫 프레임은 이전 시각이 없으므로 스크롤하지 않는다.
+        const float frameSeconds = m_lastFrameAt == std::chrono::steady_clock::time_point {}
+            ? 0.0f
+            : std::min(std::chrono::duration<float>(nowWall - m_lastFrameAt).count(), kMaxScrollFrameSeconds);
+        m_lastFrameAt = nowWall;
+
         if (m_hasMousePos) {
             const auto& vp = m_camera.viewportSize();
             core::model::Vector2D delta{0.0f, 0.0f};
+            // 화면 갱신은 주사율을 따르므로 프레임 수가 아니라 경과 시간으로 이동량을 정한다.
+            const float step = kEdgeScrollPixelsPerSecond * frameSeconds;
 
             // Edge-scroll continues while the cursor rests near the viewport border.
-            if (m_mousePos.x <= kEdgeThreshold)          delta.x -= kEdgeScrollSpeed;
-            if (m_mousePos.x >= vp.x - kEdgeThreshold)   delta.x += kEdgeScrollSpeed;
-            if (m_mousePos.y <= kEdgeThreshold)          delta.y -= kEdgeScrollSpeed;
-            if (m_mousePos.y >= vp.y - kEdgeThreshold)   delta.y += kEdgeScrollSpeed;
+            if (m_mousePos.x <= kEdgeThreshold)          delta.x -= step;
+            if (m_mousePos.x >= vp.x - kEdgeThreshold)   delta.x += step;
+            if (m_mousePos.y <= kEdgeThreshold)          delta.y -= step;
+            if (m_mousePos.y >= vp.y - kEdgeThreshold)   delta.y += step;
+
+            // 카메라는 정수 픽셀만 움직인다(소수 위치는 타일과 글자를 흐리게 한다).
+            // 남은 소수는 다음 프레임으로 넘겨야 고주사율에서 느려지지 않는다.
+            const auto wholePixels = [](const float move, float& remainder) {
+                if (move == 0.0f) {
+                    remainder = 0.0f;
+                    return 0.0f;
+                }
+                const float total = move + remainder;
+                const float whole = std::trunc(total);
+                remainder = total - whole;
+                return whole;
+            };
+            delta = {wholePixels(delta.x, m_scrollRemainder.x), wholePixels(delta.y, m_scrollRemainder.y)};
             if (delta.x != 0.0f || delta.y != 0.0f)
                 m_camera.moveBy(delta);
         }
