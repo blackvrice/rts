@@ -310,6 +310,7 @@ IProducer / IDropOff                                        (Building)
 ```text
 RenderCommand (variant)
   DrawSprite / DrawRect / DrawCircle / DrawText   월드 또는 UI
+  DrawTerrain                                      막힌 칸. 맵이 바뀔 때만 다시 만들어 매 프레임 공유
   DrawFog                                          타일 상태 + 월드 좌표 시야원
   UpdateHudResources / UpdateHudSelection / UpdateMinimap / UpdateHudCursor
   PlaySound
@@ -393,6 +394,15 @@ O  벽시계 기준 틱 간격을 33ms에서 50ms로 -> 틱 수열은 동일. �
 
 `dt`는 영원히 `kFixedDeltaSeconds`입니다. 속도 설정은 `LogicThread`의 `sleep_until`
 간격만 바꿉니다. 그래서 다른 속도로 기록한 리플레이를 어떤 속도로도 재생할 수 있습니다.
+
+### 막힌 지형 렌더
+
+막힌 칸은 물 타일로 그리고, 물에 닿은 통행 가능 칸에 잔디 가장자리 그림을 얹습니다. 맵 타일(16 · 32 · 64px)과 그림
+타일(64px)의 크기가 다르므로 **맵 칸 단위로 배치하고 그림에서는 필요한 만큼만 잘라 씁니다.** 미니맵에도 같은 칸을 물색으로 칠합니다.
+미탐색 칸은 물이어도 땅과 같은 색입니다.
+
+막힌 칸은 맵을 읽을 때만 바뀝니다. `GameUIManager::syncTerrain` 이 `GameWorld::terrainRevision` 이 달라졌을 때만
+`TerrainGrid` 를 새로 만들고, 렌더 명령은 그것을 `shared_ptr` 로 가리킵니다. 물과 벽을 구분하는 정보는 맵에 없어서 모두 물로 보입니다.
 
 ### 전장의 안개 렌더
 

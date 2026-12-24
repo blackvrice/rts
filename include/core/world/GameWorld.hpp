@@ -109,6 +109,10 @@ namespace rts::core::world {
         bool isUnitCellOccupied(int x, int y) const noexcept;
         bool isCellOccupied(int x, int y) const noexcept;
         uint64_t collisionVersion() const noexcept;
+        // Moves only when blocked tiles may have changed (initTileMap, setTileBlocked,
+        // blockTiles), while collisionVersion() also moves with every building. Lets the view
+        // keep one terrain copy. No game rule reads it, so it stays out of worldHash and saves.
+        uint64_t terrainRevision() const noexcept { return m_terrainRevision; }
         const path::IGridQuery& gridQuery() const noexcept;
         const GridTransform& gridTransform() const noexcept;
 
@@ -200,6 +204,8 @@ namespace rts::core::world {
         // Rebuilds the cached unit-occupancy grid. A* asks about dynamic blocking
         // for many cells, so this must be O(1) at query time.
         void rebuildUnitOccupancy();
+        // Call after every change to the blocked tiles: renumbers the regions and moves
+        // terrainRevision.
         void rebuildTerrainRegions();
 
         std::unique_ptr<map::TileMapSoA> m_tileMap;
@@ -226,6 +232,7 @@ namespace rts::core::world {
         std::unique_ptr<manager::PathManager> m_pathManager;
         GridTransform m_gridTransform;
         uint64_t m_collisionVersion { 0 };
+        uint64_t m_terrainRevision { 0 };
         sim::TickCount m_currentTick { 0 };
         GameResult m_gameResult { GameResult::InProgress };
         bool m_replayActive { false };

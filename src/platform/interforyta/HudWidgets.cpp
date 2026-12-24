@@ -178,26 +178,37 @@ namespace rts::platform::interforyta::hud {
         canvas.fill({panel.min.x + 14.0f, panel.min.y + 38.0f}, {panel.max.x - 14.0f, panel.max.y - 14.0f}, {3, 8, 10, 255});
         canvas.fill(area.min, area.max, {6, 14, 16, 255});
 
-        // Fog grid, one cell per tile. Equal neighbours merge into runs, which turns
+        // Terrain tinted by the fog, one cell per tile. Equal neighbours merge into runs, which turns
         // thousands of rects per frame into a few hundred.
         if (minimap.fogW > 0 && minimap.fogH > 0 &&
             minimap.fog.size() >= static_cast<std::size_t>(minimap.fogW) * static_cast<std::size_t>(minimap.fogH)) {
             const float cellW = area.width() / static_cast<float>(minimap.fogW);
             const float cellH = area.height() / static_cast<float>(minimap.fogH);
+            // Explored and visible cells each have a land and a water colour. Unexplored cells look
+            // the same either way, so the map gives nothing away.
+            constexpr std::array<UiColor, 5> kTerrainColors{{
+                {8, 16, 18, 255},                         // unexplored
+                {20, 48, 44, 255}, {24, 66, 98, 255},     // explored land, water
+                {36, 92, 70, 255}, {44, 122, 168, 255},   // visible land, water
+            }};
+            const auto colorIndex = [&](const int x, const int y) -> std::size_t {
+                const std::size_t state = minimap.fog[static_cast<std::size_t>(y) * minimap.fogW + x];
+                if (state == 0) {
+                    return 0;
+                }
+                const bool water = minimap.terrain && minimap.terrain->isBlocked(x, y);
+                return state * 2 - (water ? 0 : 1);
+            };
             for (int y = 0; y < minimap.fogH; ++y) {
-                const auto* row = minimap.fog.data() + static_cast<std::size_t>(y) * minimap.fogW;
                 for (int x = 0; x < minimap.fogW;) {
-                    const std::uint8_t state = row[x];
+                    const std::size_t index = colorIndex(x, y);
                     int end = x + 1;
-                    while (end < minimap.fogW && row[end] == state) {
+                    while (end < minimap.fogW && colorIndex(end, y) == index) {
                         ++end;
                     }
-                    const UiColor color = state == 2 ? UiColor{36, 92, 70, 255}   // visible terrain
-                        : state == 1 ? UiColor{20, 48, 44, 255}                  // explored
-                        : UiColor{8, 16, 18, 255};                               // unexplored
                     canvas.fill({area.min.x + static_cast<float>(x) * cellW, area.min.y + static_cast<float>(y) * cellH},
                                 {area.min.x + static_cast<float>(end) * cellW,
-                                 area.min.y + static_cast<float>(y + 1) * cellH}, color);
+                                 area.min.y + static_cast<float>(y + 1) * cellH}, kTerrainColors[index]);
                     x = end;
                 }
             }

@@ -283,6 +283,8 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 unit.<set>.<team색>.<action>      예: unit.warrior.blue.move
 building.<id>.<team색>            예: building.barracks.red
 resource.<id>.<단계>              예: resource.gold.3
+world.tileset                     잔디 타일셋. 왼쪽 위 3x3 타일(64px)이 가장자리가 있는 잔디 덩어리여야 한다
+world.water                       막힌 칸(blockedTiles)을 채우는 그림. 원래 크기로 반복된다
 ```
 
 `Unit::spriteActionKey()`가 `move.wood` 같은 접미 키를 만들고,

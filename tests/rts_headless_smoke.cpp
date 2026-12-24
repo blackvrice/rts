@@ -6,6 +6,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <variant>
 
 #include "core/app/MatchConfig.hpp"
 #include "core/command/CommandRouterBase.hpp"
@@ -20,6 +21,7 @@
 #include "core/model/Unit.hpp"
 #include "core/path/IGridQuery.hpp"
 #include "core/replay/ReplayLog.hpp"
+#include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/sim/SimClock.hpp"
@@ -623,6 +625,80 @@ namespace {
         expect(collision.canMoveUnitTo(world, probe, { 3000.0f, 3000.0f }),
                "collision bounds follow the loaded portfolio.tmx map size");
     }
+
+    // Blocked tiles must reach the renderer, but as one shared copy instead of one per frame.
+    void testBlockedTilesReachTheRenderer() {
+        namespace render = rts::core::render;
+        rts::core::command::LogicCommandBus logicBus;
+        rts::core::command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+
+        rts::core::command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+
+        // Runs one UI frame and returns the terrain it hands to the renderer.
+        const auto renderFrame = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            std::shared_ptr<const render::TerrainGrid> drawn, minimap;
+            bool terrainFirst = false, sawWorldCommand = false;
+            for (const auto& command : renderQueue.commands()) {
+                if (const auto* terrain = std::get_if<render::DrawTerrain>(&command.data)) {
+                    drawn = terrain->grid;
+                    terrainFirst = !sawWorldCommand;
+                } else if (const auto* map = std::get_if<render::UpdateMinimap>(&command.data)) {
+                    minimap = map->terrain;
+                }
+                sawWorldCommand = sawWorldCommand || command.layer == render::RenderLayer::World;
+            }
+            expect(drawn != nullptr, "the game UI sends the blocked terrain to the renderer");
+            expect(terrainFirst, "terrain is emitted before anything that stands on it");
+            expect(drawn == minimap, "the minimap shares the terrain of the world view");
+            return drawn;
+        };
+
+        const auto first = renderFrame();
+        if (!first) {
+            return;
+        }
+        expect(std::count(first->blocked.begin(), first->blocked.end(), 1) == 1720,
+               "every blocked tile of portfolio.json reaches the renderer");
+        expect(first->isBlocked(34, 188) && !first->isBlocked(33, 188) && first->tileSize == 16.0f,
+               "terrain cells keep their map coordinates");
+        expect(!first->isBlocked(-1, 0) && !first->isBlocked(0, first->height),
+               "cells outside the map are not drawn as blocked");
+
+        for (int tick = 0; tick < 30; ++tick) {
+            logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        }
+        expect(renderFrame() == first, "terrain is not copied again while the match runs");
+
+        {
+            const auto lock = world.acquireWriteLock();
+            world.setTileBlocked(10, 10, true);
+        }
+        const auto changed = renderFrame();
+        expect(changed && changed != first && changed->isBlocked(10, 10),
+               "changed blocked tiles reach the renderer");
+
+        // Maps are loaded through blockTiles, a separate path from setTileBlocked.
+        const auto revision = world.terrainRevision();
+        {
+            const auto lock = world.acquireWriteLock();
+            world.blockTiles({ { 12, 10 }, { 13, 10 } });
+        }
+        expect(world.terrainRevision() != revision, "blockTiles moves the terrain revision");
+        const auto bulk = renderFrame();
+        expect(bulk && bulk != changed && bulk->isBlocked(12, 10) && bulk->isBlocked(13, 10),
+               "tiles blocked in bulk reach the renderer");
+    }
 }
 
 int main() {
@@ -638,6 +714,7 @@ int main() {
     testFixedMath();
     testPortfolioGameTicks();
     testCameraBoundsFollowPortfolioMap();
+    testBlockedTilesReachTheRenderer();
 
     if (g_failures != 0) {
         std::cerr << "[rts_headless_smoke] " << g_failures << " check(s) failed\n";

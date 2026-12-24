@@ -129,7 +129,9 @@ namespace rts::platform::interforyta {
                         // The 1px outline lies outside the rect.
                         m_canvas.frame({min.x - 1.0f, min.y - 1.0f}, {max.x + 1.0f, max.y + 1.0f},
                                        fromRgba(data.border_color));
-                    } else if constexpr (std::is_same_v<T, render::DrawSprite> || std::is_same_v<T, render::DrawCircle>) {
+                    } else if constexpr (std::is_same_v<T, render::DrawSprite> ||
+                                         std::is_same_v<T, render::DrawCircle> ||
+                                         std::is_same_v<T, render::DrawTerrain>) {
                         m_scene.draw(data);
                     } else if constexpr (std::is_same_v<T, render::DrawFog>) {
                         // The game emits the fog last, so it shrouds everything before it.

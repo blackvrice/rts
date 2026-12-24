@@ -2819,3 +2819,41 @@ footprint 의 반대각선을 더했으므로 허용 영역이 가장자리 기�
 ### 남은 일
 
 - 2.2절의 D · E · F · G · J · K · M · O · P. 막힌 칸이 화면에 보이지 않는 P 가 이제 가장 눈에 띕니다.
+
+## 2026-12-24 — 막힌 칸이 풀밭으로 보이던 문제 (화면만 변경)
+
+`docs/14-GAME-COMPLETION-DESIGN.md` 2.2절의 P 를 수정했습니다. `SceneRenderer::drawTileGrid` 가 모든 칸에 같은 잔디를 그려서,
+맵의 `blockedTiles` 나 TMX collision 레이어로 막힌 칸도 풀밭으로 보였습니다. 유닛이 아무것도 없는 곳을 돌아가는 것처럼 보이던
+원인입니다. 예전부터 있던 문제입니다.
+
+### 바뀐 것
+
+- **화면:** 막힌 칸은 물 타일(`world.water`, 새 스프라이트 키)로 채우고, 물에 닿은 통행 가능 칸에는 잔디 타일셋의 가장자리 그림을
+  얹습니다. 그림 타일은 64px 이고 맵 타일은 16 · 32 · 64px 이므로, 맵 칸 단위로 배치하고 그림에서는 바깥쪽 픽셀만 필요한 만큼 자릅니다.
+  양쪽이 모두 물인 칸은 가장자리 그림을 절반씩 씁니다.
+- **미니맵:** 탐색한 칸과 보이는 칸에 물색을 따로 둡니다. 미탐색 칸은 물이어도 땅과 같은 색이라 지형이 미리 드러나지 않습니다.
+  본 화면의 안개 처리는 그대로입니다.
+- **전달 경로:** `GameUIManager::syncTerrain` 이 막힌 칸을 `TerrainGrid` 로 한 번 복사하고, 렌더 명령 `DrawTerrain` 과
+  `UpdateMinimap::terrain` 이 그것을 `shared_ptr` 로 함께 씁니다. 다시 복사하는 때는 `GameWorld::terrainRevision` 이 바뀔 때뿐입니다
+  (맵 읽기, 재시작, 세이브 불러오기). `collisionVersion` 은 건물이 생기거나 사라질 때도 바뀌므로 쓰지 않았습니다.
+
+`terrainRevision` 은 게임 규칙이 읽지 않는 화면용 값이라 worldHash 와 세이브에 넣지 않았습니다. `kSimVersion` 과 골든 해시는 그대로입니다.
+
+### 검증
+
+- 새 테스트(`rts_headless_smoke`): portfolio 의 막힌 칸 1720개가 렌더 명령까지 가는지, 지형이 다른 그림보다 먼저 나오는지, 30틱이 지나도
+  같은 사본을 쓰는지, 막힌 칸이 바뀌면 새 사본이 오는지.
+- CTest 7/7 통과 (Debug, Release). Release 는 `RTS_HEADLESS_ONLY=ON` 으로 테스트만 빌드했습니다.
+- `RTS.exe`(Debug) 실행: `RTS_MAP` 으로 portfolio(json · tmx, 16px)와 호수 · 섬 · 한 칸짜리 물길이 있는 32px · 64px 임시 맵을 열어 화면과
+  미니맵을 확인했습니다. portfolio 에서는 군대를 중앙으로 보내 보이는 곳, 탐색한 곳, 미탐색 지역을 함께 봤습니다. 모두 정상 종료(코드 0).
+- 빌드 중 g++ 15.2 가 내부 오류(ICE)로 두 번 멈췄습니다. 멈춘 파일과 오류가 매번 달랐고, 외부 라이브러리 파일도 있었습니다. 멈춘 파일은
+  소스를 고치지 않고 다시 컴파일하니 통과했습니다. 원인은 모릅니다. 빌드가 이렇게 멈추면 CTest 가 이전 실행 파일로 돌 수 있으니
+  (그때 `det_golden_portfolio` 는 simVersion 불일치로 실패) 빌드 종료 코드부터 확인하세요. 위 결과는 다시 빌드한 뒤의 것입니다.
+- 일꾼 우회(★ simVersion 7)가 들어온 `master` 와 합치고 다시 확인했습니다. 맵의 막힌 칸이 이제 `GameWorld::blockTiles` 로 한 번에 들어오므로,
+  `terrainRevision` 증가를 `initTileMap` · `setTileBlocked` · `blockTiles` 가 모두 부르는 `rebuildTerrainRegions` 로 옮겼습니다. `blockTiles` 가 revision 을
+  바꾸고 새 사본이 화면까지 가는지 보는 검사를 추가했습니다. 두 빌드 폴더를 비우고 새로 빌드해 CTest 7/7 (Debug, Release), 골든 해시는 `master` 와 같습니다.
+  `RTS.exe`(Debug)로 portfolio.json 과 32px · 64px 호수 맵에서 물이 화면과 미니맵에 보이는 것을 확인했습니다.
+
+### 남은 일
+
+- 맵에는 물과 벽을 구분하는 정보가 없어서 막힌 칸은 모두 물로 보입니다. 절벽이나 바위로 나누려면 맵 형식에 지형 종류가 필요합니다.

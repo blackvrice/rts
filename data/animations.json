@@ -1,5 +1,5 @@
 {
-  "_comment": "Sprite/animation clips. Add, remove, or edit entries here (plus the PNG) to change visuals without recompiling. Keys: unit.<set>.<team>.<action>, building.<type>.<team>, resource.gold.<stage 1-6>, resource.wood, resource.meat, command.<action/type>, cursor.<state>. texture paths are relative to the Tiny Swords asset root.",
+  "_comment": "Sprite/animation clips. Add, remove, or edit entries here (plus the PNG) to change visuals without recompiling. Keys: unit.<set>.<team>.<action>, building.<type>.<team>, resource.gold.<stage 1-6>, resource.wood, resource.meat, command.<action/type>, cursor.<state>, world.tileset (grass), world.water (blocked tiles). texture paths are relative to the Tiny Swords asset root.",
 
   "unitSpriteSets": {
     "warrior": "warrior",
@@ -118,6 +118,7 @@
     "cursor.drag":    { "texture": "UI Elements/UI Elements/Cursors/Cursor_03.png" },
     "cursor.move":    { "texture": "UI Elements/UI Elements/Cursors/Cursor_04.png" },
 
-    "world.tileset":  { "texture": "Terrain/Tileset/Tilemap_color1.png" }
+    "world.tileset":  { "texture": "Terrain/Tileset/Tilemap_color1.png" },
+    "world.water":    { "texture": "Terrain/Tileset/Water Background color.png" }
   }
 }

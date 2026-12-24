@@ -574,6 +574,8 @@ namespace rts::core::world {
     }
 
     void GameWorld::rebuildTerrainRegions() {
+        // Every terrain change ends here, so the view cannot miss one.
+        ++m_terrainRevision;
         const int w = gridWidth();
         const int h = gridHeight();
         m_terrainRegions.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
