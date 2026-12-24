@@ -113,6 +113,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v6). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
+| `AttackRoutePlanner` | 건물 앞에서 막힌 공격자의 빈자리와 돌아갈 길 찾기. `MovementSystem::update` 가 부른다 |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
 큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 42 KB,
@@ -217,6 +218,7 @@ external/json/       nlohmann/json 단일 헤더
 | 그 명령이 처리되는 곳 | `GameLogicManager::registerCommandHandlers` → 해당 시스템 |
 | 유닛이 실제로 움직이는 곳 | `core/model/Unit.cpp::updateMove` + `systems/MovementSystem.cpp` |
 | A* 경로 탐색 | `core/manager/PathManager.cpp` |
+| 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `attackHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
 | 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |

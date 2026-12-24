@@ -73,11 +73,10 @@ namespace rts::core::model {
         // produces 목록과 유닛의 countsAsArmy 에서 파생된다 — "바락인가"를 대신한다.
         bool producesArmy() const noexcept;
         core::data::ArmorType armorType() const override;
-        // World-unit reach added to an attacker's range so units can hit the
-        // building from its footprint edge instead of needing to reach its center.
-        // Set by GameWorld::addElement once the map tile size is known.
-        float attackHitRadius() const noexcept override { return m_attackHitRadius; }
-        void setAttackHitRadius(float radius) noexcept { m_attackHitRadius = radius; }
+        // Footprint half-size: attackers measure range to this rectangle's edge.
+        // Set by GameWorld when the building joins it, once the tile size is known.
+        sim::FixedVec2 attackHalfExtents() const noexcept override { return m_attackHalfExtents; }
+        void setAttackHalfExtents(sim::FixedVec2 halfExtents) noexcept { m_attackHalfExtents = halfExtents; }
         std::string displayName() const override;
         float getHp() const { return m_hp; }
         float getMaxHp() const { return m_maxHp; }
@@ -126,9 +125,7 @@ namespace rts::core::model {
         bool m_completed = true;
         float m_buildTime = 0.f;
         float m_buildProgress = 0.f;
-        // Footprint half-diagonal in world units; covers every approach angle so a
-        // unit blocked at any wall/corner still registers as in attack range.
-        float m_attackHitRadius = 52.f;
+        sim::FixedVec2 m_attackHalfExtents{};
         GameState m_state{};
     };
 

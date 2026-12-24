@@ -1,0 +1,64 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): the player barracks stands on the straight line between four warriors and the enemy town hall, so the attack order only works out if they walk around it.",
+  "width": 64,
+  "height": 64,
+  "tileSize": 32,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 320,
+      "y": 1700
+    },
+    {
+      "type": "barracks",
+      "team": "player",
+      "x": 1008,
+      "y": 1008
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 1408,
+      "y": 1008
+    }
+  ],
+  "units": [
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 760,
+      "y": 920
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 760,
+      "y": 980
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 760,
+      "y": 1040
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 760,
+      "y": 1100
+    }
+  ],
+  "resources": [],
+  "blockedTiles": []
+}

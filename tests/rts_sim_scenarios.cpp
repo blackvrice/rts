@@ -20,6 +20,7 @@
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
 #include "sim/SimHarness.hpp"
 
@@ -41,6 +42,16 @@ namespace {
 
     std::string testMap(const char* name) {
         return (std::filesystem::path(RTS_TEST_DATA_DIR) / "maps" / name).string();
+    }
+
+    // Per-run temp folder for save/replay files, so tests never touch data/saves.
+    std::string tempSaveDir(const char* name) {
+        const auto dir = std::filesystem::temp_directory_path() /
+            ("rts_sim_scenarios_" + std::string(name));
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+        return dir.string();
     }
 
     // A worker ordered onto gold completes trips and the gold lands in the
@@ -342,13 +353,44 @@ namespace {
                std::to_string(frozen) + "/" + std::to_string(kApproaches) + " froze)");
     }
 
-    // KNOWN BUG (roadmap M1-E9-01): building path clearance keeps melee units
-    // about two tiles off the footprint, but range against buildings is measured
-    // center-to-center with the footprint half-diagonal, so most of a melee
-    // group around a Town Hall never comes into range. Until the fix lands this
-    // check only reports; set kMeleeBuildingReachFixed = true to enforce it.
-    constexpr bool kMeleeBuildingReachFixed = false;
+    // Weapon range against a building ends at its footprint rectangle, whichever
+    // side the attacker comes from (design doc 14, bug C).
+    void testWeaponRangeEndsAtFootprintEdge() {
+        using rts::core::sim::Fixed;
+        constexpr float kHalf = 64.0f;
+        const rts::core::model::Vector2D center { 1000.0f, 1000.0f };
+        const rts::core::model::Vector2D starts[] {
+            { 600.0f, 1000.0f }, { 600.0f, 1050.0f }, { 1000.0f, 1400.0f },
+            { 1400.0f, 1400.0f }, { 1500.0f, 700.0f }, { 1037.0f, 500.0f }
+        };
+        for (const auto& start : starts) {
+            rts::core::model::Building hall(BuildingType::TownHall, center, TeamId::Enemy);
+            hall.setAttackHalfExtents({ Fixed::fromFloat(kHalf), Fixed::fromFloat(kHalf) });
+            hall.setEntityId({ 2, 1 });
+            rts::core::model::Unit warrior(rts::UnitType::Warrior);
+            warrior.setTeamId(TeamId::Player);
+            warrior.setEntityId({ 1, 1 });
+            warrior.setEntityResolver([&hall](const rts::core::ecs::EntityId id)
+                -> rts::core::model::IGameElement* {
+                return id == hall.entityId() ? &hall : nullptr;
+            });
+            warrior.setPosition(start);
+            warrior.attack(&hall);
+            for (int t = 0; t < SimHarness::secondsToTicks(8.0f) && hall.getHp() >= hall.getMaxHp(); ++t) {
+                warrior.tick(rts::core::sim::kFixedDeltaSeconds);
+            }
+            const auto p = warrior.getPosition();
+            const float gap = std::hypot(std::max(std::abs(p.x - center.x) - kHalf, 0.0f),
+                                         std::max(std::abs(p.y - center.y) - kHalf, 0.0f));
+            const float range = warrior.getAttackRange();
+            expect(hall.getHp() < hall.getMaxHp() && gap <= range && gap >= range - 5.0f,
+                   "a warrior hits a building from its weapon range off the wall (" +
+                   std::to_string(gap) + " px, range " + std::to_string(range) + ")");
+        }
+    }
 
+    // Six warriors run at the same corner of a Town Hall. The ones stuck behind the
+    // first arrivals must walk around them to a free stretch of wall.
     void testMeleeReachesBuilding() {
         SimHarness sim(testMap("sim_melee_vs_building.json"));
         rts::core::ecs::EntityId hallId {};
@@ -376,7 +418,7 @@ namespace {
             const auto halls = sim.buildings(TeamId::Enemy, BuildingType::TownHall);
             hpBefore = halls.empty() ? 0.0f : halls.front()->getHp();
         }
-        constexpr float windowSeconds = 20.0f;
+        constexpr float windowSeconds = 10.0f;  // ends well before the hall falls
         sim.tick(SimHarness::secondsToTicks(windowSeconds));
 
         const auto lock = sim.world().acquireReadLock();
@@ -389,12 +431,94 @@ namespace {
         const float attackers = (hpBefore - hpAfter) / windowSeconds / perWarriorDps;
         std::cout << "[rts_sim_scenarios] melee vs Town Hall: ~" << attackers
                   << " of 6 warriors deal damage\n";
-        if (kMeleeBuildingReachFixed) {
-            expect(attackers >= 5.0f, "at least 5 of 6 warriors reach the Town Hall");
-        } else if (attackers < 5.0f) {
-            std::cout << "[rts_sim_scenarios] KNOWN BUG M1-E9-01: melee units cannot reach "
-                         "building footprints (not failing the run)\n";
+        // Attack cycles round up to whole ticks, so six attackers measure a bit below 6.
+        expect(attackers >= 5.2f, "all six warriors reach the Town Hall (~" +
+               std::to_string(attackers) + " deal damage)");
+    }
+
+    rts::core::app::MatchConfig siegeConfig(const char* map, const std::string& saveDir) {
+        rts::core::app::MatchConfig config;
+        config.mapPath = testMap(map);
+        config.enemyAiPassive = true;
+        config.recordReplay = false;
+        config.saveDirectory = saveDir;
+        return config;
+    }
+
+    void orderSiegeAroundBarracks(SimHarness& sim) {
+        rts::core::ecs::EntityId hallId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            hallId = sim.buildings(TeamId::Enemy, BuildingType::TownHall).front()->entityId();
         }
+        sim.send(command::SelectCommand({ 700.0f, 880.0f }, { 820.0f, 1140.0f }));
+        sim.send(command::AttackCommand({ 1408.0f, 1008.0f }, false, hallId));
+    }
+
+    // An attack order survives a building standing in the way of the straight chase.
+    void testAttackOrderGoesAroundABuilding() {
+        SimHarness sim(siegeConfig("sim_siege_detour.json", {}));
+        orderSiegeAroundBarracks(sim);
+        int dropped = 0;
+        for (int t = 0; t < SimHarness::secondsToTicks(20.0f); ++t) {
+            sim.tick();
+            const auto lock = sim.world().acquireReadLock();
+            for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+                dropped += unit->getAction() != rts::core::model::ActionType::Attack ? 1 : 0;
+            }
+        }
+        expect(dropped == 0, "warriors keep their attack order around a building (" +
+               std::to_string(dropped) + " unit-ticks without it)");
+        const auto lock = sim.world().acquireReadLock();
+        int hitting = 0;
+        for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+            hitting += unit->getAnimationAction() == rts::core::model::ActionType::Attack ? 1 : 0;
+        }
+        expect(hitting == 4, "all four warriors get past the building and attack (" +
+               std::to_string(hitting) + "/4)");
+    }
+
+    // Saving while a unit walks an attack route must not change what happens next.
+    void testSaveLoadKeepsAttackRoute() {
+        const auto anyRoute = [](SimHarness& sim) {
+            const auto units = sim.units(TeamId::Player, rts::UnitType::Warrior);
+            return std::any_of(units.begin(), units.end(),
+                               [](const auto& unit) { return unit->hasAttackRoute(); });
+        };
+        const auto saveDir = tempSaveDir("attack_route");
+        SimHarness reference(siegeConfig("sim_siege_detour.json", saveDir));
+        SimHarness loaded(siegeConfig("sim_siege_detour.json", saveDir));
+        for (auto* sim : { &reference, &loaded }) {
+            orderSiegeAroundBarracks(*sim);
+            expect(sim->tickUntil([&] { return anyRoute(*sim); }, SimHarness::secondsToTicks(15.0f)),
+                   "a warrior takes an attack route around the building");
+        }
+        loaded.send(command::SaveGameCommand());
+        loaded.send(command::LoadGameCommand());
+        {
+            const auto lock = loaded.world().acquireReadLock();
+            expect(anyRoute(loaded), "loading restores the attack route");
+        }
+        for (auto* sim : { &reference, &loaded }) {
+            sim->tick(SimHarness::secondsToTicks(10.0f));
+        }
+        expect(loaded.worldHash() == reference.worldHash(),
+               "save/load on an attack route continues exactly like an uninterrupted run");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // Enemies are noticed by the edge of their body. With 64 px tiles the center of a
+    // Town Hall is farther from its own walls than the acquire radius.
+    void testAttackMoveNoticesLargeBuilding() {
+        SimHarness sim(testMap("sim_siege_large_tiles.json"));
+        sim.send(command::SelectCommand({ 850.0f, 1400.0f }, { 950.0f, 1660.0f }));
+        sim.send(command::AttackMoveCommand(-1, { 1536.0f, 1536.0f }));
+        sim.tick(SimHarness::secondsToTicks(20.0f));
+        const auto lock = sim.world().acquireReadLock();
+        const auto halls = sim.buildings(TeamId::Enemy, BuildingType::TownHall);
+        expect(!halls.empty() && halls.front()->getHp() < halls.front()->getMaxHp(),
+               "attack-moving workers attack the building they were sent to");
     }
 
     // Same scenario and commands twice must give the same WorldHash (same
@@ -418,16 +542,6 @@ namespace {
         const auto first = run();
         const auto second = run();
         expect(first != 0 && first == second, "identical scenario runs produce identical WorldHash");
-    }
-
-    // Per-run temp folder for save/replay files, so tests never touch data/saves.
-    std::string tempSaveDir(const char* name) {
-        const auto dir = std::filesystem::temp_directory_path() /
-            ("rts_sim_scenarios_" + std::string(name));
-        std::error_code ec;
-        std::filesystem::remove_all(dir, ec);
-        std::filesystem::create_directories(dir, ec);
-        return dir.string();
     }
 
     rts::core::app::MatchConfig combatConfig(const std::string& saveDir) {
@@ -745,7 +859,11 @@ int main() {
     testTrainedUnitLeavesBuilding();
     testCrowdedMoveOrdersFinish();
     testChaseReachesWeaponRange();
+    testWeaponRangeEndsAtFootprintEdge();
     testMeleeReachesBuilding();
+    testAttackOrderGoesAroundABuilding();
+    testSaveLoadKeepsAttackRoute();
+    testAttackMoveNoticesLargeBuilding();
     testDeterministicReplayOfScenario();
     testSaveLoadRestoresWorldHash();
     testReplayPlaybackMatchesRecording();

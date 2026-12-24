@@ -11,6 +11,7 @@
 #include "Vector2D.hpp"
 #include "core/data/CombatTypes.hpp"
 #include "core/ecs/EntityId.hpp"
+#include "core/sim/Fixed.hpp"
 
 namespace rts::core::model {
     enum class ActionType {
@@ -86,11 +87,12 @@ namespace rts::core::model {
         // 기본 Ground (건물·자원 포함); 공중 유닛만 오버라이드.
         virtual data::MovementDomain movementDomain() const { return data::MovementDomain::Ground; }
 
-        // 공격 사거리 판정용 대상 반경 (월드 단위). 사거리는 중심-중심 거리로
-        // 재므로, 대상의 몸체 크기만큼을 공격 측 사거리에 더해 가장자리 기준으로
-        // 판정한다. 건물처럼 풋프린트가 큰 대상이 붙어 있어도 공격되지 않는 문제를
-        // 막는다. 기본 0(점); Unit/Building이 오버라이드.
+        // 공격 사거리는 대상의 중심이 아니라 몸의 가장자리까지 잰다. 몸은 충돌 판정과
+        // 같은 모양이다: 유닛은 원(attackHitRadius), 건물은 풋프린트 사각형
+        // (attackHalfExtents). 둘 다 월드 단위이고 기본값은 점(0)이다.
+        // 판정은 Unit::isInWeaponRange 한 곳에서만 한다.
         virtual float attackHitRadius() const noexcept { return 0.f; }
+        virtual sim::FixedVec2 attackHalfExtents() const noexcept { return {}; }
 
         // 엔티티 핸들 (GameWorld가 addElement 시 부여)
         ecs::EntityId entityId() const noexcept { return m_entityId; }

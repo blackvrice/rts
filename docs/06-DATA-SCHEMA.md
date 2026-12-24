@@ -94,7 +94,7 @@ data/
 | `portrait` | string | `""` | 비면 제네릭 폴백 |
 | `maxHp` | number | 100 | |
 | `attackDamage` | number | 10 | |
-| `attackRange` | number | 64 | 중심-중심. 대상 반경이 더해짐 |
+| `attackRange` | number | 64 | 대상 몸의 가장자리까지. 건물 벽에는 `collisionRadius` + 16까지만 다가갈 수 있으므로, 건물을 공격하려면 `collisionRadius` + 18 이상이어야 한다 |
 | `attackCooldown` | number | 0.8 | 초 |
 | `moveSpeed` | number | 120 | |
 | `armor` | number | 0 | 데미지에서 차감 |

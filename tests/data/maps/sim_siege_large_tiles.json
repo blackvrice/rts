@@ -1,0 +1,58 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): 64 px tiles make the town hall 256 px wide. Attack-moving workers stop at its walls more than 220 px (the acquire radius) from its center and must still notice it.",
+  "width": 48,
+  "height": 48,
+  "tileSize": 64,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 384,
+      "y": 2560
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 1536,
+      "y": 1536
+    }
+  ],
+  "units": [
+    {
+      "type": "worker",
+      "team": "player",
+      "x": 900,
+      "y": 1440
+    },
+    {
+      "type": "worker",
+      "team": "player",
+      "x": 900,
+      "y": 1500
+    },
+    {
+      "type": "worker",
+      "team": "player",
+      "x": 900,
+      "y": 1560
+    },
+    {
+      "type": "worker",
+      "team": "player",
+      "x": 900,
+      "y": 1620
+    }
+  ],
+  "resources": [],
+  "blockedTiles": []
+}

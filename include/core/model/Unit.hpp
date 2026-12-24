@@ -123,9 +123,30 @@ namespace rts::core::model {
         // move that stops getting anywhere close to its destination (the spot is
         // taken, or walled in by a crowd) counts as arrived, so the unit turns Idle
         // instead of pushing forever. Jams far from the destination keep trying.
+        // Attackers walking up to a building are tracked too (see needsAttackRoute).
         void trackMoveProgress();
 
         void updateAttack(float dt);
+        // Same, but first follows an attack route when the unit has one.
+        void updateAttack(float dt, const world::GridTransform& tf);
+
+        // The building this unit is under orders to attack; null for any other target.
+        Building* attackedBuilding() const;
+        // The straight walk up to a building is stuck, usually behind the units
+        // already hitting it. MovementSystem answers with a route to a free spot.
+        bool needsAttackRoute() const;
+        bool hasAttackRoute() const noexcept;
+        // Walk `cells` to `spot`, keeping the attack order and its target.
+        void setAttackRoute(const path::Path& cells, const Vector2D& spot);
+        void clearAttackRoute();
+
+        // Distance from this unit's center to a building's footprint rectangle, or to
+        // another unit's center.
+        sim::Fixed distanceToBody(const IGameElement& target) const;
+        // Weapon range is measured to the edge of the target's body.
+        bool isInWeaponRange(const IGameElement& target) const;
+        // How close to that edge a chase walks before it stops to attack.
+        sim::Fixed chaseStopDistance(const IGameElement& target) const;
 
         void takeDamage(float amount, IGameElement *attacker) override;
 
@@ -273,6 +294,9 @@ namespace rts::core::model {
         void clearPatrolOrder();
         // Ends the current Move/Patrol leg where the unit stands.
         void finishMove();
+        // One tick of walking straight at a point; true once it is reached.
+        bool walkToward(const Vector2D& target, float dt);
+        sim::Fixed weaponReach(const IGameElement& target) const;
         void resetMoveProgress();
         void advancePatrolDestination();
         // Resolves an EntityId to a live element via the injected resolver
