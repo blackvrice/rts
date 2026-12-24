@@ -9,6 +9,7 @@
 #include <core/model/PlayerSlot.hpp>
 #include <core/model/Unit.hpp>
 #include <core/sim/Fixed.hpp>
+#include <core/sim/SimClock.hpp>
 #include <core/viewmodel/UnitViewModel.hpp>
 #include <core/world/GridTransform.hpp>
 
@@ -29,6 +30,12 @@ namespace {
         const float dx = a.x - b.x;
         const float dy = a.y - b.y;
         return dx * dx + dy * dy;
+    }
+
+    // Positions are still stored as float; decisions made from them are Fixed.
+    rts::core::sim::FixedVec2 toFixed(const rts::core::model::Vector2D& p) {
+        using rts::core::sim::Fixed;
+        return { Fixed::fromFloat(p.x), Fixed::fromFloat(p.y) };
     }
 
     const char* baseSpriteActionKey(const rts::core::model::ActionType action) {
@@ -485,11 +492,11 @@ namespace rts::core::model {
     }
 
     void Unit::resetMoveProgress() {
-        m_progressAnchor = m_position;
-        m_blockedSeconds = 0.f;
+        m_progressAnchor = toFixed(m_position);
+        m_blockedTicks = 0;
     }
 
-    void Unit::trackMoveProgress(const float dt) {
+    void Unit::trackMoveProgress() {
         if (m_action != ActionType::Move && m_action != ActionType::Patrol) {
             resetMoveProgress();
             return;
@@ -498,21 +505,21 @@ namespace rts::core::model {
         // Being pushed back and forth by neighbours is not progress, so compare with
         // an anchor instead of the previous tick. Any unit walking freely leaves
         // this distance behind within a few ticks.
-        constexpr float kProgressDistance = 12.0f;
-        // Shorter waits cut off units that are still sliding past a crowd.
-        constexpr float kBlockedArrivalSeconds = 2.0f;
+        constexpr sim::Fixed kProgressDistance = sim::Fixed::fromInt(12);
+        // Two seconds. Shorter waits cut off units still sliding past a crowd.
+        constexpr int kBlockedArrivalTicks = 2 * sim::kLogicTickHz;
         // About the radius of a 50-unit crowd standing on one point.
-        constexpr float kBlockedArrivalRadius = 256.0f;
+        constexpr sim::Fixed kBlockedArrivalRadius = sim::Fixed::fromInt(256);
 
-        if (distanceSq(m_position, m_progressAnchor) > kProgressDistance * kProgressDistance) {
+        const sim::FixedVec2 position = toFixed(m_position);
+        if ((position - m_progressAnchor).length() > kProgressDistance) {
             resetMoveProgress();
             return;
         }
 
-        m_blockedSeconds += dt;
-        if (m_blockedSeconds >= kBlockedArrivalSeconds &&
-            distanceSq(m_position, m_finalTargetWorld) <=
-                kBlockedArrivalRadius * kBlockedArrivalRadius) {
+        ++m_blockedTicks;
+        if (m_blockedTicks >= kBlockedArrivalTicks &&
+            (position - toFixed(m_finalTargetWorld)).length() <= kBlockedArrivalRadius) {
             finishMove();
         }
     }
@@ -931,7 +938,7 @@ namespace rts::core::model {
             .attackPhase = m_attackPhase,
             .attackTimer = attackTimer,
             .progressAnchor = m_progressAnchor,
-            .blockedSeconds = m_blockedSeconds,
+            .blockedTicks = m_blockedTicks,
             .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end())
         };
     }
@@ -973,7 +980,7 @@ namespace rts::core::model {
         m_attackPhase = state.attackPhase;
         attackTimer = state.attackTimer;
         m_progressAnchor = state.progressAnchor;
-        m_blockedSeconds = state.blockedSeconds;
+        m_blockedTicks = state.blockedTicks;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&

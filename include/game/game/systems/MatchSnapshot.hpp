@@ -23,7 +23,7 @@ namespace rts::core::manager::snapshot {
     //     "production" (spawns waiting for room).
     // v5: unit/building/resource types are string ids ("warrior") instead of enum
     //     indices. Integer types from v4 and older still load.
-    // v6: units carry their jam-detection state ("progressAnchor", "blockedSeconds"),
+    // v6: units carry their jam-detection state ("progressAnchorRaw", "blockedTicks"),
     //     which is part of the WorldHash. Older saves start with a fresh timer.
     inline constexpr int kSaveVersion = 6;
 

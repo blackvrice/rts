@@ -243,7 +243,7 @@ v3  2026-12-23  두 개발 갈래 통합 (ADR-0013). worldHash 에 플레이어 
                 (로컬 플레이어 · 동맹 · 조작 주체 · 탈락) 추가, 적 AI 가 기본으로 공격
 v4  2026-12-24  유닛이 영원히 멈추던 버그 셋 수정 (집결지 정체, 사거리 경계 추격,
                 건물 옆 생산 위치). worldHash 에 정체 감지 상태
-                (progressAnchor, blockedSeconds) 추가
+                (progressAnchor, blockedTicks) 추가
 ```
 
 ```text
@@ -278,6 +278,8 @@ simVersion   시뮬레이션 규칙이 바뀔 때마다 증가. 엔진 버전과
 
 ```text
 - 경로 추종 이동 적분 (Unit::updateMove -> stepToward)
+- 이동 정체 감지 (Unit::trackMoveProgress) — 시간은 정수 틱
+- 집결지 자리 배정 (MovementSystem::issueRally)
 ```
 
 ### 아직 float인 것 `[문제 A7]`

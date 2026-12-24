@@ -16,6 +16,7 @@
 #include "core/model/components/BuildComponent.hpp"
 #include "core/model/components/GatherComponent.hpp"
 #include "core/path/GridTypes.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::world {
@@ -95,8 +96,8 @@ namespace rts::core::model {
             AttackPhase attackPhase { AttackPhase::Ready };
             float attackTimer { 0.0f };
             // Jam detection for moving units (see trackMoveProgress).
-            Vector2D progressAnchor {};
-            float blockedSeconds { 0.0f };
+            sim::FixedVec2 progressAnchor {};
+            int blockedTicks { 0 };
             // Remaining path waypoints (next first). Saves before v4 lack them;
             // such units resume without a path, as they used to.
             std::vector<path::GridPos> gridPath;
@@ -122,7 +123,7 @@ namespace rts::core::model {
         // move that stops getting anywhere close to its destination (the spot is
         // taken, or walled in by a crowd) counts as arrived, so the unit turns Idle
         // instead of pushing forever. Jams far from the destination keep trying.
-        void trackMoveProgress(float dt);
+        void trackMoveProgress();
 
         void updateAttack(float dt);
 
@@ -314,8 +315,8 @@ namespace rts::core::model {
         bool m_patrolActive { false };
         bool m_patrolHeadingToEnd { true };
         bool m_attackRetargetRequested { false };
-        Vector2D m_progressAnchor{};      // where the unit last made real headway
-        float m_blockedSeconds { 0.0f };  // time spent within reach of that anchor
+        sim::FixedVec2 m_progressAnchor{};  // where the unit last made real headway
+        int m_blockedTicks { 0 };           // logic ticks spent within reach of that anchor
 
         ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
         type::TypeId m_typeId {};

@@ -2610,7 +2610,9 @@ sf::Image / sf::Texture      -> TextureStore (Imagoryta)
 - **B. 사거리 경계:** 추격 목표를 사거리보다 2px 안쪽으로 잡습니다.
 - **I. 생산 위치:** 32px · 64px 타일 맵에서 유닛이 건물의 이동 금지 여유(44px) 안에 나와 움직이지 못했습니다.
   이동 규칙과 같은 `isBlockedStatic` 으로 자리를 고릅니다.
-- 정체 감지 상태(`progressAnchor`, `blockedSeconds`)를 worldHash 와 세이브(v6)에 넣었습니다. 옛 세이브도 읽습니다.
+- 정체 감지 상태(`progressAnchor`, `blockedTicks`)를 worldHash 와 세이브(v6)에 넣었습니다. 옛 세이브도 읽습니다.
+- 정체 감지와 집결지 자리 배정은 정수 틱과 `Fixed` 로 계산합니다. 처음 커밋은 `float` 였고, PR 리뷰에서 `03-DETERMINISM.md` 4.6절
+  위반으로 지적되어 병합 전에 고쳤습니다. 위치 저장은 아직 `float` 라 그 경계에서만 변환합니다.
 
 정체 판정 시간은 1 · 2 · 3초, 반경은 112 · 160 · 256px 를 비교해 골랐습니다. 1초는 좁은 길목에서 아직 밀려 들어가던 유닛의 이동을 끊었습니다.
 
@@ -2619,8 +2621,8 @@ sf::Image / sf::Texture      -> TextureStore (Imagoryta)
 | 틱 | 이전 (v3) | 이후 (v4) |
 |---|---|---|
 | 0 | `0x2f3ae1e71b324380` | `0x5ec3ab79f33f1550` |
-| 30 | `0x1aa8ffd6bef8026` | `0xc0a6c040d4e2b548` |
-| 90 | `0x79d315a60cdb8f5f` | `0x265f5f58ac5a956b` |
+| 30 | `0x1aa8ffd6bef8026` | `0xf9f8d44f21e37f1` |
+| 90 | `0x79d315a60cdb8f5f` | `0xa1a89897e54b8d46` |
 
 이유는 둘입니다. worldHash 에 정체 감지 상태가 들어갔고, 이동과 추격 규칙이 바뀌었습니다.
 
@@ -2628,7 +2630,7 @@ sf::Image / sf::Texture      -> TextureStore (Imagoryta)
 
 - 새 테스트 4개(`rts_sim_scenarios`): 생산 유닛의 집결, 생산 유닛이 건물을 벗어남, 붐비는 이동의 종료, 추격이 사거리에 닿음.
   앞의 둘은 집결 · 생산 위치, 뒤의 둘은 정체 · 추격을 봅니다. 고치기 전 코드에서는 실패합니다.
-- AI 대전 길이: portfolio 3.0분, skirmish 3.1분, tiled_skirmish 1.6분. 고치기 전에는 셋 다 12분에도 끝나지 않았습니다.
+- AI 대전 길이: portfolio 2.7분, skirmish 3.9분, tiled_skirmish 1.6분. 고치기 전에는 셋 다 12분에도 끝나지 않았습니다.
 - 전사 6기의 본진(체력 1500) 공성: 73.9초 → 31.5초. 궁수 6기: 120초에도 못 부숨 → 78.0초.
 - CTest 7/7 통과 (Debug, Release). 두 빌드의 CTest 를 동시에 돌리면 `det_save_load` 가 같은 임시 파일을 써서 실패할 수 있습니다.
   `TEMP` 를 나누면 됩니다.
