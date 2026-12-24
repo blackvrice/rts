@@ -22,6 +22,10 @@ namespace rts::core::command {
     class GameplayInputCommand;
 }
 
+namespace rts::core::render {
+    struct TerrainGrid;
+}
+
 namespace rts::core::ui {
     class IUIElement;
 }
@@ -65,10 +69,14 @@ namespace rts::core::manager {
         // Same as issueWorldOrder but takes a world-space point directly (minimap).
         void issueWorldOrderAtWorld(const core::model::Vector2D& worldPos);
         void handleGameplayInput(const command::GameplayInputCommand& cmd);
+        void syncTerrain();
 
         std::vector<int> unitElement;
         std::vector<std::unique_ptr<core::ui::IUIElement>> m_elements;
         std::vector<std::shared_ptr<core::viewmodel::IViewModel>> m_viewModels;
+        // Copy of the blocked tiles for the renderer, rebuilt only when the world's terrainRevision moves.
+        std::shared_ptr<const core::render::TerrainGrid> m_terrain;
+        std::uint64_t m_terrainRevision { 0 };
         core::world::GameWorld& m_world;
         CameraManager& m_camera;
         WorldOrderMode m_worldOrderMode { WorldOrderMode::Attack };

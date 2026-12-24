@@ -3,7 +3,9 @@
 //
 // render/RenderCommand.hpp
 #pragma once
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
@@ -59,6 +61,26 @@ namespace rts::core::render {
         float radius;
         uint32_t border_color;
         uint32_t color;
+    };
+
+    // Cells the map itself blocks (water, walls). They change only when a map is loaded, so
+    // the commands of every frame share one immutable grid instead of copying it.
+    struct TerrainGrid {
+        float tileSize { 0.0f };
+        int width { 0 };
+        int height { 0 };
+        std::vector<uint8_t> blocked {};  // row-major width*height, 1 = blocked
+
+        // False outside the map, so the map border is not drawn as a shore.
+        bool isBlocked(const int x, const int y) const {
+            return x >= 0 && y >= 0 && x < width && y < height &&
+                   blocked[static_cast<std::size_t>(y) * width + x] != 0;
+        }
+    };
+
+    // Blocked terrain over the grass. Must be emitted before the sprites that stand on it.
+    struct DrawTerrain {
+        std::shared_ptr<const TerrainGrid> grid {};
     };
 
     // One currently-seeing source (unit/building) for the smooth fog reveal, in
@@ -200,6 +222,7 @@ namespace rts::core::render {
         int fogW { 0 };
         int fogH { 0 };
         std::vector<uint8_t> fog {};
+        std::shared_ptr<const TerrainGrid> terrain {};  // same cells as the fog grid; may be null
         std::vector<MinimapDot> dots {};
     };
 
@@ -208,6 +231,7 @@ namespace rts::core::render {
         DrawText,
         DrawSprite,
         DrawCircle,
+        DrawTerrain,
         DrawFog,
         UpdateHudResources,
         UpdateHudSelection,

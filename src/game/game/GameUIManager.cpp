@@ -675,6 +675,12 @@ namespace rts::core::manager {
     void GameUIManager::render() {
         m_renderQueue.clear();
 
+        // The renderer draws in emission order, so the ground comes before everything on it.
+        if (m_terrain) {
+            m_renderQueue.emplace(
+                core::render::RenderLayer::World, -100, core::render::DrawTerrain { m_terrain });
+        }
+
         m_renderQueue.emplace(
             core::render::RenderLayer::UI,
             -100,
@@ -1032,6 +1038,7 @@ namespace rts::core::manager {
             for (const auto s : fog.states()) {
                 mm.fog.push_back(static_cast<std::uint8_t>(s));
             }
+            mm.terrain = m_terrain;
             if (worldW > 0.0f && worldH > 0.0f) {
                 for (const auto& element : m_world.getElements()) {
                     auto ge = std::dynamic_pointer_cast<core::model::IGameElement>(element);
@@ -1105,6 +1112,7 @@ namespace rts::core::manager {
     void GameUIManager::syncWithWorld() {
         // Camera panning is constrained by the authored terrain, not by entity extents.
         m_camera.setWorldSize(mapWorldSize(m_world));
+        syncTerrain();
 
         // Open the match looking at the player's base instead of the map corner.
         // Done once, the first sync where the world is populated. Prefers the player
@@ -1172,6 +1180,24 @@ namespace rts::core::manager {
                     std::make_shared<core::viewmodel::ProjectileViewModel>(projectile));
             }
         }
+    }
+
+    void GameUIManager::syncTerrain() {
+        if (m_terrain && m_terrainRevision == m_world.terrainRevision()) {
+            return;
+        }
+        auto grid = std::make_shared<core::render::TerrainGrid>();
+        grid->tileSize = m_world.gridTransform().tileSize;
+        grid->width = m_world.gridWidth();
+        grid->height = m_world.gridHeight();
+        grid->blocked.reserve(static_cast<std::size_t>(grid->width) * grid->height);
+        for (int y = 0; y < grid->height; ++y) {
+            for (int x = 0; x < grid->width; ++x) {
+                grid->blocked.push_back(m_world.isTileBlocked(x, y) ? 1 : 0);
+            }
+        }
+        m_terrain = std::move(grid);
+        m_terrainRevision = m_world.terrainRevision();
     }
 
     bool GameUIManager::hasViewModelFor(const std::shared_ptr<core::model::IElement> &element) const {

@@ -17,6 +17,7 @@ namespace rts::core::render {
     struct DrawFog;
     struct DrawRect;
     struct DrawSprite;
+    struct DrawTerrain;
 }
 
 namespace rts::platform::interforyta {
@@ -34,6 +35,8 @@ namespace rts::platform::interforyta {
         void useScreenSpace() { m_origin = {}; }
 
         void drawTileGrid();
+        // Water where the map is blocked, with a grass outline on the walkable cells around it.
+        void draw(const core::render::DrawTerrain& terrain);
         void draw(const core::render::DrawRect& rect);
         void draw(const core::render::DrawCircle& circle);
         void draw(const core::render::DrawSprite& sprite);
@@ -79,6 +82,13 @@ namespace rts::platform::interforyta {
         void triangle(const Vertex& a, const Vertex& b, const Vertex& c,
                       const graphoryta::TexturePtr* texture = nullptr);
         void solidRect(float x, float y, float w, float h, Color color);
+        void gridLines(float left, float top, float right, float bottom);
+        void texturedRect(float x, float y, float w, float h, const TextureAsset& texture,
+                          float sourceX, float sourceY, float sourceW, float sourceH);
+        // Fills a world rect with the whole image at its own size. The pattern starts at the
+        // world origin, so separately filled neighbours line up.
+        void repeatTexture(float left, float top, float right, float bottom, const TextureAsset& texture);
+        TextureAsset* worldTexture(const char* key, const char* fallbackPath);
         void ring(float cx, float cy, float inner, float outer, Color innerColor, Color outerColor, int segments);
         void recordPass(Frame& frame, std::size_t& listIndex, Pass pass, const graphoryta::TexturePtr& target);
 

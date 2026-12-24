@@ -1,8 +1,10 @@
 #include "platform/interforyta/SceneRenderer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 #include <span>
 #include <string_view>
@@ -16,8 +18,9 @@
 namespace rts::platform::interforyta {
     namespace {
         constexpr int kWorldTileSize = 64;
-        // Fallback used only when data/animations.json lacks "world.tileset".
+        // Fallbacks used only when data/animations.json lacks "world.tileset" / "world.water".
         constexpr const char* kWorldTilesetPath = "Terrain/Tileset/Tilemap_color1.png";
+        constexpr const char* kWorldWaterPath = "Terrain/Tileset/Water Background color.png";
         // Graphoryta gives each command list 256 descriptors and every texture switch
         // uses one, so a frame with more switches is split over several lists.
         constexpr int kMaxBindsPerList = 250;
@@ -50,6 +53,34 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
         constexpr std::uint32_t fromArgb(const std::uint32_t c) {
             return pack((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, c >> 24);
+        }
+
+        // One axis of a grass cell cut from the tileset: `offset` into the cell and `source` into
+        // the sheet, both in art pixels.
+        struct GrassSpan {
+            float offset;
+            float source;
+            float length;
+        };
+        struct GrassSpans {
+            std::array<GrassSpan, 2> items;
+            std::size_t count;
+        };
+
+        // The tileset starts with a 3x3 tile block of grass whose outer tiles carry the outline.
+        // A cell with water before (left/above) or after it takes that end of the block; map cells
+        // smaller than an art tile take only the outermost pixels. `size` is the cell in art pixels.
+        GrassSpans grassSpans(const bool waterBefore, const bool waterAfter, const int cell, const float size) {
+            constexpr float kTile = static_cast<float>(kWorldTileSize), kBlock = kTile * 3.0f;
+            if (waterBefore && waterAfter) {
+                const float half = size * 0.5f;
+                return {{{{0.0f, 0.0f, half}, {half, kBlock - half, half}}}, 2};
+            }
+            if (waterBefore) return {{{{0.0f, 0.0f, size}}}, 1};
+            if (waterAfter) return {{{{0.0f, kBlock - size, size}}}, 1};
+            // No water along this axis: walk through the middle tile so neighbouring cells differ.
+            const int cellsPerTile = std::max(1, static_cast<int>(kTile / size));
+            return {{{{0.0f, kTile + static_cast<float>(cell % cellsPerTile) * size, size}}}, 1};
         }
 
         float animationSeconds() {
@@ -181,13 +212,52 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
     }
 
-    void SceneRenderer::drawTileGrid() {
-        std::string path = kWorldTilesetPath;
-        if (const auto* clip = core::data::DataRegistry::global().sprite("world.tileset");
-            clip && !clip->texture.empty()) {
-            path = clip->texture;
+    void SceneRenderer::texturedRect(const float x, const float y, const float w, const float h,
+                                     const TextureAsset& texture, const float sourceX, const float sourceY,
+                                     const float sourceW, const float sourceH) {
+        constexpr Color kWhite = pack(255, 255, 255, 255);
+        const auto textureW = static_cast<float>(texture.width), textureH = static_cast<float>(texture.height);
+        const float u0 = sourceX / textureW, u1 = (sourceX + sourceW) / textureW;
+        const float v0 = sourceY / textureH, v1 = (sourceY + sourceH) / textureH;
+        const auto a = vertex(x, y, kWhite, u0, v0), b = vertex(x + w, y, kWhite, u1, v0);
+        const auto c = vertex(x + w, y + h, kWhite, u1, v1), d = vertex(x, y + h, kWhite, u0, v1);
+        triangle(a, b, c, &texture.gpu);
+        triangle(a, c, d, &texture.gpu);
+    }
+
+    void SceneRenderer::repeatTexture(const float left, const float top, const float right, const float bottom,
+                                      const TextureAsset& texture) {
+        const auto w = static_cast<float>(texture.width), h = static_cast<float>(texture.height);
+        for (float y = top; y < bottom;) {
+            const float tileY = std::floor(y / h) * h, endY = std::min(bottom, tileY + h);
+            for (float x = left; x < right;) {
+                const float tileX = std::floor(x / w) * w, endX = std::min(right, tileX + w);
+                texturedRect(x, y, endX - x, endY - y, texture, x - tileX, y - tileY, endX - x, endY - y);
+                x = endX;
+            }
+            y = endY;
         }
-        TextureAsset* tileset = m_textures.load(path);
+    }
+
+    TextureAsset* SceneRenderer::worldTexture(const char* key, const char* fallbackPath) {
+        const auto* clip = core::data::DataRegistry::global().sprite(key);
+        return m_textures.load(clip && !clip->texture.empty() ? clip->texture : fallbackPath);
+    }
+
+    void SceneRenderer::gridLines(const float left, const float top, const float right, const float bottom) {
+        // 디버그용 격자선. 맵 타일이 아니라 64px 그림 타일의 경계다.
+        constexpr float kTile = static_cast<float>(kWorldTileSize);
+        constexpr Color kLine = pack(28, 43, 36, 96);
+        for (float x = std::ceil(left / kTile) * kTile; x < right; x += kTile) {
+            solidRect(x, top, 1.0f, bottom - top, kLine);
+        }
+        for (float y = std::ceil(top / kTile) * kTile; y < bottom; y += kTile) {
+            solidRect(left, y, right - left, 1.0f, kLine);
+        }
+    }
+
+    void SceneRenderer::drawTileGrid() {
+        const TextureAsset* tileset = worldTexture("world.tileset", kWorldTilesetPath);
         if (!tileset) {
             return;
         }
@@ -201,26 +271,86 @@ float4 PS(VertexOutput input) : SV_Target0 {
         const int endRow = static_cast<int>(std::ceil(bottom / kTile));
 
         // Tilemap_color1.png 기준: (1칸, 1칸) 위치의 64x64 잔디 내부 타일
-        const float u0 = kTile / static_cast<float>(tileset->width), u1 = u0 * 2.0f;
-        const float v0 = kTile / static_cast<float>(tileset->height), v1 = v0 * 2.0f;
-        constexpr Color kWhite = pack(255, 255, 255, 255);
         for (int row = startRow; row < endRow; ++row) {
             for (int column = startColumn; column < endColumn; ++column) {
-                const float x = static_cast<float>(column) * kTile, y = static_cast<float>(row) * kTile;
-                const auto a = vertex(x, y, kWhite, u0, v0), b = vertex(x + kTile, y, kWhite, u1, v0);
-                const auto c = vertex(x + kTile, y + kTile, kWhite, u1, v1), d = vertex(x, y + kTile, kWhite, u0, v1);
-                triangle(a, b, c, &tileset->gpu);
-                triangle(a, c, d, &tileset->gpu);
+                texturedRect(static_cast<float>(column) * kTile, static_cast<float>(row) * kTile, kTile, kTile,
+                             *tileset, kTile, kTile, kTile, kTile);
             }
         }
 
-        // 디버그용 격자선
-        constexpr Color kLine = pack(28, 43, 36, 96);
-        for (int column = startColumn; column <= endColumn; ++column) {
-            solidRect(static_cast<float>(column) * kTile, top, 1.0f, bottom - top, kLine);
+        gridLines(left, top, right, bottom);
+    }
+
+    void SceneRenderer::draw(const core::render::DrawTerrain& terrain) {
+        if (!terrain.grid || terrain.grid->tileSize <= 0.0f) {
+            return;
         }
-        for (int row = startRow; row <= endRow; ++row) {
-            solidRect(left, static_cast<float>(row) * kTile, right - left, 1.0f, kLine);
+        const auto& grid = *terrain.grid;
+        // Map cells are 16, 32 or 64 world units while the art is made of 64px tiles, so
+        // everything here is laid out by map cell and only cuts its pixels from the art tiles.
+        const float tile = grid.tileSize;
+        const int minX = std::max(0, static_cast<int>(std::floor(m_origin.x / tile)));
+        const int minY = std::max(0, static_cast<int>(std::floor(m_origin.y / tile)));
+        const int endX = std::min(grid.width,
+            static_cast<int>(std::ceil((m_origin.x + static_cast<float>(m_width)) / tile)));
+        const int endY = std::min(grid.height,
+            static_cast<int>(std::ceil((m_origin.y + static_cast<float>(m_height)) / tile)));
+
+        const TextureAsset* water = worldTexture("world.water", kWorldWaterPath);
+        const TextureAsset* tileset = worldTexture("world.tileset", kWorldTilesetPath);
+        const auto isShore = [&](const int x, const int y) {
+            return !grid.isBlocked(x, y) && (grid.isBlocked(x - 1, y) || grid.isBlocked(x + 1, y) ||
+                                             grid.isBlocked(x, y - 1) || grid.isBlocked(x, y + 1));
+        };
+
+        // The grass outline has gaps, so there is water under the shore cells as well.
+        const auto isWet = [&](const int x, const int y) {
+            return grid.isBlocked(x, y) || (tileset && isShore(x, y));
+        };
+        for (int y = minY; y < endY; ++y) {
+            for (int x = minX; x < endX; ++x) {
+                const int start = x;
+                while (x < endX && isWet(x, y)) {
+                    ++x;
+                }
+                if (x == start) {
+                    continue;
+                }
+                const float left = static_cast<float>(start) * tile, top = static_cast<float>(y) * tile;
+                const float right = static_cast<float>(x) * tile;
+                if (water) {
+                    repeatTexture(left, top, right, top + tile, *water);
+                } else {
+                    solidRect(left, top, right - left, tile, pack(71, 171, 169, 255));
+                }
+            }
+        }
+        if (!tileset) {
+            return;
+        }
+
+        const float size = std::min(tile, static_cast<float>(kWorldTileSize));
+        const float scale = tile / size;
+        for (int y = minY; y < endY; ++y) {
+            for (int x = minX; x < endX; ++x) {
+                if (!isShore(x, y)) {
+                    continue;
+                }
+                const float left = static_cast<float>(x) * tile, top = static_cast<float>(y) * tile;
+                const auto columns = grassSpans(grid.isBlocked(x - 1, y), grid.isBlocked(x + 1, y), x, size);
+                const auto rows = grassSpans(grid.isBlocked(x, y - 1), grid.isBlocked(x, y + 1), y, size);
+                for (std::size_t r = 0; r < rows.count; ++r) {
+                    const auto& row = rows.items[r];
+                    for (std::size_t c = 0; c < columns.count; ++c) {
+                        const auto& column = columns.items[c];
+                        texturedRect(left + column.offset * scale, top + row.offset * scale,
+                                     column.length * scale, row.length * scale,
+                                     *tileset, column.source, row.source, column.length, row.length);
+                    }
+                }
+                // The new grass covered the grid here.
+                gridLines(left, top, left + tile, top + tile);
+            }
         }
     }
 

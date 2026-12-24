@@ -246,6 +246,7 @@ namespace rts::core::world {
             fog.init(width, height);
         }
         m_gridTransform.tileSize = tileSize;
+        ++m_terrainRevision;
         onCollisionChanged();
     }
 
@@ -548,6 +549,7 @@ namespace rts::core::world {
             return;
         }
         m_tileMap->setMoveCost(x, y, blocked ? 0 : 1);
+        ++m_terrainRevision;
         onCollisionChanged();
     }
 
