@@ -42,6 +42,7 @@
 #include "core/model/Projectile.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
+#include "game/game/systems/ConstructionSystem.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -857,6 +858,18 @@ namespace rts::core::manager {
                         placeable = false;
                         break;
                     }
+                }
+            }
+
+            // The first selected builder takes the order, so it has to be able to walk there.
+            for (const auto& element : m_world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
+                if (unit && unit->state().selected && unit->canBuild() &&
+                    unit->getAction() != core::model::ActionType::Dead) {
+                    placeable = placeable && ConstructionSystem::canReachSite(
+                        m_world, *unit,
+                        ConstructionSystem::footprintCenter(m_world, originX, originY, data), data);
+                    break;
                 }
             }
 

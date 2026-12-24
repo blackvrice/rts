@@ -73,10 +73,6 @@ namespace rts::core::model {
         // produces 목록과 유닛의 countsAsArmy 에서 파생된다 — "바락인가"를 대신한다.
         bool producesArmy() const noexcept;
         core::data::ArmorType armorType() const override;
-        // Footprint half-size: attackers measure range to this rectangle's edge.
-        // Set by GameWorld when the building joins it, once the tile size is known.
-        sim::FixedVec2 attackHalfExtents() const noexcept override { return m_attackHalfExtents; }
-        void setAttackHalfExtents(sim::FixedVec2 halfExtents) noexcept { m_attackHalfExtents = halfExtents; }
         std::string displayName() const override;
         float getHp() const { return m_hp; }
         float getMaxHp() const { return m_maxHp; }
@@ -125,7 +121,6 @@ namespace rts::core::model {
         bool m_completed = true;
         float m_buildTime = 0.f;
         float m_buildProgress = 0.f;
-        sim::FixedVec2 m_attackHalfExtents{};
         GameState m_state{};
     };
 

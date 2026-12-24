@@ -4,14 +4,15 @@
 // construction, combat, orders, AI, match rules). Extracted from
 // GameLogicManager so each system can reuse them without owning the world.
 // Every function iterates world elements in insertion order and returns the
-// first/closest match exactly as the original member functions did, which
-// keeps simulation results (and WorldHash) unchanged.
+// first/closest match, so results never depend on anything but the world.
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/model/WorkArea.hpp"
 #include "core/tech/TechTreeValidator.hpp"
 #include "game/game/systems/SelectionSystem.hpp"
 
@@ -51,10 +52,18 @@ namespace rts::core::manager::queries {
         const model::Vector2D& target,
         const SelectionSystem::SelectedList& selected);
 
+    // Live, finished buildings of the team that take resources.
+    std::vector<std::shared_ptr<model::Building>> dropOffsOf(const world::GameWorld& world, int teamId);
+    // Where a worker has to go to drop its cargo off there.
+    model::WorkArea dropOffArea(const model::Building& building);
+
+    // Closest drop-off, leaving out those that water or walls cut the worker off from.
     std::shared_ptr<model::Building> findClosestDropOffFor(
         const world::GameWorld& world, const model::Unit& worker);
 
-    // Closest non-depleted node of the type that still has a free gather slot.
+    // Closest non-depleted node of the type that still has a free gather slot: as the
+    // crow flies when nothing is in the way there, on foot otherwise. The worker will
+    // go back and forth many times, so a node across a river is not close.
     std::shared_ptr<model::ResourceNode> findClosestAvailableResource(
         const world::GameWorld& world,
         model::ResourceNode::ResourceType type,

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <core/manager/PathManager.hpp>
+#include <core/model/Building.hpp>
 #include <core/model/IGameElement.hpp>
 #include <core/model/Unit.hpp>
 #include <core/sim/SimClock.hpp>
@@ -19,6 +20,8 @@
 
 #include "game/game/systems/AttackRoutePlanner.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
+#include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace {
     using rts::core::manager::CollisionSystem;
@@ -567,6 +570,65 @@ namespace {
         return true;
     }
 
+    // Workers walk straight to their job. This puts one on a route when something is in
+    // the way, and takes it off again once the rest is clear. Returns false when the
+    // worker has to wait a tick for its turn to plan, or has given up its job.
+    bool steerWorker(
+        const GameWorld& world,
+        Unit& worker,
+        const rts::core::manager::WorkRoutePlanner& routes,
+        int& cellsLeft) {
+        const auto job = worker.workAhead();
+        if (!job) {
+            return true;
+        }
+        if (routes.isClear(worker.getPosition(), *job)) {
+            worker.clearWorkRoute();
+            return true;
+        }
+
+        const bool onRoute = worker.hasWorkRoute();
+        constexpr std::uint64_t kReplanIntervalTicks = rts::core::sim::kLogicTickHz / 2;
+        if (onRoute &&
+            ((world.currentTick() + worker.entityId().index) % kReplanIntervalTicks != 0 ||
+             !routes.isBlocked(worker.getPosition(), worker.nextWorkRouteCell()))) {
+            return true;
+        }
+        if (cellsLeft <= 0) {
+            return onRoute;
+        }
+
+        // Any of the player's drop-offs will do, and the assigned one is only the
+        // closest as the crow flies.
+        std::vector<rts::core::model::WorkArea> areas { *job };
+        std::vector<std::shared_ptr<rts::core::model::Building>> dropOffs;
+        if (worker.isReturningCargo()) {
+            dropOffs = rts::core::manager::queries::dropOffsOf(world, worker.getTeamId());
+            areas.clear();
+            for (const auto& dropOff : dropOffs) {
+                areas.push_back(rts::core::manager::queries::dropOffArea(*dropOff));
+            }
+        }
+        const auto route = routes.plan(worker.getPosition(), areas, cellsLeft);
+        if (route && route->target) {
+            if (!dropOffs.empty()) {
+                worker.redirectToDropOff(dropOffs[*route->target].get());
+            }
+            worker.setWorkRoute(route->cells);
+            return true;
+        }
+
+        // No way there: go as far as possible, like units sent after a target out of reach.
+        if (route) {
+            rts::core::path::Path cells { world.gridTransform().worldToGrid(worker.getPosition()) };
+            cells.insert(cells.end(), route->cells.begin(), route->cells.end());
+            worker.setMoveTargetWithPath(cells, world.gridTransform().gridToWorldCenter(cells.back()));
+        } else {
+            worker.stop();
+        }
+        return false;
+    }
+
     const char* pathFailureReason(
         GameWorld& world,
         const rts::core::path::GridPos& start,
@@ -750,7 +812,8 @@ namespace rts::core::manager {
         processPathBatch(world);
 
         bool worldCollisionChanged = false;
-        int routeCellsLeft = kAttackRouteCellsPerTick;
+        int routeCellsLeft = kRouteCellsPerTick;
+        std::optional<WorkRoutePlanner> workRoutes;  // made for the first worker that needs it
         for (const auto& element : world.getElements()) {
             if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 const auto previousPosition = unit->getPosition();
@@ -761,6 +824,14 @@ namespace rts::core::manager {
                 } else if (unit->getAction() == model::ActionType::Attack) {
                     if (steerChase(world, *unit, collision, routeCellsLeft)) {
                         unit->updateAttack(dt, world.gridTransform());
+                    }
+                } else if (unit->getAction() == model::ActionType::Gather ||
+                           unit->getAction() == model::ActionType::Build) {
+                    if (!workRoutes) {
+                        workRoutes.emplace(world);
+                    }
+                    if (steerWorker(world, *unit, *workRoutes, routeCellsLeft)) {
+                        unit->updateWork(dt, world.gridTransform());
                     }
                 } else {
                     unit->tick(dt);
@@ -787,11 +858,15 @@ namespace rts::core::manager {
                     const auto hit = collision.findMoveBlocker(world, *unit, unit->getPosition());
                     if (hit.has_value() && !(separatedFromUnits && hit->isUnit)) {
                         unit->setPosition(previousPosition);
+                        // Units standing around were pushed there and just stay. They have
+                        // nowhere to go: a new unit would walk to the corner of the map.
+                        const bool standing = act == model::ActionType::Idle ||
+                                              act == model::ActionType::Hold;
                         // The avoidance path would lead to the target's center, which
                         // is inside the building, and its failure would drop the attack
                         // order. Attackers of buildings wait for an attack route instead,
                         // and those on one wait for a new one.
-                        if (!unit->attackedBuilding() && !unit->hasAttackRoute()) {
+                        if (!standing && !unit->attackedBuilding() && !unit->hasAttackRoute()) {
                             if (finalTargetBlockedByHit(*unit, collision, *hit)) {
                                 unit->stop();
                                 continue;

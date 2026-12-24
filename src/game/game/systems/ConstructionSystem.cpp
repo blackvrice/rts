@@ -12,6 +12,8 @@
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
+#include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace rts::core::manager {
     bool ConstructionSystem::canPlaceBuilding(
@@ -43,10 +45,25 @@ namespace rts::core::manager {
         };
     }
 
+    bool ConstructionSystem::canReachSite(
+        const world::GameWorld& world, const model::Unit& worker,
+        const model::Vector2D& site, const data::BuildingStaticData& data) {
+        const sim::Fixed halfTile =
+            sim::Fixed::fromFloat(world.gridTransform().tileSize) / sim::Fixed::fromInt(2);
+        const model::WorkArea area {
+            walk::toFixed(site),
+            { halfTile * sim::Fixed::fromInt(data.footprintWidth),
+              halfTile * sim::Fixed::fromInt(data.footprintHeight) },
+            sim::Fixed::fromFloat(model::kBuildReach)
+        };
+        return WorkRoutePlanner::canReach(world, worker.getPosition(), area);
+    }
+
     std::optional<model::Vector2D> ConstructionSystem::findBuildSiteNear(
         const world::GameWorld& world, const model::Vector2D& center,
-        const data::BuildingStaticData& data) {
+        const data::BuildingStaticData& data, const model::Unit& worker) {
         const auto& tf = world.gridTransform();
+        std::optional<model::Vector2D> behindTerrain;
         const auto centerCell = tf.worldToGrid(center);
         for (int radius = 5; radius <= 14; ++radius) {
             for (int dy = -radius; dy <= radius; ++dy) {
@@ -59,11 +76,22 @@ namespace rts::core::manager {
                     if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)) {
                         continue;
                     }
-                    return footprintCenter(world, originX, originY, data);
+                    const auto site = footprintCenter(world, originX, originY, data);
+                    const bool besideCenter = !walk::anyTileOnPath(
+                        walk::toFixed(center), walk::toFixed(site), sim::Fixed {},
+                        sim::Fixed::fromFloat(tf.tileSize), [&world](const path::GridPos cell) {
+                            return world.isTileBlocked(cell.x, cell.y);
+                        });
+                    if ((besideCenter || !behindTerrain) && canReachSite(world, worker, site, data)) {
+                        if (besideCenter) {
+                            return site;
+                        }
+                        behindTerrain = site;
+                    }
                 }
             }
         }
-        return std::nullopt;
+        return behindTerrain;
     }
 
     void ConstructionSystem::orderWorkerToBuild(
@@ -97,14 +125,17 @@ namespace rts::core::manager {
             return;
         }
 
+        const model::Vector2D buildingPos = footprintCenter(world, originX, originY, data);
+        if (!canReachSite(world, worker, buildingPos, data)) {
+            return;
+        }
+
         auto resources = world.playerResources(worker.getTeamId());
         if (!resources.canAfford(data.cost())) {
             world::emitSound(world, world::SoundCue::ResourceShortage,
                              worker.getPosition(), 70.0f);
             return;
         }
-
-        const model::Vector2D buildingPos = footprintCenter(world, originX, originY, data);
 
         auto site = std::make_shared<model::Building>(buildingType, buildingPos, worker.getTeamId());
         // Start as a fragile shell; workers raise HP/progress toward completion.

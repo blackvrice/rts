@@ -89,10 +89,13 @@ namespace rts::core::model {
 
         // 공격 사거리는 대상의 중심이 아니라 몸의 가장자리까지 잰다. 몸은 충돌 판정과
         // 같은 모양이다: 유닛은 원(attackHitRadius), 건물은 풋프린트 사각형
-        // (attackHalfExtents). 둘 다 월드 단위이고 기본값은 점(0)이다.
+        // (bodyHalfExtents). 둘 다 월드 단위이고 기본값은 점(0)이다.
         // 판정은 Unit::isInWeaponRange 한 곳에서만 한다.
         virtual float attackHitRadius() const noexcept { return 0.f; }
-        virtual sim::FixedVec2 attackHalfExtents() const noexcept { return {}; }
+        // 건물과 자원의 풋프린트 절반 크기. 유닛은 0 이다. 타일 크기를 알아야 하므로
+        // GameWorld 가 월드에 넣을 때 정한다. 일꾼이 돌아갈 장애물이기도 하다.
+        sim::FixedVec2 bodyHalfExtents() const noexcept { return m_bodyHalfExtents; }
+        void setBodyHalfExtents(const sim::FixedVec2 halfExtents) noexcept { m_bodyHalfExtents = halfExtents; }
 
         // 엔티티 핸들 (GameWorld가 addElement 시 부여)
         ecs::EntityId entityId() const noexcept { return m_entityId; }
@@ -115,6 +118,7 @@ namespace rts::core::model {
 
     protected:
         ecs::EntityId m_entityId { ecs::InvalidEntityId };
+        sim::FixedVec2 m_bodyHalfExtents {};
     };
 
 }

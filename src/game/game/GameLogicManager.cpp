@@ -34,9 +34,7 @@ namespace {
         rts::core::world::GameWorld& world,
         const rts::core::map::MapData& map) {
         world.initTileMap(map.width, map.height, map.tileSize);
-        for (const auto& tile : map.blockedTiles) {
-            world.setTileBlocked(tile.x, tile.y, true);
-        }
+        world.blockTiles(map.blockedTiles);
     }
 
     const char* resultName(const rts::core::world::GameResult result) {
@@ -511,6 +509,8 @@ namespace rts::core::manager {
 
         m_world.setGameResult(static_cast<core::world::GameResult>(
             doc.value("gameResult", static_cast<int>(core::world::GameResult::InProgress))));
+        // The elements joined the world alive, so the dead still occupy their tiles.
+        m_world.onCollisionChanged();
         m_world.setCurrentTick(static_cast<core::sim::TickCount>(doc.value<std::uint64_t>("tick", 0)));
         world::rebuildSpatialIndex(m_world);
         // v4 saves are exact, so the saved economy is authoritative (a tick-0 save
