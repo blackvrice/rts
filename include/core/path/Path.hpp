@@ -15,7 +15,6 @@ namespace rts::core::path {
         bool preventDiagonalCornerCutting = true;
         // moveCost 0 is blocked by the grid query; costs above 1 make the path less preferred.
         bool useTerrainCost = true;
-        int maxExpand = 20000; // 안전장치(노드 확장 제한)
     };
 
     // 캐시 키: start/goal + "월드 충돌 버전"

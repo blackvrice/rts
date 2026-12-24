@@ -155,9 +155,7 @@ namespace rts::core::manager {
             const FixedVec2 center = centerOf(cell);
             std::int64_t nearest = std::numeric_limits<std::int64_t>::max();
             for (const auto& area : areas) {
-                const FixedVec2 gap = area.center - center;
-                nearest = std::min(nearest, std::int64_t { gap.x.raw() } * gap.x.raw() +
-                                                std::int64_t { gap.y.raw() } * gap.y.raw());
+                nearest = std::min(nearest, walk::squaredDistance(area.center, center));
             }
             return nearest;
         };
