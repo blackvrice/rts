@@ -12,6 +12,7 @@ namespace rts::core::world {
 }
 
 namespace rts::core::manager {
+    class CollisionSystem;
     class MovementSystem;
 
     // Automatic target acquisition for units that are not under a direct attack
@@ -24,24 +25,28 @@ namespace rts::core::manager {
         // patrol, hold, idle). The order matters for determinism and for which
         // pass claims a unit first. enemyAiPassive stops idle enemy units from
         // engaging on their own (MatchConfig debug switch).
-        void update(world::GameWorld& world, MovementSystem& movement, bool enemyAiPassive) const;
+        void update(world::GameWorld& world, MovementSystem& movement,
+                    const CollisionSystem& collision, bool enemyAiPassive) const;
 
     private:
-        static void handleAttackRetargets(world::GameWorld& world);
-        static void handleAttackMoveOrders(world::GameWorld& world, MovementSystem& movement);
-        static void handlePatrolOrders(world::GameWorld& world, MovementSystem& movement);
+        static void handleAttackRetargets(world::GameWorld& world, const CollisionSystem& collision);
+        static void handleAttackMoveOrders(world::GameWorld& world, MovementSystem& movement,
+                                           const CollisionSystem& collision);
+        static void handlePatrolOrders(world::GameWorld& world, MovementSystem& movement,
+                                       const CollisionSystem& collision);
         static void handleHoldPositionOrders(world::GameWorld& world);
-        static void handleIdleAutoAcquire(world::GameWorld& world, bool enemyAiPassive);
+        static void handleIdleAutoAcquire(world::GameWorld& world, const CollisionSystem& collision,
+                                          bool enemyAiPassive);
 
         // Closest attackable enemy within max(shared acquire radius, weapon range).
         // Used by attack-move, post-kill retarget and patrol.
         static std::shared_ptr<model::IGameElement> findClosestAcquireTarget(
-            const world::GameWorld& world, const model::Unit& unit);
+            const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision);
         // Closest attackable enemy already inside weapon range (+ target body radius).
         static std::shared_ptr<model::IGameElement> findClosestHoldTarget(
             const world::GameWorld& world, const model::Unit& unit);
         // Closest attackable enemy within the unit's sight radius.
         static std::shared_ptr<model::IGameElement> findClosestIdleTarget(
-            const world::GameWorld& world, const model::Unit& unit);
+            const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision);
     };
 }

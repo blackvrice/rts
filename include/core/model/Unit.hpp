@@ -123,22 +123,28 @@ namespace rts::core::model {
         // move that stops getting anywhere close to its destination (the spot is
         // taken, or walled in by a crowd) counts as arrived, so the unit turns Idle
         // instead of pushing forever. Jams far from the destination keep trying.
-        // Attackers walking up to a building are tracked too (see needsAttackRoute).
+        // Attackers walking up to their target are tracked too (see needsAttackRoute).
         void trackMoveProgress();
 
         void updateAttack(float dt);
         // Same, but first follows an attack route when the unit has one.
         void updateAttack(float dt, const world::GridTransform& tf);
 
+        IGameElement* attackTarget() const;  // null when there is none or it is gone
         // The building this unit is under orders to attack; null for any other target.
         Building* attackedBuilding() const;
-        // The straight walk up to a building is stuck, usually behind the units
-        // already hitting it. MovementSystem answers with a route to a free spot.
+        // The walk up to a building is stuck, usually behind the units already hitting
+        // it, or an attack route is jammed. MovementSystem answers with a (new) route.
         bool needsAttackRoute() const;
         bool hasAttackRoute() const noexcept;
         // Walk `cells` to `spot`, keeping the attack order and its target.
         void setAttackRoute(const path::Path& cells, const Vector2D& spot);
         void clearAttackRoute();
+        // The target has walked away since the route was made.
+        bool isAttackRouteOutdated() const;
+        // Lets go of the target as if it had died: attack-move and patrol go on, a
+        // direct order looks for another target nearby.
+        void endAttack();
 
         // Distance from this unit's center to a building's footprint rectangle, or to
         // another unit's center.
@@ -304,7 +310,6 @@ namespace rts::core::model {
         IGameElement* resolveEntity(ecs::EntityId id) const;
         ResourceNode* resolveResource(ecs::EntityId id) const;
         Building* resolveBuilding(ecs::EntityId id) const;
-        IGameElement* attackTarget() const;
         // Ranged attackers fire a projectile at the fire point; melee hit instantly.
         bool isRanged() const noexcept;
         // Optional Tiny Swords projectile art for this unit's ranged attack.

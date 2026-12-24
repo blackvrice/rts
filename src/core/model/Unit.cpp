@@ -499,9 +499,9 @@ namespace rts::core::model {
     void Unit::trackMoveProgress() {
         const bool traveling = m_action == ActionType::Move || m_action == ActionType::Patrol;
         // An attacker plays its move animation exactly while the target is out of range.
-        const bool chasingBuilding =
-            m_animationAction == ActionType::Move && attackedBuilding() != nullptr;
-        if (!traveling && !chasingBuilding) {
+        const bool chasing =
+            m_action == ActionType::Attack && m_animationAction == ActionType::Move;
+        if (!traveling && !chasing) {
             resetMoveProgress();
             return;
         }
@@ -536,7 +536,8 @@ namespace rts::core::model {
         // Half a second without headway: long enough that slowing down behind a
         // moving neighbour does not count, short enough to look responsive.
         constexpr int kBlockedChaseTicks = sim::kLogicTickHz / 2;
-        return m_blockedTicks >= kBlockedChaseTicks && attackedBuilding() != nullptr;
+        return m_blockedTicks >= kBlockedChaseTicks &&
+               (hasAttackRoute() || attackedBuilding() != nullptr);
     }
 
     bool Unit::hasAttackRoute() const noexcept {
@@ -546,14 +547,32 @@ namespace rts::core::model {
     void Unit::setAttackRoute(const path::Path& cells, const Vector2D& spot) {
         // As in setMoveTargetWithPath, the first cell is the one the unit stands on.
         m_gridPath.assign(cells.empty() ? cells.begin() : std::next(cells.begin()), cells.end());
-        m_moveTarget = spot;
+        const IGameElement* target = attackTarget();
+        m_moveTarget = target ? target->getPosition() : spot;  // see isAttackRouteOutdated
         m_finalTargetWorld = spot;
         resetMoveProgress();
+    }
+
+    bool Unit::isAttackRouteOutdated() const {
+        constexpr sim::Fixed kMovedAway = sim::Fixed::fromInt(64);
+        const IGameElement* target = attackTarget();
+        return hasAttackRoute() && target &&
+               (toFixed(target->getPosition()) - toFixed(m_moveTarget)).length() > kMovedAway;
     }
 
     void Unit::clearAttackRoute() {
         m_gridPath.clear();
         resetMoveProgress();
+    }
+
+    void Unit::endAttack() {
+        m_attackTargetId = ecs::InvalidEntityId;
+        // Direct attacks ask the logic layer for a nearby replacement target;
+        // attack-move and patrol keep using their existing search/resume flow.
+        m_attackRetargetRequested = !m_attackMoveActive && !m_patrolActive;
+        m_gridPath.clear();
+        m_action = ActionType::Idle;
+        m_animationAction = ActionType::Idle;
     }
 
     sim::Fixed Unit::distanceToBody(const IGameElement& target) const {
@@ -601,13 +620,7 @@ namespace rts::core::model {
 
         IGameElement* target = attackTarget();
         if (!target || target->getAction() == ActionType::Dead) {
-            m_attackTargetId = ecs::InvalidEntityId;
-            // Direct attacks ask the logic layer for a nearby replacement target;
-            // attack-move and patrol keep using their existing search/resume flow.
-            m_attackRetargetRequested = !m_attackMoveActive && !m_patrolActive;
-            m_gridPath.clear();
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
+            endAttack();
             return;
         }
 

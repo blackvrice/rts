@@ -22,6 +22,12 @@ namespace rts::core::manager {
             bool isUnit {};
         };
 
+        // Terrain blocks a unit by its center, like the tiles of its paths. A unit that
+        // is already inside (placed there by the map) may walk on to get out.
+        static bool entersBlockedTerrain(const world::GameWorld& world,
+                                         const model::Vector2D& from,
+                                         const model::Vector2D& to);
+
         bool canMoveUnitTo(const world::GameWorld& world,
                            const model::Unit& unit,
                            const model::Vector2D& pos) const;
@@ -34,6 +40,8 @@ namespace rts::core::manager {
                                                           const model::Unit& unit,
                                                           const model::Vector2D& pos) const;
 
+        // False where only a structure, the map edge or blocked terrain keeps the unit
+        // out; other units are ignored.
         bool canApplyUnitSeparationTo(const world::GameWorld& world,
                                       const model::Unit& unit,
                                       const model::Vector2D& pos) const;

@@ -64,7 +64,7 @@ CMakeLists.txt       빌드 정의
 | `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
 | `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType` | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
-| `path/` | `IGridQuery`, `GridTypes`, `Path` | |
+| `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
 | `replay/` | `ReplayLog` | 명령 직렬화 + 해시 체크포인트 |
 | `scene/` | `IScene` | |
@@ -113,7 +113,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v6). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
-| `AttackRoutePlanner` | 건물 앞에서 막힌 공격자의 빈자리와 돌아갈 길 찾기. `MovementSystem::update` 가 부른다 |
+| `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
 큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 42 KB,

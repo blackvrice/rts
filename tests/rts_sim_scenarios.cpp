@@ -6,8 +6,10 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -479,33 +481,193 @@ namespace {
     }
 
     // Saving while a unit walks an attack route must not change what happens next.
-    void testSaveLoadKeepsAttackRoute() {
+    void checkSaveLoadKeepsAttackRoute(const char* map, const std::string& obstacle,
+                                       const std::function<void(SimHarness&)>& order) {
         const auto anyRoute = [](SimHarness& sim) {
             const auto units = sim.units(TeamId::Player, rts::UnitType::Warrior);
             return std::any_of(units.begin(), units.end(),
                                [](const auto& unit) { return unit->hasAttackRoute(); });
         };
         const auto saveDir = tempSaveDir("attack_route");
-        SimHarness reference(siegeConfig("sim_siege_detour.json", saveDir));
-        SimHarness loaded(siegeConfig("sim_siege_detour.json", saveDir));
+        SimHarness reference(siegeConfig(map, saveDir));
+        SimHarness loaded(siegeConfig(map, saveDir));
         for (auto* sim : { &reference, &loaded }) {
-            orderSiegeAroundBarracks(*sim);
+            order(*sim);
             expect(sim->tickUntil([&] { return anyRoute(*sim); }, SimHarness::secondsToTicks(15.0f)),
-                   "a warrior takes an attack route around the building");
+                   "a warrior takes an attack route around " + obstacle);
         }
         loaded.send(command::SaveGameCommand());
         loaded.send(command::LoadGameCommand());
         {
             const auto lock = loaded.world().acquireReadLock();
-            expect(anyRoute(loaded), "loading restores the attack route");
+            expect(anyRoute(loaded), "loading restores the attack route around " + obstacle);
         }
         for (auto* sim : { &reference, &loaded }) {
             sim->tick(SimHarness::secondsToTicks(10.0f));
         }
         expect(loaded.worldHash() == reference.worldHash(),
-               "save/load on an attack route continues exactly like an uninterrupted run");
+               "save/load on an attack route around " + obstacle + " continues exactly like an uninterrupted run");
         std::error_code ec;
         std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // sim_chase_lake.json: see the "_comment" of the map for what is where.
+    std::vector<rts::core::ecs::EntityId> warriorsWithin(
+        SimHarness& sim, const rts::core::model::Vector2D& low, const rts::core::model::Vector2D& high) {
+        std::vector<rts::core::ecs::EntityId> ids;
+        for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+            const auto p = unit->getPosition();
+            if (p.x >= low.x && p.x <= high.x && p.y >= low.y && p.y <= high.y) {
+                ids.push_back(unit->entityId());
+            }
+        }
+        return ids;
+    }
+
+    int warriorsInWater(SimHarness& sim) {
+        const auto& world = sim.world();
+        const auto warriors = sim.units(TeamId::Player, rts::UnitType::Warrior);
+        return static_cast<int>(std::count_if(warriors.begin(), warriors.end(), [&](const auto& unit) {
+            const auto cell = world.gridTransform().worldToGrid(unit->getPosition());
+            return world.isTileBlocked(cell.x, cell.y);
+        }));
+    }
+
+    int warriorsWithAttackOrder(SimHarness& sim) {
+        const auto warriors = sim.units(TeamId::Player, rts::UnitType::Warrior);
+        return static_cast<int>(std::count_if(warriors.begin(), warriors.end(), [](const auto& unit) {
+            return unit->getAction() == rts::core::model::ActionType::Attack;
+        }));
+    }
+
+    std::shared_ptr<rts::core::model::Unit> enemyWorkerNear(SimHarness& sim, const float x) {
+        for (const auto& worker : sim.units(TeamId::Enemy, rts::UnitType::Worker)) {
+            if (std::abs(worker->getPosition().x - x) < 100.0f) {
+                return worker;
+            }
+        }
+        return nullptr;
+    }
+
+    // The four warriors west of the lake attack the worker (or barracks) east of it.
+    void orderAttackAcrossLake(SimHarness& sim, const bool onBarracks) {
+        rts::core::model::Vector2D position {};
+        rts::core::ecs::EntityId targetId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            const std::shared_ptr<rts::core::model::IGameElement> target = onBarracks
+                ? std::shared_ptr<rts::core::model::IGameElement>(
+                      sim.buildings(TeamId::Enemy, BuildingType::Barracks).front())
+                : enemyWorkerNear(sim, 1120.0f);
+            position = target->getPosition();
+            targetId = target->entityId();
+        }
+        sim.send(command::SelectCommand({ 700.0f, 640.0f }, { 780.0f, 900.0f }));
+        sim.send(command::AttackCommand(position, false, targetId));
+    }
+
+    // Chasing is a straight walk, and used to lead right through water and walls.
+    void testAttackersWalkAroundTerrain() {
+        for (const bool onBarracks : { false, true }) {
+            const std::string target = onBarracks ? "the barracks" : "the worker";
+            SimHarness sim(testMap("sim_chase_lake.json"));
+            orderAttackAcrossLake(sim, onBarracks);
+            int inWater = 0;
+            const bool hit = sim.tickUntil([&] {
+                inWater += warriorsInWater(sim);
+                if (!onBarracks) {
+                    return enemyWorkerNear(sim, 1120.0f) == nullptr;
+                }
+                const auto barracks = sim.buildings(TeamId::Enemy, BuildingType::Barracks);
+                return barracks.empty() || barracks.front()->getHp() < barracks.front()->getMaxHp();
+            }, SimHarness::secondsToTicks(25.0f));
+            expect(inWater == 0, "warriors attacking " + target + " behind the lake stay out of the water (" +
+                   std::to_string(inWater) + " unit-ticks inside)");
+            expect(hit, "warriors get around the lake to " + target);
+        }
+    }
+
+    // A target nobody can walk to: the attackers go as far as the shore and let go,
+    // instead of wading in or pushing against the shore forever.
+    void testUnreachableTargetEndsAtTheShore() {
+        SimHarness sim(testMap("sim_chase_lake.json"));
+        rts::core::ecs::EntityId targetId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            targetId = enemyWorkerNear(sim, 400.0f)->entityId();
+        }
+        sim.send(command::SelectCommand({ 700.0f, 640.0f }, { 780.0f, 900.0f }));
+        sim.send(command::AttackCommand({ 400.0f, 1424.0f }, false, targetId));
+        int inWater = 0;
+        for (int t = 0; t < SimHarness::secondsToTicks(20.0f); ++t) {
+            sim.tick();
+            const auto lock = sim.world().acquireReadLock();
+            inWater += warriorsInWater(sim);
+        }
+        const auto lock = sim.world().acquireReadLock();
+        expect(inWater == 0, "warriors stay out of the moat (" + std::to_string(inWater) + " unit-ticks inside)");
+        expect(warriorsWithAttackOrder(sim) == 0, "warriors let go of a target they cannot reach");
+        // The moat covers x 256-544 and y 1280-1568.
+        const auto atShore = warriorsWithin(sim, { 100.0f, 1120.0f }, { 690.0f, 1730.0f });
+        expect(atShore.size() == 4, "warriors walk up to the moat before giving up (" +
+               std::to_string(atShore.size()) + "/4)");
+    }
+
+    // An army on attack-move passes an enemy that is close by, but far to walk to.
+    void testAttackMoveIgnoresEnemyAcrossTheLake() {
+        SimHarness sim(testMap("sim_chase_lake.json"));
+        sim.send(command::SelectCommand({ 900.0f, 260.0f }, { 960.0f, 400.0f }));
+        sim.send(command::AttackMoveCommand(-1, { 930.0f, 1300.0f }));
+        int inWater = 0;
+        int attacking = 0;
+        const bool arrived = sim.tickUntil([&] {
+            inWater += warriorsInWater(sim);
+            attacking += warriorsWithAttackOrder(sim);
+            return warriorsWithin(sim, { 850.0f, 1220.0f }, { 1010.0f, 1380.0f }).size() == 2;
+        }, SimHarness::secondsToTicks(20.0f));
+        expect(arrived, "attack-moving warriors reach their destination past the lake");
+        expect(inWater == 0 && attacking == 0, "they ignore the worker across the lake (" +
+               std::to_string(attacking) + " unit-ticks attacking, " + std::to_string(inWater) + " in the water)");
+    }
+
+    // A group squeezing past the corner of a lake pushes some units toward the water.
+    // Those have to slide along the shore, or they block everyone behind them.
+    void testGroupPassesALakeCorner() {
+        SimHarness sim(testMap("sim_lake_corner.json"));
+        sim.send(command::SelectCommand({ 700.0f, 500.0f }, { 950.0f, 1100.0f }));
+        sim.send(command::MoveCommand({ 1500.0f, 800.0f }));
+        int inWater = 0;
+        std::size_t across = 0;
+        sim.tickUntil([&] {
+            inWater += warriorsInWater(sim);
+            across = std::max(across, warriorsWithin(sim, { 1110.0f, 0.0f }, { 2048.0f, 2048.0f }).size());
+            return across == 12;
+        }, SimHarness::secondsToTicks(20.0f));
+        expect(across == 12, "a group of twelve gets around the lake (" + std::to_string(across) + "/12)");
+        expect(inWater == 0, "nobody is pushed into the lake (" + std::to_string(inWater) + " unit-ticks inside)");
+    }
+
+    // Stuck on a building while the target is still far away.
+    void testFarAttackOrderGoesAroundABuilding() {
+        SimHarness sim(testMap("sim_chase_lake.json"));
+        rts::core::ecs::EntityId hallId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            hallId = sim.buildings(TeamId::Enemy, BuildingType::TownHall).front()->entityId();
+        }
+        sim.send(command::SelectCommand({ 660.0f, 1580.0f }, { 740.0f, 1650.0f }));
+        sim.send(command::AttackCommand({ 1664.0f, 1600.0f }, false, hallId));
+        const bool hit = sim.tickUntil([&] {
+            const auto halls = sim.buildings(TeamId::Enemy, BuildingType::TownHall);
+            return halls.empty() || halls.front()->getHp() < halls.front()->getMaxHp();
+        }, SimHarness::secondsToTicks(25.0f));
+        expect(hit, "a warrior gets around the building in its way to a town hall 900 px away");
+    }
+
+    void testSaveLoadKeepsAttackRoute() {
+        checkSaveLoadKeepsAttackRoute("sim_siege_detour.json", "a building", orderSiegeAroundBarracks);
+        checkSaveLoadKeepsAttackRoute("sim_chase_lake.json", "a lake",
+                                      [](SimHarness& sim) { orderAttackAcrossLake(sim, false); });
     }
 
     // Enemies are noticed by the edge of their body. With 64 px tiles the center of a
@@ -862,6 +1024,11 @@ int main() {
     testWeaponRangeEndsAtFootprintEdge();
     testMeleeReachesBuilding();
     testAttackOrderGoesAroundABuilding();
+    testAttackersWalkAroundTerrain();
+    testUnreachableTargetEndsAtTheShore();
+    testAttackMoveIgnoresEnemyAcrossTheLake();
+    testGroupPassesALakeCorner();
+    testFarAttackOrderGoesAroundABuilding();
     testSaveLoadKeepsAttackRoute();
     testAttackMoveNoticesLargeBuilding();
     testDeterministicReplayOfScenario();
