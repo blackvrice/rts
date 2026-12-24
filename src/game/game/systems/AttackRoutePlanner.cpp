@@ -241,8 +241,7 @@ namespace rts::core::manager {
             path::GridPos closest = start;
             const auto squaredDistance = [&](const path::GridPos cell) {
                 const FixedVec2 center = centerOf(cell);
-                const FixedVec2 gap = sim::clampToRect(center, targetCenter, half) - center;
-                return std::int64_t { gap.x.raw() } * gap.x.raw() + std::int64_t { gap.y.raw() } * gap.y.raw();
+                return walk::squaredDistance(sim::clampToRect(center, targetCenter, half), center);
             };
             std::int64_t closestDistance = squaredDistance(start);
             const auto isInReach = [&](const path::GridPos cell) {

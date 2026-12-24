@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <utility>
 
 #include "core/model/Vector2D.hpp"
@@ -19,6 +20,12 @@ namespace rts::core::manager::walk {
 
     inline model::Vector2D toWorld(const sim::FixedVec2& p) {
         return { p.x.toFloat(), p.y.toFloat() };
+    }
+
+    // Only good for comparing: the unit is raw Fixed steps, squared.
+    inline std::int64_t squaredDistance(const sim::FixedVec2& a, const sim::FixedVec2& b) {
+        const sim::FixedVec2 gap = a - b;
+        return std::int64_t { gap.x.raw() } * gap.x.raw() + std::int64_t { gap.y.raw() } * gap.y.raw();
     }
 
     // Planned walks keep a little farther from obstacles than running ones have to, so

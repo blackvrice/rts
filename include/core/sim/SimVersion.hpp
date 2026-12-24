@@ -40,7 +40,9 @@ namespace rts::core::sim {
     //   v7 (2026-12-24) 채집 · 반납 · 건설하러 가는 일꾼이 막힌 지형과 건물을 돌아간다.
     //                    풋프린트 가장자리에 닿아도 일할 수 있다(64px 타일 맵에서는 중심까지의
     //                    거리로는 닿지 않았다). 걸어서 갈 수 없는 곳에는 짓지 않는다.
-    inline constexpr std::uint32_t kSimVersion = 7;
+    //   v8 (2026-12-24) 이동 명령이 얼마나 돌아가든 길을 찾고, 갈 수 없는 곳이면 가장 가까운
+    //                    자리까지 간다. 건물을 찍으면 유닛 쪽 면으로 간다.
+    inline constexpr std::uint32_t kSimVersion = 8;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

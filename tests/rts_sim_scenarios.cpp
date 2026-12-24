@@ -3,6 +3,7 @@
 // checks the simulation outcome. No SFML/window is involved.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -321,7 +322,7 @@ namespace {
             sim.select(id);
             sim.send(command::MoveCommand(point));
         }
-        sim.tick(SimHarness::secondsToTicks(12.0f));
+        sim.tick(SimHarness::secondsToTicks(20.0f));
         expectSettledAround(sim, point, ids.size(), "crowded move");
     }
 
@@ -651,6 +652,121 @@ namespace {
         }, SimHarness::secondsToTicks(20.0f));
         expect(across == 12, "a group of twelve gets around the lake (" + std::to_string(across) + "/12)");
         expect(inWater == 0, "nobody is pushed into the lake (" + std::to_string(inWater) + " unit-ticks inside)");
+    }
+
+    // Every tile from `low` to `high`, both included.
+    std::vector<rts::core::path::GridPos> tilesBetween(const rts::core::path::GridPos low,
+                                                       const rts::core::path::GridPos high) {
+        std::vector<rts::core::path::GridPos> tiles;
+        for (int y = low.y; y <= high.y; ++y) {
+            for (int x = low.x; x <= high.x; ++x) {
+                tiles.push_back({ x, y });
+            }
+        }
+        return tiles;
+    }
+
+    // Path searches gave up after 20,000 tiles, and then one was started for each of the
+    // 288 tiles around the goal: the game stood still for seconds, and so did the unit.
+    void testFarMoveOrders() {
+        struct Case {
+            std::string label;
+            std::size_t warrior;  // 0 at (1900, 2048), 1 at (400, 3200), west of the town hall
+            std::vector<rts::core::path::GridPos> blocked;
+            rts::core::model::Vector2D target;
+            float endsWithin;  // of the target
+        };
+        // Tiles are 16 px.
+        auto moat = tilesBetween({ 170, 60 }, { 199, 89 });
+        std::erase_if(moat, [](const auto& tile) {
+            return tile.x >= 180 && tile.x <= 189 && tile.y >= 70 && tile.y <= 79;
+        });
+        // The town hall fills the only gap of this one.
+        auto gate = tilesBetween({ 48, 0 }, { 51, 255 });
+        std::erase_if(gate, [](const auto& tile) { return tile.y >= 198 && tile.y <= 201; });
+        const std::vector<Case> cases {
+            { "behind a long wall", 0, tilesBetween({ 124, 4 }, { 127, 251 }), { 2200.0f, 2048.0f }, 2.0f },
+            { "on an island", 0, moat, { 2960.0f, 1200.0f }, 260.0f },
+            { "in the middle of a lake", 0, tilesBetween({ 170, 60 }, { 199, 89 }), { 2960.0f, 1200.0f }, 260.0f },
+            { "behind the town hall", 1, gate, { 1000.0f, 3200.0f }, 300.0f }
+        };
+        for (const auto& c : cases) {
+            SimHarness sim(testMap("sim_far_orders.json"));
+            std::shared_ptr<rts::core::model::Unit> warrior;
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().blockTiles(c.blocked);
+                warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).at(c.warrior);
+            }
+            sim.select(warrior->entityId());
+            sim.send(command::MoveCommand(c.target));
+
+            const auto begin = std::chrono::steady_clock::now();
+            sim.tick();
+            const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin);
+            // Milliseconds now, seconds before; the limit only has to tell those apart.
+            expect(elapsed.count() < 1.0, "a move order to a spot " + c.label + " does not stall the game (" +
+                   std::to_string(elapsed.count()) + " s)");
+
+            const bool stopped = sim.tickUntil([&] {
+                return warrior->getAction() == rts::core::model::ActionType::Idle;
+            }, SimHarness::secondsToTicks(60.0f));
+            const auto p = warrior->getPosition();
+            const float distance = std::hypot(p.x - c.target.x, p.y - c.target.y);
+            expect(stopped && distance <= c.endsWithin, "a unit ordered to a spot " + c.label +
+                   " gets as close as it can (" + std::to_string(distance) + " px away)");
+
+            sim.send(command::MoveCommand(c.target));
+            sim.tick(SimHarness::secondsToTicks(1.0f));
+            const auto q = warrior->getPosition();
+            expect(std::hypot(p.x - q.x, p.y - q.y) < 2.0f,
+                   "the same order again leaves the unit " + c.label + " where it is");
+        }
+    }
+
+    // All four sides of a building are equally near to its middle.
+    void testMoveOntoBuildingEndsOnTheNearSide() {
+        SimHarness sim(testMap("sim_far_orders.json"));
+        const rts::core::model::Vector2D hall { 800.0f, 3200.0f };
+        std::vector<std::shared_ptr<rts::core::model::Unit>> warriors;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+                if (unit->getPosition().y > 3000.0f) warriors.push_back(unit);
+            }
+        }
+        expect(warriors.size() == 2, "two warriors stand beside the town hall");
+        for (const auto& warrior : warriors) {
+            sim.select(warrior->entityId());
+            sim.send(command::MoveCommand(hall));
+        }
+        sim.tick(SimHarness::secondsToTicks(10.0f));
+        const auto lock = sim.world().acquireReadLock();
+        for (const auto& warrior : warriors) {
+            const bool west = warrior->entityId() == warriors.front()->entityId();
+            const auto p = warrior->getPosition();
+            expect(std::abs(p.y - hall.y) < 40.0f && (west ? p.x < hall.x : p.x > hall.x) &&
+                       std::abs(p.x - hall.x) < 160.0f,
+                   std::string("a warrior sent onto a building from the ") + (west ? "west" : "east") +
+                       " stops on that side (" + std::to_string(p.x) + ", " + std::to_string(p.y) + ")");
+        }
+    }
+
+    // On large tiles a unit in the middle of a group has a neighbour on every tile around
+    // it. Its order used to fail right away, though the neighbours were leaving as well.
+    void testShutInUnitsFollowTheirOrder() {
+        SimHarness sim(testMap("sim_shut_in.json"));
+        const rts::core::model::Vector2D target { 1500.0f, 600.0f };
+        sim.send(command::SelectCommand({ 400.0f, 400.0f }, { 700.0f, 700.0f }));
+        sim.send(command::MoveCommand(target));
+        std::size_t arrived = 0;
+        sim.tickUntil([&] {
+            arrived = warriorsWithin(sim, { target.x - 200.0f, target.y - 200.0f },
+                                     { target.x + 200.0f, target.y + 200.0f }).size();
+            return arrived == 9;
+        }, SimHarness::secondsToTicks(25.0f));
+        expect(arrived == 9, "every unit of a dense group follows a move order (" +
+               std::to_string(arrived) + "/9)");
     }
 
     // Stuck on a building while the target is still far away.
@@ -1318,6 +1434,9 @@ int main() {
     testUnreachableTargetEndsAtTheShore();
     testAttackMoveIgnoresEnemyAcrossTheLake();
     testGroupPassesALakeCorner();
+    testFarMoveOrders();
+    testMoveOntoBuildingEndsOnTheNearSide();
+    testShutInUnitsFollowTheirOrder();
     testFarAttackOrderGoesAroundABuilding();
     testSaveLoadKeepsAttackRoute();
     testAttackMoveNoticesLargeBuilding();

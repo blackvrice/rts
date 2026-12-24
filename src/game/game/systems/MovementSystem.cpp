@@ -9,18 +9,21 @@
 #include <limits>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <core/manager/PathManager.hpp>
 #include <core/model/Building.hpp>
 #include <core/model/IGameElement.hpp>
 #include <core/model/Unit.hpp>
+#include <core/path/GridSearch.hpp>
 #include <core/sim/SimClock.hpp>
 #include <core/world/GameWorld.hpp>
 
 #include "game/game/systems/AttackRoutePlanner.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 #include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace {
@@ -29,6 +32,7 @@ namespace {
     using rts::core::model::Unit;
     using rts::core::model::Vector2D;
     using rts::core::world::GameWorld;
+    namespace walk = rts::core::manager::walk;
 
     // Center distance between neighbouring standing spots: one unit body plus some air.
     constexpr int kFormationSpacing = 64;
@@ -249,11 +253,6 @@ namespace {
         return a.x == b.x && a.y == b.y;
     }
 
-    struct MovePlan {
-        rts::core::path::Path path;
-        Vector2D finalTarget;
-    };
-
     const char* pathOrderKindName(const PathOrderKind kind) {
         switch (kind) {
             case PathOrderKind::Move:
@@ -289,60 +288,39 @@ namespace {
         return distanceSq(unit.finalTargetWorld(), hit.center) <= stopDistance * stopDistance;
     }
 
-    std::optional<MovePlan> findApproachPath(
-        GameWorld& world,
+    // The free cell nearest to `target` on the land that `start` is on; of equally near ones,
+    // such as the four sides of a building, the one nearest to `start`. That one itself
+    // counts as free, so a unit that is already as close as it gets stays there.
+    std::optional<rts::core::path::GridPos> nearestFreeCell(
+        const GameWorld& world,
         const rts::core::path::GridPos& start,
-        const rts::core::path::GridPos& goal,
-        const Vector2D& requestedTarget,
-        const rts::core::path::PathOptions& options) {
-        const auto& transform = world.gridTransform();
+        const Vector2D& target) {
+        const auto& grid = world.gridQuery();
+        const int land = world.terrainRegion(start.x, start.y);  // 0: pushed into blocked terrain
+        const auto centerOf = [&world](const rts::core::path::GridPos& cell) {
+            return walk::toFixed(world.gridTransform().gridToWorldCenter(cell));
+        };
+        const auto wanted = walk::toFixed(target);
+        const auto from = centerOf(start);
 
-        // The goal tile of an attack/move onto a structure is itself blocked, so we
-        // ring-search outward for the nearest free, reachable approach cell. The
-        // radius must clear the largest footprint inflated by the pathing agent
-        // radius plus the extra structure clearance padding, so units keep a small
-        // visual gap instead of hugging building edges.
-        //
-        // Each candidate requires a full A* on a large grid, so we must not test
-        // every free cell in a ring (a 4x4 footprint exposes ~16 free cells per
-        // ring, and the AI can wave a dozen units at one town hall — that was
-        // hundreds of cross-map searches per tick, stalling the sim). Instead try
-        // the free candidates closest to the requested target first and return the
-        // first one that is actually reachable.
-        constexpr int kMaxApproachRadius = 8;
-        std::vector<rts::core::path::GridPos> candidates;
-        for (int radius = 1; radius <= kMaxApproachRadius; ++radius) {
-            candidates.clear();
-            for (int dy = -radius; dy <= radius; ++dy) {
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    if (std::max(std::abs(dx), std::abs(dy)) != radius) {
-                        continue;
-                    }
-                    const rts::core::path::GridPos candidate { goal.x + dx, goal.y + dy };
-                    if (!world.gridQuery().inBounds(candidate) ||
-                        world.gridQuery().isBlockedStatic(candidate) ||
-                        world.gridQuery().isBlockedDynamic(candidate)) {
-                        continue;
-                    }
-                    candidates.push_back(candidate);
+        std::optional<rts::core::path::GridPos> nearest;
+        std::pair nearestDistance { std::numeric_limits<std::int64_t>::max(), std::int64_t { 0 } };
+        for (int y = 0; y < world.gridHeight(); ++y) {
+            for (int x = 0; x < world.gridWidth(); ++x) {
+                const rts::core::path::GridPos cell { x, y };
+                const auto center = centerOf(cell);
+                const std::pair distance { walk::squaredDistance(center, wanted),
+                                           walk::squaredDistance(center, from) };
+                if (distance >= nearestDistance ||
+                    (land != 0 && world.terrainRegion(x, y) != land) ||
+                    (cell != start && (grid.isBlockedStatic(cell) || grid.isBlockedDynamic(cell)))) {
+                    continue;
                 }
-            }
-            std::sort(candidates.begin(), candidates.end(),
-                      [&](const auto& a, const auto& b) {
-                          return distanceSq(transform.gridToWorldCenter(a), requestedTarget) <
-                                 distanceSq(transform.gridToWorldCenter(b), requestedTarget);
-                      });
-
-            for (const auto& candidate : candidates) {
-                auto path = world.path().findPath(
-                    world.gridQuery(), world.collisionVersion(), start, candidate, options);
-                if (path && !path->empty()) {
-                    return MovePlan{*path, transform.gridToWorldCenter(candidate)};
-                }
+                nearestDistance = distance;
+                nearest = cell;
             }
         }
-
-        return std::nullopt;
+        return nearest;
     }
 
     std::optional<rts::core::path::GridPos> findAvoidanceCell(
@@ -672,35 +650,84 @@ namespace {
         Vector2D finalTarget {};
     };
 
+    // For a unit that is shut in, or whose goal is. Other units do not count as obstacles
+    // here, because they move on. Leads as close to the goal as buildings let it.
+    PathPlan planPastUnits(
+        const GameWorld& world,
+        const rts::core::path::GridPos& start,
+        const rts::core::path::GridPos& goal,
+        const Vector2D& finalTarget) {
+        namespace path = rts::core::path;
+        const auto& transform = world.gridTransform();
+        const auto goalCenter = walk::toFixed(transform.gridToWorldCenter(goal));
+        const auto distanceToGoal = [&](const path::GridPos cell) {
+            return walk::squaredDistance(walk::toFixed(transform.gridToWorldCenter(cell)), goalCenter);
+        };
+        path::GridPos closest = start;
+        std::int64_t closestDistance = distanceToGoal(start);
+
+        path::GridSearch search(
+            path::GridRegion::between({ 0, 0 }, { world.gridWidth() - 1, world.gridHeight() - 1 }), start);
+        const auto reached = search.run(
+            [&](const path::GridPos cell) {
+                return world.gridQuery().isBlockedStatic(cell) ? path::GridSearch::kBlocked : 0;
+            },
+            [&](const path::GridPos cell) {
+                return path::openWalkCost(std::abs(goal.x - cell.x), std::abs(goal.y - cell.y));
+            },
+            [&](const path::GridPos cell) {
+                if (const auto distance = distanceToGoal(cell); distance < closestDistance) {
+                    closestDistance = distance;
+                    closest = cell;
+                }
+                return cell == goal;
+            });
+        if (reached) {
+            return PathPlan { true, search.pathTo(*reached), finalTarget };
+        }
+        if (closest == start) {
+            return PathPlan { false, {}, finalTarget };
+        }
+        return PathPlan { true, search.pathTo(closest), transform.gridToWorldCenter(closest) };
+    }
+
     // Pure path resolution: reads only the world grid (and the thread-safe path
     // cache) and never touches unit state, so a batch of these can run on worker
     // threads in parallel. The result is applied later, single-threaded, in a fixed
     // order — keeping the simulation deterministic regardless of worker interleaving.
+    //
+    // One search can cover the whole map, so this never tries goals one after another:
+    // that once stalled the game for seconds.
     PathPlan resolvePathPlan(
         GameWorld& world,
         const Vector2D& unitPos,
         const Vector2D& target,
         const rts::core::path::PathOptions& options) {
         const auto& transform = world.gridTransform();
+        const auto& grid = world.gridQuery();
         const auto start = transform.worldToGrid(unitPos);
-        const auto goal = transform.worldToGrid(target);
+        const auto targetCell = transform.worldToGrid(target);
+        const PathPlan unresolved { false, {}, target };
+        if (!grid.inBounds(start) || !grid.inBounds(targetCell)) {
+            return unresolved;
+        }
 
-        const auto path = world.path().findPath(
-            world.gridQuery(), world.collisionVersion(), start, goal, options);
+        // Inside a building, on another unit's cell or across water: go next to it.
+        const int land = world.terrainRegion(start.x, start.y);
+        const bool canStandThere = start == targetCell ||
+            (!grid.isBlockedStatic(targetCell) && !grid.isBlockedDynamic(targetCell) &&
+             (land == 0 || world.terrainRegion(targetCell.x, targetCell.y) == land));
+        const auto goal = canStandThere ? std::optional(targetCell) : nearestFreeCell(world, start, target);
+        if (!goal) {
+            return unresolved;
+        }
+        const Vector2D finalTarget = canStandThere ? target : transform.gridToWorldCenter(*goal);
+
+        const auto path = world.path().findPath(grid, world.collisionVersion(), start, *goal, options);
         if (path && !path->empty()) {
-            return PathPlan{ true, *path, target };
+            return PathPlan { true, *path, finalTarget };
         }
-
-        const bool canTryApproach =
-            world.gridQuery().inBounds(start) && world.gridQuery().inBounds(goal);
-        if (canTryApproach) {
-            if (auto approach = findApproachPath(world, start, goal, target, options)) {
-                // Occupied goals are approached through a nearby free cell instead of retrying forever.
-                return PathPlan{ true, approach->path, approach->finalTarget };
-            }
-        }
-
-        return PathPlan{ false, {}, target };
+        return planPastUnits(world, start, *goal, finalTarget);
     }
 
     // Applies a resolved plan to the unit. Mutates unit state, so it must run

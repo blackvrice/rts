@@ -64,7 +64,7 @@ CMakeLists.txt       빌드 정의
 | `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
 | `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`, `WorkArea`(일꾼이 일할 수 있는 거리) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
-| `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 가 함께 쓴다) | |
+| `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
 | `replay/` | `ReplayLog` | 명령 직렬화 + 해시 체크포인트 |
 | `scene/` | `IScene` | |
@@ -115,10 +115,10 @@ core/replay/ReplayLog.cpp          9 KB
 | `MatchSnapshot` | 세이브 JSON 형식 (v6). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
-| `WalkGeometry` | 두 RoutePlanner 가 함께 쓰는 여유 거리와 직선 검사 (헤더) |
+| `WalkGeometry` | 두 RoutePlanner 와 `MovementSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
-큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 42 KB,
+큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 57 KB,
 `GameLogicManager.cpp` 29 KB.
 
 `[목표]` 여기에 `game/scenario/`(승패·트리거), `game/ai/`(프로필 기반 AI),
@@ -219,7 +219,7 @@ external/json/       nlohmann/json 단일 헤더
 | 우클릭이 이동 명령이 되는 곳 | `game/game/GameUIManager.cpp` → `LogicCommand` 발행 |
 | 그 명령이 처리되는 곳 | `GameLogicManager::registerCommandHandlers` → 해당 시스템 |
 | 유닛이 실제로 움직이는 곳 | `core/model/Unit.cpp::updateMove` + `systems/MovementSystem.cpp` |
-| A* 경로 탐색 | `core/manager/PathManager.cpp` |
+| A* 경로 탐색 | `core/manager/PathManager.hpp`. 이동 명령의 목적지를 고르는 곳은 `systems/MovementSystem.cpp::resolvePathPlan` |
 | 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `bodyHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
 | 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |

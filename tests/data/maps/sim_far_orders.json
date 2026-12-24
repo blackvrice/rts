@@ -1,0 +1,52 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): move orders on a map of 256x256 tiles, large enough that one path search can take in tens of thousands of tiles. The tests add walls and water themselves. The first warrior gets the far orders; the other two stand west and east of the player town hall.",
+  "width": 256,
+  "height": 256,
+  "tileSize": 16,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 800,
+      "y": 3200
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 3700,
+      "y": 3700
+    }
+  ],
+  "units": [
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 1900,
+      "y": 2048
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 400,
+      "y": 3200
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 1200,
+      "y": 3200
+    }
+  ],
+  "resources": [],
+  "blockedTiles": []
+}

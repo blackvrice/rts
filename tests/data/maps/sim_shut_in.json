@@ -1,0 +1,88 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): nine warriors on adjacent 64px tiles, so that the one in the middle is shut in by the others.",
+  "width": 32,
+  "height": 32,
+  "tileSize": 64,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 320,
+      "y": 1700
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 1800,
+      "y": 1800
+    }
+  ],
+  "units": [
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 480,
+      "y": 480
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 544,
+      "y": 480
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 608,
+      "y": 480
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 480,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 544,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 608,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 480,
+      "y": 608
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 544,
+      "y": 608
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 608,
+      "y": 608
+    }
+  ],
+  "resources": [],
+  "blockedTiles": []
+}
