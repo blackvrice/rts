@@ -1,0 +1,18 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): a player barracks with enough gold to fill its queue, on the 16px tiles the real maps use. Used to check that produced units settle around a shared rally point.",
+  "width": 128,
+  "height": 128,
+  "tileSize": 16,
+  "startResources": {
+    "player": { "gold": 2000, "wood": 0 },
+    "enemy": { "gold": 0, "wood": 0 }
+  },
+  "buildings": [
+    { "type": "town_hall", "team": "player", "x": 320, "y": 320 },
+    { "type": "barracks", "team": "player", "x": 640, "y": 640 },
+    { "type": "town_hall", "team": "enemy", "x": 1840, "y": 1840 }
+  ],
+  "units": [],
+  "resources": [],
+  "blockedTiles": []
+}

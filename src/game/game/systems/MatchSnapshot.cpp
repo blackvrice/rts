@@ -108,6 +108,9 @@ namespace {
             { "targetDropOffId", entityRef(state.targetDropOffId) },
             { "attackPhase", static_cast<int>(state.attackPhase) },
             { "attackTimer", state.attackTimer },
+            // Raw 16.16 integers, so the anchor survives the round trip exactly.
+            { "progressAnchorRaw", { state.progressAnchor.x.raw(), state.progressAnchor.y.raw() } },
+            { "blockedTicks", state.blockedTicks },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -149,6 +152,14 @@ namespace {
         state.targetDropOffId = remapEntityId(entityIdFromJson(j.value("targetDropOffId", nlohmann::json::object())), remap);
         state.attackPhase = static_cast<rts::core::model::Unit::AttackPhase>(j.value("attackPhase", 0));
         state.attackTimer = j.value("attackTimer", 0.0f);
+        if (const auto anchor = j.value("progressAnchorRaw", nlohmann::json::array());
+            anchor.is_array() && anchor.size() == 2) {
+            state.progressAnchor = {
+                rts::core::sim::Fixed::fromRaw(anchor[0].get<std::int32_t>()),
+                rts::core::sim::Fixed::fromRaw(anchor[1].get<std::int32_t>())
+            };
+        }
+        state.blockedTicks = j.value("blockedTicks", 0);
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
                 state.gridPath.push_back({ cell[0].get<int>(), cell[1].get<int>() });

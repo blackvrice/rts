@@ -9,6 +9,7 @@
 #include <core/model/PlayerSlot.hpp>
 #include <core/model/Unit.hpp>
 #include <core/sim/Fixed.hpp>
+#include <core/sim/SimClock.hpp>
 #include <core/viewmodel/UnitViewModel.hpp>
 #include <core/world/GridTransform.hpp>
 
@@ -29,6 +30,12 @@ namespace {
         const float dx = a.x - b.x;
         const float dy = a.y - b.y;
         return dx * dx + dy * dy;
+    }
+
+    // Positions are still stored as float; decisions made from them are Fixed.
+    rts::core::sim::FixedVec2 toFixed(const rts::core::model::Vector2D& p) {
+        using rts::core::sim::Fixed;
+        return { Fixed::fromFloat(p.x), Fixed::fromFloat(p.y) };
     }
 
     const char* baseSpriteActionKey(const rts::core::model::ActionType action) {
@@ -419,15 +426,7 @@ namespace rts::core::model {
         constexpr float ARRIVE_EPS = 1.0f; // 타일 중심으로 붙는 오차
         if (distSq <= ARRIVE_EPS * ARRIVE_EPS) {
             m_position = m_moveTarget;
-            if (m_action == ActionType::Patrol && m_patrolActive) {
-                advancePatrolDestination();
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
-                return;
-            }
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            m_attackMoveActive = false;
+            finishMove();
             return;
         }
 
@@ -471,15 +470,7 @@ namespace rts::core::model {
                 return; // 다음 노드로 계속
             }
             m_position = target;
-            if (m_action == ActionType::Patrol && m_patrolActive) {
-                advancePatrolDestination();
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
-                return;
-            }
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            m_attackMoveActive = false;
+            finishMove();
             return;
         }
 
@@ -488,6 +479,50 @@ namespace rts::core::model {
         m_position = { next.x.toFloat(), next.y.toFloat() };
     }
 
+    void Unit::finishMove() {
+        if (m_action == ActionType::Patrol && m_patrolActive) {
+            advancePatrolDestination();
+        } else {
+            m_attackMoveActive = false;
+        }
+        m_action = ActionType::Idle;
+        m_animationAction = ActionType::Idle;
+        m_gridPath.clear();
+        resetMoveProgress();
+    }
+
+    void Unit::resetMoveProgress() {
+        m_progressAnchor = toFixed(m_position);
+        m_blockedTicks = 0;
+    }
+
+    void Unit::trackMoveProgress() {
+        if (m_action != ActionType::Move && m_action != ActionType::Patrol) {
+            resetMoveProgress();
+            return;
+        }
+
+        // Being pushed back and forth by neighbours is not progress, so compare with
+        // an anchor instead of the previous tick. Any unit walking freely leaves
+        // this distance behind within a few ticks.
+        constexpr sim::Fixed kProgressDistance = sim::Fixed::fromInt(12);
+        // Two seconds. Shorter waits cut off units still sliding past a crowd.
+        constexpr int kBlockedArrivalTicks = 2 * sim::kLogicTickHz;
+        // About the radius of a 50-unit crowd standing on one point.
+        constexpr sim::Fixed kBlockedArrivalRadius = sim::Fixed::fromInt(256);
+
+        const sim::FixedVec2 position = toFixed(m_position);
+        if ((position - m_progressAnchor).length() > kProgressDistance) {
+            resetMoveProgress();
+            return;
+        }
+
+        ++m_blockedTicks;
+        if (m_blockedTicks >= kBlockedArrivalTicks &&
+            (position - toFixed(m_finalTargetWorld)).length() <= kBlockedArrivalRadius) {
+            finishMove();
+        }
+    }
 
 
     void Unit::updateAttack(float dt) {
@@ -527,7 +562,10 @@ namespace rts::core::model {
 
             const Vector2D dir{(targetPos.x - m_position.x) / dist, (targetPos.y - m_position.y) / dist};
             float advance = moveSpeed * dt;
-            const float maxAdvance = dist - effectiveRange;
+            // Aim slightly inside weapon range. Stopping exactly on the edge let
+            // float rounding leave the unit a hair outside it, frozen for good.
+            constexpr float kChaseInset = 2.0f;
+            const float maxAdvance = dist - (effectiveRange - kChaseInset);
             if (advance > maxAdvance) {
                 advance = maxAdvance;
             }
@@ -899,6 +937,8 @@ namespace rts::core::model {
             .targetDropOffId = gatherState().targetDropOffId,
             .attackPhase = m_attackPhase,
             .attackTimer = attackTimer,
+            .progressAnchor = m_progressAnchor,
+            .blockedTicks = m_blockedTicks,
             .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end())
         };
     }
@@ -939,6 +979,8 @@ namespace rts::core::model {
         }
         m_attackPhase = state.attackPhase;
         attackTimer = state.attackTimer;
+        m_progressAnchor = state.progressAnchor;
+        m_blockedTicks = state.blockedTicks;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -961,6 +1003,9 @@ namespace rts::core::model {
         m_animationAction = ActionType::Idle;
         m_attackTargetId = ecs::InvalidEntityId;
         m_gridPath.clear();
+        // Every fresh order goes through stop(), so time spent blocked under the
+        // previous order never counts against the new one.
+        resetMoveProgress();
     }
 
     const GameState& Unit::state() const {

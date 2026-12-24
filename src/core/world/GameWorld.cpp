@@ -482,6 +482,9 @@ namespace rts::core::world {
                 mixEntityId(state.targetDropOffId);
                 mixSigned(static_cast<int>(state.attackPhase));
                 mixF(state.attackTimer);
+                mixSigned(state.progressAnchor.x.raw());
+                mixSigned(state.progressAnchor.y.raw());
+                mixSigned(state.blockedTicks);
             } else if (building) {
                 const auto state = building->runtimeState();
                 mixTypeId(building->typeId());

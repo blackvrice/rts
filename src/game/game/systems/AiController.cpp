@@ -23,6 +23,9 @@ namespace rts::core::manager {
         constexpr int   kAiMaxWorkers = 6;             // economy worker cap
         constexpr int   kAiWaveArmySize = 6;           // launch once this many idle soldiers mass
         constexpr float kAiDefenseRadius = 420.0f;
+        // Soldiers this close to the rally point count as gathered. Must cover the
+        // whole crowd standing around it, or the outer ones are re-sent every tick.
+        constexpr float kAiRallyRadius = 256.0f;
     }
 
     void AiController::reset() {
@@ -340,8 +343,9 @@ namespace rts::core::manager {
                         unit->getTeamId() == m_playerId &&
                         unit->countsAsArmy() &&
                         unit->getAction() == model::ActionType::Idle &&
-                        queries::distanceSq(unit->getPosition(), rally) > 80.0f * 80.0f) {
-                        movement.issueMove(world, *unit, rally, false);
+                        queries::distanceSq(unit->getPosition(), rally) >
+                            kAiRallyRadius * kAiRallyRadius) {
+                        movement.issueRally(world, *unit, rally, false);
                     }
                 }
             }

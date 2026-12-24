@@ -59,6 +59,13 @@ namespace rts::core::manager {
         void issueAttackMove(world::GameWorld& world,
                              model::Unit& unit,
                              const model::Vector2D& target);
+        // Sends one unit to gather around a shared point. Units arrive there one by
+        // one, so each takes the free spot nearest the point instead of the point
+        // itself, leaving out spots other units hold or are already heading to.
+        void issueRally(world::GameWorld& world,
+                        model::Unit& unit,
+                        const model::Vector2D& rally,
+                        bool attackMove);
         void issuePatrol(world::GameWorld& world,
                          const SelectionSystem::SelectedList& selected,
                          const model::Vector2D& target);

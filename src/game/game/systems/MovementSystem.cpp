@@ -24,6 +24,9 @@ namespace {
     using rts::core::model::Vector2D;
     using rts::core::world::GameWorld;
 
+    // Center distance between neighbouring standing spots: one unit body plus some air.
+    constexpr int kFormationSpacing = 64;
+
     float distanceSq(const Vector2D& a, const Vector2D& b) {
         const float dx = a.x - b.x;
         const float dy = a.y - b.y;
@@ -206,7 +209,8 @@ namespace {
             return assignments;
         }
 
-        const float spacing = std::max(64.0f, world.gridTransform().tileSize);
+        const float spacing = std::max(static_cast<float>(kFormationSpacing),
+                                       world.gridTransform().tileSize);
         const int columns = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(units.size()))));
         const int rows = static_cast<int>((units.size() + static_cast<std::size_t>(columns) - 1) /
                                           static_cast<std::size_t>(columns));
@@ -687,6 +691,8 @@ namespace rts::core::manager {
                     }
                 }
 
+                unit->trackMoveProgress();
+
                 const auto currentPosition = unit->getPosition();
                 if (currentPosition.x != previousPosition.x ||
                     currentPosition.y != previousPosition.y) {
@@ -787,6 +793,89 @@ namespace rts::core::manager {
             enqueuePathRequest(world, handle, target, PathOrderKind::AttackMove);
         } else {
             issuePathOrder(world, unit, target, PathOrderKind::AttackMove);
+        }
+    }
+
+    void MovementSystem::issueRally(
+        world::GameWorld& world,
+        model::Unit& unit,
+        const model::Vector2D& rally,
+        const bool attackMove) {
+        // Spots other units stand on, are walking to, or have just been sent to.
+        // Positions are stored as float; everything decided from them here is Fixed.
+        const auto toFixed = [](const model::Vector2D& p) {
+            return sim::FixedVec2 { sim::Fixed::fromFloat(p.x), sim::Fixed::fromFloat(p.y) };
+        };
+        const auto toWorld = [](const sim::FixedVec2& p) {
+            return model::Vector2D { p.x.toFloat(), p.y.toFloat() };
+        };
+        struct TakenSpot { sim::FixedVec2 position; sim::Fixed radius; };
+        std::vector<TakenSpot> taken;
+        for (const auto& element : world.getElements()) {
+            const auto other = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!other || other.get() == &unit ||
+                other->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const bool traveling = other->getAction() == model::ActionType::Move ||
+                                   other->getAction() == model::ActionType::Patrol;
+            taken.push_back({
+                toFixed(traveling ? other->finalTargetWorld() : other->getPosition()),
+                sim::Fixed::fromFloat(other->getCollisionRadius()) });
+        }
+        for (const auto& request : m_pathRequests) {
+            const auto other = request.unit.lock();
+            if (other && other.get() != &unit) {
+                taken.push_back({ toFixed(request.target),
+                                  sim::Fixed::fromFloat(other->getCollisionRadius()) });
+            }
+        }
+
+        const sim::Fixed ownRadius = sim::Fixed::fromFloat(unit.getCollisionRadius());
+        const auto isFree = [&](const sim::FixedVec2& spot) {
+            const auto cell = world.gridTransform().worldToGrid(toWorld(spot));
+            if (!world.gridQuery().inBounds(cell) || world.gridQuery().isBlockedStatic(cell)) {
+                return false;
+            }
+            return std::none_of(taken.begin(), taken.end(), [&](const TakenSpot& other) {
+                return (spot - other.position).length() < ownRadius + other.radius;
+            });
+        };
+
+        // Nearest free spot, ring by ring. With no room at all the unit still heads
+        // for the point itself and settles where the crowd stops it.
+        model::Vector2D target = rally;
+        constexpr int kMaxRings = 5;
+        const sim::FixedVec2 center = toFixed(rally);
+        const sim::Fixed spacing = std::max(
+            sim::Fixed::fromInt(kFormationSpacing),
+            sim::Fixed::fromFloat(world.gridTransform().tileSize));
+        bool found = false;
+        for (int ring = 0; ring <= kMaxRings && !found; ++ring) {
+            int bestSteps = std::numeric_limits<int>::max();  // squared, in grid steps
+            for (int dy = -ring; dy <= ring; ++dy) {
+                for (int dx = -ring; dx <= ring; ++dx) {
+                    if (std::max(std::abs(dx), std::abs(dy)) != ring) {
+                        continue;
+                    }
+                    const sim::FixedVec2 spot = center + sim::FixedVec2 {
+                        sim::Fixed::fromInt(dx) * spacing,
+                        sim::Fixed::fromInt(dy) * spacing
+                    };
+                    const int steps = dx * dx + dy * dy;
+                    if (steps < bestSteps && isFree(spot)) {
+                        bestSteps = steps;
+                        target = toWorld(spot);
+                        found = true;
+                    }
+                }
+            }
+        }
+
+        if (attackMove) {
+            issueAttackMove(world, unit, target);
+        } else {
+            issueMove(world, unit, target, false);
         }
     }
 

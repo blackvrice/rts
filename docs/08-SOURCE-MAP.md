@@ -107,12 +107,12 @@ core/replay/ReplayLog.cpp          9 KB
 | `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약 |
 | `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정, 반납, 매 틱 인구 집계 |
-| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 집결지 |
+| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally` |
 | `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
 | `AiController` | AI 플레이어 한 명의 빌드오더 · 생산 · 방어 · 공격 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
-| `MatchSnapshot` | 세이브 JSON 형식 (v5). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
+| `MatchSnapshot` | 세이브 JSON 형식 (v6). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
 큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 42 KB,
