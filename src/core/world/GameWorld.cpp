@@ -29,6 +29,7 @@ namespace rts::core::world {
         , m_pathManager(std::make_unique<manager::PathManager>())
         , m_gridTransform{64.f} {
         m_tileMap->init(32, 32);
+        rebuildTerrainRegions();
         m_emptyFog.init(32, 32);
         m_playerResources.emplace(model::PlayerId::Local, model::PlayerResourceState {});
         m_playerResources.emplace(model::PlayerId::Enemy, model::PlayerResourceState {});
@@ -42,7 +43,11 @@ namespace rts::core::world {
         }, model::TeamId::Player);
     }
 
-    GameWorld::~GameWorld() = default;
+    // The runtime services are kept by address. A later world at the same address would
+    // take over the old spatial index and miss everything ordered before its first tick.
+    GameWorld::~GameWorld() {
+        resetRuntimeServices(*this);
+    }
 
     GameWorld::ReadLock GameWorld::acquireReadLock() const {
         return ReadLock(m_mutex);
@@ -121,16 +126,21 @@ namespace rts::core::world {
                 spawnProjectile(origin, target, damage, weapon, team, splash, texturePath);
             });
 
-        // Attack range against a building is measured to the same footprint
-        // rectangle that blocks movement, so every wall and corner counts alike.
-        if (const auto building = std::dynamic_pointer_cast<model::Building>(gameElement)) {
-            const auto& d = data::DataRegistry::global().building(building->buildingType());
+        // Attackers and workers deal with the same footprint rectangle that blocks
+        // movement, so every wall and corner counts alike.
+        const auto setFootprint = [&](const int width, const int height) {
             const float tile = m_gridTransform.tileSize > 0.f ? m_gridTransform.tileSize : 32.f;
             const sim::Fixed halfTile = sim::Fixed::fromFloat(tile) / sim::Fixed::fromInt(2);
-            building->setAttackHalfExtents({
-                halfTile * sim::Fixed::fromInt(d.footprintWidth),
-                halfTile * sim::Fixed::fromInt(d.footprintHeight)
-            });
+            gameElement->setBodyHalfExtents({ halfTile * sim::Fixed::fromInt(width),
+                                              halfTile * sim::Fixed::fromInt(height) });
+        };
+        const auto& registry = data::DataRegistry::global();
+        if (const auto building = std::dynamic_pointer_cast<model::Building>(gameElement)) {
+            const auto& d = registry.building(building->buildingType());
+            setFootprint(d.footprintWidth, d.footprintHeight);
+        } else if (const auto node = std::dynamic_pointer_cast<model::ResourceNode>(gameElement)) {
+            const auto& d = registry.resource(node->type());
+            setFootprint(d.footprintWidth, d.footprintHeight);
         }
     }
 
@@ -246,7 +256,7 @@ namespace rts::core::world {
             fog.init(width, height);
         }
         m_gridTransform.tileSize = tileSize;
-        ++m_terrainRevision;
+        rebuildTerrainRegions();
         onCollisionChanged();
     }
 
@@ -549,8 +559,57 @@ namespace rts::core::world {
             return;
         }
         m_tileMap->setMoveCost(x, y, blocked ? 0 : 1);
-        ++m_terrainRevision;
+        rebuildTerrainRegions();
         onCollisionChanged();
+    }
+
+    void GameWorld::blockTiles(const std::vector<path::GridPos>& tiles) {
+        for (const auto& tile : tiles) {
+            if (tile.x >= 0 && tile.y >= 0 && tile.x < gridWidth() && tile.y < gridHeight()) {
+                m_tileMap->setMoveCost(tile.x, tile.y, 0);
+            }
+        }
+        rebuildTerrainRegions();
+        onCollisionChanged();
+    }
+
+    void GameWorld::rebuildTerrainRegions() {
+        // Every terrain change ends here, so the view cannot miss one.
+        ++m_terrainRevision;
+        const int w = gridWidth();
+        const int h = gridHeight();
+        m_terrainRegions.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
+        const auto indexOf = [w](const path::GridPos cell) {
+            return static_cast<std::size_t>(cell.y) * static_cast<std::size_t>(w) +
+                   static_cast<std::size_t>(cell.x);
+        };
+
+        int region = 0;
+        std::vector<path::GridPos> open;
+        const auto visit = [&](const path::GridPos cell) {
+            if (!isTileBlocked(cell.x, cell.y) && m_terrainRegions[indexOf(cell)] == 0) {
+                m_terrainRegions[indexOf(cell)] = region;
+                open.push_back(cell);
+            }
+        };
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                if (isTileBlocked(x, y) || m_terrainRegions[indexOf({ x, y })] != 0) {
+                    continue;
+                }
+                ++region;
+                visit({ x, y });
+                while (!open.empty()) {
+                    const auto cell = open.back();
+                    open.pop_back();
+                    // Sideways only: a diagonal step needs both tiles beside it free.
+                    visit({ cell.x + 1, cell.y });
+                    visit({ cell.x - 1, cell.y });
+                    visit({ cell.x, cell.y + 1 });
+                    visit({ cell.x, cell.y - 1 });
+                }
+            }
+        }
     }
 
     bool GameWorld::isAlive(const ecs::EntityId id) const {
@@ -574,7 +633,7 @@ namespace rts::core::world {
     }
 
     void GameWorld::pruneDeadEntities() {
-        bool structureRemoved = false;
+        bool anyRemoved = false;
         for (const auto& element : m_elements) {
             const auto gameElement = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!gameElement) {
@@ -585,16 +644,13 @@ namespace rts::core::world {
                 gameElement->getAction() == model::ActionType::Dead) {
                 m_entities.destroy(id);
                 m_entityByIndex.erase(id.index);
-                // A destroyed building or depleted resource frees its footprint cells.
-                if (std::dynamic_pointer_cast<model::Building>(element) ||
-                    std::dynamic_pointer_cast<model::ResourceNode>(element)) {
-                    structureRemoved = true;
-                }
+                anyRemoved = true;
             }
         }
-        // Refresh the cached footprint grid and bump the path cache when a structure
-        // disappears so units stop routing around tiles that are now walkable.
-        if (structureRemoved) {
+        // The dead free the cells they stood on. Refresh the lookup grids and the path
+        // cache at once, so that units stop routing around them, and so that the next
+        // tick finds the same grids as after loading a save made now.
+        if (anyRemoved) {
             onCollisionChanged();
         }
     }
@@ -621,6 +677,14 @@ namespace rts::core::world {
         }
 
         return static_cast<float>(m_tileMap->getMoveCost(x, y));
+    }
+
+    int GameWorld::terrainRegion(const int x, const int y) const noexcept {
+        if (isTileBlocked(x, y)) {
+            return 0;
+        }
+        return m_terrainRegions[static_cast<std::size_t>(y) * static_cast<std::size_t>(gridWidth()) +
+                                static_cast<std::size_t>(x)];
     }
 
     void GameWorld::rebuildStructureOccupancy() {

@@ -84,6 +84,8 @@ namespace rts::core::world {
         void initTileMap(int width, int height, float tileSize);
         // Forces a tile walkable/blocked (blocked tiles have move cost 0).
         void setTileBlocked(int x, int y, bool blocked = true);
+        // Blocks many tiles at once; setTileBlocked rebuilds the lookup grids every time.
+        void blockTiles(const std::vector<path::GridPos>& tiles);
 
         // Ranged attacks spawn projectiles here; the logic tick advances them and
         // drops the ones that hit/expire. Caller holds the write lock.
@@ -99,14 +101,17 @@ namespace rts::core::world {
 
         bool isTileBlocked(int x, int y) const noexcept;
         float tileMoveCost(int x, int y) const noexcept;
+        // Walkable tiles with the same number are connected over land; 0 for blocked
+        // tiles. Structures do not count, since they come and go.
+        int terrainRegion(int x, int y) const noexcept;
         bool isStructureCellOccupied(int x, int y) const noexcept;
         bool isStructurePathBlocked(int x, int y) const noexcept;
         bool isUnitCellOccupied(int x, int y) const noexcept;
         bool isCellOccupied(int x, int y) const noexcept;
         uint64_t collisionVersion() const noexcept;
-        // Moves only when blocked tiles may have changed (map load, setTileBlocked), while
-        // collisionVersion() also moves with every building. Lets the view keep one terrain
-        // copy. No game rule reads it, so it stays out of worldHash and saves.
+        // Moves only when blocked tiles may have changed (initTileMap, setTileBlocked,
+        // blockTiles), while collisionVersion() also moves with every building. Lets the view
+        // keep one terrain copy. No game rule reads it, so it stays out of worldHash and saves.
         uint64_t terrainRevision() const noexcept { return m_terrainRevision; }
         const path::IGridQuery& gridQuery() const noexcept;
         const GridTransform& gridTransform() const noexcept;
@@ -199,8 +204,12 @@ namespace rts::core::world {
         // Rebuilds the cached unit-occupancy grid. A* asks about dynamic blocking
         // for many cells, so this must be O(1) at query time.
         void rebuildUnitOccupancy();
+        // Call after every change to the blocked tiles: renumbers the regions and moves
+        // terrainRevision.
+        void rebuildTerrainRegions();
 
         std::unique_ptr<map::TileMapSoA> m_tileMap;
+        std::vector<int> m_terrainRegions;  // see terrainRegion; only changes with the terrain
         // gridW*gridH, row-major: 1 where a live building/resource footprint sits.
         std::vector<std::uint8_t> m_structureOccupancy;
         // Same layout, inflated by unit radius for pathfinding clearance.

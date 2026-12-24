@@ -117,7 +117,8 @@ namespace rts::core::manager {
             return false;
         }
 
-        const auto sitePos = ConstructionSystem::findBuildSiteNear(world, townHall->getPosition(), data);
+        const auto sitePos = ConstructionSystem::findBuildSiteNear(
+            world, townHall->getPosition(), data, *worker);
         if (!sitePos) {
             return false;
         }

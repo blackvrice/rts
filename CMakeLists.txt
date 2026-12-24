@@ -153,6 +153,9 @@ add_executable(RTS
         include/game/game/GameLogicManager.hpp
         include/game/game/systems/AttackRoutePlanner.hpp
         src/game/game/systems/AttackRoutePlanner.cpp
+        include/game/game/systems/WalkGeometry.hpp
+        include/game/game/systems/WorkRoutePlanner.hpp
+        src/game/game/systems/WorkRoutePlanner.cpp
         include/game/game/systems/CollisionSystem.hpp
         src/game/game/systems/CollisionSystem.cpp
         include/game/game/systems/ControlGroupSystem.hpp
@@ -352,6 +355,7 @@ if(BUILD_TESTING)
                 src/game/game/GameUIManager.cpp
                 src/game/game/GameLogicManager.cpp
                 src/game/game/systems/AttackRoutePlanner.cpp
+                src/game/game/systems/WorkRoutePlanner.cpp
                 src/game/game/systems/CollisionSystem.cpp
                 src/game/game/systems/ControlGroupSystem.cpp
                 src/game/game/systems/MovementSystem.cpp

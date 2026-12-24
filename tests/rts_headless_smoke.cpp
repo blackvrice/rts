@@ -687,6 +687,17 @@ namespace {
         const auto changed = renderFrame();
         expect(changed && changed != first && changed->isBlocked(10, 10),
                "changed blocked tiles reach the renderer");
+
+        // Maps are loaded through blockTiles, a separate path from setTileBlocked.
+        const auto revision = world.terrainRevision();
+        {
+            const auto lock = world.acquireWriteLock();
+            world.blockTiles({ { 12, 10 }, { 13, 10 } });
+        }
+        expect(world.terrainRevision() != revision, "blockTiles moves the terrain revision");
+        const auto bulk = renderFrame();
+        expect(bulk && bulk != changed && bulk->isBlocked(12, 10) && bulk->isBlocked(13, 10),
+               "tiles blocked in bulk reach the renderer");
     }
 }
 

@@ -23,7 +23,9 @@
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
+#include "core/path/GridLine.hpp"
 #include "core/world/GameWorld.hpp"
+#include "game/game/systems/GameplayQueries.hpp"
 #include "sim/SimHarness.hpp"
 
 namespace {
@@ -367,7 +369,7 @@ namespace {
         };
         for (const auto& start : starts) {
             rts::core::model::Building hall(BuildingType::TownHall, center, TeamId::Enemy);
-            hall.setAttackHalfExtents({ Fixed::fromFloat(kHalf), Fixed::fromFloat(kHalf) });
+            hall.setBodyHalfExtents({ Fixed::fromFloat(kHalf), Fixed::fromFloat(kHalf) });
             hall.setEntityId({ 2, 1 });
             rts::core::model::Unit warrior(rts::UnitType::Warrior);
             warrior.setTeamId(TeamId::Player);
@@ -524,13 +526,17 @@ namespace {
         return ids;
     }
 
-    int warriorsInWater(SimHarness& sim) {
+    int unitsInWater(SimHarness& sim, const rts::UnitType type) {
         const auto& world = sim.world();
-        const auto warriors = sim.units(TeamId::Player, rts::UnitType::Warrior);
-        return static_cast<int>(std::count_if(warriors.begin(), warriors.end(), [&](const auto& unit) {
+        const auto units = sim.units(TeamId::Player, type);
+        return static_cast<int>(std::count_if(units.begin(), units.end(), [&](const auto& unit) {
             const auto cell = world.gridTransform().worldToGrid(unit->getPosition());
             return world.isTileBlocked(cell.x, cell.y);
         }));
+    }
+
+    int warriorsInWater(SimHarness& sim) {
+        return unitsInWater(sim, rts::UnitType::Warrior);
     }
 
     int warriorsWithAttackOrder(SimHarness& sim) {
@@ -668,6 +674,290 @@ namespace {
         checkSaveLoadKeepsAttackRoute("sim_siege_detour.json", "a building", orderSiegeAroundBarracks);
         checkSaveLoadKeepsAttackRoute("sim_chase_lake.json", "a lake",
                                       [](SimHarness& sim) { orderAttackAcrossLake(sim, false); });
+    }
+
+    // sim_worker_river.json: see the "_comment" of the map for what is where.
+    const rts::core::model::Vector2D kGoldAcrossRiver { 1088.0f, 1216.0f };
+    const rts::core::model::Vector2D kGoldOnIsland { 400.0f, 1424.0f };
+    const rts::core::model::Vector2D kWoodBehindBarracks { 640.0f, 704.0f };
+
+    // Sends the first `count` workers, one by one.
+    void orderGather(SimHarness& sim, const rts::core::model::Vector2D& resource, const std::size_t count) {
+        std::vector<rts::core::ecs::EntityId> ids;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            for (const auto& worker : sim.units(TeamId::Player, rts::UnitType::Worker)) {
+                ids.push_back(worker->entityId());
+            }
+        }
+        for (std::size_t i = 0; i < std::min(count, ids.size()); ++i) {
+            sim.select(ids[i]);
+            sim.send(command::GatherCommand(resource));
+        }
+    }
+
+    // Ticks on and counts the unit-ticks workers spend where they must not be.
+    struct WorkerWalks {
+        int inWater { 0 };
+        int inStructures { 0 };
+    };
+    WorkerWalks watchWorkers(SimHarness& sim, const float seconds) {
+        WorkerWalks walks;
+        for (int t = 0; t < SimHarness::secondsToTicks(seconds); ++t) {
+            sim.tick();
+            const auto lock = sim.world().acquireReadLock();
+            walks.inWater += unitsInWater(sim, rts::UnitType::Worker);
+            for (const auto& worker : sim.units(TeamId::Player, rts::UnitType::Worker)) {
+                const auto p = worker->getPosition();
+                const auto structures = sim.all<rts::core::model::IGameElement>(
+                    [&](const rts::core::model::IGameElement& element) {
+                        const auto half = element.bodyHalfExtents();
+                        const auto c = element.getPosition();
+                        return std::abs(p.x - c.x) < half.x.toFloat() && std::abs(p.y - c.y) < half.y.toFloat();
+                    });
+                walks.inStructures += structures.empty() ? 0 : 1;
+            }
+        }
+        return walks;
+    }
+
+    // Workers used to walk in a straight line, through water and into buildings. The
+    // bridge is a single tile wide, and they pass each other on it all the time.
+    void testWorkersWalkAroundObstacles() {
+        const auto expectClean = [](const WorkerWalks& walks, const std::string& where) {
+            expect(walks.inWater == 0, "workers on the way to " + where + " stay out of the water (" +
+                   std::to_string(walks.inWater) + " unit-ticks inside)");
+            expect(walks.inStructures == 0, "workers on the way to " + where + " walk around structures (" +
+                   std::to_string(walks.inStructures) + " unit-ticks inside)");
+        };
+        {
+            SimHarness sim(testMap("sim_worker_river.json"));
+            orderGather(sim, kGoldAcrossRiver, 3);
+            expectClean(watchWorkers(sim, 60.0f), "the gold across the river");
+            const int gained = sim.economy(TeamId::Player).gold - 500;
+            expect(gained >= 90, "three workers keep bringing gold over the bridge (" + std::to_string(gained) + ")");
+        }
+        {
+            SimHarness sim(testMap("sim_worker_river.json"));
+            orderGather(sim, kWoodBehindBarracks, 3);
+            expectClean(watchWorkers(sim, 40.0f), "the wood behind the barracks");
+            const int gained = sim.economy(TeamId::Player).wood - 300;
+            expect(gained >= 60, "three workers keep bringing wood from behind the barracks (" +
+                   std::to_string(gained) + ")");
+        }
+    }
+
+    // A building that goes up right on a route: the workers find a new one.
+    void testWorkersAvoidNewBuildingOnRoute() {
+        SimHarness sim(testMap("sim_worker_river.json"));
+        orderGather(sim, kGoldAcrossRiver, 3);
+        expect(sim.tickUntil([&] {
+            const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+            return std::any_of(workers.begin(), workers.end(), [](const auto& worker) {
+                return worker->hasWorkRoute();
+            });
+        }, SimHarness::secondsToTicks(5.0f)), "workers take a route to the gold across the river");
+        {
+            // Between the workers and the bridge, all the way to the river bank.
+            const auto lock = sim.world().acquireWriteLock();
+            sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                BuildingType::Barracks, rts::core::model::Vector2D { 848.0f, 1456.0f }, TeamId::Player));
+        }
+        sim.tick(SimHarness::secondsToTicks(0.5f));
+        {
+            // Looks at the routes, because a wall can also be passed by sliding along it.
+            const auto lock = sim.world().acquireReadLock();
+            const auto fixed = [](const rts::core::model::Vector2D& p) {
+                return rts::core::sim::FixedVec2 { rts::core::sim::Fixed::fromFloat(p.x),
+                                                   rts::core::sim::Fixed::fromFloat(p.y) };
+            };
+            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks).back();
+            const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+            expect(std::none_of(workers.begin(), workers.end(), [&](const auto& worker) {
+                return worker->hasWorkRoute() && rts::core::path::segmentCrossesRect(
+                    fixed(worker->getPosition()),
+                    fixed(sim.world().gridTransform().gridToWorldCenter(worker->nextWorkRouteCell())),
+                    fixed(barracks->getPosition()), barracks->bodyHalfExtents());
+            }), "a new building on a route makes workers plan again");
+        }
+        const auto walks = watchWorkers(sim, 60.0f);
+        const int gained = sim.economy(TeamId::Player).gold - 500;
+        expect(walks.inWater == 0 && walks.inStructures == 0, "workers walk around a new building on their route (" +
+               std::to_string(walks.inWater) + " unit-ticks in the water, " +
+               std::to_string(walks.inStructures) + " inside structures)");
+        expect(gained >= 80, "they keep delivering (" + std::to_string(gained) + ")");
+    }
+
+    // Nobody can walk to the island: the worker goes as far as the shore and stops, and
+    // no worker looking for gold by itself picks it, although it is the closest.
+    void testWorkersLeaveOutOfReachGoldAlone() {
+        SimHarness sim(testMap("sim_worker_river.json"));
+        orderGather(sim, kGoldOnIsland, 1);
+        const auto walks = watchWorkers(sim, 15.0f);
+        const auto lock = sim.world().acquireReadLock();
+        const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+        expect(walks.inWater == 0, "a worker stays out of the moat (" + std::to_string(walks.inWater) + " ticks inside)");
+        const auto stopped = workers.front()->getPosition();
+        expect(workers.front()->getAction() == rts::core::model::ActionType::Idle && stopped.x < 620.0f,
+               "a worker sent to gold out of reach stops at the shore (x " + std::to_string(stopped.x) + ")");
+        const auto pick = rts::core::manager::queries::findClosestAvailableResource(
+            sim.world(), ResourceNode::ResourceType::Gold, *workers.back());
+        expect(pick && pick->getPosition().x == kGoldAcrossRiver.x, "a worker choosing gold picks one it can walk to");
+    }
+
+    // Both drop-offs are the player's. The one across the river is closer to the mine in
+    // a straight line, but not on foot.
+    void testWorkersUseTheDropOffNearestOnFoot() {
+        SimHarness sim(testMap("sim_worker_river.json"));
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                BuildingType::TownHall, rts::core::model::Vector2D { 1408.0f, 1536.0f }, TeamId::Player));
+        }
+        orderGather(sim, kGoldAcrossRiver, 1);
+        const bool delivered = sim.tickUntil([&] {
+            return sim.economy(TeamId::Player).gold >= 520;
+        }, SimHarness::secondsToTicks(40.0f));
+        const auto lock = sim.world().acquireReadLock();
+        const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
+        expect(delivered && worker->getPosition().x > 960.0f,
+               "a worker brings its gold to the town hall on its side of the river (x " +
+               std::to_string(worker->getPosition().x) + ")");
+    }
+
+    void testBuildOrdersNeedAWayThere() {
+        SimHarness sim(testMap("sim_worker_river.json"));
+        rts::core::ecs::EntityId workerId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+        }
+        const int barracks = static_cast<int>(BuildingType::Barracks);
+        const auto finished = [&] {
+            const auto all = sim.buildings(TeamId::Player, BuildingType::Barracks);
+            return std::count_if(all.begin(), all.end(), [](const auto& b) { return b->isComplete(); });
+        };
+        sim.select(workerId);
+        sim.send(command::BuildCommand(barracks, { 352.0f, 1376.0f }));
+        {
+            const auto lock = sim.world().acquireReadLock();
+            expect(sim.buildings(TeamId::Player, BuildingType::Barracks).size() == 1 &&
+                   sim.economy(TeamId::Player).gold == 500,
+                   "a site on the island is refused, and costs nothing");
+        }
+        sim.send(command::BuildCommand(barracks, { 1088.0f, 1024.0f }));
+        const auto walks = watchWorkers(sim, 35.0f);
+        const auto lock = sim.world().acquireReadLock();
+        expect(finished() == 2, "a worker builds a barracks across the river");
+        expect(walks.inWater == 0, "it takes the bridge (" + std::to_string(walks.inWater) + " ticks in the water)");
+    }
+
+    // With 64 px tiles the walls of a Town Hall are farther from its center than workers
+    // reach. They used to bounce off without ever delivering or building anything.
+    void testWorkersOnLargeTiles() {
+        SimHarness sim(testMap("sim_siege_large_tiles.json"));
+        rts::core::ecs::EntityId workerId {};
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+            worker->setPosition({ 512.0f, 736.0f });
+            worker->setTeamId(TeamId::Player);
+            sim.world().addElement(worker);
+            workerId = worker->entityId();
+            sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                BuildingType::TownHall, rts::core::model::Vector2D { 512.0f, 512.0f }, TeamId::Player));
+            sim.world().addElement(std::make_shared<ResourceNode>(
+                rts::core::model::Vector2D { 960.0f, 704.0f }, ResourceNode::ResourceType::Gold, 500));
+            auto economy = sim.world().playerResources(TeamId::Player);
+            economy.gold = 150;
+            sim.world().setPlayerResources(TeamId::Player, economy);
+        }
+        sim.select(workerId);
+        sim.send(command::GatherCommand(rts::core::model::Vector2D { 960.0f, 704.0f }));
+        expect(sim.tickUntil([&] { return sim.economy(TeamId::Player).gold >= 170; },
+                             SimHarness::secondsToTicks(30.0f)),
+               "a worker delivers gold on a map with 64 px tiles");
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 736.0f, 992.0f }));
+        expect(sim.tickUntil([&] {
+            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
+            return !barracks.empty() && barracks.back()->isComplete();
+        }, SimHarness::secondsToTicks(35.0f)), "and builds a barracks there");
+    }
+
+    void testSaveLoadKeepsWorkRoute() {
+        const auto saveDir = tempSaveDir("work_route");
+        SimHarness reference(siegeConfig("sim_worker_river.json", saveDir));
+        SimHarness loaded(siegeConfig("sim_worker_river.json", saveDir));
+        const auto routes = [](SimHarness& sim) {
+            const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+            return std::count_if(workers.begin(), workers.end(), [](const auto& w) { return w->hasWorkRoute(); });
+        };
+        for (auto* sim : { &reference, &loaded }) {
+            orderGather(*sim, kGoldAcrossRiver, 3);
+            expect(sim->tickUntil([&] { return routes(*sim) == 3; }, SimHarness::secondsToTicks(5.0f)),
+                   "three workers take a route over the bridge");
+        }
+        loaded.send(command::SaveGameCommand());
+        loaded.send(command::LoadGameCommand());
+        {
+            const auto lock = loaded.world().acquireReadLock();
+            expect(routes(loaded) == 3, "loading restores the routes of workers");
+        }
+        for (auto* sim : { &reference, &loaded }) {
+            sim->tick(SimHarness::secondsToTicks(30.0f));
+        }
+        expect(loaded.worldHash() == reference.worldHash(),
+               "save/load on a work route continues exactly like an uninterrupted run");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // An idle worker has no destination. Pushed against a wall, it used to get a path
+    // around it to (0, 0), the corner of the map.
+    void testPushedIdleWorkersStay() {
+        SimHarness sim(testMap("sim_worker_river.json"));
+        const rts::core::model::Vector2D beside { 724.0f, 1216.0f };  // the Town Hall's wall is at x 704
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+            workers[0]->setPosition(beside);
+            workers[1]->setPosition({ beside.x + 10.0f, beside.y });
+        }
+        sim.tick(SimHarness::secondsToTicks(8.0f));
+        const auto lock = sim.world().acquireReadLock();
+        const auto workers = sim.units(TeamId::Player, rts::UnitType::Worker);
+        for (std::size_t i = 0; i < 2; ++i) {
+            const auto p = workers[i]->getPosition();
+            expect(workers[i]->getAction() == rts::core::model::ActionType::Idle &&
+                   std::hypot(p.x - beside.x, p.y - beside.y) < 100.0f,
+                   "an idle worker pushed against a wall stays there (" +
+                   std::to_string(p.x) + ", " + std::to_string(p.y) + ")");
+        }
+    }
+
+    // Units do not walk around the dead, and that must not change by loading a save.
+    void testLoadingLeavesNoCorpsesInTheWay() {
+        const auto saveDir = tempSaveDir("corpse");
+        SimHarness sim(siegeConfig("sim_worker_river.json", saveDir));
+        rts::core::path::GridPos cell {};
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
+            cell = sim.world().gridTransform().worldToGrid(worker->getPosition());
+            expect(sim.world().isUnitCellOccupied(cell.x, cell.y), "a live worker occupies its tile");
+            worker->takeDamage(10000.0f, nullptr);
+        }
+        const auto isFree = [&] {
+            const auto lock = sim.world().acquireReadLock();
+            return !sim.world().isUnitCellOccupied(cell.x, cell.y);
+        };
+        sim.tick();
+        expect(isFree(), "a dead worker frees its tile");
+        sim.send(command::SaveGameCommand());
+        sim.send(command::LoadGameCommand());
+        expect(isFree(), "and the tile is still free after loading");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
     }
 
     // Enemies are noticed by the edge of their body. With 64 px tiles the center of a
@@ -1031,6 +1321,15 @@ int main() {
     testFarAttackOrderGoesAroundABuilding();
     testSaveLoadKeepsAttackRoute();
     testAttackMoveNoticesLargeBuilding();
+    testWorkersWalkAroundObstacles();
+    testWorkersAvoidNewBuildingOnRoute();
+    testWorkersLeaveOutOfReachGoldAlone();
+    testWorkersUseTheDropOffNearestOnFoot();
+    testBuildOrdersNeedAWayThere();
+    testWorkersOnLargeTiles();
+    testSaveLoadKeepsWorkRoute();
+    testPushedIdleWorkersStay();
+    testLoadingLeavesNoCorpsesInTheWay();
     testDeterministicReplayOfScenario();
     testSaveLoadRestoresWorldHash();
     testReplayPlaybackMatchesRecording();

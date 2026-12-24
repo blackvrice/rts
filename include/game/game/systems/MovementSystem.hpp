@@ -103,9 +103,9 @@ namespace rts::core::manager {
         static constexpr std::size_t kMaxPathRequestsPerTick { 6 };
         static constexpr float kRepathInterval { 1.0f };
         static constexpr std::size_t kMaxRepathRequestsPerTick { 6 };
-        // Attack routes around terrain are planned one by one as the units are updated,
+        // Routes of attackers and workers are planned one by one as the units are updated,
         // until this many cells were searched; the other units take their turn next tick.
-        static constexpr int kAttackRouteCellsPerTick { 20000 };
+        static constexpr int kRouteCellsPerTick { 20000 };
 
         std::shared_ptr<model::Unit> findUnitHandle(world::GameWorld& world, model::Unit& unit) const;
         void enqueuePathRequest(world::GameWorld& world,

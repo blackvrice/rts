@@ -15,9 +15,6 @@
 #include <core/world/GridTransform.hpp>
 
 namespace {
-    constexpr float kGatherInteractRange = 72.0f;
-    constexpr float kDropOffInteractRange = 82.0f;
-    constexpr float kBuildInteractRange = 88.0f;
     // Fraction of the attack cooldown spent winding up before the hit lands.
     constexpr float kAttackWindupFraction = 0.35f;
     // Attack range at/above which a unit fires a projectile instead of hitting now.
@@ -372,10 +369,10 @@ namespace rts::core::model {
             updateHold(dt);
             break;
         case ActionType::Gather:
-            updateGather(dt);
+            updateGather(dt, nullptr);
             break;
         case ActionType::Build:
-            updateBuild(dt);
+            updateBuild(dt, nullptr);
             break;
         default:
             break;
@@ -578,7 +575,7 @@ namespace rts::core::model {
     sim::Fixed Unit::distanceToBody(const IGameElement& target) const {
         const sim::FixedVec2 position = toFixed(m_position);
         const sim::FixedVec2 nearest = sim::clampToRect(
-            position, toFixed(target.getPosition()), target.attackHalfExtents());
+            position, toFixed(target.getPosition()), target.bodyHalfExtents());
         return (nearest - position).length();
     }
 
@@ -637,7 +634,7 @@ namespace rts::core::model {
             // building then spread along the wall instead of crowding toward one line.
             const sim::FixedVec2 position = toFixed(m_position);
             const sim::FixedVec2 nearest =
-                sim::clampToRect(position, toFixed(targetPos), target->attackHalfExtents());
+                sim::clampToRect(position, toFixed(targetPos), target->bodyHalfExtents());
             // Attack chase stops at weapon range instead of entering the target's body.
             const sim::Fixed step = std::min(
                 sim::Fixed::fromFloat(moveSpeed * dt),
@@ -1121,7 +1118,74 @@ namespace rts::core::model {
         m_finalTargetWorld = m_moveTarget;
     }
 
-    void Unit::updateGather(float dt) {
+    void Unit::updateWork(const float dt, const world::GridTransform& tf) {
+        if (m_action == ActionType::Gather) {
+            updateGather(dt, &tf);
+        } else if (m_action == ActionType::Build) {
+            updateBuild(dt, &tf);
+        }
+    }
+
+    namespace {
+        WorkArea workAreaOf(const IGameElement& target, const float reach) {
+            return { toFixed(target.getPosition()), target.bodyHalfExtents(), sim::Fixed::fromFloat(reach) };
+        }
+    }
+
+    std::optional<WorkArea> Unit::workAhead() const {
+        const IGameElement* target = nullptr;
+        float reach = 0.0f;
+        if (m_action == ActionType::Build) {
+            target = resolveBuilding(buildState().targetSiteId);
+            reach = kBuildReach;
+        } else if (m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToResource) {
+            target = resolveResource(gatherState().targetResourceId);
+            reach = kGatherReach;
+        } else if (isReturningCargo()) {
+            target = resolveBuilding(gatherState().targetDropOffId);
+            reach = kDropOffReach;
+        }
+        return target ? std::optional(workAreaOf(*target, reach)) : std::nullopt;
+    }
+
+    bool Unit::isReturningCargo() const noexcept {
+        return m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToDropOff;
+    }
+
+    bool Unit::hasWorkRoute() const noexcept {
+        return (m_action == ActionType::Gather || m_action == ActionType::Build) && !m_gridPath.empty();
+    }
+
+    void Unit::setWorkRoute(const path::Path& cells) {
+        m_gridPath.assign(cells.begin(), cells.end());
+    }
+
+    void Unit::clearWorkRoute() noexcept {
+        m_gridPath.clear();
+    }
+
+    bool Unit::walkToWork(const IGameElement& target, const float reach, const float dt,
+                          const world::GridTransform* tf) {
+        if (workAreaOf(target, reach).isTouching(toFixed(m_position))) {
+            m_gridPath.clear();
+            return true;
+        }
+        if (tf && !m_gridPath.empty()) {
+            if (walkToward(tf->gridToWorldCenter(m_gridPath.front()), dt)) {
+                m_gridPath.pop_front();
+            }
+            return false;
+        }
+        return moveToward(target.getPosition(), reach, dt);
+    }
+
+    void Unit::endWork() {
+        clearGatherState(true);
+        m_action = ActionType::Idle;
+        m_animationAction = ActionType::Idle;
+    }
+
+    void Unit::updateGather(const float dt, const world::GridTransform* tf) {
         // Redirect phases are handled by GameLogicManager each tick
         if (gatherState().phase == GatherPhase::NeedNewResource ||
             gatherState().phase == GatherPhase::NeedNewDropOff) {
@@ -1136,9 +1200,7 @@ namespace rts::core::model {
             gatherState().phase == GatherPhase::MoveToResource ||
             gatherState().phase == GatherPhase::Gathering;
         if (!canGather() || (needsResource && !resource)) {
-            clearGatherState(true);
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
+            endWork();
             return;
         }
 
@@ -1147,9 +1209,7 @@ namespace rts::core::model {
                 mutableGather().phase = GatherPhase::NeedNewDropOff;
                 mutableGather().targetDropOffId = ecs::InvalidEntityId;
             } else {
-                clearGatherState(true);
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
+                endWork();
             }
             return;
         }
@@ -1157,9 +1217,7 @@ namespace rts::core::model {
         if ((gatherState().phase == GatherPhase::MoveToResource ||
              gatherState().phase == GatherPhase::Gathering) &&
             resource->isDepleted()) {
-            clearGatherState(true);
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
+            endWork();
             return;
         }
 
@@ -1172,7 +1230,7 @@ namespace rts::core::model {
                 }
 
                 m_animationAction = ActionType::Move;
-                if (moveToward(resource->getPosition(), kGatherInteractRange, dt)) {
+                if (walkToWork(*resource, kGatherReach, dt, tf)) {
                     mutableGather().phase = GatherPhase::Gathering;
                     mutableGather().gatherProgressSeconds = 0.0f;
                     m_animationAction = ActionType::Attack;
@@ -1188,9 +1246,7 @@ namespace rts::core::model {
 
                 int gatheredAmount = 0;
                 if (!resource->tryGather(gatheredAmount) || gatheredAmount <= 0) {
-                    clearGatherState(true);
-                    m_action = ActionType::Idle;
-                    m_animationAction = ActionType::Idle;
+                    endWork();
                     return;
                 }
 
@@ -1210,7 +1266,7 @@ namespace rts::core::model {
 
             case GatherPhase::MoveToDropOff:
                 m_animationAction = ActionType::Move;
-                if (moveToward(dropOff->getPosition(), kDropOffInteractRange, dt)) {
+                if (walkToWork(*dropOff, kDropOffReach, dt, tf)) {
                     mutableGather().phase = GatherPhase::DropResource;
                     mutableGather().deliveryReady = true;
                     m_animationAction = ActionType::Idle;
@@ -1222,9 +1278,7 @@ namespace rts::core::model {
                 break;
 
             case GatherPhase::None:
-                clearGatherState(true);
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
+                endWork();
                 break;
         }
     }
@@ -1265,6 +1319,8 @@ namespace rts::core::model {
         if (m_gather) {
             *m_gather = GatherComponent {};
         }
+        // The route led to the job. Callers that start a walk of their own set theirs later.
+        m_gridPath.clear();
         // Every action-transition entry point clears gather state, so cancelling an
         // in-progress build order here keeps the two worker jobs mutually exclusive.
         // buildAt() reassigns the build target after its own clearGatherState() call.
@@ -1316,31 +1372,20 @@ namespace rts::core::model {
         m_finalTargetWorld = m_moveTarget;
     }
 
-    void Unit::updateBuild(float dt) {
+    void Unit::updateBuild(const float dt, const world::GridTransform* tf) {
         auto* site = resolveBuilding(buildState().targetSiteId);
-        if (!canBuild() || !site || site->getAction() == ActionType::Dead) {
-            clearBuildTarget();
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            return;
-        }
-
-        if (site->isComplete()) {
-            clearBuildTarget();
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
+        if (!canBuild() || !site || site->getAction() == ActionType::Dead || site->isComplete()) {
+            endWork();
             return;
         }
 
         m_animationAction = ActionType::Move;
-        if (moveToward(site->getPosition(), kBuildInteractRange, dt)) {
+        if (walkToWork(*site, kBuildReach, dt, tf)) {
             // In range: pour work into the site. Construction completes inside
             // advanceConstruction once accumulated progress reaches build time.
             m_animationAction = ActionType::Attack;
             if (site->advanceConstruction(dt)) {
-                clearBuildTarget();
-                m_action = ActionType::Idle;
-                m_animationAction = ActionType::Idle;
+                endWork();
             }
         }
     }
@@ -1414,7 +1459,8 @@ namespace rts::core::model {
     }
 
     void Unit::redirectToDropOff(Building* newDropOff) {
-        if (!newDropOff || gatherState().phase != GatherPhase::NeedNewDropOff) return;
+        if (!newDropOff || (gatherState().phase != GatherPhase::NeedNewDropOff && !isReturningCargo())) return;
+        clearWorkRoute();
         mutableGather().targetDropOffId = newDropOff->entityId();
         mutableGather().phase = GatherPhase::MoveToDropOff;
         m_moveTarget = newDropOff->getPosition();
