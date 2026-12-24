@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "core/model/Vector2D.hpp"
+#include "core/model/WorkArea.hpp"
 
 namespace rts::core::model {
     class Unit;
@@ -33,16 +34,24 @@ namespace rts::core::manager {
                                                int originX, int originY,
                                                const data::BuildingStaticData& data);
 
-        // Searches rings 5..14 tiles around center for the first placeable
-        // footprint (used by the AI to site buildings near its town hall).
+        // False when water or walls cut the worker off from a site at that position.
+        static bool canReachSite(const world::GameWorld& world,
+                                 const model::Unit& worker,
+                                 const model::Vector2D& site,
+                                 const data::BuildingStaticData& data);
+
+        // Searches rings 5..14 tiles around center for the first placeable footprint the
+        // worker can walk to (used by the AI to site buildings near its town hall).
+        // Prefers one with no terrain between it and the center.
         static std::optional<model::Vector2D> findBuildSiteNear(
             const world::GameWorld& world,
             const model::Vector2D& center,
-            const data::BuildingStaticData& data);
+            const data::BuildingStaticData& data,
+            const model::Unit& worker);
 
-        // Player build order: validates tech, placement and cost, creates the
-        // construction site centered on the clicked tile, pays, and sends the
-        // worker to build it. Clears the worker's queued orders first.
+        // Player build order: validates tech, placement, cost and that the worker can
+        // walk there, creates the construction site centered on the clicked tile, pays,
+        // and sends the worker to build it. Clears the worker's queued orders first.
         static void orderWorkerToBuild(world::GameWorld& world,
                                        ProductionSystem& production,
                                        MovementSystem& movement,

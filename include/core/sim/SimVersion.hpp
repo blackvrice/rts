@@ -37,7 +37,10 @@ namespace rts::core::sim {
     //   v6 (2026-12-24) 공격하러 가는 유닛이 막힌 지형(물 · 벽)을 통과하지 않고 돌아간다.
     //                    밀치기도 막힌 칸으로 밀어 넣지 않는다. 스스로 고르는 적은 걸어서
     //                    480px 안에 닿을 때만 상대한다.
-    inline constexpr std::uint32_t kSimVersion = 6;
+    //   v7 (2026-12-24) 채집 · 반납 · 건설하러 가는 일꾼이 막힌 지형과 건물을 돌아간다.
+    //                    풋프린트 가장자리에 닿아도 일할 수 있다(64px 타일 맵에서는 중심까지의
+    //                    거리로는 닿지 않았다). 걸어서 갈 수 없는 곳에는 짓지 않는다.
+    inline constexpr std::uint32_t kSimVersion = 7;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

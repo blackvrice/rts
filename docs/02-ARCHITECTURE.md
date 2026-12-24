@@ -252,7 +252,7 @@ Unit (셸: EntityId, team, position, hp, action, staticData 참조)
 
 ```text
 IGameElement  tick, position, hp, team, entityId, state   (모두가 갖는 것)
-IDamageable   takeDamage, armorType, attackHitRadius, attackHalfExtents
+IDamageable   takeDamage, armorType, attackHitRadius, bodyHalfExtents
 IMovable      moveTo, stop, holdPosition, patrol
 IAttacker     attack, attackMove, canAttackTarget
 IGatherable   tryGather, resourceType                      (ResourceNode)
@@ -297,6 +297,8 @@ IProducer / IDropOff                                        (Building)
 길찾기는 격자, 충돌은 원으로 하면 "A*는 지나갈 수 있다고 했는데 충돌이 막는" 상황이 생깁니다.
 
 구조물에 중심이 박힌 유닛은 최소 침투 축으로 밀어냅니다. 채집·건설 일꾼은 가장자리 접근이 허용됩니다.
+`PathManager`는 구조물에서 몸 크기만큼 떨어진 길만 주므로, 일꾼의 길은 `WorkRoutePlanner`가 따로 찾습니다.
+길 위의 일꾼은 유닛 분리에서 빠집니다.
 
 ---
 

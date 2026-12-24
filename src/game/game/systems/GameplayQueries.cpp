@@ -8,6 +8,8 @@
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
+#include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace rts::core::manager::queries {
     bool selectionContains(
@@ -53,25 +55,38 @@ namespace rts::core::manager::queries {
         return bestTarget;
     }
 
+    std::vector<std::shared_ptr<model::Building>> dropOffsOf(
+        const world::GameWorld& world, const int teamId) {
+        std::vector<std::shared_ptr<model::Building>> dropOffs;
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building &&
+                building->isDropOff() &&
+                building->getAction() != model::ActionType::Dead &&
+                building->getTeamId() == teamId) {
+                dropOffs.push_back(std::move(building));
+            }
+        }
+        return dropOffs;
+    }
+
+    model::WorkArea dropOffArea(const model::Building& building) {
+        return { walk::toFixed(building.getPosition()), building.bodyHalfExtents(),
+                 sim::Fixed::fromFloat(model::kDropOffReach) };
+    }
+
     std::shared_ptr<model::Building> findClosestDropOffFor(
         const world::GameWorld& world, const model::Unit& worker) {
         std::shared_ptr<model::Building> bestDropOff;
         float bestDistanceSq = std::numeric_limits<float>::max();
 
-        for (const auto& element : world.getElements()) {
-            auto building = std::dynamic_pointer_cast<model::Building>(element);
-            if (!building ||
-                !building->isDropOff() ||
-                building->getAction() == model::ActionType::Dead ||
-                building->getTeamId() != worker.getTeamId()) {
-                continue;
-            }
-
+        for (auto& building : dropOffsOf(world, worker.getTeamId())) {
             const float candidateDistanceSq = distanceSq(
                 building->getPosition(),
                 worker.getPosition()
             );
-            if (candidateDistanceSq < bestDistanceSq) {
+            if (candidateDistanceSq < bestDistanceSq &&
+                WorkRoutePlanner::canReach(world, worker.getPosition(), dropOffArea(*building))) {
                 bestDistanceSq = candidateDistanceSq;
                 bestDropOff = std::move(building);
             }
@@ -84,7 +99,9 @@ namespace rts::core::manager::queries {
         const world::GameWorld& world,
         const model::ResourceNode::ResourceType type,
         const model::Unit& requester) {
-        std::shared_ptr<model::ResourceNode> best;
+        std::vector<std::shared_ptr<model::ResourceNode>> nodes;
+        std::vector<model::WorkArea> areas;
+        std::size_t closest = 0;
         float bestDistSq = std::numeric_limits<float>::max();
 
         for (const auto& element : world.getElements()) {
@@ -95,13 +112,30 @@ namespace rts::core::manager::queries {
             if (node->reservedGathererCount() >= node->maxGatherers()) {
                 continue;
             }
+            const model::WorkArea area { walk::toFixed(node->getPosition()), node->bodyHalfExtents(),
+                                         sim::Fixed::fromFloat(model::kGatherReach) };
+            if (!WorkRoutePlanner::canReach(world, requester.getPosition(), area)) {
+                continue;
+            }
             const float dSq = distanceSq(requester.getPosition(), node->getPosition());
             if (dSq < bestDistSq) {
                 bestDistSq = dSq;
-                best = node;
+                closest = nodes.size();
             }
+            nodes.push_back(std::move(node));
+            areas.push_back(area);
         }
-        return best;
+        if (nodes.empty()) {
+            return nullptr;
+        }
+
+        const WorkRoutePlanner routes(world);
+        if (routes.isClear(requester.getPosition(), areas[closest])) {
+            return nodes[closest];
+        }
+        int cellsLeft = 0;  // rare, and usually over after a short way: no need to spread it out
+        const auto route = routes.plan(requester.getPosition(), areas, cellsLeft);
+        return route && route->target ? nodes[*route->target] : nullptr;
     }
 
     std::shared_ptr<model::Building> findMainBuilding(

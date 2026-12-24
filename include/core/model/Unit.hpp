@@ -13,6 +13,7 @@
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/model/WorkArea.hpp"
 #include "core/model/components/BuildComponent.hpp"
 #include "core/model/components/GatherComponent.hpp"
 #include "core/path/GridTypes.hpp"
@@ -146,6 +147,18 @@ namespace rts::core::model {
         // direct order looks for another target nearby.
         void endAttack();
 
+        // One tick of gathering or building. Follows a work route when the unit has one.
+        void updateWork(float dt, const world::GridTransform& tf);
+        // Where a worker is heading to gather, drop off or build; nullopt when it is not
+        // on its way to any of these.
+        std::optional<WorkArea> workAhead() const;
+        bool isReturningCargo() const noexcept;
+        bool hasWorkRoute() const noexcept;
+        path::GridPos nextWorkRouteCell() const { return m_gridPath.front(); }
+        // Walk `cells` first, then straight on to the job.
+        void setWorkRoute(const path::Path& cells);
+        void clearWorkRoute() noexcept;
+
         // Distance from this unit's center to a building's footprint rectangle, or to
         // another unit's center.
         sim::Fixed distanceToBody(const IGameElement& target) const;
@@ -203,6 +216,7 @@ namespace rts::core::model {
         const Vector2D& attackMoveTarget() const noexcept;
         const Vector2D& patrolDestination() const noexcept;
         ResourceNode::ResourceType targetGatherType() const noexcept;
+        // Brings the cargo to another building, on the way as well as when the old one is gone.
         void redirectToDropOff(Building* newDropOff);
         void attackMoveEngage(IGameElement* target);
         void holdEngage(IGameElement* target);
@@ -291,9 +305,14 @@ namespace rts::core::model {
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
         void updateHold(float dt);
-        void updateGather(float dt);
-        void updateBuild(float dt);
+        // Without a grid transform the unit cannot follow a route and walks straight.
+        void updateGather(float dt, const world::GridTransform* tf);
+        void updateBuild(float dt, const world::GridTransform* tf);
+        // One tick on the way to a job; true once the unit is close enough to do it.
+        bool walkToWork(const IGameElement& target, float reach, float dt, const world::GridTransform* tf);
         bool moveToward(const Vector2D& target, float stopDistance, float dt);
+        // Drops the job, and the unit stands idle.
+        void endWork();
         void clearGatherState(bool releaseReservation);
         void beginAttack(IGameElement* target, bool preserveAttackMove, bool preservePatrol = false);
         void clearAttackMoveOrder();

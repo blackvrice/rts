@@ -171,6 +171,15 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
+        // Workers go back and forth on the same route, so they meet head-on all the time.
+        // On a narrow bridge they would push each other to a standstill. A worker on a
+        // route walks through everybody instead, and other workers do not mind it.
+        if (unit.hasWorkRoute()) {
+            return std::nullopt;
+        }
+        const bool atWork = unit.getAction() == model::ActionType::Gather ||
+                            unit.getAction() == model::ActionType::Build;
+
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
 
@@ -179,7 +188,8 @@ namespace rts::core::manager {
             const auto otherUnit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!otherUnit ||
                 otherUnit.get() == &unit ||
-                otherUnit->getAction() == model::ActionType::Dead) {
+                otherUnit->getAction() == model::ActionType::Dead ||
+                (atWork && otherUnit->hasWorkRoute())) {
                 ++otherOrdinal;
                 continue;
             }
