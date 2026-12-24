@@ -1,6 +1,7 @@
 ﻿#include <cmath>
 #include <iostream>
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -292,10 +293,7 @@ namespace rts::core::model {
         m_moveTarget = target->getPosition();
         m_finalTargetWorld = m_moveTarget;
         // The order is attack, but the sprite should run until the weapon is in range.
-        const float effectiveRange = attackRange + target->attackHitRadius();
-        m_animationAction = distanceSq(m_moveTarget, m_position) <= effectiveRange * effectiveRange
-                                ? ActionType::Attack
-                                : ActionType::Move;
+        m_animationAction = isInWeaponRange(*target) ? ActionType::Attack : ActionType::Move;
         m_gridPath.clear();
     }
 
@@ -340,8 +338,7 @@ namespace rts::core::model {
         if (m_action == ActionType::Dead) return;
         if (!canAttackTarget(target)) return;
 
-        const float effectiveRange = attackRange + target->attackHitRadius();
-        if (distanceSq(target->getPosition(), m_position) > effectiveRange * effectiveRange) {
+        if (!isInWeaponRange(*target)) {
             return;
         }
 
@@ -397,9 +394,7 @@ namespace rts::core::model {
             return;
         }
 
-        const float effectiveRange = attackRange + target->attackHitRadius();
-        const float rangeSq = effectiveRange * effectiveRange;
-        if (distanceSq(target->getPosition(), m_position) > rangeSq) {
+        if (!isInWeaponRange(*target)) {
             // Hold position never chases; targets outside weapon range are released.
             m_attackTargetId = ecs::InvalidEntityId;
             m_animationAction = ActionType::Hold;
@@ -454,29 +449,34 @@ namespace rts::core::model {
             target = m_finalTargetWorld;
         }
 
+        if (!walkToward(target, dt)) {
+            return;
+        }
+        if (!m_gridPath.empty()) {
+            m_gridPath.pop_front();
+            return; // 다음 노드로 계속
+        }
+        m_position = target;
+        finishMove();
+    }
+
+    bool Unit::walkToward(const Vector2D& target, const float dt) {
         // Movement integration runs in fixed-point (Epic 1.4.3) so the step is
         // platform-independent. Position is still stored as float and bridged here;
-        // migrating the stored position, collision push, and ranges to Fixed are
-        // the follow-up increments toward full determinism.
-        const sim::FixedVec2 from {
-            sim::Fixed::fromFloat(m_position.x), sim::Fixed::fromFloat(m_position.y) };
-        const sim::FixedVec2 dest {
-            sim::Fixed::fromFloat(target.x), sim::Fixed::fromFloat(target.y) };
+        // migrating the stored position and collision push to Fixed are the
+        // follow-up increments toward full determinism.
+        const sim::FixedVec2 from = toFixed(m_position);
+        const sim::FixedVec2 dest = toFixed(target);
 
-        constexpr float ARRIVE_EPS = 1.0f; // 타일 중심으로 붙는 오차
-        if ((dest - from).length() <= sim::Fixed::fromFloat(ARRIVE_EPS)) {
-            if (!m_gridPath.empty()) {
-                m_gridPath.pop_front();
-                return; // 다음 노드로 계속
-            }
-            m_position = target;
-            finishMove();
-            return;
+        constexpr sim::Fixed kArriveDistance = sim::Fixed::fromInt(1); // 타일 중심으로 붙는 오차
+        if ((dest - from).length() <= kArriveDistance) {
+            return true;
         }
 
         const sim::Fixed step = sim::Fixed::fromFloat(moveSpeed * dt);
         const sim::FixedVec2 next = sim::stepToward(from, dest, step);
         m_position = { next.x.toFloat(), next.y.toFloat() };
+        return false;
     }
 
     void Unit::finishMove() {
@@ -497,7 +497,11 @@ namespace rts::core::model {
     }
 
     void Unit::trackMoveProgress() {
-        if (m_action != ActionType::Move && m_action != ActionType::Patrol) {
+        const bool traveling = m_action == ActionType::Move || m_action == ActionType::Patrol;
+        // An attacker plays its move animation exactly while the target is out of range.
+        const bool chasingBuilding =
+            m_animationAction == ActionType::Move && attackedBuilding() != nullptr;
+        if (!traveling && !chasingBuilding) {
             resetMoveProgress();
             return;
         }
@@ -518,12 +522,78 @@ namespace rts::core::model {
         }
 
         ++m_blockedTicks;
-        if (m_blockedTicks >= kBlockedArrivalTicks &&
+        if (traveling && m_blockedTicks >= kBlockedArrivalTicks &&
             (position - toFixed(m_finalTargetWorld)).length() <= kBlockedArrivalRadius) {
             finishMove();
         }
     }
 
+    Building* Unit::attackedBuilding() const {
+        return m_action == ActionType::Attack ? resolveBuilding(m_attackTargetId) : nullptr;
+    }
+
+    bool Unit::needsAttackRoute() const {
+        // Half a second without headway: long enough that slowing down behind a
+        // moving neighbour does not count, short enough to look responsive.
+        constexpr int kBlockedChaseTicks = sim::kLogicTickHz / 2;
+        return m_blockedTicks >= kBlockedChaseTicks && attackedBuilding() != nullptr;
+    }
+
+    bool Unit::hasAttackRoute() const noexcept {
+        return m_action == ActionType::Attack && !m_gridPath.empty();
+    }
+
+    void Unit::setAttackRoute(const path::Path& cells, const Vector2D& spot) {
+        // As in setMoveTargetWithPath, the first cell is the one the unit stands on.
+        m_gridPath.assign(cells.empty() ? cells.begin() : std::next(cells.begin()), cells.end());
+        m_moveTarget = spot;
+        m_finalTargetWorld = spot;
+        resetMoveProgress();
+    }
+
+    void Unit::clearAttackRoute() {
+        m_gridPath.clear();
+        resetMoveProgress();
+    }
+
+    sim::Fixed Unit::distanceToBody(const IGameElement& target) const {
+        const sim::FixedVec2 position = toFixed(m_position);
+        const sim::FixedVec2 nearest = sim::clampToRect(
+            position, toFixed(target.getPosition()), target.attackHalfExtents());
+        return (nearest - position).length();
+    }
+
+    sim::Fixed Unit::weaponReach(const IGameElement& target) const {
+        return sim::Fixed::fromFloat(attackRange) + sim::Fixed::fromFloat(target.attackHitRadius());
+    }
+
+    bool Unit::isInWeaponRange(const IGameElement& target) const {
+        return distanceToBody(target) <= weaponReach(target);
+    }
+
+    sim::Fixed Unit::chaseStopDistance(const IGameElement& target) const {
+        // Aim slightly inside weapon range. Stopping exactly on the edge let
+        // rounding leave the unit a hair outside it, frozen for good.
+        constexpr sim::Fixed kChaseInset = sim::Fixed::fromInt(2);
+        return weaponReach(target) - kChaseInset;
+    }
+
+    void Unit::updateAttack(const float dt, const world::GridTransform& tf) {
+        if (hasAttackRoute()) {
+            const IGameElement* target = attackTarget();
+            if (target && target->getAction() != ActionType::Dead && !isInWeaponRange(*target)) {
+                m_animationAction = ActionType::Move;
+                m_attackPhase = AttackPhase::Ready;
+                if (walkToward(tf.gridToWorldCenter(m_gridPath.front()), dt)) {
+                    m_gridPath.pop_front();
+                }
+                return;
+            }
+            m_gridPath.clear();
+        }
+        // Past the last waypoint the ordinary chase covers the straight way in.
+        updateAttack(dt);
+    }
 
     void Unit::updateAttack(float dt) {
         if (m_action != ActionType::Attack)
@@ -535,6 +605,7 @@ namespace rts::core::model {
             // Direct attacks ask the logic layer for a nearby replacement target;
             // attack-move and patrol keep using their existing search/resume flow.
             m_attackRetargetRequested = !m_attackMoveActive && !m_patrolActive;
+            m_gridPath.clear();
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
             return;
@@ -544,37 +615,22 @@ namespace rts::core::model {
         m_moveTarget = targetPos;
         m_finalTargetWorld = targetPos;
 
-        // Range is measured center-to-center, so the target's body radius is added
-        // to our weapon range. Without this a large footprint (buildings) keeps the
-        // attacker "out of range" even while collision-blocked against its wall.
-        const float effectiveRange = attackRange + target->attackHitRadius();
-        const float rangeSq = effectiveRange * effectiveRange;
-        float distSq = distanceSq(targetPos, m_position);
-
-        if (distSq > rangeSq) {
+        if (!isInWeaponRange(*target)) {
             m_animationAction = ActionType::Move;
             // Chasing cancels any wind-up; the swing re-arms once back in range.
             m_attackPhase = AttackPhase::Ready;
-            const float dist = std::sqrt(distSq);
-            if (dist <= 0.0f) {
-                return;
-            }
 
-            const Vector2D dir{(targetPos.x - m_position.x) / dist, (targetPos.y - m_position.y) / dist};
-            float advance = moveSpeed * dt;
-            // Aim slightly inside weapon range. Stopping exactly on the edge let
-            // float rounding leave the unit a hair outside it, frozen for good.
-            constexpr float kChaseInset = 2.0f;
-            const float maxAdvance = dist - (effectiveRange - kChaseInset);
-            if (advance > maxAdvance) {
-                advance = maxAdvance;
-            }
-
-            // Attack chase stops at weapon range instead of entering the target collision radius.
-            if (advance > 0.0f) {
-                m_position.x += dir.x * advance;
-                m_position.y += dir.y * advance;
-            }
+            // Head for the nearest point of the body, not its center: attackers of a
+            // building then spread along the wall instead of crowding toward one line.
+            const sim::FixedVec2 position = toFixed(m_position);
+            const sim::FixedVec2 nearest =
+                sim::clampToRect(position, toFixed(targetPos), target->attackHalfExtents());
+            // Attack chase stops at weapon range instead of entering the target's body.
+            const sim::Fixed step = std::min(
+                sim::Fixed::fromFloat(moveSpeed * dt),
+                distanceToBody(*target) - chaseStopDistance(*target));
+            const sim::FixedVec2 next = sim::stepToward(position, nearest, step);
+            m_position = { next.x.toFloat(), next.y.toFloat() };
             return;
         }
 

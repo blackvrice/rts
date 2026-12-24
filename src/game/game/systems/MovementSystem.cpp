@@ -15,6 +15,7 @@
 #include <core/model/Unit.hpp>
 #include <core/world/GameWorld.hpp>
 
+#include "game/game/systems/AttackRoutePlanner.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 
 namespace {
@@ -661,6 +662,8 @@ namespace rts::core::manager {
                 if (unit->getAction() == model::ActionType::Move ||
                     unit->getAction() == model::ActionType::Patrol) {
                     unit->updateMove(dt, world.gridTransform());
+                } else if (unit->getAction() == model::ActionType::Attack) {
+                    unit->updateAttack(dt, world.gridTransform());
                 } else {
                     unit->tick(dt);
                 }
@@ -680,18 +683,32 @@ namespace rts::core::manager {
                     const auto hit = collision.findMoveBlocker(world, *unit, unit->getPosition());
                     if (hit.has_value() && !(separatedFromUnits && hit->isUnit)) {
                         unit->setPosition(previousPosition);
-                        if (finalTargetBlockedByHit(*unit, collision, *hit)) {
-                            unit->stop();
-                            continue;
-                        }
+                        // The avoidance path would lead to the target's center, which
+                        // is inside the building, and its failure would drop the attack
+                        // order. Attackers of buildings wait for an attack route instead.
+                        if (!unit->attackedBuilding()) {
+                            if (finalTargetBlockedByHit(*unit, collision, *hit)) {
+                                unit->stop();
+                                continue;
+                            }
 
-                        if (!issueAvoidancePath(world, *unit, previousPosition, collision, *hit)) {
-                            unit->stop();
+                            if (!issueAvoidancePath(world, *unit, previousPosition, collision, *hit)) {
+                                unit->stop();
+                            }
                         }
                     }
                 }
 
                 unit->trackMoveProgress();
+                if (unit->needsAttackRoute()) {
+                    if (const auto route = planAttackRoute(
+                            world, *unit, *unit->attackedBuilding(), collision)) {
+                        unit->setAttackRoute(route->cells, route->spot);
+                    } else {
+                        // No room right now; try again after another blocked spell.
+                        unit->clearAttackRoute();
+                    }
+                }
 
                 const auto currentPosition = unit->getPosition();
                 if (currentPosition.x != previousPosition.x ||

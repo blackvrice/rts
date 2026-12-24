@@ -252,7 +252,7 @@ Unit (셸: EntityId, team, position, hp, action, staticData 참조)
 
 ```text
 IGameElement  tick, position, hp, team, entityId, state   (모두가 갖는 것)
-IDamageable   takeDamage, armorType, attackHitRadius
+IDamageable   takeDamage, armorType, attackHitRadius, attackHalfExtents
 IMovable      moveTo, stop, holdPosition, patrol
 IAttacker     attack, attackMove, canAttackTarget
 IGatherable   tryGather, resourceType                      (ResourceNode)

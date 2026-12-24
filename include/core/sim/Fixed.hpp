@@ -105,6 +105,16 @@ namespace rts::core::sim {
         constexpr bool operator==(const FixedVec2&) const noexcept = default;
     };
 
+    // Nearest point to `p` inside an axis-aligned rectangle (`p` itself when it is
+    // already inside). A zero `halfExtents` makes the rectangle a single point.
+    constexpr FixedVec2 clampToRect(FixedVec2 p, FixedVec2 center, FixedVec2 halfExtents) noexcept {
+        const auto clampAxis = [](Fixed v, Fixed lo, Fixed hi) { return v < lo ? lo : (v > hi ? hi : v); };
+        return {
+            clampAxis(p.x, center.x - halfExtents.x, center.x + halfExtents.x),
+            clampAxis(p.y, center.y - halfExtents.y, center.y + halfExtents.y)
+        };
+    }
+
     // Advances `from` toward `to` by at most `maxStep`, snapping to `to` once
     // within reach. The single deterministic movement integrator that movers
     // delegate to (Epic 1.4.3).
@@ -154,6 +164,19 @@ namespace rts::core::sim {
     static_assert(stepToward(FixedVec2 { Fixed::fromInt(0), Fixed::fromInt(0) },
                              FixedVec2 { Fixed::fromInt(3), Fixed::fromInt(4) },
                              Fixed::fromInt(5)) == FixedVec2 { Fixed::fromInt(3), Fixed::fromInt(4) });
+    // Beside a wall only one axis is clamped; past a corner both are; inside, neither.
+    static_assert(clampToRect(FixedVec2 { Fixed::fromInt(50), Fixed::fromInt(4) },
+                              FixedVec2 { Fixed::fromInt(10), Fixed::fromInt(0) },
+                              FixedVec2 { Fixed::fromInt(20), Fixed::fromInt(8) })
+                  == FixedVec2 { Fixed::fromInt(30), Fixed::fromInt(4) });
+    static_assert(clampToRect(FixedVec2 { Fixed::fromInt(-50), Fixed::fromInt(40) },
+                              FixedVec2 { Fixed::fromInt(10), Fixed::fromInt(0) },
+                              FixedVec2 { Fixed::fromInt(20), Fixed::fromInt(8) })
+                  == FixedVec2 { Fixed::fromInt(-10), Fixed::fromInt(8) });
+    static_assert(clampToRect(FixedVec2 { Fixed::fromInt(12), Fixed::fromInt(-3) },
+                              FixedVec2 { Fixed::fromInt(10), Fixed::fromInt(0) },
+                              FixedVec2 { Fixed::fromInt(20), Fixed::fromInt(8) })
+                  == FixedVec2 { Fixed::fromInt(12), Fixed::fromInt(-3) });
     static_assert(worldToGrid(FixedVec2 { Fixed::fromInt(130), Fixed::fromInt(64) }, 64)
                   == path::GridPos { 2, 1 });
     static_assert(gridToWorldCenter(path::GridPos { 2, 1 }, 64)

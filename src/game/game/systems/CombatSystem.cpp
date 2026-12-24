@@ -5,6 +5,7 @@
 
 #include "core/model/IGameElement.hpp"
 #include "core/model/Unit.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
@@ -13,9 +14,40 @@
 namespace rts::core::manager {
     namespace {
         constexpr float kAttackMoveAcquireRadius = 220.0f;
-        // Upper bound on a target's body radius (largest building footprint half-
-        // diagonal) used to widen acquisition queries before per-target edge gating.
-        constexpr float kMaxTargetHitRadius = 200.0f;
+        // Upper bound on the distance from a target's center to its body's edge
+        // (largest building footprint half-diagonal). Queries go by center, so they
+        // are widened by this much before the per-target range check.
+        constexpr float kMaxTargetBodyRadius = 200.0f;
+
+        // Closest attackable enemy whose body starts within `radius`. A building is
+        // noticed by its edge: measured to the center, a unit stopped by the walls of
+        // a large one never got close enough to see it. Candidates are still ranked
+        // by center, so a unit in front of a building stays the closer target.
+        std::shared_ptr<model::IGameElement> findClosestTargetWithin(
+            const world::GameWorld& world, const model::Unit& unit, const float radius) {
+            std::shared_ptr<model::IGameElement> bestTarget;
+            float bestDistanceSq = std::numeric_limits<float>::max();
+            const sim::Fixed noticeDistance = sim::Fixed::fromFloat(radius);
+
+            for (auto candidate : world::queryRadius(
+                     world, unit.getPosition(), radius + kMaxTargetBodyRadius)) {
+                if (!candidate || !unit.canAttackTarget(candidate.get()) ||
+                    unit.distanceToBody(*candidate) > noticeDistance) {
+                    continue;
+                }
+
+                const float candidateDistanceSq = queries::distanceSq(
+                    candidate->getPosition(),
+                    unit.getPosition()
+                );
+                if (candidateDistanceSq < bestDistanceSq) {
+                    bestDistanceSq = candidateDistanceSq;
+                    bestTarget = candidate;
+                }
+            }
+
+            return bestTarget;
+        }
     }
 
     void CombatSystem::update(
@@ -29,28 +61,8 @@ namespace rts::core::manager {
 
     std::shared_ptr<model::IGameElement> CombatSystem::findClosestAcquireTarget(
         const world::GameWorld& world, const model::Unit& unit) {
-        std::shared_ptr<model::IGameElement> bestTarget;
-        float bestDistanceSq = std::numeric_limits<float>::max();
-        const float acquireRadius = std::max(kAttackMoveAcquireRadius, unit.getAttackRange());
-        const float acquireRadiusSq = acquireRadius * acquireRadius;
-
-        for (auto candidate : world::queryRadius(world, unit.getPosition(), acquireRadius)) {
-            if (!candidate || !unit.canAttackTarget(candidate.get())) {
-                continue;
-            }
-
-            const float candidateDistanceSq = queries::distanceSq(
-                candidate->getPosition(),
-                unit.getPosition()
-            );
-            if (candidateDistanceSq <= acquireRadiusSq &&
-                candidateDistanceSq < bestDistanceSq) {
-                bestDistanceSq = candidateDistanceSq;
-                bestTarget = candidate;
-            }
-        }
-
-        return bestTarget;
+        return findClosestTargetWithin(
+            world, unit, std::max(kAttackMoveAcquireRadius, unit.getAttackRange()));
     }
 
     void CombatSystem::handleAttackMoveOrders(world::GameWorld& world, MovementSystem& movement) {
@@ -127,23 +139,21 @@ namespace rts::core::manager {
         const world::GameWorld& world, const model::Unit& unit) {
         std::shared_ptr<model::IGameElement> bestTarget;
         float bestDistanceSq = std::numeric_limits<float>::max();
-        // Range is gated per-candidate (weapon range + that target's body radius),
-        // so the query is widened by the largest footprint reach to still surface a
-        // big building whose center sits just past weapon range.
-        const float queryRadius = unit.getAttackRange() + kMaxTargetHitRadius;
+        // Range is gated per candidate, to the edge of that target's body, so the
+        // query is widened by the largest footprint reach to still surface a big
+        // building whose center sits past weapon range.
+        const float queryRadius = unit.getAttackRange() + kMaxTargetBodyRadius;
 
         for (auto candidate : world::queryRadius(world, unit.getPosition(), queryRadius)) {
             if (!candidate || !unit.canAttackTarget(candidate.get())) {
                 continue;
             }
 
-            const float effectiveRange = unit.getAttackRange() + candidate->attackHitRadius();
             const float candidateDistanceSq = queries::distanceSq(
                 candidate->getPosition(),
                 unit.getPosition()
             );
-            if (candidateDistanceSq <= effectiveRange * effectiveRange &&
-                candidateDistanceSq < bestDistanceSq) {
+            if (candidateDistanceSq < bestDistanceSq && unit.isInWeaponRange(*candidate)) {
                 bestDistanceSq = candidateDistanceSq;
                 bestTarget = candidate;
             }
@@ -169,33 +179,12 @@ namespace rts::core::manager {
 
     std::shared_ptr<model::IGameElement> CombatSystem::findClosestIdleTarget(
         const world::GameWorld& world, const model::Unit& unit) {
-        std::shared_ptr<model::IGameElement> bestTarget;
-        float bestDistanceSq = std::numeric_limits<float>::max();
         // An idle unit watches its full sight radius for enemies to engage, with
         // the shared acquire radius and its own weapon range as lower bounds so a
         // long-range or wide-sighted unit still reaches what it can perceive.
         const float sightWorld = unit.getSightRange() * world.gridTransform().tileSize;
-        const float acquireRadius = std::max(
-            { kAttackMoveAcquireRadius, unit.getAttackRange(), sightWorld });
-        const float acquireRadiusSq = acquireRadius * acquireRadius;
-
-        for (auto candidate : world::queryRadius(world, unit.getPosition(), acquireRadius)) {
-            if (!candidate || !unit.canAttackTarget(candidate.get())) {
-                continue;
-            }
-
-            const float candidateDistanceSq = queries::distanceSq(
-                candidate->getPosition(),
-                unit.getPosition()
-            );
-            if (candidateDistanceSq <= acquireRadiusSq &&
-                candidateDistanceSq < bestDistanceSq) {
-                bestDistanceSq = candidateDistanceSq;
-                bestTarget = candidate;
-            }
-        }
-
-        return bestTarget;
+        return findClosestTargetWithin(
+            world, unit, std::max({ kAttackMoveAcquireRadius, unit.getAttackRange(), sightWorld }));
     }
 
     void CombatSystem::handleIdleAutoAcquire(world::GameWorld& world, const bool enemyAiPassive) {

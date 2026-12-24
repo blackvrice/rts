@@ -244,6 +244,8 @@ v3  2026-12-23  두 개발 갈래 통합 (ADR-0013). worldHash 에 플레이어 
 v4  2026-12-24  유닛이 영원히 멈추던 버그 셋 수정 (집결지 정체, 사거리 경계 추격,
                 건물 옆 생산 위치). worldHash 에 정체 감지 상태
                 (progressAnchor, blockedTicks) 추가
+v5  2026-12-24  사거리 · 교전 감지를 건물 가장자리까지 재고, 건물 앞에서 막힌 공격자가
+                빈자리로 돌아간다. worldHash 에 남은 경로(gridPath) 추가
 ```
 
 ```text
@@ -280,6 +282,8 @@ simVersion   시뮬레이션 규칙이 바뀔 때마다 증가. 엔진 버전과
 - 경로 추종 이동 적분 (Unit::updateMove -> stepToward)
 - 이동 정체 감지 (Unit::trackMoveProgress) — 시간은 정수 틱
 - 집결지 자리 배정 (MovementSystem::issueRally)
+- 공격 사거리 판정과 추격 (Unit::isInWeaponRange, Unit::updateAttack)
+- 건물 공격 우회로 (planAttackRoute) — 비용은 정수, 동점은 칸 번호로 정한다
 ```
 
 ### 아직 float인 것 `[문제 A7]`
@@ -287,8 +291,7 @@ simVersion   시뮬레이션 규칙이 바뀔 때마다 증가. 엔진 버전과
 ```text
 - 위치 저장 자체 (Vector2D가 float)
 - 충돌 push / separation
-- 공격 사거리 판정
-- 추격 판정
+- 교전 대상 고르기 (감지 거리 판정은 Fixed, 가까운 순서는 float)
 - 투사체 이동과 도착 판정
 - 스플래시 거리 계산
 ```
@@ -305,7 +308,7 @@ simVersion   시뮬레이션 규칙이 바뀔 때마다 증가. 엔진 버전과
 
 ```text
 1. Vector2D를 FixedVec2로          ← 가장 크고 나머지의 전제
-2. 사거리·추격 판정
+2. 사거리·추격 판정                ← 완료 (2026-12-24, v5)
 3. 충돌 push / separation
 4. 투사체
 5. 스플래시

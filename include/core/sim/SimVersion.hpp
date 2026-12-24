@@ -31,7 +31,10 @@ namespace rts::core::sim {
     //   v4 (2026-12-24) 유닛이 영원히 멈추던 버그 셋을 고쳤다: 집결지 정체, 사거리 경계에서
     //                    굳는 추격, 건물 옆에 끼는 생산 위치. worldHash 에 정체 감지 상태
     //                    (progressAnchor, blockedTicks)가 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 4;
+    //   v5 (2026-12-24) 사거리와 교전 감지를 건물 중심이 아니라 풋프린트 가장자리까지 잰다.
+    //                    건물을 치러 가다 막힌 유닛이 빈자리로 돌아간다. worldHash 에
+    //                    남은 경로(gridPath)가 들어간다.
+    inline constexpr std::uint32_t kSimVersion = 5;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

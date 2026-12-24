@@ -121,14 +121,16 @@ namespace rts::core::world {
                 spawnProjectile(origin, target, damage, weapon, team, splash, texturePath);
             });
 
-        // Buildings are blocked at their footprint rectangle, so attackers need
-        // the footprint half-diagonal added to their range to hit from any edge.
+        // Attack range against a building is measured to the same footprint
+        // rectangle that blocks movement, so every wall and corner counts alike.
         if (const auto building = std::dynamic_pointer_cast<model::Building>(gameElement)) {
             const auto& d = data::DataRegistry::global().building(building->buildingType());
             const float tile = m_gridTransform.tileSize > 0.f ? m_gridTransform.tileSize : 32.f;
-            const float hx = static_cast<float>(d.footprintWidth) * tile * 0.5f;
-            const float hy = static_cast<float>(d.footprintHeight) * tile * 0.5f;
-            building->setAttackHitRadius(std::sqrt(hx * hx + hy * hy));
+            const sim::Fixed halfTile = sim::Fixed::fromFloat(tile) / sim::Fixed::fromInt(2);
+            building->setAttackHalfExtents({
+                halfTile * sim::Fixed::fromInt(d.footprintWidth),
+                halfTile * sim::Fixed::fromInt(d.footprintHeight)
+            });
         }
     }
 
@@ -485,6 +487,11 @@ namespace rts::core::world {
                 mixSigned(state.progressAnchor.x.raw());
                 mixSigned(state.progressAnchor.y.raw());
                 mixSigned(state.blockedTicks);
+                mix(static_cast<std::uint64_t>(state.gridPath.size()));
+                for (const auto& cell : state.gridPath) {
+                    mixSigned(cell.x);
+                    mixSigned(cell.y);
+                }
             } else if (building) {
                 const auto state = building->runtimeState();
                 mixTypeId(building->typeId());
