@@ -1,13 +1,16 @@
 #include "game/game/systems/CombatSystem.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 
 #include "core/model/IGameElement.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
+#include "core/sim/SimClock.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/AttackRoutePlanner.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 
@@ -23,10 +26,16 @@ namespace rts::core::manager {
         // noticed by its edge: measured to the center, a unit stopped by the walls of
         // a large one never got close enough to see it. Candidates are still ranked
         // by center, so a unit in front of a building stays the closer target.
+        //
+        // An enemy behind water or a wall comes after every enemy the unit can walk
+        // straight up to, and only counts when the way around is short.
         std::shared_ptr<model::IGameElement> findClosestTargetWithin(
-            const world::GameWorld& world, const model::Unit& unit, const float radius) {
+            const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision,
+            const float radius) {
             std::shared_ptr<model::IGameElement> bestTarget;
+            std::shared_ptr<model::IGameElement> bestBehindTerrain;
             float bestDistanceSq = std::numeric_limits<float>::max();
+            float bestBehindTerrainSq = std::numeric_limits<float>::max();
             const sim::Fixed noticeDistance = sim::Fixed::fromFloat(radius);
 
             for (auto candidate : world::queryRadius(
@@ -40,32 +49,51 @@ namespace rts::core::manager {
                     candidate->getPosition(),
                     unit.getPosition()
                 );
-                if (candidateDistanceSq < bestDistanceSq) {
+                if (candidateDistanceSq >= bestDistanceSq) {
+                    continue;
+                }
+                if (!chaseCrossesTerrain(world, unit, *candidate)) {
                     bestDistanceSq = candidateDistanceSq;
                     bestTarget = candidate;
+                } else if (candidateDistanceSq < bestBehindTerrainSq) {
+                    bestBehindTerrainSq = candidateDistanceSq;
+                    bestBehindTerrain = candidate;
                 }
             }
+            if (bestTarget || !bestBehindTerrain) {
+                return bestTarget;
+            }
 
-            return bestTarget;
+            // Looking for the way around is a path search, so units take turns.
+            constexpr std::uint64_t kLookIntervalTicks = sim::kLogicTickHz / 2;
+            const bool looksNow =
+                (world.currentTick() + unit.entityId().index) % kLookIntervalTicks == 0;
+            int ignored = 0;  // a short walk is a small search
+            return looksNow && planAttackRoute(
+                       world, unit, *bestBehindTerrain, collision, kMaxUnorderedWalk, ignored)
+                       ? bestBehindTerrain
+                       : nullptr;
         }
     }
 
     void CombatSystem::update(
-        world::GameWorld& world, MovementSystem& movement, const bool enemyAiPassive) const {
-        handleAttackRetargets(world);
-        handleAttackMoveOrders(world, movement);
-        handlePatrolOrders(world, movement);
+        world::GameWorld& world, MovementSystem& movement, const CollisionSystem& collision,
+        const bool enemyAiPassive) const {
+        handleAttackRetargets(world, collision);
+        handleAttackMoveOrders(world, movement, collision);
+        handlePatrolOrders(world, movement, collision);
         handleHoldPositionOrders(world);
-        handleIdleAutoAcquire(world, enemyAiPassive);
+        handleIdleAutoAcquire(world, collision, enemyAiPassive);
     }
 
     std::shared_ptr<model::IGameElement> CombatSystem::findClosestAcquireTarget(
-        const world::GameWorld& world, const model::Unit& unit) {
+        const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
         return findClosestTargetWithin(
-            world, unit, std::max(kAttackMoveAcquireRadius, unit.getAttackRange()));
+            world, unit, collision, std::max(kAttackMoveAcquireRadius, unit.getAttackRange()));
     }
 
-    void CombatSystem::handleAttackMoveOrders(world::GameWorld& world, MovementSystem& movement) {
+    void CombatSystem::handleAttackMoveOrders(
+        world::GameWorld& world, MovementSystem& movement, const CollisionSystem& collision) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!unit ||
@@ -75,7 +103,7 @@ namespace rts::core::manager {
             }
 
             if (unit->isAttackMoveSearching()) {
-                if (auto target = findClosestAcquireTarget(world, *unit)) {
+                if (auto target = findClosestAcquireTarget(world, *unit, collision)) {
                     unit->attackMoveEngage(target.get());
                     continue;
                 }
@@ -89,7 +117,8 @@ namespace rts::core::manager {
         }
     }
 
-    void CombatSystem::handleAttackRetargets(world::GameWorld& world) {
+    void CombatSystem::handleAttackRetargets(
+        world::GameWorld& world, const CollisionSystem& collision) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!unit ||
@@ -105,7 +134,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            if (auto target = findClosestAcquireTarget(world, *unit)) {
+            if (auto target = findClosestAcquireTarget(world, *unit, collision)) {
                 unit->attack(target.get());
             } else {
                 unit->clearAttackRetarget();
@@ -113,7 +142,8 @@ namespace rts::core::manager {
         }
     }
 
-    void CombatSystem::handlePatrolOrders(world::GameWorld& world, MovementSystem& movement) {
+    void CombatSystem::handlePatrolOrders(
+        world::GameWorld& world, MovementSystem& movement, const CollisionSystem& collision) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!unit ||
@@ -123,7 +153,7 @@ namespace rts::core::manager {
             }
 
             if (unit->isPatrolSearching()) {
-                if (auto target = findClosestAcquireTarget(world, *unit)) {
+                if (auto target = findClosestAcquireTarget(world, *unit, collision)) {
                     unit->patrolEngage(target.get());
                     continue;
                 }
@@ -178,16 +208,18 @@ namespace rts::core::manager {
     }
 
     std::shared_ptr<model::IGameElement> CombatSystem::findClosestIdleTarget(
-        const world::GameWorld& world, const model::Unit& unit) {
+        const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
         // An idle unit watches its full sight radius for enemies to engage, with
         // the shared acquire radius and its own weapon range as lower bounds so a
         // long-range or wide-sighted unit still reaches what it can perceive.
         const float sightWorld = unit.getSightRange() * world.gridTransform().tileSize;
         return findClosestTargetWithin(
-            world, unit, std::max({ kAttackMoveAcquireRadius, unit.getAttackRange(), sightWorld }));
+            world, unit, collision,
+            std::max({ kAttackMoveAcquireRadius, unit.getAttackRange(), sightWorld }));
     }
 
-    void CombatSystem::handleIdleAutoAcquire(world::GameWorld& world, const bool enemyAiPassive) {
+    void CombatSystem::handleIdleAutoAcquire(
+        world::GameWorld& world, const CollisionSystem& collision, const bool enemyAiPassive) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             // Only genuinely idle, combat-capable units acquire on their own.
@@ -211,7 +243,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            if (auto target = findClosestIdleTarget(world, *unit)) {
+            if (auto target = findClosestIdleTarget(world, *unit, collision)) {
                 unit->attack(target.get());
             }
         }

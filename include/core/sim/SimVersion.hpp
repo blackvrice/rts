@@ -34,7 +34,10 @@ namespace rts::core::sim {
     //   v5 (2026-12-24) 사거리와 교전 감지를 건물 중심이 아니라 풋프린트 가장자리까지 잰다.
     //                    건물을 치러 가다 막힌 유닛이 빈자리로 돌아간다. worldHash 에
     //                    남은 경로(gridPath)가 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 5;
+    //   v6 (2026-12-24) 공격하러 가는 유닛이 막힌 지형(물 · 벽)을 통과하지 않고 돌아간다.
+    //                    밀치기도 막힌 칸으로 밀어 넣지 않는다. 스스로 고르는 적은 걸어서
+    //                    480px 안에 닿을 때만 상대한다.
+    inline constexpr std::uint32_t kSimVersion = 6;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

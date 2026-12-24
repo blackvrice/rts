@@ -101,6 +101,17 @@ namespace {
 }
 
 namespace rts::core::manager {
+    bool CollisionSystem::entersBlockedTerrain(
+        const world::GameWorld& world,
+        const model::Vector2D& from,
+        const model::Vector2D& to) {
+        const auto isBlocked = [&world](const model::Vector2D& p) {
+            const auto cell = world.gridTransform().worldToGrid(p);
+            return world.isTileBlocked(cell.x, cell.y);
+        };
+        return isBlocked(to) && !isBlocked(from);
+    }
+
     bool CollisionSystem::canMoveUnitTo(
         const world::GameWorld& world,
         const model::Unit& unit,
@@ -218,7 +229,8 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
-        if (outsideWorldBounds(world, pos)) {
+        if (outsideWorldBounds(world, pos) ||
+            entersBlockedTerrain(world, unit.getPosition(), pos)) {
             return false;
         }
 

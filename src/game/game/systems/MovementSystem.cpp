@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -13,6 +14,7 @@
 #include <core/manager/PathManager.hpp>
 #include <core/model/IGameElement.hpp>
 #include <core/model/Unit.hpp>
+#include <core/sim/SimClock.hpp>
 #include <core/world/GameWorld.hpp>
 
 #include "game/game/systems/AttackRoutePlanner.hpp"
@@ -443,6 +445,18 @@ namespace {
         return true;
     }
 
+    // Where a push leads. Against water or a wall the unit slides along: pinned to the
+    // spot, it would block everyone behind it at a corner of the terrain.
+    Vector2D alongTerrain(const GameWorld& world, const Vector2D& from, const Vector2D& push) {
+        const Vector2D pushed = from + push;
+        if (!CollisionSystem::entersBlockedTerrain(world, from, pushed)) {
+            return pushed;
+        }
+        const Vector2D sideways { pushed.x, from.y };
+        return CollisionSystem::entersBlockedTerrain(world, from, sideways)
+                   ? Vector2D { from.x, pushed.y } : sideways;
+    }
+
     bool applyUnitSeparation(
         const GameWorld& world,
         Unit& unit,
@@ -460,7 +474,7 @@ namespace {
 
         const auto push = collision.localAvoidancePush(world, unit, unit.getPosition());
         if (push) {
-            const auto pushedPosition = unit.getPosition() + *push;
+            const auto pushedPosition = alongTerrain(world, unit.getPosition(), *push);
             // Unit-unit overlaps resolve over several ticks; requiring one push to
             // fully clear the collision would keep fully stacked units permanently stuck.
             if (collision.canApplyUnitSeparationTo(world, unit, pushedPosition)) {
@@ -470,6 +484,87 @@ namespace {
         }
 
         return moved;
+    }
+
+    std::optional<rts::core::manager::AttackRoute> findAttackRoute(
+        const GameWorld& world,
+        const Unit& unit,
+        const rts::core::model::IGameElement& target,
+        const CollisionSystem& collision,
+        int& cellsLeft) {
+        // Only a direct order is worth a long way around.
+        const bool ordered = !unit.isAttackMoveActive() && !unit.isPatrolActive();
+        return rts::core::manager::planAttackRoute(
+            world, unit, target, collision,
+            ordered ? std::nullopt : std::optional(rts::core::manager::kMaxUnorderedWalk),
+            cellsLeft);
+    }
+
+    // An attacker got stuck: behind the others hitting the same building, or in a jam
+    // on its route.
+    void rerouteStuckAttacker(
+        const GameWorld& world,
+        Unit& unit,
+        const CollisionSystem& collision,
+        int& cellsLeft) {
+        const auto* target = unit.attackTarget();
+        const auto route =
+            target ? findAttackRoute(world, unit, *target, collision, cellsLeft) : std::nullopt;
+        if (!route) {
+            unit.clearAttackRoute();  // no room right now; try again after another blocked spell
+            return;
+        }
+        // No way leads to the target, and the others took the room closest to it.
+        if (!route->inReach) {
+            unit.endAttack();
+            return;
+        }
+        unit.setAttackRoute(route->cells, route->spot);
+    }
+
+    // Attackers chase in a straight line. This puts one on a route when the line leads
+    // through water or a wall, and takes it off again once the line is clear. Returns
+    // false when the unit has to wait a tick for its turn to plan.
+    bool steerChase(
+        const GameWorld& world,
+        Unit& unit,
+        const CollisionSystem& collision,
+        int& cellsLeft) {
+        const auto* target = unit.attackTarget();
+        if (!target || target->getAction() == rts::core::model::ActionType::Dead ||
+            unit.isInWeaponRange(*target)) {
+            return true;
+        }
+
+        const bool onRoute = unit.hasAttackRoute();
+        if (!onRoute) {
+            if (!rts::core::manager::chaseCrossesTerrain(world, unit, *target)) {
+                return true;
+            }
+        } else {
+            if (unit.attackedBuilding()) {
+                return true;  // it stays where the route leads
+            }
+            if (rts::core::manager::isChaseClear(world, unit, *target)) {
+                unit.clearAttackRoute();
+                return true;
+            }
+            constexpr std::uint64_t kReplanIntervalTicks = rts::core::sim::kLogicTickHz / 2;
+            if (!unit.isAttackRouteOutdated() ||
+                (world.currentTick() + unit.entityId().index) % kReplanIntervalTicks != 0) {
+                return true;
+            }
+        }
+
+        if (cellsLeft <= 0) {
+            return onRoute;
+        }
+        if (const auto route = findAttackRoute(world, unit, *target, collision, cellsLeft)) {
+            unit.setAttackRoute(route->cells, route->spot);
+        } else {
+            unit.endAttack();  // out of reach, and as close as it gets
+        }
+        return true;
     }
 
     const char* pathFailureReason(
@@ -655,6 +750,7 @@ namespace rts::core::manager {
         processPathBatch(world);
 
         bool worldCollisionChanged = false;
+        int routeCellsLeft = kAttackRouteCellsPerTick;
         for (const auto& element : world.getElements()) {
             if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 const auto previousPosition = unit->getPosition();
@@ -663,7 +759,9 @@ namespace rts::core::manager {
                     unit->getAction() == model::ActionType::Patrol) {
                     unit->updateMove(dt, world.gridTransform());
                 } else if (unit->getAction() == model::ActionType::Attack) {
-                    unit->updateAttack(dt, world.gridTransform());
+                    if (steerChase(world, *unit, collision, routeCellsLeft)) {
+                        unit->updateAttack(dt, world.gridTransform());
+                    }
                 } else {
                     unit->tick(dt);
                 }
@@ -677,16 +775,23 @@ namespace rts::core::manager {
                 // footprint edge (bounded by their interact range), so they are exempt
                 // from the revert that would otherwise stop them short of the building.
                 const auto act = unit->getAction();
-                if (act != model::ActionType::Dead &&
-                    act != model::ActionType::Gather &&
-                    act != model::ActionType::Build) {
+                const bool obeysCollision = act != model::ActionType::Dead &&
+                                            act != model::ActionType::Gather &&
+                                            act != model::ActionType::Build;
+                if (obeysCollision &&
+                    CollisionSystem::entersBlockedTerrain(world, previousPosition, unit->getPosition())) {
+                    // Pushed off its path, the unit would cut a corner. It gets a new path
+                    // from where it stands: attackers when stuck, others periodically.
+                    unit->setPosition(previousPosition);
+                } else if (obeysCollision) {
                     const auto hit = collision.findMoveBlocker(world, *unit, unit->getPosition());
                     if (hit.has_value() && !(separatedFromUnits && hit->isUnit)) {
                         unit->setPosition(previousPosition);
                         // The avoidance path would lead to the target's center, which
                         // is inside the building, and its failure would drop the attack
-                        // order. Attackers of buildings wait for an attack route instead.
-                        if (!unit->attackedBuilding()) {
+                        // order. Attackers of buildings wait for an attack route instead,
+                        // and those on one wait for a new one.
+                        if (!unit->attackedBuilding() && !unit->hasAttackRoute()) {
                             if (finalTargetBlockedByHit(*unit, collision, *hit)) {
                                 unit->stop();
                                 continue;
@@ -700,14 +805,8 @@ namespace rts::core::manager {
                 }
 
                 unit->trackMoveProgress();
-                if (unit->needsAttackRoute()) {
-                    if (const auto route = planAttackRoute(
-                            world, *unit, *unit->attackedBuilding(), collision)) {
-                        unit->setAttackRoute(route->cells, route->spot);
-                    } else {
-                        // No room right now; try again after another blocked spell.
-                        unit->clearAttackRoute();
-                    }
+                if (unit->needsAttackRoute() && routeCellsLeft > 0) {
+                    rerouteStuckAttacker(world, *unit, collision, routeCellsLeft);
                 }
 
                 const auto currentPosition = unit->getPosition();

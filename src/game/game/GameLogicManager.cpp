@@ -257,7 +257,7 @@ namespace rts::core::manager {
         m_movement.update(m_world, dt, m_collision);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
-        m_combat.update(m_world, m_movement, m_config.enemyAiPassive);
+        m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);
         m_orders.handleQueuedOrders(m_world);
         m_economy.applyReadyResourceDeliveries(m_world);
         m_economy.handleGatherRedirects(m_world);

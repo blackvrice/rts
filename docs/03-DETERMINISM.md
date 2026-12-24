@@ -246,6 +246,8 @@ v4  2026-12-24  유닛이 영원히 멈추던 버그 셋 수정 (집결지 정�
                 (progressAnchor, blockedTicks) 추가
 v5  2026-12-24  사거리 · 교전 감지를 건물 가장자리까지 재고, 건물 앞에서 막힌 공격자가
                 빈자리로 돌아간다. worldHash 에 남은 경로(gridPath) 추가
+v6  2026-12-24  공격하러 가는 유닛이 막힌 지형을 통과하지 않고 돌아간다. 스스로 고르는
+                적은 걸어서 480px 안에 닿을 때만 상대한다. worldHash 구성은 그대로
 ```
 
 ```text
@@ -283,7 +285,8 @@ simVersion   시뮬레이션 규칙이 바뀔 때마다 증가. 엔진 버전과
 - 이동 정체 감지 (Unit::trackMoveProgress) — 시간은 정수 틱
 - 집결지 자리 배정 (MovementSystem::issueRally)
 - 공격 사거리 판정과 추격 (Unit::isInWeaponRange, Unit::updateAttack)
-- 건물 공격 우회로 (planAttackRoute) — 비용은 정수, 동점은 칸 번호로 정한다
+- 공격 우회로 (planAttackRoute) — 비용은 정수, 동점은 칸 번호로 정한다
+- 추격 직선이 막힌 칸을 지나는지 (path::anyTileOnLine) — 정수 격자 순회
 ```
 
 ### 아직 float인 것 `[문제 A7]`

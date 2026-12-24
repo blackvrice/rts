@@ -4,9 +4,10 @@
 
 #include "core/model/Vector2D.hpp"
 #include "core/path/GridTypes.hpp"
+#include "core/sim/Fixed.hpp"
 
 namespace rts::core::model {
-    class Building;
+    class IGameElement;
     class Unit;
 }
 
@@ -17,19 +18,43 @@ namespace rts::core::world {
 namespace rts::core::manager {
     class CollisionSystem;
 
+    // How far a unit walks around terrain for an enemy it picked by itself
+    // (attack-move, patrol, idle), in world units. Only a direct order is worth more:
+    // otherwise an enemy across a river pulls an army off its way.
+    inline constexpr sim::Fixed kMaxUnorderedWalk = sim::Fixed::fromInt(480);
+
+    // The straight walk into weapon range leads through blocked terrain. Always false
+    // for a unit that is itself inside blocked terrain: straight on is its way out.
+    bool chaseCrossesTerrain(
+        const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target);
+    // The straight walk into weapon range keeps clear of terrain and of structures.
+    bool isChaseClear(
+        const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target);
+
     struct AttackRoute {
         path::Path cells;         // starts at the unit's own cell, like PathManager paths
-        model::Vector2D spot {};  // where the unit will stand and fight
+        model::Vector2D spot {};  // where the walk ends
+        bool inReach { true };    // the weapon reaches the target from there
     };
 
-    // Finds the nearest free spot (by walking distance) from which the unit's
-    // weapon reaches the building, and the way there around the units already
-    // fighting. PathManager cannot do this: it sees a standing unit as one tile,
-    // while collision blocks its whole body, so its paths run into the crowd.
-    // Returns nullopt when every spot is taken or walled off.
+    // The way on foot to a place from which the unit's weapon reaches the target.
+    //
+    // Next to a building this is the nearest free spot, around the units already
+    // fighting. PathManager cannot do that: it sees a standing unit as one tile, while
+    // collision blocks its whole body, so its paths run into the crowd. nullopt means
+    // that every spot is taken or walled off.
+    //
+    // Farther away, behind terrain, or for a target that is a unit, it is the shortest
+    // walk around terrain and structures. A target that cannot be reached is approached
+    // as closely as possible; nullopt means that the unit is already there. With
+    // `maxWalk` only a complete way of at most that length counts. This search can cover
+    // the whole map; `cellsLeft` goes down by its size, for callers that spread such
+    // searches over several ticks.
     std::optional<AttackRoute> planAttackRoute(
         const world::GameWorld& world,
         const model::Unit& unit,
-        const model::Building& target,
-        const CollisionSystem& collision);
+        const model::IGameElement& target,
+        const CollisionSystem& collision,
+        std::optional<sim::Fixed> maxWalk,
+        int& cellsLeft);
 }
