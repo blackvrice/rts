@@ -57,14 +57,15 @@ namespace rts::core::manager {
                 opt.preventDiagonalCornerCutting,
                 opt.useTerrainCost
             };
-            if (m_cacheEnabled) {
+            const bool useCache = m_cacheEnabled && !opt.avoid;
+            if (useCache) {
                 std::lock_guard<std::mutex> lock(m_cacheMutex);
                 auto it = m_cache.find(key);
                 if (it != m_cache.end()) return it->second;
             }
 
             auto result = aStar(grid, start, goal, opt);
-            if (result && m_cacheEnabled) {
+            if (result && useCache) {
                 std::lock_guard<std::mutex> lock(m_cacheMutex);
                 m_cache.emplace(key, *result);
             }
@@ -221,6 +222,9 @@ namespace rts::core::manager {
                     scratch.askedStamp[index] = stamp;
                     scratch.enterCost[index] = isBlocked(grid, p, opt) ? 0.0f
                         : opt.useTerrainCost ? std::max(1.0f, grid.moveCost(p)) : 1.0f;
+                    if (scratch.enterCost[index] != 0.0f && opt.avoid && (*opt.avoid)[index]) {
+                        scratch.enterCost[index] += static_cast<float>(opt.avoidCost);
+                    }
                 }
                 return scratch.enterCost[index];
             };

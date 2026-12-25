@@ -40,9 +40,8 @@ namespace rts::core::manager {
     // The way on foot to a place from which the unit's weapon reaches the target.
     //
     // Next to a building this is the nearest free spot, around the units already
-    // fighting. PathManager cannot do that: it sees a standing unit as one tile, while
-    // collision blocks its whole body, so its paths run into the crowd. nullopt means
-    // that every spot is taken or walled off.
+    // fighting. PathManager cannot do that: it leads to one given cell, and through the
+    // crowd if there is no other way. nullopt means that every spot is taken or walled off.
     //
     // Farther away, behind terrain, or for a target that is a unit, it is the shortest
     // walk around terrain and structures. A target that cannot be reached is approached
