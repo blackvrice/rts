@@ -94,7 +94,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은

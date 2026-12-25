@@ -191,6 +191,7 @@ add_executable(RTS
         include/game/game/systems/MatchSnapshot.hpp
         src/game/game/systems/MatchSnapshot.cpp
         include/game/game/GameUIManager.hpp
+        include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
         include/game/login/LoginScene.hpp
@@ -235,6 +236,7 @@ add_executable(RTS
         src/game/lobby/LobbyLogicManager.cpp
         src/game/lobby/LobbyUIManager.cpp
         src/game/game/GameUIManager.cpp
+        src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
         src/game/game/GameLogicManager.cpp
@@ -364,6 +366,7 @@ if(BUILD_TESTING)
                 src/core/world/GameWorldGridQuery.cpp
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
+                src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
                 src/game/game/GameLogicManager.cpp

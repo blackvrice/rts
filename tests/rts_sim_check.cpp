@@ -551,7 +551,8 @@ int validateData(const std::string& dir) {
 
     std::vector<std::string> keys {
         "menu.title", "menu.volume", "menu.surrender_question",
-        "pause.title", "pause.hint", "result.hint", "result.replay_hint"
+        "pause.title", "pause.hint", "result.hint", "result.replay_hint",
+        "alert.unit", "alert.building"
     };
     using rts::core::manager::GameMenu;
     for (int c = 0; c <= static_cast<int>(GameMenu::Choice::Back); ++c) {

@@ -12,6 +12,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -585,6 +586,90 @@ namespace {
         expect(appData.replays().empty(), "a match that went on from a save leaves no replay");
         std::error_code ec;
         std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // Every hit on a unit or building is told with its owner and place, the deadly one too.
+    // Gathering takes from a resource, but nobody is attacked by that.
+    void testAttacksNameTheirVictim() {
+        struct Seen { int units { 0 }; int buildings { 0 }; bool atVictim { true }; };
+        const auto run = [](SimHarness& sim, const int ticks, const std::function<bool()>& until) {
+            std::map<int, Seen> seen;
+            std::uint64_t last = 0;
+            if (const auto& before = rts::core::world::attackEvents(sim.world()); !before.empty()) {
+                last = before.back().serial;
+            }
+            for (int i = 0; i < ticks && !until(); ++i) {
+                sim.tick();
+                const auto lock = sim.world().acquireReadLock();
+                for (const auto& event : rts::core::world::attackEvents(sim.world())) {
+                    if (event.serial <= last) continue;
+                    last = event.serial;
+                    auto& of = seen[event.playerId];
+                    ++(event.building ? of.buildings : of.units);
+                    // Not through the harness, which leaves out those that this hit killed.
+                    of.atVictim = of.atVictim &&
+                        std::ranges::any_of(sim.world().getElements(), [&](const auto& element) {
+                            const auto victim = std::dynamic_pointer_cast<rts::core::model::IGameElement>(element);
+                            return victim && victim->getTeamId() == event.playerId &&
+                                   victim->getPosition() == event.position &&
+                                   event.building == (dynamic_cast<const rts::core::model::Building*>(victim.get()) != nullptr);
+                        });
+                }
+            }
+            return seen;
+        };
+
+        SimHarness combat(testMap("sim_combat.json"));
+        startCombat(combat);
+        const auto enemyWarriorDead = [&] {
+            const auto lock = combat.world().acquireReadLock();
+            return combat.units(TeamId::Enemy, rts::UnitType::Warrior).empty();
+        };
+        float health = 0.0f;
+        {
+            const auto lock = combat.world().acquireReadLock();
+            health = combat.units(TeamId::Enemy, rts::UnitType::Warrior).front()->getHp();
+        }
+        const auto fight = run(combat, 900, enemyWarriorDead);
+        const auto enemy = fight.contains(TeamId::Enemy) ? fight.at(TeamId::Enemy) : Seen {};
+        expect(enemy.units > 0 && enemy.atVictim, "hits on the enemy warrior are told where it stands");
+        expect(health > 0.0f && enemyWarriorDead(), "the enemy warrior falls");
+
+        combat.send(command::AttackMoveCommand(-1, { 1400.0f, 1400.0f }));
+        const auto siege = run(combat, 900, [&] {
+            const auto lock = combat.world().acquireReadLock();
+            const auto halls = combat.buildings(TeamId::Enemy, BuildingType::TownHall);
+            return halls.empty() || halls.front()->getHp() < halls.front()->getMaxHp() * 0.9f;
+        });
+        expect(siege.contains(TeamId::Enemy) && siege.at(TeamId::Enemy).buildings > 0 &&
+               siege.at(TeamId::Enemy).atVictim, "hits on the enemy hall are told as a building's");
+
+        // One hit that kills at once.
+        SimHarness single(testMap("sim_combat.json"));
+        single.tick();
+        {
+            const auto lock = single.world().acquireWriteLock();
+            single.units(TeamId::Player, rts::UnitType::Archer).front()->takeDamage(10000.0f, nullptr);
+        }
+        const auto deadly = run(single, 1, [] { return false; });
+        expect(deadly.contains(TeamId::Player) && deadly.at(TeamId::Player).units == 1, "a deadly hit is told");
+
+        SimHarness economy(testMap("sim_economy.json"));
+        economy.send(command::SelectCommand({ 0.0f, 0.0f }, { 2048.0f, 2048.0f }));
+        rts::core::model::Vector2D gold {};
+        int before = 0;
+        const auto remaining = [&] {
+            const auto lock = economy.world().acquireReadLock();
+            const auto nodes = economy.all<rts::core::model::ResourceNode>();
+            if (!nodes.empty()) gold = nodes.front()->getPosition();
+            int sum = 0;
+            for (const auto& node : nodes) sum += node->remaining();
+            return sum;
+        };
+        before = remaining();
+        economy.send(command::GatherCommand(gold));
+        const auto work = run(economy, 600, [] { return false; });
+        expect(remaining() < before && work.empty(), "gathering is no attack");
     }
 
     // The player hears how every save and load went, and a load that fails changes nothing.
@@ -2905,6 +2990,7 @@ int main() {
     testSurrenderIsADefeatAndReplays();
     testNoReplayOfALoadedMatch();
     testSavesTellHowTheyWent();
+    testAttacksNameTheirVictim();
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();

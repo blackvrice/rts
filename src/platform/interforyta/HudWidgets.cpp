@@ -260,6 +260,17 @@ namespace rts::platform::interforyta::hud {
             canvas.frame(at(minimap.camU, minimap.camV),
                          at(minimap.camU + minimap.camW, minimap.camV + minimap.camH), {220, 240, 232, 235});
         }
+
+        // Each ping closes in on its place again and again, which draws the eye from far off.
+        for (const auto& ping : minimap.pings) {
+            constexpr float kRounds = 4.0f;
+            const float round = ping.age * kRounds - std::floor(ping.age * kRounds);
+            const float reach = 6.0f + 30.0f * (1.0f - round);
+            const Vector2D p{area.min.x + ping.u * area.width(), area.min.y + ping.v * area.height()};
+            canvas.frame({std::max(p.x - reach, area.min.x), std::max(p.y - reach, area.min.y)},
+                         {std::min(p.x + reach, area.max.x), std::min(p.y + reach, area.max.y)},
+                         {255, 92, 64, 255}, 2.0f);
+        }
         canvas.frame(area.min, area.max, kPanelHigh);
     }
 }

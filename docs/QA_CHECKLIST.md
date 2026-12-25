@@ -30,6 +30,8 @@ short reproduction steps.
 - Use camera pan/zoom and verify world input still maps to the clicked location.
 - Use the minimap for camera movement and world orders, including during fogged areas.
 
+- Let units fight out of view and confirm the alarm (sound, text, minimap ping), then press Space to go there.
+
 ## Save And Replay
 
 - Press F5 during a live match, then F9, and confirm the match restores to the saved snapshot.

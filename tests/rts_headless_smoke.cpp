@@ -31,6 +31,7 @@
 #include "core/type/TypeId.hpp"
 #include "core/tech/TechTreeValidator.hpp"
 #include "core/world/GameWorld.hpp"
+#include "game/game/AttackAlerts.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameUIManager.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
@@ -1026,6 +1027,166 @@ namespace {
         std::filesystem::remove_all(folder, ec);
     }
 
+    // Which hits sound the alarm: out of view, and one place every ten seconds.
+    void testAttackAlertsCountPlacesAndTime() {
+        using rts::core::manager::AttackAlerts;
+        using Position = rts::core::model::Vector2D;
+        const Position base { 1000.0f, 1000.0f };
+        const Position besideBase { 1500.0f, 1500.0f };
+        const Position outpost { 3000.0f, 1000.0f };
+        constexpr auto kQuiet = AttackAlerts::kQuietTicks;
+        expect(kQuiet == 300, "a place is quiet for ten seconds");
+
+        AttackAlerts alerts;
+        expect(!alerts.lastPlace() && alerts.pings(0).empty(), "nothing is under attack at first");
+        expect(alerts.hit(base, 100, false), "the first hit sounds the alarm");
+        expect(!alerts.hit(base, 101, false) && !alerts.hit(besideBase, 200, false),
+               "more hits in the same place do not");
+        expect(alerts.hit(outpost, 200, false), "another place has an alarm of its own");
+        expect(alerts.lastPlace() == outpost && alerts.pings(200).size() == 2, "both places are shown");
+        expect(!alerts.hit(base, 100 + kQuiet - 1, false) && alerts.hit(besideBase, 100 + kQuiet, false),
+               "a fight that goes on sounds again after ten seconds");
+        expect(alerts.lastPlace() == besideBase, "the last alarm is the place to look at");
+
+        const auto pings = alerts.pings(100 + kQuiet + AttackAlerts::kPingTicks / 2);
+        expect(pings.size() == 1 && pings.front().age == 0.5f, "a ping ages");
+        expect(alerts.pings(100 + kQuiet + AttackAlerts::kPingTicks).empty(), "a ping ends");
+
+        alerts.clear();
+        expect(!alerts.lastPlace() && alerts.pings(100 + kQuiet).empty(), "a new match knows nothing");
+        expect(!alerts.hit(base, 0, true) && !alerts.hit(base, 250, true) && !alerts.lastPlace() &&
+               alerts.pings(250).empty(), "what the player watches makes no alarm");
+        expect(!alerts.hit(base, 250 + kQuiet - 1, false), "looking away from a fight does not set it off");
+        expect(alerts.hit(base, 250 + kQuiet, false), "but ten seconds later it does");
+        expect(!alerts.hit(base, 260 + kQuiet, true) && alerts.pings(260 + kQuiet).empty(),
+               "a ping ends when the player looks");
+    }
+
+    // From a hit in the simulation to the sound, the words, the minimap and the Space key.
+    void testAttackAlarmReachesTheScreen() {
+        namespace command = rts::core::command;
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+
+        struct Frame { int alarms { 0 }; std::string notice; std::vector<render::MinimapPing> pings; };
+        const auto renderFrame = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            Frame frame;
+            for (const auto& item : renderQueue.commands()) {
+                if (const auto* sound = std::get_if<render::PlaySound>(&item.data)) {
+                    frame.alarms += sound->cue == "alarm" ? 1 : 0;
+                } else if (const auto* notice = std::get_if<render::UpdateHudNotice>(&item.data)) {
+                    frame.notice = notice->text;
+                } else if (const auto* minimap = std::get_if<render::UpdateMinimap>(&item.data)) {
+                    frame.pings = minimap->pings;
+                }
+            }
+            return frame;
+        };
+        // The main building or a warrior of one side.
+        const auto find = [&](const bool building, const bool own) {
+            const auto lock = world.acquireReadLock();
+            for (const auto& element : world.getElements()) {
+                const auto candidate = std::dynamic_pointer_cast<model::IGameElement>(element);
+                const auto hall = std::dynamic_pointer_cast<model::Building>(element);
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                if (candidate && (candidate->getTeamId() == world.localPlayerId()) == own &&
+                    (building ? hall && hall->isMainBuilding()
+                              : unit && unit->unitType() == rts::UnitType::Warrior)) {
+                    return candidate;
+                }
+            }
+            return std::shared_ptr<model::IGameElement> {};
+        };
+        const auto hitAndTick = [&](const std::shared_ptr<model::IGameElement>& target) {
+            {
+                const auto lock = world.acquireWriteLock();
+                target->takeDamage(5.0f, nullptr);
+            }
+            logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        };
+        const auto pressSpace = [&] {
+            uiRouter.dispatch(command::KeyPressedCommand(
+                model::Key::Space, model::Scan::Unknown, model::KeyModifier::None, false));
+        };
+
+        const auto hall = find(true, true);
+        const auto warrior = find(false, true);
+        const auto enemyHall = find(true, false);
+        expect(hall && warrior && enemyHall, "the map has what the test needs");
+        if (!hall || !warrior || !enemyHall) return;
+        const auto hallAt = hall->getPosition();
+        const auto onScreen = [&](const model::Vector2D& p) {
+            const auto s = camera.worldToScreen(p);
+            return s.x > 0.0f && s.x < 1280.0f && s.y > 0.0f && s.y < 720.0f - 220.0f;
+        };
+
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        renderFrame();
+        hitAndTick(hall);
+        auto frame = renderFrame();
+        expect(onScreen(hallAt) && frame.alarms == 0 && frame.notice.empty() && frame.pings.empty(),
+               "a hit that the player sees sounds no alarm");
+        pressSpace();
+        const model::Vector2D far { 4096.0f - 1280.0f, 0.0f };
+        camera.setPosition(far);
+        pressSpace();
+        expect(camera.position().x == far.x && camera.position().y == far.y && !onScreen(hallAt),
+               "Space does nothing without an alarm");
+
+        for (int i = 0; i < 300; ++i) logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        hitAndTick(enemyHall);
+        expect(renderFrame().alarms == 0, "hits on the enemy sound no alarm");
+        hitAndTick(hall);
+        frame = renderFrame();
+        expect(frame.alarms == 1 && frame.notice == "건물이 공격받고 있습니다 (Space: 보기)",
+               "a building hit out of view sounds the alarm");
+        expect(frame.pings.size() == 1 && std::abs(frame.pings.front().u * 4096.0f - hallAt.x) < 1.0f &&
+               std::abs(frame.pings.front().v * 4096.0f - hallAt.y) < 1.0f, "the minimap points at the building");
+        expect(renderFrame().alarms == 0, "an alarm sounds once");
+        hitAndTick(hall);
+        expect(renderFrame().alarms == 0, "the next hit there does not sound again");
+
+        uiRouter.dispatch(command::KeyPressedCommand(
+            model::Key::Pause, model::Scan::Unknown, model::KeyModifier::None, false));
+        pressSpace();
+        expect(onScreen(hallAt), "Space shows the place, in a pause too");
+        uiRouter.dispatch(command::KeyPressedCommand(
+            model::Key::Pause, model::Scan::Unknown, model::KeyModifier::None, false));
+
+        camera.setPosition(far);
+        for (int i = 0; i < 300; ++i) logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        hitAndTick(warrior);
+        frame = renderFrame();
+        expect(frame.alarms == 1 && frame.notice == "유닛이 공격받고 있습니다 (Space: 보기)",
+               "a unit hit out of view sounds the alarm");
+
+        logicRouter.dispatch(command::SurrenderCommand());
+        for (int i = 0; i < 300; ++i) logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        hitAndTick(hall);
+        expect(renderFrame().alarms == 0, "there is no alarm after the match");
+        logicRouter.dispatch(command::RestartCommand());
+        renderFrame();
+        pressSpace();
+        expect(world.currentTick() == 0 && camera.position().x == far.x, "a new match has no place to look at");
+    }
+
     // All scenes draw through one queue, so the lobby has to take away what the match left there:
     // its menu stayed on the screen after "leave to the lobby".
     void testLobbyShowsNothingOfTheMatch() {
@@ -1065,6 +1226,8 @@ int main() {
     testBlockedTilesReachTheRenderer();
     testRefusalsReachTheScreen();
     testMenuAndPause();
+    testAttackAlertsCountPlacesAndTime();
+    testAttackAlarmReachesTheScreen();
     testLobbyShowsNothingOfTheMatch();
 
     if (g_failures != 0) {
