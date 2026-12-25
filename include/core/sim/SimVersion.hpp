@@ -52,7 +52,8 @@ namespace rts::core::sim {
     //                    worldHash 에 비켜 선 상태(aside)가 들어간다.
     //   v12 (2026-12-25) 공격하러 가는 유닛이 건물, 자원과 서 있는 유닛을 돌아간다. 막혀도 공격
     //                    명령이 이동 명령으로 바뀌지 않는다.
-    inline constexpr std::uint32_t kSimVersion = 12;
+    //   v13 (2026-12-25) 홀드한 유닛도 준비 동작 뒤에 때리고, 원거리 유닛은 투사체를 쏜다.
+    inline constexpr std::uint32_t kSimVersion = 13;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

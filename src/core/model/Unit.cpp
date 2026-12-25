@@ -344,6 +344,8 @@ namespace rts::core::model {
         clearAttackMoveOrder();
         clearPatrolOrder();
         m_action = ActionType::Hold;
+        // The closest enemy changes all the time in a melee, so the swing goes on with the new
+        // target. Starting over as beginAttack does, it might never land.
         m_attackTargetId = target->entityId();
         m_animationAction = ActionType::Attack;
         m_gridPath.clear();
@@ -384,28 +386,21 @@ namespace rts::core::model {
             return;
         }
 
+        // Hold position never chases; targets outside weapon range are released.
         IGameElement* target = attackTarget();
-        if (!target || target->getAction() == ActionType::Dead) {
+        if (!target || target->getAction() == ActionType::Dead || !isInWeaponRange(*target)) {
             m_attackTargetId = ecs::InvalidEntityId;
             m_animationAction = ActionType::Hold;
+            // Losing the target cancels a wind-up, but not the recovery from the last hit.
+            if (m_attackPhase == AttackPhase::PreCast) {
+                m_attackPhase = AttackPhase::Ready;
+            } else if (m_attackPhase == AttackPhase::Cooldown) {
+                recoverFromSwing(dt);
+            }
             return;
         }
 
-        if (!isInWeaponRange(*target)) {
-            // Hold position never chases; targets outside weapon range are released.
-            m_attackTargetId = ecs::InvalidEntityId;
-            m_animationAction = ActionType::Hold;
-            return;
-        }
-
-        m_animationAction = ActionType::Attack;
-        attackTimer -= dt;
-        if (attackTimer <= 0.f) {
-            attackTimer = attackCooldown;
-            target->takeDamage(
-                attackDamage * core::data::damageMultiplier(m_weaponType, target->armorType()),
-                this);
-        }
+        swingAt(*target, dt);
     }
 
     void Unit::updateMove(float dt)
@@ -722,6 +717,10 @@ namespace rts::core::model {
             return;
         }
 
+        swingAt(*target, dt);
+    }
+
+    void Unit::swingAt(IGameElement& target, const float dt) {
         m_animationAction = ActionType::Attack;
         // Wind-up + recovery sum to attackCooldown, so the attack rate (DPS) is
         // unchanged; the damage lands at the fire point between the two phases.
@@ -737,11 +736,11 @@ namespace rts::core::model {
                     // arrival); melee units land the hit immediately.
                     if (isRanged() && m_fireProjectile) {
                         m_fireProjectile(
-                            m_position, target, attackDamage, m_weaponType, m_teamId, m_splash,
+                            m_position, &target, attackDamage, m_weaponType, m_teamId, m_splash,
                             projectileTexturePath());
                     } else {
-                        target->takeDamage(
-                            attackDamage * core::data::damageMultiplier(m_weaponType, target->armorType()),
+                        target.takeDamage(
+                            attackDamage * core::data::damageMultiplier(m_weaponType, target.armorType()),
                             this);
                     }
                     m_attackPhase = AttackPhase::Cooldown;
@@ -749,11 +748,15 @@ namespace rts::core::model {
                 }
                 break;
             case AttackPhase::Cooldown:
-                attackTimer -= dt;
-                if (attackTimer <= 0.f) {
-                    m_attackPhase = AttackPhase::Ready;
-                }
+                recoverFromSwing(dt);
                 break;
+        }
+    }
+
+    void Unit::recoverFromSwing(const float dt) {
+        attackTimer -= dt;
+        if (attackTimer <= 0.f) {
+            m_attackPhase = AttackPhase::Ready;
         }
     }
 
@@ -920,6 +923,10 @@ namespace rts::core::model {
         clearGatherState(true);
         clearAttackMoveOrder();
         clearPatrolOrder();
+        // A wind-up that an earlier order cut short does not count.
+        if (m_action != ActionType::Hold && m_attackPhase == AttackPhase::PreCast) {
+            m_attackPhase = AttackPhase::Ready;
+        }
         m_action = ActionType::Hold;
         m_animationAction = ActionType::Hold;
         m_attackTargetId = ecs::InvalidEntityId;

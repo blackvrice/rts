@@ -346,6 +346,9 @@ namespace rts::core::model {
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
         void updateHold(float dt);
+        // One tick of the attack cycle on a target in weapon range.
+        void swingAt(IGameElement& target, float dt);
+        void recoverFromSwing(float dt);
         // Without a grid transform the unit cannot follow a route and walks straight.
         void updateGather(float dt, const world::GridTransform* tf);
         void updateBuild(float dt, const world::GridTransform* tf);

@@ -159,6 +159,8 @@ Ready -> PreCast (선딜) -> [FirePoint: 데미지 확정] -> Cooldown (후딜) 
 - PreCast 중 이동/정지 명령을 받으면 공격이 취소됩니다.
 - FirePoint를 지나면 이미 확정되어 취소할 수 없습니다.
 - 원거리 유닛은 FirePoint에서 투사체를 발사하고, 근접은 즉시 적중합니다.
+- 홀드 중에도 같은 순서로 공격합니다 `[code: Unit::swingAt]`. 홀드한 유닛은 매 틱 사거리 안에서 가장 가까운 적을 겨누며, 대상이 바뀌어도
+  진행 중인 PreCast를 이어 갑니다. 대상을 잃으면 PreCast는 취소되고 Cooldown은 계속 흐릅니다.
 
 ### 사거리 판정
 

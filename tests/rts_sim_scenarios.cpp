@@ -966,6 +966,76 @@ namespace {
                }), "and they are idle again");
     }
 
+    struct HoldFire {
+        float damage = 0.0f;
+        int firstHitTick = 0;
+        int ticksWithArrows = 0;
+        float moved = 0.0f;
+    };
+
+    // One unit of `sim_hold_fire.json` hits the two barracks next to it, on hold or on order.
+    // With `restless`, its target changes every tick, as in a melee.
+    HoldFire hitBarracks(const rts::UnitType type, const bool onHold, const bool restless = false) {
+        SimHarness sim(testMap("sim_hold_fire.json"));
+        std::shared_ptr<rts::core::model::Unit> attacker;
+        std::vector<std::shared_ptr<rts::core::model::Building>> barracks;
+        rts::core::model::Vector2D post {};
+        const auto totalHp = [&barracks] { return barracks[0]->getHp() + barracks[1]->getHp(); };
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            attacker = sim.units(TeamId::Player, type).front();
+            barracks = sim.buildings(TeamId::Enemy, rts::core::model::BuildingType::Barracks);
+            // The rest of the army would join in on its own.
+            for (const auto& other : sim.all<rts::core::model::Unit>()) {
+                if (other != attacker) other->takeDamage(1000.0f, nullptr);
+            }
+            post = attacker->getPosition();
+            if (onHold) {
+                attacker->holdPosition();
+            } else {
+                attacker->attack(barracks[0].get());
+            }
+        }
+        HoldFire result;
+        const float fullHp = totalHp();
+        for (int t = 1; t <= SimHarness::secondsToTicks(10.0f); ++t) {
+            if (restless) {
+                const auto lock = sim.world().acquireWriteLock();
+                attacker->holdEngage(barracks[t % 2].get());
+            }
+            sim.tick();
+            const auto lock = sim.world().acquireReadLock();
+            result.ticksWithArrows += !sim.world().projectiles().empty();
+            if (result.firstHitTick == 0 && totalHp() < fullHp) result.firstHitTick = t;
+        }
+        result.damage = fullHp - totalHp();
+        const auto end = attacker->getPosition();
+        result.moved = std::hypot(end.x - post.x, end.y - post.y);
+        return result;
+    }
+
+    // Design doc 14, bug D: units on hold hit at once and without a projectile.
+    void testUnitsOnHoldAttackLikeOnOrder() {
+        for (const auto type : { rts::UnitType::Archer, rts::UnitType::Warrior }) {
+            const std::string name = type == rts::UnitType::Archer ? "an archer" : "a warrior";
+            const HoldFire order = hitBarracks(type, false);
+            const HoldFire hold = hitBarracks(type, true);
+            expect(order.damage > 0.0f && order.moved == 0.0f, name + " starts in range of the barracks");
+            expect(hold.moved == 0.0f, name + " on hold stays where it is");
+            expect(hold.damage == order.damage, name + " deals the same damage on hold (" +
+                   std::to_string(hold.damage) + " against " + std::to_string(order.damage) + ")");
+            // Units on hold pick their target a tick later than an order names it.
+            expect(std::abs(hold.firstHitTick - order.firstHitTick) <= 1, name +
+                   " on hold takes as long for the first hit (tick " + std::to_string(hold.firstHitTick) +
+                   " against " + std::to_string(order.firstHitTick) + ")");
+            expect((hold.ticksWithArrows > 0) == (type == rts::UnitType::Archer),
+                   name + " on hold shoots arrows only if it does so otherwise");
+            const HoldFire restless = hitBarracks(type, true, true);
+            expect(restless.damage == hold.damage, name + " loses no time when its target keeps changing (" +
+                   std::to_string(restless.damage) + " against " + std::to_string(hold.damage) + ")");
+        }
+    }
+
     // Holding a position is an order to stay, even with a friend behind.
     void testUnitsOnHoldStandTheirGround() {
         SimHarness sim(testMap("sim_make_way.json"));
@@ -1822,6 +1892,7 @@ int main() {
     testGroupDoesNotWalkAroundItself();
     testIdleUnitsMakeWayForAFriend();
     testUnitsOnHoldStandTheirGround();
+    testUnitsOnHoldAttackLikeOnOrder();
     testGroupsPassEachOtherOnABridge();
     testUnitsMeetingAtTheirGoalStop();
     testSaveLoadKeepsUnitsMakingWay();
