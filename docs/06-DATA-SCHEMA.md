@@ -65,7 +65,8 @@ data/
       "attackCooldown": 0.75,             // 초
       "moveSpeed": 120.0,                 // 월드 단위/초
       "armor": 1.0,
-      "sightRange": 8.0,                  // 타일 수
+      "sightRange": 8.0,                  // 64px 기준 타일 수
+      "acquisitionRange": 320.0,          // 월드 단위
       "collisionRadius": 28.0,            // 월드 단위
       "buildTimeSeconds": 8.0,
       "weaponType": "normal",             // normal | pierce | siege | magic
@@ -98,7 +99,8 @@ data/
 | `attackCooldown` | number | 0.8 | 초 |
 | `moveSpeed` | number | 120 | |
 | `armor` | number | 0 | 데미지에서 차감 |
-| `sightRange` | number | 8 | 타일 수 |
+| `sightRange` | number | 8 | 64px 기준 타일 수. 맵의 `tileSize`와 상관없다 |
+| `acquisitionRange` | number | 320 | 명령 없이 싸울 적을 알아채는 거리(월드 단위). `attackRange`가 더 길면 그쪽을 쓴다 |
 | `collisionRadius` | number | 28 | 충돌 원 반경 |
 | `buildTimeSeconds` | number | 8 | 생산 소요 |
 | `weaponType` | enum str | `normal` | [01](01-GAME-DESIGN.md) 상성표 |

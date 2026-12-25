@@ -117,6 +117,7 @@ namespace rts::core::model {
         attackCooldown = staticData.attackCooldown;
         m_armor = staticData.armor;
         m_sightRange = staticData.sightRange;
+        m_acquisitionRange = staticData.acquisitionRange;
         m_collisionRadius = staticData.collisionRadius;
         m_buildTimeSeconds = staticData.buildTimeSeconds;
         m_weaponType = staticData.weaponType;
@@ -835,6 +836,10 @@ namespace rts::core::model {
 
     float Unit::getSightRange() const noexcept {
         return m_sightRange;
+    }
+
+    float Unit::getAcquisitionRange() const noexcept {
+        return std::max(m_acquisitionRange, attackRange);
     }
 
     float Unit::getCollisionRadius() const noexcept {

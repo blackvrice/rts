@@ -231,6 +231,8 @@ namespace rts::core::model {
         float getMoveSpeed() const;
         float getArmor() const;
         float getSightRange() const noexcept;
+        // Distance at which the unit notices enemies by itself; never less than its weapon range.
+        float getAcquisitionRange() const noexcept;
         float getCollisionRadius() const noexcept;
         float getBuildTimeSeconds() const noexcept;
         core::data::WeaponType getWeaponType() const noexcept;
@@ -446,6 +448,7 @@ namespace rts::core::model {
         float attackDamage = 10.f;
         float m_armor = 0.f;
         float m_sightRange = 8.f;  // tile-count reveal radius from UnitStaticData
+        float m_acquisitionRange = 320.f;
         float m_collisionRadius = 28.f;
         float m_buildTimeSeconds = 8.f;
         core::data::WeaponType m_weaponType = core::data::WeaponType::Normal;

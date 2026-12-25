@@ -1,5 +1,5 @@
 {
-  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): archers shoot warriors from 260 px, farther than an idle unit looks for enemies on 16 px tiles (220 px). In the open (y 1000), across a lake with a long way around (y 800), across a pond with a short one (y 1504), and with the sides swapped (y 1700).",
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): archers shoot warriors from 260 px, farther than they notice enemies (the test lowers their acquisitionRange to 220 px). In the open (y 1000), across a lake with a long way around (y 800), across a pond with a short one (y 1504), and with the sides swapped (y 1700).",
   "width": 128,
   "height": 128,
   "tileSize": 16,

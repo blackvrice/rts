@@ -60,25 +60,38 @@ namespace {
         return dir.string();
     }
 
+    // Game data with one file changed on top, for as long as this lives. Entries may be partial.
+    class ChangedData {
+    public:
+        ChangedData(const char* file, const char* content) : m_dir(tempSaveDir("data")) {
+            std::ofstream(std::filesystem::path(m_dir) / file) << content;
+            registry().loadFromDirectory(m_dir);
+        }
+        ~ChangedData() {
+            expect(registry().loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
+            std::error_code ec;
+            std::filesystem::remove_all(m_dir, ec);
+        }
+        ChangedData(const ChangedData&) = delete;
+        ChangedData& operator=(const ChangedData&) = delete;
+
+    private:
+        static rts::core::data::DataRegistry& registry() { return rts::core::data::DataRegistry::global(); }
+        std::string m_dir;
+    };
+
     // Design doc 14, bug E: buildings ignored the hit points and the name in buildings.json.
     void testBuildingsUseTheirData() {
-        auto& registry = rts::core::data::DataRegistry::global();
-        const auto dir = tempSaveDir("data");
-        std::ofstream(std::filesystem::path(dir) / "buildings.json")
-            << R"({ "buildings": [ { "id": "barracks", "displayName": "War Camp", "maxHp": 950 } ] })";
-        registry.loadFromDirectory(dir);
-        {
-            SimHarness sim(testMap("sim_rally.json"));
-            const auto lock = sim.world().acquireReadLock();
-            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks).front();
-            expect(barracks->getMaxHp() == 950.0f && barracks->getHp() == 950.0f,
-                   "a building has the hit points its data says (" +
-                   std::to_string(barracks->getMaxHp()) + ")");
-            expect(barracks->displayName() == "War Camp", "a building has the name its data says");
-        }
-        expect(registry.loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
-        std::error_code ec;
-        std::filesystem::remove_all(dir, ec);
+        const ChangedData changed(
+            "buildings.json",
+            R"({ "buildings": [ { "id": "barracks", "displayName": "War Camp", "maxHp": 950 } ] })");
+        SimHarness sim(testMap("sim_rally.json"));
+        const auto lock = sim.world().acquireReadLock();
+        const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks).front();
+        expect(barracks->getMaxHp() == 950.0f && barracks->getHp() == 950.0f,
+               "a building has the hit points its data says (" +
+               std::to_string(barracks->getMaxHp()) + ")");
+        expect(barracks->displayName() == "War Camp", "a building has the name its data says");
     }
 
     // A worker ordered onto gold completes trips and the gold lands in the
@@ -1174,9 +1187,11 @@ namespace {
                std::to_string(warrior->distanceToBody(*foe).toFloat()) + " px away)");
     }
 
-    // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which would
-    // not notice it on its own. Everyone else is gone.
+    // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which is too
+    // short-sighted to notice it on its own. Everyone else is gone.
     struct ShotFromAfar {
+        ChangedData shortSighted {
+            "units.json", R"({ "units": [ { "id": "warrior", "acquisitionRange": 220 } ] })" };
         SimHarness sim;
         std::shared_ptr<rts::core::model::Unit> warrior;
         std::shared_ptr<rts::core::model::Unit> archer;
@@ -1216,6 +1231,43 @@ namespace {
             return std::hypot(at.x - point.x, at.y - point.y);
         }
     };
+
+    // Design doc 14, bug G: how far away a unit noticed an enemy depended on the tile size of the
+    // map, 220 px on 16 px tiles and 512 px on 64 px tiles. The data says 320 px.
+    void testUnitsNoticeEnemiesAtTheSameDistance() {
+        const auto dir = tempSaveDir("notice");
+        const auto notices = [&dir](const int tileSize, const int distance, const bool attackMoves) {
+            const auto path = (std::filesystem::path(dir) / "map.json").string();
+            const auto size = std::to_string(2048 / tileSize);
+            std::ofstream(path) << R"({ "width": )" << size << R"(, "height": )" << size << R"(, "tileSize": )"
+                                << tileSize << R"(, "resources": [], "buildings": [
+                { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
+                { "type": "town_hall", "team": "enemy", "x": 1792, "y": 1792 } ], "units": [
+                { "type": "warrior", "team": "player", "x": 600, "y": 1000 },
+                { "type": "worker", "team": "enemy", "x": )" << 600 + distance << R"(, "y": 1000 } ] })";
+            SimHarness sim(path);
+            std::shared_ptr<rts::core::model::Unit> warrior;
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).front();
+                if (attackMoves) {
+                    warrior->attackMove({ 600.0f, 1300.0f });
+                }
+            }
+            sim.tick(1);
+            return warrior->getAction() == rts::core::model::ActionType::Attack;
+        };
+        for (const int tileSize : { 16, 32, 64 }) {
+            for (const bool attackMoves : { false, true }) {
+                const std::string name = std::string(attackMoves ? "a unit on attack-move" : "an idle unit") +
+                    " on " + std::to_string(tileSize) + " px tiles";
+                expect(notices(tileSize, 310, attackMoves), name + " notices an enemy 310 px away");
+                expect(!notices(tileSize, 330, attackMoves), name + " ignores an enemy 330 px away");
+            }
+        }
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
 
     const rts::core::model::Vector2D kShotInTheOpen { 400.0f, 1000.0f };
 
@@ -2296,6 +2348,7 @@ int main() {
     testUnitsOnHoldStandTheirGround();
     testUnitsOnHoldAttackLikeOnOrder();
     testUnitAtAWallReachesItsTarget();
+    testUnitsNoticeEnemiesAtTheSameDistance();
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();
