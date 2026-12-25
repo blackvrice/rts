@@ -2610,6 +2610,134 @@ namespace {
         std::filesystem::remove_all(saveDir, ec);
     }
 
+    // Selecting the army takes all of it and nothing else: more than the 24 of a drag box, but
+    // no workers and nobody else's units.
+    void testSelectArmyTakesAllOfIt() {
+        using rts::core::model::Unit;
+        SimHarness sim(testMap("sim_big_group.json"));  // 24 warriors
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            const auto add = [&](const rts::UnitType type, const int team, const int count, const float y) {
+                for (int i = 0; i < count; ++i) {
+                    auto unit = std::make_shared<Unit>(type);
+                    unit->setPosition({ 300.0f + 60.0f * static_cast<float>(i), y });
+                    unit->setTeamId(team);
+                    sim.world().addElement(unit);
+                }
+            };
+            add(rts::UnitType::Archer, TeamId::Player, 8, 300.0f);
+            add(rts::UnitType::Worker, TeamId::Player, 2, 400.0f);
+            add(rts::UnitType::Warrior, TeamId::Enemy, 1, 2600.0f);
+        }
+        sim.tick();
+        const auto selected = [&] {
+            const auto lock = sim.world().acquireReadLock();
+            return sim.all<Unit>([](const Unit& unit) { return unit.state().selected; });
+        };
+        const auto isArmy = [](const auto& units, const std::size_t count) {
+            return units.size() == count && std::ranges::all_of(units, [](const auto& unit) {
+                return unit->getTeamId() == TeamId::Player && unit->unitType() != rts::UnitType::Worker;
+            });
+        };
+        sim.send(command::SelectArmyCommand());
+        expect(isArmy(selected(), 32), "the whole army is selected, 32 units");
+
+        sim.send(command::MoveCommand({ 1500.0f, 900.0f }));
+        sim.tick(10);  // only some of the ways are searched on each tick
+        expect(std::ranges::all_of(selected(), [](const auto& unit) { return isMoving(*unit); }),
+               "all of the army follows an order");
+
+        rts::core::ecs::EntityId worker {};
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            worker = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+            for (const auto& archer : sim.units(TeamId::Player, rts::UnitType::Archer)) archer->takeDamage(9999.0f, nullptr);
+        }
+        sim.select(worker);
+        sim.send(command::SelectArmyCommand());
+        expect(isArmy(selected(), 24), "the dead are not selected, nor what was selected before");
+
+        sim.select(worker);
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& warrior : sim.units(TeamId::Player, rts::UnitType::Warrior)) warrior->takeDamage(9999.0f, nullptr);
+        }
+        sim.send(command::SelectArmyCommand());
+        const auto left = selected();
+        expect(left.size() == 1 && left.front()->entityId() == worker, "without an army the selection stays");
+    }
+
+    void testReplayKeepsArmySelection() {
+        const auto saveDir = tempSaveDir("replay_army");
+        SimHarness sim(combatConfig(saveDir));
+        sim.send(command::ToggleRecordCommand());  // restarts the match and records
+        sim.send(command::SelectArmyCommand());
+        sim.send(command::MoveCommand({ 700.0f, 700.0f }));
+        const int ticks = SimHarness::secondsToTicks(5.0f);
+        sim.tick(ticks);
+        const auto recorded = sim.worldHash();
+        sim.send(command::ToggleRecordCommand());  // stop + save
+
+        sim.send(command::PlayReplayCommand());
+        sim.tick(ticks);
+        expect(sim.worldHash() == recorded, "a replay selects the army again");
+
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // An idle worker has nothing left to do. One between two orders is not idle.
+    void testIdleWorkers() {
+        using rts::core::model::Unit;
+        SimHarness sim(testMap("sim_big_group.json"));
+        std::vector<std::shared_ptr<Unit>> workers;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            for (int i = 0; i < 5; ++i) {
+                auto worker = std::make_shared<Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 300.0f + 100.0f * static_cast<float>(i), 300.0f });
+                worker->setTeamId(i == 4 ? TeamId::Enemy : TeamId::Player);
+                sim.world().addElement(worker);
+                workers.push_back(std::move(worker));
+            }
+            sim.world().addElement(std::make_shared<ResourceNode>(
+                rts::core::model::Vector2D { 900.0f, 1400.0f }, ResourceNode::ResourceType::Gold, 5000));
+        }
+        const auto idle = [&] {
+            const auto lock = sim.world().acquireReadLock();
+            return rts::core::manager::queries::idleWorkers(sim.world(), TeamId::Player);
+        };
+        const auto idleAre = [&](const std::vector<std::size_t>& expected) {
+            const auto now = idle();
+            return std::ranges::equal(now, expected, {}, {}, [&](const std::size_t i) { return workers[i]; });
+        };
+        sim.tick();
+        expect(idleAre({ 0, 1, 2, 3 }), "every worker of the player is idle at first, none of the enemy");
+
+        sim.select(workers[1]->entityId());
+        sim.send(command::GatherCommand(rts::core::model::Vector2D { 900.0f, 1400.0f }));
+        sim.select(workers[2]->entityId());
+        sim.send(command::MoveCommand({ 500.0f, 600.0f }));
+        sim.send(command::MoveCommand({ 700.0f, 600.0f }, true));  // the next one, on arrival
+        sim.tick();
+        expect(idleAre({ 0, 3 }), "workers with an order are not idle");
+        const int limit = SimHarness::secondsToTicks(10.0f);
+        int ticks = 0;
+        for (; ticks < limit && !idleAre({ 0, 2, 3 }); ++ticks) sim.tick();
+        // Not at the first of its two places already.
+        expect(ticks < limit && workers[2]->getPosition().distanceTo({ 700.0f, 600.0f }) < 40.0f,
+               "a worker is idle again after its last order (" + std::to_string(ticks) + " ticks)");
+
+        sim.select(workers[0]->entityId());
+        sim.send(command::HoldPositionCommand(-1));
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            workers[3]->takeDamage(9999.0f, nullptr);
+        }
+        sim.tick();
+        expect(idleAre({ 2 }), "neither a worker on hold nor a dead one is idle");
+    }
+
     // Save 10s into the fight (a dead unit lingers, arrows in flight), load,
     // and continue: the match must play out exactly like an uninterrupted run.
     void testSaveLoadContinuation() {
@@ -3049,6 +3177,9 @@ int main() {
     testSaveLoadRestoresWorldHash();
     testReplayPlaybackMatchesRecording();
     testReplayKeepsPortraitSelection();
+    testSelectArmyTakesAllOfIt();
+    testReplayKeepsArmySelection();
+    testIdleWorkers();
     testFourPlayerFreeForAll();
     testAlliances();
     testOnlyTheOwnerGivesOrders();

@@ -1,5 +1,6 @@
 #include "platform/win32/Win32Window.hpp"
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <stdexcept>
@@ -252,9 +253,7 @@ namespace rts::platform::win32 {
             case WM_RBUTTONDOWN: onMouseButton(false, true, position()); return 0;
             case WM_RBUTTONUP: onMouseButton(false, false, position()); return 0;
             case WM_MOUSEMOVE:
-                if (!hudOwnsMouse(position())) {
-                    m_bus.push(std::make_unique<core::command::MouseMoveCommand>(position()));
-                }
+                m_bus.push(std::make_unique<core::command::MouseMoveCommand>(position(), hudOwnsMouse(position())));
                 return 0;
             case WM_KEYDOWN:
             case WM_KEYUP:
@@ -278,12 +277,15 @@ namespace rts::platform::win32 {
     }
 
     bool Win32Window::hudOwnsMouse(const core::model::Vector2D& position) const {
-        if (!m_hudArea) {
+        if (m_hudAreas.empty()) {
             return false;
         }
         // A drag belongs to whoever received the press: a selection box dragged over the
         // console must still end in the world, and a HUD press must not leak out of it.
-        return (m_leftDown || m_rightDown) ? m_dragStartedOnHud : m_hudArea->contains(position);
+        if (m_leftDown || m_rightDown) {
+            return m_dragStartedOnHud;
+        }
+        return std::ranges::any_of(m_hudAreas, [&](const auto& area) { return area.contains(position); });
     }
 
     void Win32Window::onMouseButton(const bool left, const bool pressed, const core::model::Vector2D position) {

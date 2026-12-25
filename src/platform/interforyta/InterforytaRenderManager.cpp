@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "core/command/AudioCommand.hpp"
 #include "core/command/AudioCommandBus.hpp"
@@ -33,6 +34,7 @@ namespace rts::platform::interforyta {
             const core::model::PlayerResourceState* resources = nullptr;
             const render::UpdateHudSelection* selection = nullptr;
             const render::UpdateMinimap* minimap = nullptr;
+            int idleWorkers = 0;
             std::string notice;
             const render::UpdateGameMenu* menu = nullptr;  // only while the match stands still
             std::optional<render::DrawSprite> liveSprite;
@@ -51,6 +53,8 @@ namespace rts::platform::interforyta {
                     if (!state.selection) state.selection = selection;
                 } else if (const auto* minimap = std::get_if<render::UpdateMinimap>(&command.data)) {
                     if (!state.minimap) state.minimap = minimap;
+                } else if (const auto* idle = std::get_if<render::UpdateIdleWorkers>(&command.data)) {
+                    state.idleWorkers = idle->count;
                 } else if (const auto* notice = std::get_if<render::UpdateHudNotice>(&command.data)) {
                     state.notice = notice->text;
                 } else if (const auto* menu = std::get_if<render::UpdateGameMenu>(&command.data)) {
@@ -182,10 +186,12 @@ namespace rts::platform::interforyta {
             m_hud.draw(m_canvas, mouse,
                        hud.resources ? *hud.resources : core::model::PlayerResourceState{},
                        hud.selection ? *hud.selection : render::UpdateHudSelection{},
-                       hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, portrait);
-            m_window->setHudArea(menuOpen ? std::nullopt : std::optional(HudOverlay::area(screen)));
+                       hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, portrait,
+                       hud.idleWorkers);
+            m_window->setHudAreas(menuOpen ? std::vector<core::model::Rect>{}
+                                           : HudOverlay::areas(screen, hud.idleWorkers));
         } else {
-            m_window->setHudArea(std::nullopt);
+            m_window->setHudAreas({});
         }
         drawCursor(hud.cursor);
 

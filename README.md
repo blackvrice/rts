@@ -113,6 +113,7 @@ $cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.
 | `A` | Attack-Move |
 | `M` `S` `H` `P` `G` `B` `R` | Move / Stop / Hold / Patrol / Gather / Build / Repair |
 | `Ctrl` + 1~9 / 1~9 | 컨트롤 그룹 지정 / 선택 |
+| `F1` / `F2` | 노는 일꾼 차례로 선택 / 군대 전체 선택 |
 | `F3` | Tick · WorldHash 오버레이 |
 | `Esc` | 명령 취소, 메뉴 (계속 · 저장 · 불러오기 · 설정 · 항복) |
 | `Pause` | 일시정지 |

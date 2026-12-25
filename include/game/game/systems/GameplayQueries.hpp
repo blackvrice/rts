@@ -124,4 +124,7 @@ namespace rts::core::manager::queries {
 
     std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected);
     std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected);
+
+    // The team's gatherers that stand around without an order, by ascending entity index.
+    std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, int teamId);
 }

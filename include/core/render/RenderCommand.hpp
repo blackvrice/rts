@@ -189,6 +189,11 @@ namespace rts::core::render {
         std::vector<HudProductionQueueItem> trainQueue {};
     };
 
+    // Shows the button that selects the next idle worker. Sent on every frame there is one.
+    struct UpdateIdleWorkers {
+        int count { 0 };
+    };
+
     // One line over the world, such as the reason why an order was refused. Sent on every
     // frame it is to be seen.
     struct UpdateHudNotice {
@@ -268,6 +273,7 @@ namespace rts::core::render {
         DrawFog,
         UpdateHudResources,
         UpdateHudSelection,
+        UpdateIdleWorkers,
         UpdateHudNotice,
         UpdateGameMenu,
         UpdateHudCursor,

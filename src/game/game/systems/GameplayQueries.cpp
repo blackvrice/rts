@@ -335,4 +335,19 @@ namespace rts::core::manager::queries {
         }
         return nullptr;
     }
+
+    std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, const int teamId) {
+        std::vector<std::shared_ptr<model::Unit>> idle;
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!unit || !unit->canGather() || unit->getTeamId() != teamId ||
+                unit->getAction() != model::ActionType::Idle) {
+                continue;
+            }
+            // Whoever has more to do is on the way again by the end of the tick.
+            idle.push_back(std::move(unit));
+        }
+        std::ranges::sort(idle, {}, [](const auto& unit) { return unit->entityId().index; });
+        return idle;
+    }
 }

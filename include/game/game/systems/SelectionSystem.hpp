@@ -33,6 +33,9 @@ namespace rts::core::manager {
         // Selects every live unit sharing the type/team of the unit under the
         // point (ctrl-click / double-click). Falls back to a click if none.
         void selectSameType(const world::GameWorld& world, const model::Vector2D& point, bool additive = false);
+        // Selects the local player's whole army, however large: kMaxSelection does not
+        // apply. Without an army the selection stays as it is.
+        void selectArmy(const world::GameWorld& world);
         void replaceSelected(SelectedList selected);
 
         const SelectedList& selected() const noexcept;

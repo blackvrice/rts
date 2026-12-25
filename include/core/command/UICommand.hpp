@@ -78,14 +78,17 @@ namespace rts::core::command {
 
     class MouseMoveCommand final : public UICommand {
     public:
-        explicit MouseMoveCommand(core::model::Vector2D position)
-            : m_position(position) {
+        explicit MouseMoveCommand(core::model::Vector2D position, bool overHud = false)
+            : m_position(position), m_overHud(overHud) {
         }
 
         core::model::Vector2D position() const noexcept { return m_position; }
+        // The HUD covers the world there, so the cursor points at nothing in it.
+        bool isOverHud() const noexcept { return m_overHud; }
 
     private:
         core::model::Vector2D m_position;
+        bool m_overHud;
     };
 
     // =========================================================
@@ -191,6 +194,10 @@ namespace rts::core::command {
         float m_u;
         float m_v;
         bool m_right;
+    };
+
+    // The button of the idle workers: selects the next one of them.
+    class SelectIdleWorkerCommand final : public UICommand {
     };
 
     // The Build button of a worker opens its submenu, Cancel closes it.

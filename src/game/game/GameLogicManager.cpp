@@ -125,6 +125,12 @@ namespace rts::core::manager {
             }
         });
 
+        m_router.on<command::SelectArmyCommand>([this](const command::SelectArmyCommand &cmd) {
+            if (!acceptPlayerCommand(cmd)) return;
+            auto lock = m_world.acquireWriteLock();
+            m_selection.selectArmy(m_world);
+        });
+
         // Quick-save / quick-load to a fixed slot (F5 / F9).
         m_router.on<command::SaveGameCommand>([this](const command::SaveGameCommand &) {
             const bool saved = saveGame(quickSavePath());

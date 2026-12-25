@@ -241,6 +241,9 @@ namespace rts::core::replay {
         if (const auto* one = dynamic_cast<const cmd::SelectEntityCommand*>(&c)) {
             return json{ { "t", "selone" }, { "i", one->index() }, { "gen", one->generation() } };
         }
+        if (dynamic_cast<const cmd::SelectArmyCommand*>(&c)) {
+            return json{ { "t", "selarmy" } };
+        }
         if (const auto* cg = dynamic_cast<const cmd::ControlGroupSelectCommand*>(&c)) {
             return json{ { "t", "cgsel" }, { "g", cg->groupId() } };
         }
@@ -302,6 +305,9 @@ namespace rts::core::replay {
         if (t == "selone") {
             return std::make_unique<cmd::SelectEntityCommand>(
                 j.value("i", std::uint32_t { 0 }), j.value("gen", std::uint32_t { 0 }));
+        }
+        if (t == "selarmy") {
+            return std::make_unique<cmd::SelectArmyCommand>();
         }
         if (t == "cgsel") {
             return std::make_unique<cmd::ControlGroupSelectCommand>(j.value("g", 0));

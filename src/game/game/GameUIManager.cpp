@@ -282,6 +282,8 @@ namespace rts::core::manager {
         router.on<command::MouseMoveCommand>(
             [this](const command::MouseMoveCommand &cmd) {
                 const core::model::Vector2D &pos = cmd.position();
+                m_cursor = pos;
+                if (cmd.isOverHud()) return;
                 m_mousePos = pos;
                 m_hasMousePos = true;
                 for (const auto &element: m_elements) {
@@ -352,6 +354,12 @@ namespace rts::core::manager {
                 // Clicking a portrait in the multi-selection list selects only that unit.
                 m_logicBus.push(std::make_unique<command::SelectEntityCommand>(
                     cmd.index(), cmd.generation()));
+            }
+        );
+
+        router.on<command::SelectIdleWorkerCommand>(
+            [this](const command::SelectIdleWorkerCommand &) {
+                selectNextIdleWorker();
             }
         );
 
@@ -470,6 +478,12 @@ namespace rts::core::manager {
         }
 
         switch (key) {
+            case Key::F1:
+                if (!cmd.isRepeated()) selectNextIdleWorker();
+                break;
+            case Key::F2:
+                if (!cmd.isRepeated()) m_logicBus.push(std::make_unique<command::SelectArmyCommand>());
+                break;
             case Key::F6:
                 // Toggle replay recording (writes the log on stop).
                 m_logicBus.push(std::make_unique<command::ToggleRecordCommand>());
@@ -525,6 +539,26 @@ namespace rts::core::manager {
             default:
                 return false;
         }
+    }
+
+    void GameUIManager::selectNextIdleWorker() {
+        if (!canOrder()) return;
+        core::model::Vector2D position;
+        {
+            const auto lock = m_world.acquireReadLock();
+            const auto idle = queries::idleWorkers(m_world, m_world.localPlayerId());
+            if (idle.empty()) return;
+            // On from the last one, which may have work by now or be gone.
+            auto next = std::ranges::find_if(idle, [this](const auto& worker) {
+                return m_lastIdleWorker && worker->entityId().index > *m_lastIdleWorker;
+            });
+            if (next == idle.end()) next = idle.begin();
+            const auto id = (*next)->entityId();
+            m_lastIdleWorker = id.index;
+            m_logicBus.push(std::make_unique<command::SelectEntityCommand>(id.index, id.generation));
+            position = (*next)->getPosition();
+        }
+        if (!isInView(position)) centerCameraOn(position);
     }
 
     void GameUIManager::handleEscape() {
@@ -866,17 +900,18 @@ namespace rts::core::manager {
             : std::min(std::chrono::duration<float>(nowWall - m_lastFrameAt).count(), kMaxScrollFrameSeconds);
         m_lastFrameAt = nowWall;
 
-        if (m_hasMousePos && !m_menu.isOpen()) {
+        if (m_cursor && !m_menu.isOpen()) {
             const auto& vp = m_camera.viewportSize();
             core::model::Vector2D delta{0.0f, 0.0f};
             // 화면 갱신은 주사율을 따르므로 프레임 수가 아니라 경과 시간으로 이동량을 정한다.
             const float step = kEdgeScrollPixelsPerSecond * frameSeconds;
 
-            // Edge-scroll continues while the cursor rests near the viewport border.
-            if (m_mousePos.x <= kEdgeThreshold)          delta.x -= step;
-            if (m_mousePos.x >= vp.x - kEdgeThreshold)   delta.x += step;
-            if (m_mousePos.y <= kEdgeThreshold)          delta.y -= step;
-            if (m_mousePos.y >= vp.y - kEdgeThreshold)   delta.y += step;
+            // Edge-scroll continues while the cursor rests near the viewport border, over
+            // the console too: that covers the whole lower edge.
+            if (m_cursor->x <= kEdgeThreshold)          delta.x -= step;
+            if (m_cursor->x >= vp.x - kEdgeThreshold)   delta.x += step;
+            if (m_cursor->y <= kEdgeThreshold)          delta.y -= step;
+            if (m_cursor->y >= vp.y - kEdgeThreshold)   delta.y += step;
 
             // 카메라는 정수 픽셀만 움직인다(소수 위치는 타일과 글자를 흐리게 한다).
             // 남은 소수는 다음 프레임으로 넘겨야 고주사율에서 느려지지 않는다.
@@ -1062,6 +1097,14 @@ namespace rts::core::manager {
             -99,
             std::move(selection)
         );
+
+        if (!m_world.isReplayActive() && m_world.gameResult() == core::world::GameResult::InProgress) {
+            const auto idle = queries::idleWorkers(m_world, m_world.localPlayerId()).size();
+            if (idle > 0) {
+                m_renderQueue.emplace(core::render::RenderLayer::UI, -99,
+                                      core::render::UpdateIdleWorkers { static_cast<int>(idle) });
+            }
+        }
 
         // Build placement preview: a green (placeable) / red (blocked) footprint
         // ghost tracks the cursor while build mode is armed (Epic 0.5.2).

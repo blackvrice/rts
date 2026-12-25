@@ -6,6 +6,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -1187,6 +1188,185 @@ namespace {
         expect(world.currentTick() == 0 && camera.position().x == far.x, "a new match has no place to look at");
     }
 
+    // F1 and the button take turns among the idle workers, F2 asks for the army.
+    void testQuickSelection() {
+        namespace command = rts::core::command;
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        using model::Key;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = dataPath("maps/portfolio.json");  // four workers and an army of nine
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+
+        // How many idle workers the button shows. 0: there is no button.
+        const auto shownIdle = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            int count = 0;
+            for (const auto& item : renderQueue.commands()) {
+                if (const auto* idle = std::get_if<render::UpdateIdleWorkers>(&item.data)) count = idle->count;
+            }
+            return count;
+        };
+        const auto press = [&](const Key key, const bool repeated = false) {
+            uiRouter.dispatch(command::KeyPressedCommand(key, model::Scan::Unknown, model::KeyModifier::None, repeated));
+        };
+        const auto deliver = [&] {
+            int count = 0;
+            command::LogicCommandPtr sent;
+            while (logicBus.tryPop(sent)) {
+                logicRouter.dispatch(*sent);
+                ++count;
+            }
+            return count;
+        };
+        const auto units = [&](const auto& filter) {
+            const auto lock = world.acquireReadLock();
+            std::vector<std::shared_ptr<model::Unit>> result;
+            for (const auto& element : world.getElements()) {
+                auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                if (unit && unit->getTeamId() == world.localPlayerId() && filter(*unit)) result.push_back(std::move(unit));
+            }
+            return result;
+        };
+        const auto selected = [&] { return units([](const auto& unit) { return unit.state().selected; }); };
+        const auto onScreen = [&](const model::Vector2D& p) {
+            const auto s = camera.worldToScreen(p);
+            return s.x > 0.0f && s.x < 1280.0f && s.y > 0.0f && s.y < 720.0f - 220.0f;
+        };
+        // The one unit that is selected after the key or the button, or null.
+        const auto pick = [&](const bool button) {
+            if (button) uiRouter.dispatch(command::SelectIdleWorkerCommand());
+            else press(Key::F1);
+            const int sent = deliver();
+            const auto now = selected();
+            return sent == 1 && now.size() == 1 ? now.front() : nullptr;
+        };
+
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        expect(shownIdle() == 4, "the button shows the four workers without work");
+
+        const model::Vector2D far { 4096.0f - 1280.0f, 0.0f };
+        camera.setPosition(far);
+        const auto first = pick(false);
+        expect(first && first->canGather() && onScreen(first->getPosition()), "F1 selects an idle worker and shows it");
+        const auto cameraAt = camera.position();
+        const auto second = pick(true);
+        const auto third = pick(false);
+        const auto fourth = pick(true);
+        if (!first || !second || !third || !fourth) {
+            expect(false, "F1 and the button select one worker each time");
+            return;
+        }
+        expect(first != second && first != third && first != fourth && second != third && second != fourth &&
+               third != fourth, "F1 and the button take turns among all of them");
+        expect(camera.position().x == cameraAt.x && camera.position().y == cameraAt.y,
+               "the camera stays while the workers are in view");
+        expect(pick(false) == first, "after the last one it is the first one's turn again");
+        press(Key::F1, true);
+        press(Key::F2, true);
+        expect(deliver() == 0, "holding the keys does nothing more");
+
+        // The first and the second get work: the first is the last choice, so the turn goes on after it.
+        logicRouter.dispatch(command::MoveCommand({ 900.0f, 3000.0f }));
+        logicRouter.dispatch(command::SelectEntityCommand(second->entityId().index, second->entityId().generation));
+        logicRouter.dispatch(command::MoveCommand({ 960.0f, 3000.0f }));
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        expect(shownIdle() == 2 && pick(false) == third && pick(false) == fourth && pick(false) == third,
+               "workers with an order are left out");
+
+        press(Key::F2);
+        expect(deliver() == 1, "F2 asks for the army");
+        const auto army = selected();
+        expect(army.size() == 9 && std::ranges::none_of(army, [](const auto& unit) { return unit->canGather(); }),
+               "F2 selects the army without the workers");
+
+        press(Key::Pause);
+        press(Key::F1);
+        press(Key::F2);
+        uiRouter.dispatch(command::SelectIdleWorkerCommand());
+        command::LogicCommandPtr sent;
+        int selections = 0;  // the pause itself tells the simulation something too
+        while (logicBus.tryPop(sent)) {
+            selections += dynamic_cast<const command::SelectEntityCommand*>(sent.get()) ||
+                          dynamic_cast<const command::SelectArmyCommand*>(sent.get()) ? 1 : 0;
+        }
+        expect(selections == 0, "nothing is selected in a pause");
+        press(Key::Pause);
+        logicBus.clear();
+
+        for (const auto& worker : { third, fourth }) {
+            logicRouter.dispatch(command::SelectEntityCommand(worker->entityId().index, worker->entityId().generation));
+            logicRouter.dispatch(command::MoveCommand({ 900.0f, 3100.0f }));
+        }
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        press(Key::F1);
+        expect(shownIdle() == 0 && deliver() == 0, "there is no button while everybody works");
+
+        logicRouter.dispatch(command::SurrenderCommand());
+        logicRouter.dispatch(command::RestartCommand());
+        expect(shownIdle() == 4, "a new match shows its idle workers");
+        logicRouter.dispatch(command::SurrenderCommand());
+        press(Key::F1);
+        uiRouter.dispatch(command::SelectIdleWorkerCommand());
+        expect(shownIdle() == 0 && deliver() == 0, "there is no button after the match");
+    }
+
+    // The camera scrolls by where the cursor is now. Once on the console the game did not hear of
+    // it any more: a cursor that came from the left border went on scrolling, and the lower
+    // border, all of it under the console, never did.
+    void testBorderScrollsUnderTheHudToo() {
+        namespace command = rts::core::command;
+        using rts::core::model::Vector2D;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        command::UICommandRouter uiRouter;
+        rts::core::render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+        }
+        // How far the camera moves in some frames with the cursor there.
+        const auto scrolled = [&](const Vector2D& cursor, const bool overHud) {
+            uiRouter.dispatch(command::MouseMoveCommand(cursor, overHud));
+            ui.update();
+            camera.setPosition({ 1000.0f, 1000.0f });
+            for (int i = 0; i < 3; ++i) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(15));
+                ui.update();
+            }
+            return Vector2D { camera.position().x - 1000.0f, camera.position().y - 1000.0f };
+        };
+        const auto left = scrolled({ 5.0f, 300.0f }, false);
+        expect(left.x < 0.0f && left.y == 0.0f, "the left border scrolls the camera");
+        const auto still = scrolled({ 200.0f, 600.0f }, true);
+        expect(still.x == 0.0f && still.y == 0.0f, "it stops when the cursor goes on to the console");
+        const auto down = scrolled({ 640.0f, 719.0f }, true);
+        expect(down.x == 0.0f && down.y > 0.0f, "the lower border scrolls the camera");
+    }
+
     // All scenes draw through one queue, so the lobby has to take away what the match left there:
     // its menu stayed on the screen after "leave to the lobby".
     void testLobbyShowsNothingOfTheMatch() {
@@ -1228,6 +1408,8 @@ int main() {
     testMenuAndPause();
     testAttackAlertsCountPlacesAndTime();
     testAttackAlarmReachesTheScreen();
+    testQuickSelection();
+    testBorderScrollsUnderTheHudToo();
     testLobbyShowsNothingOfTheMatch();
 
     if (g_failures != 0) {
