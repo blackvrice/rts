@@ -58,8 +58,8 @@ namespace rts::core::model {
         virtual void attack(IGameElement* target) = 0;
         virtual void attackMove(const Vector2D& target) = 0;
         virtual void takeDamage(float amount, IGameElement* attacker) = 0;
-        // A shot landed here. Shots pass no attacker to takeDamage, which would turn even a
-        // retreating unit around; whether to go after the shooter is up to CombatSystem.
+        // A shot landed here. Shots pass no attacker to takeDamage, which strikes back at once:
+        // the shooter may be out of reach, so going after it is up to CombatSystem.
         virtual void noticeShot(ecs::EntityId /*shooter*/) {}
 
 

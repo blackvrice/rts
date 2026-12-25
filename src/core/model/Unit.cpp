@@ -603,11 +603,15 @@ namespace rts::core::model {
         return m_action == ActionType::Attack ? resolveBuilding(m_attackTargetId) : nullptr;
     }
 
+    bool Unit::makesNoHeadway() const noexcept {
+        // Half a second: long enough that slowing down behind a moving neighbour does
+        // not count, short enough to look responsive.
+        constexpr int kStuckTicks = sim::kLogicTickHz / 2;
+        return m_blockedTicks >= kStuckTicks;
+    }
+
     bool Unit::needsAttackRoute() const {
-        // Half a second without headway: long enough that slowing down behind a
-        // moving neighbour does not count, short enough to look responsive.
-        constexpr int kBlockedChaseTicks = sim::kLogicTickHz / 2;
-        return m_blockedTicks >= kBlockedChaseTicks && m_action == ActionType::Attack;
+        return makesNoHeadway() && m_action == ActionType::Attack;
     }
 
     bool Unit::hasAttackRoute() const noexcept {
@@ -781,14 +785,24 @@ namespace rts::core::model {
             return;
         }
 
-        if (attacker && m_action == ActionType::Hold && isEnemyOwner(attacker->getTeamId())) {
-            holdEngage(attacker);
+        if (!attacker || !isEnemyOwner(attacker->getTeamId())) {
             return;
         }
-
-        if (attacker && m_action != ActionType::Attack && isEnemyOwner(attacker->getTeamId())) {
+        if (m_action == ActionType::Hold) {
+            holdEngage(attacker);
+        } else if (isFreeToFight()) {
             beginAttack(attacker, m_attackMoveActive, m_patrolActive);
+        } else if (m_action == ActionType::Move && makesNoHeadway() && canAttackTarget(attacker)) {
+            // Pinned down, it would only stand there and die. The way goes on after the fight.
+            m_orderQueue.push_front({ .type = OrderType::Move, .targetPosition = m_finalTargetWorld });
+            beginAttack(attacker, false);
         }
+    }
+
+    bool Unit::isFreeToFight() const noexcept {
+        // Between two queued orders a unit is idle for a moment only.
+        return (m_action == ActionType::Idle && m_orderQueue.empty()) ||
+               isAttackMoveSearching() || isPatrolSearching();
     }
 
     float Unit::getHp() const {
