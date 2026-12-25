@@ -1359,11 +1359,11 @@ namespace {
     // The player's unit of `sim_hit_in_melee.json` in the given row, and the enemy warrior next
     // to it.
     struct HitInMelee {
-        SimHarness sim { testMap("sim_hit_in_melee.json") };
+        SimHarness sim;
         std::shared_ptr<rts::core::model::Unit> victim;
         std::shared_ptr<rts::core::model::Unit> foe;
 
-        explicit HitInMelee(const float row) {
+        explicit HitInMelee(const float row, const char* map = "sim_hit_in_melee.json") : sim(testMap(map)) {
             const auto lock = sim.world().acquireReadLock();
             for (const auto& unit : sim.all<rts::core::model::Unit>()) {
                 if (unit->getPosition().y != row) continue;
@@ -1422,10 +1422,27 @@ namespace {
         }
     }
 
+    // Design doc 14, bug Y: units that fight in place were no obstacle for a path, so the way led
+    // right into them.
+    void testUnitsWalkAroundEnemiesThatFight() {
+        const rts::core::model::Vector2D beyond { 1400.0f, kWarriorRow };
+        HitInMelee scene(kWarriorRow);
+        scene.foe->attack(scene.victim.get());
+        scene.sim.select(scene.victim->entityId());
+        scene.sim.send(command::MoveCommand(beyond));
+        bool fought = false;
+        const bool arrived = scene.sim.tickUntil([&] {
+            fought = fought || scene.victim->getAction() == rts::core::model::ActionType::Attack;
+            return scene.victim->getPosition().x > beyond.x - 20.0f;
+        }, SimHarness::secondsToTicks(6.0f));
+        expect(arrived && !fought, "a unit walks around the enemy that hits it (at x " +
+               std::to_string(scene.victim->getPosition().x) + ")");
+    }
+
     // Told to walk right through its enemy, a unit pushed against it until it was dead.
     void testPinnedUnitFightsAndMovesOn() {
         const rts::core::model::Vector2D beyond { 1400.0f, kWarriorRow };
-        HitInMelee scene(kWarriorRow);
+        HitInMelee scene(kWarriorRow, "sim_pinned.json");
         scene.foe->takeDamage(100.0f, nullptr);  // weak enough to lose
         scene.foe->attack(scene.victim.get());
         scene.sim.select(scene.victim->entityId());
@@ -2353,6 +2370,7 @@ int main() {
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();
     testUnitsCarryOnWhenHitInMelee();
+    testUnitsWalkAroundEnemiesThatFight();
     testPinnedUnitFightsAndMovesOn();
     testUnitsStrikeBackWhenFreeToFight();
     testGroupsPassEachOtherOnABridge();
