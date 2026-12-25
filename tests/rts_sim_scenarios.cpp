@@ -1166,6 +1166,110 @@ namespace {
         std::filesystem::remove_all(saveDir, ec);
     }
 
+    // The player's unit of `sim_hit_in_melee.json` in the given row, and the enemy warrior next
+    // to it.
+    struct HitInMelee {
+        SimHarness sim { testMap("sim_hit_in_melee.json") };
+        std::shared_ptr<rts::core::model::Unit> victim;
+        std::shared_ptr<rts::core::model::Unit> foe;
+
+        explicit HitInMelee(const float row) {
+            const auto lock = sim.world().acquireReadLock();
+            for (const auto& unit : sim.all<rts::core::model::Unit>()) {
+                if (unit->getPosition().y != row) continue;
+                (unit->getTeamId() == TeamId::Player ? victim : foe) = unit;
+            }
+        }
+
+        bool isHit() const { return victim->getHp() < victim->getMaxHp(); }
+    };
+
+    constexpr float kWarriorRow = 600.0f;
+    constexpr float kWorkerRow = 1000.0f;
+
+    // Design doc 14, bug X: one hit in melee, and a unit gave up its order to fight.
+    void testUnitsCarryOnWhenHitInMelee() {
+        const rts::core::model::Vector2D refuge { 400.0f, kWarriorRow };
+        {
+            HitInMelee scene(kWarriorRow);
+            scene.foe->attack(scene.victim.get());
+            scene.sim.tickUntil([&] { return scene.foe->isInWeaponRange(*scene.victim); }, 30);
+            scene.victim->moveTo(refuge);
+            const bool arrived = scene.sim.tickUntil(
+                [&] { return scene.victim->getPosition().x < refuge.x + 20.0f; },
+                SimHarness::secondsToTicks(8.0f));
+            expect(scene.isHit(), "the enemy warrior hits before the other one is gone");
+            expect(arrived, "a unit retreats from an enemy that hits it (at x " +
+                   std::to_string(scene.victim->getPosition().x) + ")");
+        }
+        {
+            HitInMelee scene(kWorkerRow);
+            scene.sim.select(scene.victim->entityId());
+            scene.sim.send(command::GatherCommand(rts::core::model::Vector2D { 800.0f, 1000.0f }));
+            scene.foe->attack(scene.victim.get());
+            bool fought = false;
+            const bool delivered = scene.sim.tickUntil([&] {
+                fought = fought || scene.victim->getAction() == rts::core::model::ActionType::Attack;
+                return scene.sim.economy(TeamId::Player).gold > 500;
+            }, SimHarness::secondsToTicks(12.0f));
+            expect(scene.isHit() && delivered && !fought, "a worker brings its gold home under attack");
+        }
+        {
+            HitInMelee scene(kWorkerRow);
+            scene.sim.select(scene.victim->entityId());
+            scene.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 850.0f, 1200.0f }));
+            scene.victim->takeDamage(1.0f, scene.foe.get());
+            expect(scene.victim->getAction() == rts::core::model::ActionType::Build,
+                   "a worker goes on building when hit");
+        }
+        {
+            HitInMelee scene(kWarriorRow);
+            scene.victim->enqueueOrder({ .type = rts::core::model::OrderType::Move, .targetPosition = refuge });
+            scene.victim->takeDamage(1.0f, scene.foe.get());
+            scene.sim.tick(2);  // one to take the order, one to find the way
+            expect(scene.victim->getAction() == rts::core::model::ActionType::Move,
+                   "a hit between two queued orders does not hold up the next one");
+        }
+    }
+
+    // Told to walk right through its enemy, a unit pushed against it until it was dead.
+    void testPinnedUnitFightsAndMovesOn() {
+        const rts::core::model::Vector2D beyond { 1400.0f, kWarriorRow };
+        HitInMelee scene(kWarriorRow);
+        scene.foe->takeDamage(100.0f, nullptr);  // weak enough to lose
+        scene.foe->attack(scene.victim.get());
+        scene.sim.select(scene.victim->entityId());
+        scene.sim.send(command::MoveCommand(beyond));
+        const bool won = scene.sim.tickUntil(
+            [&] { return scene.foe->getAction() == rts::core::model::ActionType::Dead; },
+            SimHarness::secondsToTicks(5.0f));
+        expect(won, "a unit that cannot get past its enemy fights it");
+        const bool arrived = scene.sim.tickUntil(
+            [&] { return scene.victim->getPosition().x > beyond.x - 20.0f; },
+            SimHarness::secondsToTicks(6.0f));
+        expect(arrived, "and then goes where it was sent (at x " +
+               std::to_string(scene.victim->getPosition().x) + ")");
+    }
+
+    // Who has nothing better to do, or was sent out to fight, strikes back at once.
+    void testUnitsStrikeBackWhenFreeToFight() {
+        const rts::core::model::Vector2D goal { 400.0f, kWarriorRow };
+        const auto strikesBack = [](HitInMelee& scene) {
+            scene.victim->takeDamage(1.0f, scene.foe.get());
+            return scene.victim->attackTarget() == scene.foe.get();
+        };
+        HitInMelee idle(kWorkerRow);  // workers never look for enemies on their own
+        expect(strikesBack(idle), "an idle worker strikes back");
+        HitInMelee sentOut(kWarriorRow);
+        sentOut.victim->attackMove(goal);
+        expect(strikesBack(sentOut) && sentOut.victim->isAttackMoveActive(),
+               "a unit on attack-move strikes back and keeps its goal");
+        HitInMelee patrolling(kWarriorRow);
+        patrolling.victim->patrol(patrolling.victim->getPosition(), goal);
+        expect(strikesBack(patrolling) && patrolling.victim->isPatrolActive(),
+               "a patrolling unit strikes back and stays on patrol");
+    }
+
     // Holding a position is an order to stay, even with a friend behind.
     void testUnitsOnHoldStandTheirGround() {
         SimHarness sim(testMap("sim_make_way.json"));
@@ -2026,6 +2130,9 @@ int main() {
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();
+    testUnitsCarryOnWhenHitInMelee();
+    testPinnedUnitFightsAndMovesOn();
+    testUnitsStrikeBackWhenFreeToFight();
     testGroupsPassEachOtherOnABridge();
     testUnitsMeetingAtTheirGoalStop();
     testSaveLoadKeepsUnitsMakingWay();

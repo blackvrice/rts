@@ -56,7 +56,9 @@ namespace rts::core::sim {
     //   v14 (2026-12-25) 투사체가 쏜 유닛을 기억한다. 감지 거리 밖에서 맞은 유닛도 쏜 적을
     //                    상대한다(유휴 · 공격 이동 · 순찰). worldHash 에 투사체를 쏜
     //                    유닛이 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 14;
+    //   v15 (2026-12-25) 이동 · 채집 · 건설 중인 유닛은 근접 공격에 맞아도 명령을 이어 간다.
+    //                    적에게 막혀 나아가지 못하면 싸운 뒤에 다시 간다.
+    inline constexpr std::uint32_t kSimVersion = 15;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

@@ -1,0 +1,64 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): an enemy warrior next to a player warrior (y 600) and another one next to a player worker (y 1000), who has a gold mine and the town hall to its west.",
+  "width": 128,
+  "height": 128,
+  "tileSize": 16,
+  "startResources": {
+    "player": {
+      "gold": 500,
+      "wood": 500
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 500,
+      "y": 1000
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 1850,
+      "y": 1850
+    }
+  ],
+  "resources": [
+    {
+      "type": "gold",
+      "x": 800,
+      "y": 1000,
+      "amount": 1000
+    }
+  ],
+  "units": [
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 1000,
+      "y": 600
+    },
+    {
+      "type": "warrior",
+      "team": "enemy",
+      "x": 1066,
+      "y": 600
+    },
+    {
+      "type": "worker",
+      "team": "player",
+      "x": 1000,
+      "y": 1000
+    },
+    {
+      "type": "warrior",
+      "team": "enemy",
+      "x": 1066,
+      "y": 1000
+    }
+  ]
+}

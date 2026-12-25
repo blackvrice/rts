@@ -175,6 +175,8 @@ namespace rts::core::model {
         IGameElement* attackTarget() const;  // null when there is none or it is gone
         // The building this unit is under orders to attack; null for any other target.
         Building* attackedBuilding() const;
+        // It walks, but stays about where it is.
+        bool makesNoHeadway() const noexcept;
         // The walk up to a building is stuck, usually behind the units already hitting
         // it, or an attack route is jammed. MovementSystem answers with a (new) route.
         bool needsAttackRoute() const;
@@ -208,6 +210,9 @@ namespace rts::core::model {
         // How close to that edge a chase walks before it stops to attack.
         sim::Fixed chaseStopDistance(const IGameElement& target) const;
 
+        // Turns on the attacker only when free to: a unit told to move, gather or build carries
+        // on, or no unit could ever retreat. One that gets nowhere fights first and moves on
+        // afterwards.
         void takeDamage(float amount, IGameElement *attacker) override;
         // Who shot this unit in the current tick. CombatSystem reads it and forgets it in the
         // same tick, so it is never part of a save or the WorldHash.
@@ -250,6 +255,8 @@ namespace rts::core::model {
         bool hasResourceDeliveryReady() const noexcept;
         bool isNeedingResourceRedirect() const noexcept;
         bool isNeedingDropOffRedirect() const noexcept;
+        // Has no order that fighting would interrupt; attack-move and patrol go on afterwards.
+        bool isFreeToFight() const noexcept;
         bool isAttackMoveActive() const noexcept;
         bool isAttackMoveSearching() const noexcept;
         bool needsAttackMoveResume() const noexcept;
