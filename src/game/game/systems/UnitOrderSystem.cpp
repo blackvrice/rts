@@ -17,21 +17,14 @@ namespace rts::core::manager {
     void UnitOrderSystem::move(
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
         const command::MoveCommand& cmd) {
+        if (rallySelectedBuildings(world, selected, cmd.target())) {
+            return;
+        }
         if (cmd.append()) {
             queueMoveOrderForSelected(world, selected, cmd.target());
             return;
         }
 
-        // A move order on a selected production building sets its rally point instead
-        // of moving the (immobile) building.
-        for (const auto& weak : selected) {
-            if (auto building = std::dynamic_pointer_cast<model::Building>(weak.lock());
-                building && building->getAction() != model::ActionType::Dead) {
-                building->setRallyPoint(cmd.target());
-                world::emitEffect(world, world::EffectType::ConstructionDust,
-                                  cmd.target(), 34.0f, 0.35f);
-            }
-        }
         world::emitSound(world, world::SoundCue::MoveOrder, cmd.target(), 48.0f);
         m_movement.issueMove(world, selected, cmd.target());
     }
@@ -40,6 +33,9 @@ namespace rts::core::manager {
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
         const command::AttackCommand& cmd) {
         if (!cmd.hasWorldTarget()) {
+            return;
+        }
+        if (rallySelectedBuildings(world, selected, cmd.target())) {
             return;
         }
 
@@ -195,6 +191,37 @@ namespace rts::core::manager {
                 element->holdPosition();
             }
         }
+    }
+
+    bool UnitOrderSystem::rallySelectedBuildings(
+        world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+        const model::Vector2D& point) {
+        bool rallied = false;
+        bool unitsSelected = false;
+        for (const auto& weak : selected) {
+            const auto element = weak.lock();
+            if (!element || element->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building) {
+                unitsSelected |= std::dynamic_pointer_cast<model::Unit>(element) != nullptr;
+                continue;
+            }
+            // Enemy buildings can be selected too, to look at them.
+            if (building->getTeamId() == world.localPlayerId()) {
+                building->setRallyPoint(point);
+                rallied = true;
+            }
+        }
+        if (rallied) {
+            world::emitEffect(world, world::EffectType::ConstructionDust, point, 34.0f, 0.35f);
+        }
+        if (!rallied || unitsSelected) {
+            return false;
+        }
+        world::emitSound(world, world::SoundCue::MoveOrder, point, 48.0f);
+        return true;
     }
 
     void UnitOrderSystem::clearSelectedUnitOrderQueues(const SelectionSystem::SelectedList& selected) {

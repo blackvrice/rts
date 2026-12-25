@@ -104,7 +104,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `game/game/systems/` | 역할 |
 |---|---|
 | `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼 |
-| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약 |
+| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
 | `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정, 반납, 매 틱 인구 집계 |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally` |

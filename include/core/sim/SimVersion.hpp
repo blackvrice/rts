@@ -58,7 +58,8 @@ namespace rts::core::sim {
     //                    유닛이 들어간다.
     //   v15 (2026-12-25) 이동 · 채집 · 건설 중인 유닛은 근접 공격에 맞아도 명령을 이어 간다.
     //                    적에게 막혀 나아가지 못하면 싸운 뒤에 다시 간다.
-    inline constexpr std::uint32_t kSimVersion = 15;
+    //   v16 (2026-12-25) 건물을 고르고 우클릭하면 집결지가 바뀐다. 자기 건물만 바꿀 수 있다.
+    inline constexpr std::uint32_t kSimVersion = 16;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

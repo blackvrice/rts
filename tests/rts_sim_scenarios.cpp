@@ -269,6 +269,62 @@ namespace {
         expectSettledAround(sim, rally, kCount, "rally");
     }
 
+    // Design doc 14, bug K: only M set a rally point. A right-click, also with Shift, did
+    // nothing, wherever it landed.
+    void testRightClickSetsRallyPoint() {
+        using rts::core::model::Vector2D;
+        const Vector2D rally { 1100.0f, 700.0f };
+        const auto firstBuilding = [](SimHarness& sim, const int team, const BuildingType type) {
+            const auto lock = sim.world().acquireReadLock();
+            return sim.buildings(team, type).front();
+        };
+        const auto isRally = [](const rts::core::model::Building& building, const Vector2D& at) {
+            return building.hasRallyPoint() && building.rallyPoint().distanceTo(at) < 1.0f;
+        };
+
+        SimHarness sim(testMap("sim_rally.json"));
+        const auto barracks = firstBuilding(sim, TeamId::Player, BuildingType::Barracks);
+        sim.select(barracks->entityId());
+        sim.send(command::AttackCommand(rally));
+        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        const float buildSeconds =
+            rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds;
+        sim.tick(SimHarness::secondsToTicks(buildSeconds + 10.0f));
+        expectSettledAround(sim, rally, 1, "right-click rally");
+
+        const auto playerHall = firstBuilding(sim, TeamId::Player, BuildingType::TownHall);
+        const auto enemyHall = firstBuilding(sim, TeamId::Enemy, BuildingType::TownHall);
+        sim.send(command::AttackCommand(enemyHall->getPosition(), false, enemyHall->entityId()));
+        expect(isRally(*barracks, enemyHall->getPosition()), "a right-click on an enemy rallies there");
+        sim.send(command::AttackCommand(playerHall->getPosition(), true, playerHall->entityId()));
+        expect(isRally(*barracks, playerHall->getPosition()), "Shift does not keep a building from rallying");
+
+        // An enemy building can be selected, but not told anything.
+        sim.select(enemyHall->entityId());
+        sim.send(command::AttackCommand(rally));
+        sim.send(command::MoveCommand(rally));
+        expect(!enemyHall->hasRallyPoint(), "the player cannot rally for the enemy");
+
+        // With units selected as well, each does its own part.
+        SimHarness mixed(testMap("sim_economy.json"));
+        const auto hall = firstBuilding(mixed, TeamId::Player, BuildingType::TownHall);
+        std::shared_ptr<rts::core::model::Unit> worker;
+        Vector2D gold {};
+        {
+            const auto lock = mixed.world().acquireReadLock();
+            worker = mixed.units(TeamId::Player, rts::UnitType::Worker).front();
+            gold = mixed.resources(rts::core::model::ResourceNode::ResourceType::Gold)
+                       .front()->getPosition();
+        }
+        mixed.select(hall->entityId());
+        const auto at = worker->getPosition();
+        mixed.send(command::SelectCommand(at, at, true));
+        mixed.send(command::AttackCommand(gold));
+        expect(isRally(*hall, gold), "a building selected with units rallies too");
+        expect(worker->getAction() == rts::core::model::ActionType::Gather,
+               "and the worker selected with it gathers");
+    }
+
     // On maps with 32px or larger tiles the first free tile beside a building lies
     // inside the clearance that movement keeps from structures, so a unit spawned
     // there was blocked on its very first step and stood still for good.
@@ -2105,6 +2161,7 @@ int main() {
     testBuildBarracks();
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
+    testRightClickSetsRallyPoint();
     testTrainedUnitLeavesBuilding();
     testCrowdedMoveOrdersFinish();
     testChaseReachesWeaponRange();
