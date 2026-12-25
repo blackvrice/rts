@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -57,6 +58,27 @@ namespace {
         std::filesystem::remove_all(dir, ec);
         std::filesystem::create_directories(dir, ec);
         return dir.string();
+    }
+
+    // Design doc 14, bug E: buildings ignored the hit points and the name in buildings.json.
+    void testBuildingsUseTheirData() {
+        auto& registry = rts::core::data::DataRegistry::global();
+        const auto dir = tempSaveDir("data");
+        std::ofstream(std::filesystem::path(dir) / "buildings.json")
+            << R"({ "buildings": [ { "id": "barracks", "displayName": "War Camp", "maxHp": 950 } ] })";
+        registry.loadFromDirectory(dir);
+        {
+            SimHarness sim(testMap("sim_rally.json"));
+            const auto lock = sim.world().acquireReadLock();
+            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks).front();
+            expect(barracks->getMaxHp() == 950.0f && barracks->getHp() == 950.0f,
+                   "a building has the hit points its data says (" +
+                   std::to_string(barracks->getMaxHp()) + ")");
+            expect(barracks->displayName() == "War Camp", "a building has the name its data says");
+        }
+        expect(registry.loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
     }
 
     // A worker ordered onto gold completes trips and the gold lands in the
@@ -2156,6 +2178,7 @@ int main() {
         return 1;
     }
 
+    testBuildingsUseTheirData();
     testGatherDeliversGold();
     testTrainWorker();
     testBuildBarracks();

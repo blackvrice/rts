@@ -104,7 +104,7 @@ namespace rts::core::model {
         void restoreRuntimeState(const RuntimeState& state);
 
     private:
-        // Training time for the front-of-queue unit, from its static data.
+        // Training time for the front-of-queue unit, from its static data; 0 without one.
         float currentTrainTime() const;
 
         BuildingType m_type;
@@ -112,7 +112,6 @@ namespace rts::core::model {
         float m_maxHp;
         float m_hp;
         int m_teamId;
-        float m_trainTime;
         float m_trainTimer = 0.f;
         std::deque<UnitType> m_trainQueue;
         UnitSpawnFn m_spawnFn;
