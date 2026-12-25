@@ -97,7 +97,8 @@ core/replay/ReplayLog.cpp          9 KB
 | `game/` | `GameScene`, `GameLogicManager`, `GameUIManager` |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
-`GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`), 고정된 순서로
+`GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
+`onOrder`를 지나며 로컬 플레이어의 것만 남습니다), 고정된 순서로
 시스템을 돌리고(`tick`), 매치 수명주기 · 저장/불러오기 · 리플레이를 맡습니다. **`tick`의 순서를 바꾸면
 게임 규칙이 바뀝니다** — worldHash 도 달라집니다.
 

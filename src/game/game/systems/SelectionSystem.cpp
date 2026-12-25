@@ -214,4 +214,14 @@ namespace rts::core::manager {
     const SelectionSystem::SelectedList& SelectionSystem::selected() const noexcept {
         return m_selectedElements;
     }
+
+    SelectionSystem::SelectedList SelectionSystem::ownedBy(const int playerId) const {
+        SelectedList own;
+        for (const auto& weak : m_selectedElements) {
+            if (const auto element = weak.lock(); element && element->getTeamId() == playerId) {
+                own.push_back(weak);
+            }
+        }
+        return own;
+    }
 }

@@ -171,6 +171,7 @@ namespace rts::core::render {
         float attackRange {};
         model::Vector2D position {};
         HudSelectionKind kind { HudSelectionKind::None };
+        bool takesOrders { false };  // the player's own: only then are there command buttons
         bool canProduce { false };   // completed building whose produces list is non-empty
         bool producesUnits { false };  // building type can train units (even if not yet ready)
         bool trainAffordable { true };  // player can pay for the building's default unit

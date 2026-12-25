@@ -73,6 +73,19 @@ namespace rts::core::manager {
         registerCommandHandlers();
     }
 
+    template <typename Command, typename Handler>
+    void GameLogicManager::onOrder(Handler handler) {
+        m_router.on<Command>([this, handler](const Command& cmd) {
+            if (!acceptPlayerCommand(cmd)) return;
+            auto lock = m_world.acquireWriteLock();
+            if (inputLocked()) return;
+            // Enemies and allies can be selected too, to look at them.
+            const auto own = m_selection.ownedBy(m_world.localPlayerId());
+            if (own.empty()) return;
+            handler(own, cmd);
+        });
+    }
+
     void GameLogicManager::registerCommandHandlers() {
         m_router.on<command::SelectCommand>([this](const command::SelectCommand &cmd) {
             if (!acceptPlayerCommand(cmd)) return;
@@ -133,81 +146,42 @@ namespace rts::core::manager {
             m_bus.push(std::make_unique<command::SceneChangeCommand>("lobby"));
         });
 
-        // Unit orders: gate (replay/record), lock, reject once the match is over,
-        // then hand off to UnitOrderSystem.
-        m_router.on<command::MoveCommand>([this](const command::MoveCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.move(m_world, m_selection.selected(), cmd);
+        // Orders reach only the player's own part of the selection (see onOrder).
+        onOrder<command::MoveCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.move(m_world, own, cmd);
         });
-
-        m_router.on<command::AttackCommand>([this](const command::AttackCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.attack(m_world, m_selection.selected(), cmd);
+        onOrder<command::AttackCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.attack(m_world, own, cmd);
         });
-
-        m_router.on<command::AttackMoveCommand>([this](const command::AttackMoveCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.attackMove(m_world, m_selection.selected(), cmd);
+        onOrder<command::AttackMoveCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.attackMove(m_world, own, cmd);
         });
-
-        m_router.on<command::GatherCommand>([this](const command::GatherCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.gather(m_world, m_selection.selected(), cmd);
+        onOrder<command::GatherCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.gather(m_world, own, cmd);
         });
-
-        m_router.on<command::PatrolCommand>([this](const command::PatrolCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.patrol(m_world, m_selection.selected(), cmd);
+        onOrder<command::PatrolCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.patrol(m_world, own, cmd);
         });
-
-        m_router.on<command::StopCommand>([this](const command::StopCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.stop(m_selection.selected());
+        onOrder<command::StopCommand>([this](const auto& own, const auto&) {
+            m_orders.stop(own);
         });
-
-        m_router.on<command::HoldPositionCommand>([this](const command::HoldPositionCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            m_orders.hold(m_selection.selected());
+        onOrder<command::HoldPositionCommand>([this](const auto& own, const auto&) {
+            m_orders.hold(own);
         });
 
         // Production and construction act on the first selected building/worker.
-        m_router.on<command::TrainUnitCommand>([this](const command::TrainUnitCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            if (auto building = queries::firstSelectedBuilding(m_selection.selected())) {
+        onOrder<command::TrainUnitCommand>([this](const auto& own, const auto& cmd) {
+            if (auto building = queries::firstSelectedBuilding(own)) {
                 m_production.train(m_world, *building, cmd.unitTypeId());
             }
         });
-
-        m_router.on<command::CancelProductionCommand>([this](const command::CancelProductionCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            if (auto building = queries::firstSelectedBuilding(m_selection.selected())) {
+        onOrder<command::CancelProductionCommand>([this](const auto& own, const auto&) {
+            if (auto building = queries::firstSelectedBuilding(own)) {
                 m_production.cancelLast(m_world, *building);
             }
         });
-
-        m_router.on<command::BuildCommand>([this](const command::BuildCommand &cmd) {
-            if (!acceptPlayerCommand(cmd)) return;
-            auto lock = m_world.acquireWriteLock();
-            if (inputLocked()) return;
-            if (auto worker = queries::firstSelectedBuilder(m_selection.selected())) {
+        onOrder<command::BuildCommand>([this](const auto& own, const auto& cmd) {
+            if (auto worker = queries::firstSelectedBuilder(own)) {
                 ConstructionSystem::orderWorkerToBuild(
                     m_world, m_production, m_movement, *worker,
                     cmd.buildingTypeId(), cmd.position());

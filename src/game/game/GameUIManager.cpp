@@ -694,6 +694,25 @@ namespace rts::core::manager {
         selection.primaryName = "No unit selected";
         selection.action = "None";
 
+        // The panel and the command buttons describe one selected element: the first of the
+        // player's own, since only those take orders, or else the first of anyone's.
+        const core::model::IGameElement* primary = nullptr;
+        for (const auto& element : m_world.getElements()) {
+            const auto* candidate = dynamic_cast<const core::model::IGameElement*>(element.get());
+            if (!candidate || !candidate->state().selected ||
+                candidate->getAction() == core::model::ActionType::Dead) {
+                continue;
+            }
+            if (candidate->getTeamId() == m_world.localPlayerId()) {
+                primary = candidate;
+                selection.takesOrders = true;
+                break;
+            }
+            if (!primary) {
+                primary = candidate;
+            }
+        }
+
         for (const auto& element : m_world.getElements()) {
             auto gameElement = std::dynamic_pointer_cast<core::model::IGameElement>(element);
             if (!gameElement ||
@@ -732,7 +751,7 @@ namespace rts::core::manager {
                 selection.portraits.push_back(portrait);
             }
 
-            if (!selection.hasPrimaryUnit) {
+            if (gameElement.get() == primary) {
                 selection.hasPrimaryUnit = true;
                 selection.primaryName = gameElement->displayName();
                 selection.action = actionText(gameElement->getAction());
@@ -867,10 +886,11 @@ namespace rts::core::manager {
                 }
             }
 
-            // The first selected builder takes the order, so it has to be able to walk there.
+            // The player's first selected builder takes the order, so it has to be able to walk there.
             for (const auto& element : m_world.getElements()) {
                 const auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
                 if (unit && unit->state().selected && unit->canBuild() &&
+                    unit->getTeamId() == m_world.localPlayerId() &&
                     unit->getAction() != core::model::ActionType::Dead) {
                     placeable = placeable && ConstructionSystem::canReachSite(
                         m_world, *unit,
