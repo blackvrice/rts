@@ -98,6 +98,9 @@ rts_sim_check --replay <file>                  # 기존 리플레이 재생
 rts_sim_check --ticks 90 --verbose             # 매 틱 해시
 ```
 
+`--save-at`은 임시 폴더의 한 파일(`rts_sim_check_save.json`)에 저장합니다. 여러 개를 동시에 돌릴 때는 실행마다 `TEMP`와 `TMP`를 다른 폴더로
+두어야 합니다. 같으면 서로의 저장을 덮어써 결과를 믿을 수 없습니다.
+
 테스트 타깃들은 정적 라이브러리 `rts_sim`(CMake의 `RTS_SIM_SOURCES`)을 함께 링크합니다 —
 소스가 추가될 때 한 곳만 고치면 됩니다.
 
