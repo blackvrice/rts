@@ -116,6 +116,7 @@ $cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.
 | `F3` | Tick · WorldHash 오버레이 |
 | `Esc` | 명령 취소, 메뉴 (계속 · 저장 · 불러오기 · 설정 · 항복) |
 | `Pause` | 일시정지 |
+| `Space` | 마지막으로 공격 경보가 울린 곳 보기 |
 | `F5` / `F9` | 퀵세이브 / 퀵로드 |
 | `F6` / `F7` | 리플레이 기록 / 재생 |
 

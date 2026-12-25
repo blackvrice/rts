@@ -32,6 +32,7 @@ namespace rts::core::world {
             std::vector<FeedbackEvent> feedback;
             std::vector<RefusalEvent> refusals;
             std::vector<SaveEvent> saves;
+            std::vector<AttackEvent> attacks;
             std::vector<ActiveEffect> effects;
             std::unordered_map<SpatialCell, std::vector<std::weak_ptr<model::IGameElement>>, SpatialCellHash> spatial;
             float cellSize { 256.0f };
@@ -44,6 +45,7 @@ namespace rts::core::world {
         const std::vector<FeedbackEvent> g_emptyFeedback;
         const std::vector<RefusalEvent> g_emptyRefusals;
         const std::vector<SaveEvent> g_emptySaves;
+        const std::vector<AttackEvent> g_emptyAttacks;
         const std::vector<ActiveEffect> g_emptyEffects;
 
         RuntimeState& stateFor(const GameWorld& world) {
@@ -86,6 +88,9 @@ namespace rts::core::world {
         if (state.saves.size() > 32) {
             state.saves.erase(state.saves.begin(), state.saves.end() - 32);
         }
+        if (state.attacks.size() > 256) {
+            state.attacks.erase(state.attacks.begin(), state.attacks.end() - 256);
+        }
     }
 
     void emitSound(GameWorld& world, const SoundCue cue,
@@ -105,6 +110,11 @@ namespace rts::core::world {
 
     void emitSaveNotice(GameWorld& world, const SaveNotice notice) {
         stateFor(world).saves.push_back(SaveEvent { g_nextSerial++, notice });
+    }
+
+    void emitAttack(GameWorld& world, const int playerId, const bool building,
+                    const model::Vector2D position) {
+        stateFor(world).attacks.push_back(AttackEvent { g_nextSerial++, playerId, building, position });
     }
 
     void emitEffect(GameWorld& world, const EffectType type,
@@ -141,6 +151,11 @@ namespace rts::core::world {
     const std::vector<SaveEvent>& saveEvents(const GameWorld& world) {
         const auto it = g_runtime.find(&world);
         return it == g_runtime.end() ? g_emptySaves : it->second.saves;
+    }
+
+    const std::vector<AttackEvent>& attackEvents(const GameWorld& world) {
+        const auto it = g_runtime.find(&world);
+        return it == g_runtime.end() ? g_emptyAttacks : it->second.attacks;
     }
 
     const std::vector<ActiveEffect>& activeEffects(const GameWorld& world) {
@@ -215,6 +230,7 @@ namespace rts::core::world {
             case SoundCue::Victory: return "victory";
             case SoundCue::Defeat: return "defeat";
             case SoundCue::Explosion: return "explosion";
+            case SoundCue::UnderAttack: return "alarm";
         }
         return "select";
     }

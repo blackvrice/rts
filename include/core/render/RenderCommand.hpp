@@ -234,6 +234,13 @@ namespace rts::core::render {
         uint8_t team { 0 };  // 0 = player, 1 = enemy, 2 = neutral/resource
     };
 
+    // A place on the minimap that calls for attention, like a base under attack.
+    struct MinimapPing {
+        float u { 0.0f };
+        float v { 0.0f };
+        float age { 0.0f };  // 0 = new, 1 = over
+    };
+
     // Snapshot the HUD needs to draw the minimap and translate clicks back to world
     // coordinates. Fog states (size fogW*fogH, row-major) mirror FogOfWar::State.
     struct UpdateMinimap {
@@ -249,6 +256,7 @@ namespace rts::core::render {
         std::vector<uint8_t> fog {};
         std::shared_ptr<const TerrainGrid> terrain {};  // same cells as the fog grid; may be null
         std::vector<MinimapDot> dots {};
+        std::vector<MinimapPing> pings {};
     };
 
     using RenderCommandData = std::variant<

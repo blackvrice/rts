@@ -18,13 +18,17 @@ namespace rts::core::manager {
             }
             float hp = 0.0f;
             bool complete = false;
+            bool isBuilding = false;
+            bool isResource = false;
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 hp = unit->getHp();
             } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
                 hp = building->getHp();
                 complete = building->isComplete();
+                isBuilding = true;
             } else if (const auto resource = std::dynamic_pointer_cast<model::ResourceNode>(element)) {
                 hp = static_cast<float>(resource->remaining());
+                isResource = true;
             }
 
             const auto eid = gameElement->entityId();
@@ -32,6 +36,10 @@ namespace rts::core::manager {
             const auto action = gameElement->getAction();
             if (const auto it = m_snapshots.find(id); it != m_snapshots.end()) {
                 const auto& prev = it->second;
+                // The last hit counts too. A resource only loses what is gathered from it.
+                if (hp < prev.hp && !isResource) {
+                    world::emitAttack(world, gameElement->getTeamId(), isBuilding, gameElement->getPosition());
+                }
                 if (hp < prev.hp && action != model::ActionType::Dead) {
                     world::emitSound(world, world::SoundCue::Hit,
                                      gameElement->getPosition(), 44.0f);

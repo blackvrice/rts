@@ -49,6 +49,7 @@ namespace rts::platform::sonoryta {
             if (cue == "gather") return { 590.0f, 0.05f, 0.34f };
             if (cue == "victory") return { 920.0f, 0.22f, 0.62f };
             if (cue == "defeat") return { 90.0f, 0.25f, 0.70f };
+            if (cue == "alarm") return { 990.0f, 0.35f, 0.80f };
             if (cue == "explosion") return { 75.0f, 0.16f, 0.70f };
             return { 440.0f, 0.06f, 0.40f };
         }

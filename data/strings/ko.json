@@ -12,6 +12,8 @@
     "refusal.blocked_site": "여기에는 지을 수 없습니다",
     "refusal.site_out_of_reach": "일꾼이 갈 수 없는 곳입니다",
     "refusal.nothing_to_gather": "여기에는 채집할 자원이 없습니다",
+    "alert.unit": "유닛이 공격받고 있습니다 (Space: 보기)",
+    "alert.building": "건물이 공격받고 있습니다 (Space: 보기)",
     "save.saved": "게임을 저장했습니다",
     "save.not_saved": "게임을 저장하지 못했습니다",
     "save.loaded": "저장한 게임을 불러왔습니다",

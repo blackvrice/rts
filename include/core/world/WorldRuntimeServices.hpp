@@ -27,7 +27,8 @@ namespace rts::core::world {
         ResourceGather,
         Victory,
         Defeat,
-        Explosion
+        Explosion,
+        UnderAttack
     };
 
     enum class EffectType : std::uint8_t {
@@ -93,6 +94,15 @@ namespace rts::core::world {
         SaveNotice notice { SaveNotice::Saved };
     };
 
+    // Something of a player's lost health to an enemy. One for every hit: which of them the
+    // player has to hear about is up to the UI.
+    struct AttackEvent {
+        std::uint64_t serial { 0 };
+        int playerId { 0 };  // whose it was
+        bool building { false };
+        model::Vector2D position {};
+    };
+
     struct ActiveEffect {
         EffectType type { EffectType::HitSpark };
         model::Vector2D position {};
@@ -110,6 +120,7 @@ namespace rts::core::world {
                    model::Vector2D position = {}, float volume = 70.0f);
     void emitRefusal(GameWorld& world, int playerId, const OrderRefusal& refusal);
     void emitSaveNotice(GameWorld& world, SaveNotice notice);
+    void emitAttack(GameWorld& world, int playerId, bool building, model::Vector2D position);
     void emitEffect(GameWorld& world, EffectType type,
                     model::Vector2D position, float radius,
                     float duration, std::uint32_t color = 0xFFFFFFFFu,
@@ -119,6 +130,7 @@ namespace rts::core::world {
     const std::vector<FeedbackEvent>& feedbackEvents(const GameWorld& world);
     const std::vector<RefusalEvent>& refusalEvents(const GameWorld& world);
     const std::vector<SaveEvent>& saveEvents(const GameWorld& world);
+    const std::vector<AttackEvent>& attackEvents(const GameWorld& world);
     const std::vector<ActiveEffect>& activeEffects(const GameWorld& world);
 
     void rebuildSpatialIndex(const GameWorld& world);

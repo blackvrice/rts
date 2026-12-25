@@ -56,6 +56,8 @@ namespace rts::core::manager {
         constexpr float kMaxScrollFrameSeconds = 0.1f;
         constexpr std::chrono::seconds kNoticeDuration { 2 };
         constexpr int kVolumeStep = 10;
+        // The most the console covers of the screen (HudOverlay::layout).
+        constexpr float kConsoleHeight = 270.0f;
 
         model::Vector2D mapWorldSize(const world::GameWorld& world) {
             const float tile = std::max(world.gridTransform().tileSize, 1.0f);
@@ -315,9 +317,7 @@ namespace rts::core::manager {
                     // Right-click on the minimap issues a world order at that point.
                     issueWorldOrderAtWorld(world);
                 } else {
-                    // Left-click recenters the camera on that point.
-                    const auto& vp = m_camera.viewportSize();
-                    m_camera.setPosition({ world.x - vp.x * 0.5f, world.y - vp.y * 0.5f });
+                    centerCameraOn(world);
                 }
             }
         );
@@ -515,6 +515,9 @@ namespace rts::core::manager {
             case core::model::Key::Right: m_camera.moveBy({ kCameraStep, 0.0f}); return true;
             case core::model::Key::Up:    m_camera.moveBy({0.0f, -kCameraStep}); return true;
             case core::model::Key::Down:  m_camera.moveBy({0.0f,  kCameraStep}); return true;
+            case core::model::Key::Space:
+                if (const auto& place = m_attackAlerts.lastPlace()) centerCameraOn(*place);
+                return true;
             case core::model::Key::F3:
                 // Toggle the deterministic debug overlay (tick + world hash).
                 m_showDebugOverlay = !m_showDebugOverlay;
@@ -691,6 +694,7 @@ namespace rts::core::manager {
             showNotice(saveText(event.notice), !done);
             if (event.notice == core::world::SaveNotice::Loaded) {
                 m_worldOrderMode = WorldOrderMode::Attack;  // it was armed in another match
+                m_attackAlerts.clear();
                 endPause();
             }
         }
@@ -708,6 +712,42 @@ namespace rts::core::manager {
             m_renderQueue.emplace(
                 core::render::RenderLayer::UI, -95, core::render::UpdateHudNotice { m_notice });
         }
+    }
+
+    void GameUIManager::renderAttackAlarm() {
+        const auto now = m_world.currentTick();
+        if (now < m_attackTick) {
+            m_attackAlerts.clear();  // the match began anew or went back to a save
+        }
+        m_attackTick = now;
+        for (const auto& event : core::world::attackEvents(m_world)) {
+            if (event.serial <= m_lastAttackSerial) {
+                continue;
+            }
+            m_lastAttackSerial = event.serial;
+            if (event.playerId != m_world.localPlayerId() ||
+                m_world.gameResult() != core::world::GameResult::InProgress ||
+                !m_attackAlerts.hit(event.position, now, isInView(event.position))) {
+                continue;
+            }
+            showNotice(core::data::DataRegistry::global().text(
+                event.building ? "alert.building" : "alert.unit"), false);
+            m_renderQueue.emplace(core::render::RenderLayer::UI, -96, core::render::PlaySound {
+                .cue = core::world::soundCueKey(core::world::SoundCue::UnderAttack),
+                .volume = 80.0f
+            });
+        }
+    }
+
+    bool GameUIManager::isInView(const core::model::Vector2D& worldPos) const {
+        const auto screen = m_camera.worldToScreen(worldPos);
+        const auto& vp = m_camera.viewportSize();
+        return screen.x >= 0.0f && screen.x <= vp.x && screen.y >= 0.0f && screen.y <= vp.y - kConsoleHeight;
+    }
+
+    void GameUIManager::centerCameraOn(const core::model::Vector2D& worldPos) {
+        const auto& vp = m_camera.viewportSize();
+        m_camera.setPosition({ worldPos.x - vp.x * 0.5f, worldPos.y - vp.y * 0.5f });
     }
 
     void GameUIManager::renderMenu() {
@@ -1146,6 +1186,7 @@ namespace rts::core::manager {
                 });
         }
 
+        renderAttackAlarm();  // before the notice, which shows its words
         renderNotice();
         renderMenu();
 
@@ -1247,6 +1288,9 @@ namespace rts::core::manager {
                     const auto p = ge->getPosition();
                     mm.dots.push_back({ p.x / worldW, p.y / worldH, dotTeam });
                 }
+                for (const auto& ping : m_attackAlerts.pings(m_world.currentTick())) {
+                    mm.pings.push_back({ ping.position.x / worldW, ping.position.y / worldH, ping.age });
+                }
             }
             m_renderQueue.emplace(core::render::RenderLayer::UI, -97, std::move(mm));
         }
@@ -1332,8 +1376,7 @@ namespace rts::core::manager {
                 }
             }
             if (found) {
-                const auto& vp = m_camera.viewportSize();
-                m_camera.setPosition({ focus.x - vp.x * 0.5f, focus.y - vp.y * 0.5f });
+                centerCameraOn(focus);
                 m_cameraCentered = true;
             }
         }

@@ -9,6 +9,7 @@
 #include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/sim/SimClock.hpp"
+#include "game/game/AttackAlerts.hpp"
 #include "game/game/GameMenu.hpp"
 
 #include <chrono>
@@ -98,6 +99,11 @@ namespace rts::core::manager {
         // Shows a line of text for a while. A problem also makes a sound.
         void showNotice(std::string text, bool problem);
         void renderNotice();
+        // Sounds the alarm for the player's units and buildings hit out of view.
+        void renderAttackAlarm();
+        // Whether the player can see the place now, on the part of the screen above the console.
+        bool isInView(const core::model::Vector2D& worldPos) const;
+        void centerCameraOn(const core::model::Vector2D& worldPos);
         void renderMenu();
         void syncTerrain();
 
@@ -130,6 +136,9 @@ namespace rts::core::manager {
         std::chrono::steady_clock::time_point m_noticeUntil {};
         bool m_noticeSoundPending { false };
         std::uint64_t m_lastSaveSerial { 0 };
+        std::uint64_t m_lastAttackSerial { 0 };
+        core::sim::TickCount m_attackTick { 0 };  // of the last look at the attacks
+        AttackAlerts m_attackAlerts;
 
         GameMenu m_menu;
         bool m_buildMenuOpen { false };  // the worker's build submenu in the command card
