@@ -36,6 +36,7 @@ namespace rts::core::manager {
                   const command::MoveCommand& cmd);
         // Smart right-click: resource -> gather, enemy -> attack, friendly or
         // empty ground -> move. Shift appends to the order queue instead.
+        // For a selected building this and move() set the rally point, wherever the click lands.
         void attack(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                     const command::AttackCommand& cmd);
         void attackMove(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
@@ -51,6 +52,11 @@ namespace rts::core::manager {
         void handleQueuedOrders(world::GameWorld& world);
 
     private:
+        // Sends what the player's selected buildings train from now on to `point`. True when
+        // that is all there is to do, because no unit is selected.
+        bool rallySelectedBuildings(world::GameWorld& world,
+                                    const SelectionSystem::SelectedList& selected,
+                                    const model::Vector2D& point);
         void clearSelectedUnitOrderQueues(const SelectionSystem::SelectedList& selected);
         void queueMoveOrderForSelected(world::GameWorld& world,
                                        const SelectionSystem::SelectedList& selected,

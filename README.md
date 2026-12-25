@@ -109,7 +109,7 @@ $cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.
 | 입력 | 동작 |
 |---|---|
 | 좌클릭 / 드래그 / Shift | 선택 / 다중 선택 / 명령 큐잉 |
-| 우클릭 | 상황 명령 (이동 · 공격 · 채집 · 반납) |
+| 우클릭 | 상황 명령 (이동 · 공격 · 채집 · 반납). 건물을 골랐으면 집결지 |
 | `A` | Attack-Move |
 | `M` `S` `H` `P` `G` `B` `R` | Move / Stop / Hold / Patrol / Gather / Build / Repair |
 | `Ctrl` + 1~9 / 1~9 | 컨트롤 그룹 지정 / 선택 |
