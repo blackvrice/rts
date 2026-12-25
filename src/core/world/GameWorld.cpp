@@ -94,19 +94,19 @@ namespace rts::core::world {
     void GameWorld::restoreProjectile(
         const model::Vector2D position, model::IGameElement* target,
         const model::Vector2D lastKnownTargetPosition, const float angleDeg,
-        const float damage, const int ownerTeam, const float speed,
+        const float damage, const int ownerTeam, const ecs::EntityId shooter, const float speed,
         const data::WeaponType weapon, const data::SplashRadii splash,
         const std::string& texturePath) {
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
-                                 data::WeaponType wt, int team,
+                                 data::WeaponType wt, int team, ecs::EntityId from,
                                  data::SplashRadii radii) {
-                applySplashDamage(center, dmg, wt, team, radii);
+                applySplashDamage(center, dmg, wt, team, from, radii);
             };
         }
         auto projectile = std::make_shared<model::Projectile>(
-            position, target, damage, ownerTeam, speed, weapon,
+            position, target, damage, ownerTeam, shooter, speed, weapon,
             splash, std::move(applySplash), texturePath);
         projectile->restoreFlight(lastKnownTargetPosition, angleDeg);
         m_projectiles.push_back(std::move(projectile));
@@ -120,10 +120,11 @@ namespace rts::core::world {
         gameElement->setRelationQuery(
             [this](const int a, const int b) { return areEnemies(a, b); });
         gameElement->setProjectileSpawner(
-            [this](const model::Vector2D& origin, model::IGameElement* target,
+            [this, shooter = gameElement->entityId()](
+                   const model::Vector2D& origin, model::IGameElement* target,
                    float damage, data::WeaponType weapon, int team,
                    data::SplashRadii splash, const std::string& texturePath) {
-                spawnProjectile(origin, target, damage, weapon, team, splash, texturePath);
+                spawnProjectile(origin, target, damage, weapon, team, shooter, splash, texturePath);
             });
 
         // Attackers and workers deal with the same footprint rectangle that blocks
@@ -163,14 +164,15 @@ namespace rts::core::world {
 
     void GameWorld::spawnProjectile(model::Vector2D origin, model::IGameElement* target,
                                     float damage, data::WeaponType weapon, int ownerTeam,
+                                    const ecs::EntityId shooter,
                                     data::SplashRadii splash, const std::string& texturePath) {
         constexpr float kProjectileSpeed = 520.0f;
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
-                                 data::WeaponType wt, int team,
+                                 data::WeaponType wt, int team, ecs::EntityId from,
                                  data::SplashRadii radii) {
-                applySplashDamage(center, dmg, wt, team, radii);
+                applySplashDamage(center, dmg, wt, team, from, radii);
             };
         }
 
@@ -178,11 +180,11 @@ namespace rts::core::world {
         if (!m_projectilePool.empty()) {
             projectile = std::move(m_projectilePool.back());
             m_projectilePool.pop_back();
-            projectile->reset(origin, target, damage, ownerTeam, kProjectileSpeed,
+            projectile->reset(origin, target, damage, ownerTeam, shooter, kProjectileSpeed,
                               weapon, splash, std::move(applySplash), texturePath);
         } else {
             projectile = std::make_shared<model::Projectile>(
-                origin, target, damage, ownerTeam, kProjectileSpeed, weapon,
+                origin, target, damage, ownerTeam, shooter, kProjectileSpeed, weapon,
                 splash, std::move(applySplash), texturePath);
         }
 
@@ -225,6 +227,7 @@ namespace rts::core::world {
 
     void GameWorld::applySplashDamage(const model::Vector2D& center, const float damage,
                                       const data::WeaponType weapon, const int ownerTeam,
+                                      const ecs::EntityId shooter,
                                       const data::SplashRadii& splash) {
         for (const auto& element : m_elements) {
             auto victim = std::dynamic_pointer_cast<model::IGameElement>(element);
@@ -246,6 +249,7 @@ namespace rts::core::world {
             victim->takeDamage(
                 damage * falloff * data::damageMultiplier(weapon, victim->armorType()),
                 nullptr);
+            victim->noticeShot(shooter);
         }
     }
 
@@ -553,6 +557,7 @@ namespace rts::core::world {
             mixF(projectile->damage());
             mixF(projectile->speed());
             mixSigned(projectile->ownerTeamId());
+            mixEntityId(projectile->shooter());
             mixSigned(static_cast<int>(projectile->weaponType()));
             const auto splash = projectile->splash();
             mixF(splash.inner);

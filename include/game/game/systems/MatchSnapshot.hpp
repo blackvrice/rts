@@ -27,7 +27,9 @@ namespace rts::core::manager::snapshot {
     //     which is part of the WorldHash. Older saves start with a fresh timer.
     // v7: the second half of that state ("lingerAnchorRaw", "lingerTicks").
     // v8: where an idle unit that made room for a friend goes back to ("aside").
-    inline constexpr int kSaveVersion = 8;
+    // v9: projectiles know who shot them ("shooter"). In older saves nobody goes after the
+    //     shooter of an arrow that was in the air.
+    inline constexpr int kSaveVersion = 9;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each
