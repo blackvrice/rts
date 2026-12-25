@@ -1,0 +1,18 @@
+{
+  "strings": {
+    "refusal.gold": "금이 {gold} 부족합니다",
+    "refusal.wood": "목재가 {wood} 부족합니다",
+    "refusal.gold_and_wood": "금이 {gold}, 목재가 {wood} 부족합니다",
+    "refusal.supply_full": "인구가 가득 찼습니다. 본진이 더 필요합니다",
+    "refusal.missing_building": "{building}부터 지어야 합니다",
+    "refusal.missing_upgrade": "연구가 먼저 필요합니다",
+    "refusal.queue_full": "생산 대기열이 가득 찼습니다",
+    "refusal.under_construction": "아직 짓고 있는 건물입니다",
+    "refusal.not_trained_here": "이 건물에서는 훈련할 수 없습니다",
+    "refusal.blocked_site": "여기에는 지을 수 없습니다",
+    "refusal.site_out_of_reach": "일꾼이 갈 수 없는 곳입니다",
+    "refusal.nothing_to_gather": "여기에는 채집할 자원이 없습니다",
+    "building.town_hall": "본진",
+    "building.barracks": "병영"
+  }
+}

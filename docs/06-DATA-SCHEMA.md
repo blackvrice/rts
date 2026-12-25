@@ -15,6 +15,7 @@ data/
   buildings.json    건물 스탯
   resources.json    자원 노드 스탯
   animations.json   스프라이트 클립 + 유닛→스프라이트셋 매핑
+  strings/ko.json   화면 문구
   maps/*.json       레거시 시나리오
   maps/*.tmx        레거시 Tiled 맵
 
@@ -295,6 +296,24 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 **`animations.json`은 시드를 대체합니다** (오버레이가 아님).
 파일이 있으면 그것이 전부이고, 없으면 코드 시드를 씁니다.
 다른 데이터 파일과 규칙이 다르므로 주의하십시오. `[현재]`
+
+### `strings/ko.json`
+
+화면에 나오는 문구입니다. 지금은 명령이 거절된 이유와 거기에 쓰는 건물 이름만 있고, HUD의 영어 문구는 아직 코드에 있습니다.
+
+```jsonc
+{
+  "strings": {
+    "refusal.gold": "금이 {gold} 부족합니다",
+    "refusal.missing_building": "{building}부터 지어야 합니다",
+    "building.barracks": "병영"        // building.<id>
+  }
+}
+```
+
+- `{gold}`, `{wood}`, `{building}`은 화면에 나올 때 채워집니다 `[code: refusalText]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
+- 없는 키는 키 그대로 화면에 나옵니다. 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
+- 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
 
 ---
 

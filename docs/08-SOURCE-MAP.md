@@ -94,7 +94,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager` |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유 → 화면 문구) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -104,7 +104,7 @@ core/replay/ReplayLog.cpp          9 KB
 
 | `game/game/systems/` | 역할 |
 |---|---|
-| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼 |
+| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼, 훈련 · 건설이 거절될 이유 |
 | `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
 | `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정, 반납, 매 틱 인구 집계 |
@@ -155,6 +155,7 @@ core/replay/ReplayLog.cpp          9 KB
 
 ```text
 data/units.json  buildings.json  resources.json  animations.json
+data/strings/ko.json             화면 문구
 data/maps/skirmish.json          레거시 JSON 시나리오
 data/maps/tiled_skirmish.tmx     레거시 Tiled 맵
 data/maps/portfolio.json/.tmx    256x256 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
@@ -234,6 +235,7 @@ external/json/       nlohmann/json 단일 헤더
 | AI | `systems/AiController.cpp` (AI 플레이어마다 하나) ⚠️ 빌드오더 하드코딩 |
 | 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
 | 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
+| 명령이 거절된 이유가 화면에 나오는 곳 | `world::emitRefusal` → `GameUIManager::renderNotice` → `UpdateHudNotice` → `HudOverlay::draw` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
 | 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |

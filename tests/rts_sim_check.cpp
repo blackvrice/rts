@@ -43,6 +43,7 @@
 #include "core/sim/SimVersion.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
+#include "game/game/OrderNotice.hpp"
 
 namespace {
 
@@ -508,6 +509,10 @@ int validateData(const std::string& dir) {
             problem("건물 '" + sid + "' 의 footprint 가 0 이하입니다");
         }
         if (d->isMainBuilding) ++mainBuildings;
+        // 거절 이유("병영부터 지어야 합니다")에 쓰는 이름.
+        if (registry.text("building." + sid) == "building." + sid) {
+            problem("건물 '" + sid + "' 의 이름 building." + sid + " 이 strings/ko.json 에 없습니다");
+        }
     }
     if (mainBuildings == 0) {
         problem("isMainBuilding 인 건물이 하나도 없습니다 — 패배 판정이 성립하지 않습니다");
@@ -522,6 +527,25 @@ int validateData(const std::string& dir) {
         if (!d) { problem("자원 '" + sid + "' 가 열거되었지만 조회되지 않습니다"); continue; }
         if (d->initialAmount <= 0)       problem("자원 '" + sid + "' 의 initialAmount 가 0 이하입니다");
         if (d->gatherAmountPerTrip <= 0) problem("자원 '" + sid + "' 의 gatherAmountPerTrip 이 0 이하입니다");
+    }
+
+    // ── 문구 ────────────────────────────────────────────────────────────
+    // 빠진 문구는 키가 그대로 화면에 나온다. 채우지 못한 자리표시자도 마찬가지다.
+    using rts::core::world::RefusalReason;
+    std::vector<rts::core::world::OrderRefusal> refusals {
+        { .reason = RefusalReason::NotEnoughResources, .missingGold = 1 },
+        { .reason = RefusalReason::NotEnoughResources, .missingWood = 1 },
+        { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingWood = 1 },
+    };
+    for (int r = static_cast<int>(RefusalReason::SupplyFull);
+         r <= static_cast<int>(RefusalReason::NothingToGather); ++r) {
+        refusals.push_back({ .reason = static_cast<RefusalReason>(r) });
+    }
+    for (const auto& refusal : refusals) {
+        const auto text = rts::core::manager::refusalText(refusal);
+        if (text.empty() || text.starts_with("refusal.") || text.find('{') != std::string::npos) {
+            problem("명령 거절 이유의 문구가 strings/ko.json 에 없거나 덜 채워졌습니다: '" + text + "'");
+        }
     }
 
     if (!loadedCleanly) {

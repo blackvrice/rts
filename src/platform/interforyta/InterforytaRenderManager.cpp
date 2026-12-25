@@ -33,6 +33,7 @@ namespace rts::platform::interforyta {
             const core::model::PlayerResourceState* resources = nullptr;
             const render::UpdateHudSelection* selection = nullptr;
             const render::UpdateMinimap* minimap = nullptr;
+            std::string notice;
             std::optional<render::DrawSprite> liveSprite;
             std::string cursor = "default";
 
@@ -49,6 +50,8 @@ namespace rts::platform::interforyta {
                     if (!state.selection) state.selection = selection;
                 } else if (const auto* minimap = std::get_if<render::UpdateMinimap>(&command.data)) {
                     if (!state.minimap) state.minimap = minimap;
+                } else if (const auto* notice = std::get_if<render::UpdateHudNotice>(&command.data)) {
+                    state.notice = notice->text;
                 } else if (const auto* cursor = std::get_if<render::UpdateHudCursor>(&command.data)) {
                     state.cursor = cursor->cursorKey;
                 } else if (const auto* sprite = std::get_if<render::DrawSprite>(&command.data);
@@ -155,7 +158,7 @@ namespace rts::platform::interforyta {
             m_hud.draw(m_canvas, mouse,
                        hud.resources ? *hud.resources : core::model::PlayerResourceState{},
                        hud.selection ? *hud.selection : render::UpdateHudSelection{},
-                       hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.liveSprite);
+                       hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, hud.liveSprite);
             m_window->setHudArea(HudOverlay::area(screen));
         } else {
             m_window->setHudArea(std::nullopt);

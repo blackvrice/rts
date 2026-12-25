@@ -108,8 +108,9 @@ namespace rts::core::manager {
         const auto buildingType = static_cast<model::BuildingType>(buildingTypeId);
         const auto data = core::data::buildingStaticDataFor(buildingType);
 
-        // Reject the build when a prerequisite building is missing for the team.
-        if (!queries::hasBuildingRequirements(world, worker.getTeamId(), data)) {
+        const int team = worker.getTeamId();
+        if (const auto refusal = queries::buildRefusal(world, team, buildingType); refusal.refused()) {
+            world::emitRefusal(world, team, refusal);
             return;
         }
 
@@ -119,22 +120,17 @@ namespace rts::core::manager {
         const int originY = centerCell.y - data.footprintHeight / 2;
 
         if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)) {
+            world::emitRefusal(world, team, { .reason = world::RefusalReason::BlockedSite });
             return;
         }
 
         const model::Vector2D buildingPos = footprintCenter(world, originX, originY, data);
         if (!canReachSite(world, worker, buildingPos, data)) {
+            world::emitRefusal(world, team, { .reason = world::RefusalReason::SiteOutOfReach });
             return;
         }
 
-        auto resources = world.playerResources(worker.getTeamId());
-        if (!resources.canAfford(data.cost())) {
-            world::emitSound(world, world::SoundCue::ResourceShortage,
-                             worker.getPosition(), 70.0f);
-            return;
-        }
-
-        auto site = std::make_shared<model::Building>(buildingType, buildingPos, worker.getTeamId());
+        auto site = std::make_shared<model::Building>(buildingType, buildingPos, team);
         // Start as a fragile shell; workers raise HP/progress toward completion.
         site->beginConstruction(data.buildTimeSeconds, data.maxHp * 0.1f);
         production.registerBuildingSpawn(*site);
@@ -144,8 +140,9 @@ namespace rts::core::manager {
         world::emitEffect(world, world::EffectType::ConstructionDust,
                           buildingPos, 72.0f, 0.65f);
 
+        auto resources = world.playerResources(team);
         resources.pay(data.cost());
-        world.setPlayerResources(worker.getTeamId(), resources);
+        world.setPlayerResources(team, resources);
 
         // Only now: a refused order must leave what the worker was doing alone.
         worker.clearOrderQueue();

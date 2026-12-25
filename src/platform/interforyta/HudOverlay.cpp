@@ -28,6 +28,7 @@ namespace rts::platform::interforyta {
         constexpr const char* kArmorIcon = "UI Elements/UI Elements/Icons/Icon_05.png";
         constexpr const char* kDefaultCommandIcon = "command.default";
         constexpr float kMargin = 16.0f;
+        constexpr float kNoticeTextSize = 24.0f;
 
         std::string formatNumber(const int value) {
             std::string text = std::to_string(value);
@@ -143,7 +144,7 @@ namespace rts::platform::interforyta {
     void HudOverlay::draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
                           const core::model::PlayerResourceState& resources,
                           const core::render::UpdateHudSelection& selection,
-                          const core::render::UpdateMinimap& minimap,
+                          const core::render::UpdateMinimap& minimap, const std::string& notice,
                           const std::optional<core::render::DrawSprite>& liveSprite) {
         m_mouse = mouse;
         if (m_mouse.leftPressed) {
@@ -154,6 +155,10 @@ namespace rts::platform::interforyta {
         canvas.fill(panels.console.min, panels.console.max, kConsoleFill);
         canvas.horizontalLine(0.0f, panels.console.max.x, panels.console.min.y - 1.0f, kPanelEdge, 2.0f);
         drawResources(canvas, resources);
+        // Dark below the light text, so the line reads on grass and on water.
+        const Vector2D noticeAt{panels.console.max.x * 0.5f, panels.console.min.y - 52.0f};
+        canvas.hudText(noticeAt + Vector2D{2.0f, 2.0f}, {0, 0, 0, 220}, notice, UiCanvas::Align::Center, kNoticeTextSize);
+        canvas.hudText(noticeAt, kWarning, notice, UiCanvas::Align::Center, kNoticeTextSize);
 
         // HUD ADJUST: last two numbers are the source and on-screen corner size of each png.
         drawPanelFrame(canvas, panels.minimap, "MINI MAP", canvas.textures().load(kBannerSlots), 64, 32.0f);
@@ -333,13 +338,12 @@ namespace rts::platform::interforyta {
             const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
             for (int i = 0; i < options; ++i) {
                 const auto& option = selection.trainOptions[static_cast<std::size_t>(i)];
-                const bool locked = !selection.canProduce || option.locked;
                 const Box box = cellAt(i, producesY);
                 const Button state = button("produce" + std::to_string(i), box);
-                drawCell(box, option.iconKey, locked, state.hovered && !locked, 0.0f);
-                if (state.clicked && !locked) {
-                    m_lastCommand = option.label;
-                    m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(option.unitTypeId));
+                drawCell(box, option.iconKey, option.locked, state.hovered && !option.locked, 0.0f);
+                if (state.clicked) {
+                    activate({option.label, option.iconKey, "", CommandButton::Kind::SelectTrain, {},
+                              option.unitTypeId, option.locked});
                 }
             }
         }
@@ -379,12 +383,11 @@ namespace rts::platform::interforyta {
         }
         switch (selection.kind) {
             case HudSelectionKind::Building:
-                // One button per trainable unit, locked while the building is not ready
-                // or the unit is unaffordable / prerequisite-locked.
+                // One button per trainable unit.
                 if (selection.producesUnits) {
                     for (const auto& option : selection.trainOptions) {
                         commands.push_back({option.label, option.iconKey, "", Kind::SelectTrain, {},
-                                            option.unitTypeId, !selection.canProduce || option.locked});
+                                            option.unitTypeId, option.locked});
                     }
                 }
                 commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
@@ -449,14 +452,17 @@ namespace rts::platform::interforyta {
                            command.label, UiCanvas::Align::Center);
             canvas.hudText({min.x + 6.0f, min.y + 4.0f}, command.locked ? kTextDim : kWarning, command.hotkey);
 
-            if (state.clicked && !command.locked) {
+            if (state.clicked) {
                 activate(command);
             }
         }
     }
 
     void HudOverlay::activate(const CommandButton& command) {
-        m_lastCommand = command.label;
+        // A locked button is reported like any other: the game answers with the reason.
+        if (!command.locked) {
+            m_lastCommand = command.label;
+        }
         switch (command.kind) {
             case CommandButton::Kind::Action:
                 m_uiBus.push(std::make_unique<core::command::GameplayInputCommand>(command.action));
@@ -466,7 +472,7 @@ namespace rts::platform::interforyta {
                 break;
             case CommandButton::Kind::SelectBuild:
                 m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.payloadId));
-                m_buildMenuOpen = false;
+                m_buildMenuOpen = command.locked;  // stays open to choose something else
                 break;
             case CommandButton::Kind::CloseBuildMenu:
                 m_buildMenuOpen = false;

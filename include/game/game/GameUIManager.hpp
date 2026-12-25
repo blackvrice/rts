@@ -12,10 +12,12 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace rts::core::model {
     class IElement;
+    class Unit;
 }
 
 namespace rts::core::command {
@@ -36,6 +38,7 @@ namespace rts::core::viewmodel {
 
 namespace rts::core::world {
     class GameWorld;
+    struct OrderRefusal;
 }
 
 namespace rts::core::manager {
@@ -69,6 +72,13 @@ namespace rts::core::manager {
         // Same as issueWorldOrder but takes a world-space point directly (minimap).
         void issueWorldOrderAtWorld(const core::model::Vector2D& worldPos);
         void handleGameplayInput(const command::GameplayInputCommand& cmd);
+        // The player's first selected worker, which takes the build orders. Needs a read lock.
+        std::shared_ptr<core::model::Unit> selectedBuilder() const;
+        // Arms placement of the building, or says why it cannot be built now.
+        void armBuildPlacement(core::model::BuildingType type);
+        // Tells the player why an order was refused: a line of text and a sound.
+        void showRefusal(const core::world::OrderRefusal& refusal);
+        void renderNotice();
         void syncTerrain();
 
         std::vector<int> unitElement;
@@ -95,6 +105,10 @@ namespace rts::core::manager {
         bool m_showDebugOverlay { false };  // F3 toggles tick/world-hash readout
         bool m_cameraCentered { false };    // one-time center on the player's base at match start
         std::uint64_t m_lastFeedbackSerial { 0 };
+        std::uint64_t m_lastRefusalSerial { 0 };
+        std::string m_notice;
+        std::chrono::steady_clock::time_point m_noticeUntil {};
+        bool m_noticeSoundPending { false };
 
         // ── 틱 간 보간용 시계 (docs/02-ARCHITECTURE.md 7.1) ─────────────────
         // 벽시계는 **표현 계층에서만** 읽는다. 시뮬레이션은 kFixedDeltaSeconds 만

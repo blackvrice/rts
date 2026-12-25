@@ -14,6 +14,7 @@
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
 #include "core/tech/TechTreeValidator.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/SelectionSystem.hpp"
 
 namespace rts::core::model {
@@ -113,6 +114,13 @@ namespace rts::core::manager::queries {
     // True when every prerequisite of the building is completed for the team.
     bool hasBuildingRequirements(const world::GameWorld& world, int teamId,
                                  const data::BuildingStaticData& data);
+
+    // Why the building's owner cannot train the unit there now, if anything stops them.
+    // The HUD locks its buttons by the same answer the order gets.
+    world::OrderRefusal trainRefusal(const world::GameWorld& world, const model::Building& building,
+                                     ::rts::UnitType unitType);
+    // The same for putting up a building, before a site is chosen.
+    world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, model::BuildingType type);
 
     std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected);
     std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected);

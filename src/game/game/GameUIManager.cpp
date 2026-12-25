@@ -42,6 +42,7 @@
 #include "core/model/Projectile.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
+#include "game/game/OrderNotice.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 
@@ -52,6 +53,7 @@ namespace rts::core::manager {
         constexpr float kEdgeScrollPixelsPerSecond = 480.0f;
         // 멈췄던 프레임(최소화, 창 끌기) 뒤에 카메라가 한 번에 멀리 튀지 않게 하는 상한.
         constexpr float kMaxScrollFrameSeconds = 0.1f;
+        constexpr std::chrono::seconds kNoticeDuration { 2 };
 
         model::Vector2D mapWorldSize(const world::GameWorld& world) {
             const float tile = std::max(world.gridTransform().tileSize, 1.0f);
@@ -316,9 +318,7 @@ namespace rts::core::manager {
             [this](const command::BuildMenuSelectCommand &cmd) {
                 if (m_world.gameResult() != core::world::GameResult::InProgress ||
                     m_world.isReplayActive()) return;
-                // Arm placement of the building chosen from the worker build submenu.
-                m_pendingBuildType = static_cast<core::model::BuildingType>(cmd.buildingTypeId());
-                m_worldOrderMode = WorldOrderMode::Build;
+                armBuildPlacement(static_cast<core::model::BuildingType>(cmd.buildingTypeId()));
             }
         );
 
@@ -529,6 +529,68 @@ namespace rts::core::manager {
         m_worldOrderMode = WorldOrderMode::Attack;
     }
 
+    std::shared_ptr<core::model::Unit> GameUIManager::selectedBuilder() const {
+        for (const auto& element : m_world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
+            if (unit && unit->state().selected && unit->canBuild() &&
+                unit->getTeamId() == m_world.localPlayerId() &&
+                unit->getAction() != core::model::ActionType::Dead) {
+                return unit;
+            }
+        }
+        return nullptr;
+    }
+
+    void GameUIManager::armBuildPlacement(const core::model::BuildingType type) {
+        core::world::OrderRefusal refusal;
+        {
+            const auto lock = m_world.acquireReadLock();
+            if (!selectedBuilder()) {
+                return;  // the hotkey without a worker
+            }
+            refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), type);
+        }
+        if (refusal.refused()) {
+            showRefusal(refusal);
+            return;
+        }
+        // The next right-click chooses the site.
+        m_pendingBuildType = type;
+        m_worldOrderMode = WorldOrderMode::Build;
+    }
+
+    void GameUIManager::showRefusal(const core::world::OrderRefusal& refusal) {
+        m_notice = refusalText(refusal);
+        m_noticeUntil = std::chrono::steady_clock::now() + kNoticeDuration;
+        m_noticeSoundPending = true;
+    }
+
+    void GameUIManager::renderNotice() {
+        for (const auto& event : core::world::refusalEvents(m_world)) {
+            if (event.serial <= m_lastRefusalSerial) {
+                continue;
+            }
+            m_lastRefusalSerial = event.serial;
+            if (event.playerId == m_world.localPlayerId()) {
+                showRefusal(event.refusal);
+            }
+        }
+        if (m_noticeSoundPending) {
+            m_noticeSoundPending = false;
+            m_renderQueue.emplace(
+                core::render::RenderLayer::UI,
+                -96,
+                core::render::PlaySound {
+                    .cue = core::world::soundCueKey(core::world::SoundCue::ResourceShortage),
+                    .volume = 70.0f
+                });
+        }
+        if (std::chrono::steady_clock::now() < m_noticeUntil) {
+            m_renderQueue.emplace(
+                core::render::RenderLayer::UI, -95, core::render::UpdateHudNotice { m_notice });
+        }
+    }
+
     void GameUIManager::handleGameplayInput(const command::GameplayInputCommand& cmd) {
         if (m_world.gameResult() != core::world::GameResult::InProgress ||
             m_world.isReplayActive()) {
@@ -560,8 +622,7 @@ namespace rts::core::manager {
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1, -1));
                 break;
             case command::GameplayInputAction::Build:
-                // Arm build placement; the next right-click resolves the location.
-                m_worldOrderMode = WorldOrderMode::Build;
+                armBuildPlacement(m_pendingBuildType);
                 break;
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
@@ -763,9 +824,7 @@ namespace rts::core::manager {
                     selection.maxHp = building->getMaxHp();
                     selection.kind = core::render::HudSelectionKind::Building;
                     const auto& bdata = core::data::buildingStaticDataFor(building->buildingType());
-                    const bool typeProduces = !bdata.produces.empty();
-                    selection.producesUnits = typeProduces;
-                    selection.canProduce = building->isComplete() && typeProduces;
+                    selection.producesUnits = !bdata.produces.empty();
                     selection.underConstruction = !building->isComplete();
                     selection.buildProgress01 = building->buildProgress01();
                     selection.trainProgress01 = building->trainProgress();
@@ -778,34 +837,12 @@ namespace rts::core::manager {
                               trainCommandIconKey(queuedType),
                               i == 0 ? building->trainProgress() : 0.0f });
                     }
-                    // Production list: one entry per producible unit, locked when its
-                    // prerequisites are unmet or it is unaffordable (Epic 6.4 / 5.4).
-                    if (typeProduces) {
-                        const int bteam = building->getTeamId();
-                        const auto& res = m_world.playerResources(bteam);
-                        const auto hasCompletedBuilding = [&](core::model::BuildingType bt) {
-                            for (const auto& el : m_world.getElements()) {
-                                auto b2 = std::dynamic_pointer_cast<core::model::Building>(el);
-                                if (b2 && b2->getTeamId() == bteam && b2->buildingType() == bt &&
-                                    b2->isComplete() && b2->getAction() != core::model::ActionType::Dead) {
-                                    return true;
-                                }
-                            }
-                            return false;
-                        };
-                        selection.trainAffordable =
-                            res.canAfford(core::data::unitStaticDataFor(bdata.produces.front()).cost());
-                        for (const auto ut : bdata.produces) {
-                            const auto& udata = core::data::unitStaticDataFor(ut);
-                            bool reqMet = true;
-                            for (const auto req : udata.requirement.requiredBuildings) {
-                                if (!hasCompletedBuilding(req)) { reqMet = false; break; }
-                            }
-                            const bool affordable = res.canAfford(udata.cost());
-                            selection.trainOptions.push_back(
-                                { static_cast<int>(ut), udata.displayName, !(reqMet && affordable),
-                                  trainCommandIconKey(ut) });
-                        }
+                    // Production list: one entry per unit, locked while an order for it is refused.
+                    for (const auto ut : bdata.produces) {
+                        selection.trainOptions.push_back(
+                            { static_cast<int>(ut), core::data::unitStaticDataFor(ut).displayName,
+                              queries::trainRefusal(m_world, *building, ut).refused(),
+                              trainCommandIconKey(ut) });
                     }
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
                     selection.hp = resource->remaining();
@@ -817,34 +854,16 @@ namespace rts::core::manager {
             }
         }
 
-        // Worker build submenu options: every building type with a lock flag for
-        // unmet prerequisites or unaffordable cost (mirrors the build-command gates).
+        // Worker build submenu: every building type, locked while an order for it is refused.
         if (selection.kind == core::render::HudSelectionKind::Worker) {
-            const int team = m_world.localPlayerId();
-            const auto& res = m_world.playerResources(team);
-            const auto hasCompleted = [&](core::model::BuildingType bt) {
-                for (const auto& el : m_world.getElements()) {
-                    auto b = std::dynamic_pointer_cast<core::model::Building>(el);
-                    if (b && b->getTeamId() == team && b->buildingType() == bt &&
-                        b->isComplete() && b->getAction() != core::model::ActionType::Dead) {
-                        return true;
-                    }
-                }
-                return false;
-            };
             const core::model::BuildingType buildable[] = {
                 core::model::BuildingType::TownHall,
                 core::model::BuildingType::Barracks
             };
             for (const auto bt : buildable) {
-                const auto& data = core::data::buildingStaticDataFor(bt);
-                bool reqMet = true;
-                for (const auto req : data.requirements) {
-                    if (!hasCompleted(req)) { reqMet = false; break; }
-                }
-                const bool affordable = res.canAfford(data.cost());
                 selection.buildOptions.push_back(
-                    { static_cast<int>(bt), data.displayName, !(reqMet && affordable),
+                    { static_cast<int>(bt), core::data::buildingStaticDataFor(bt).displayName,
+                      queries::buildRefusal(m_world, m_world.localPlayerId(), bt).refused(),
                       buildCommandIconKey(bt) });
             }
         }
@@ -878,17 +897,11 @@ namespace rts::core::manager {
                 }
             }
 
-            // The player's first selected builder takes the order, so it has to be able to walk there.
-            for (const auto& element : m_world.getElements()) {
-                const auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
-                if (unit && unit->state().selected && unit->canBuild() &&
-                    unit->getTeamId() == m_world.localPlayerId() &&
-                    unit->getAction() != core::model::ActionType::Dead) {
-                    placeable = placeable && ConstructionSystem::canReachSite(
-                        m_world, *unit,
-                        ConstructionSystem::footprintCenter(m_world, originX, originY, data), data);
-                    break;
-                }
+            // The builder that takes the order has to be able to walk there.
+            if (const auto builder = selectedBuilder(); builder && placeable) {
+                placeable = ConstructionSystem::canReachSite(
+                    m_world, *builder,
+                    ConstructionSystem::footprintCenter(m_world, originX, originY, data), data);
             }
 
             const core::model::Vector2D originCenter =
@@ -983,6 +996,8 @@ namespace rts::core::manager {
                     .volume = event.volume
                 });
         }
+
+        renderNotice();
 
         for (const auto& effect : core::world::activeEffects(m_world)) {
             if (!seenAt(effect.position)) {

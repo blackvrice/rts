@@ -11,7 +11,6 @@
 #include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
 #include "core/path/IGridQuery.hpp"
-#include "core/tech/TechTreeValidator.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
@@ -170,39 +169,14 @@ namespace rts::core::manager {
             ? defaultUnitFor(building.buildingType())
             : static_cast<::rts::UnitType>(unitTypeId);
 
-        if (!building.isComplete()) {
-            return;
-        }
-        const auto& produces = data::DataRegistry::global().building(building.buildingType()).produces;
-        if (std::find(produces.begin(), produces.end(), unitType) == produces.end()) {
+        if (const auto refusal = queries::trainRefusal(world, building, unitType); refusal.refused()) {
+            world::emitRefusal(world, building.getTeamId(), refusal);
             return;
         }
 
-        // The unit's own prerequisites (e.g. a future tech building).
-        if (!tech::TechTreeValidator::canProduce(
-                queries::buildTechState(world, building.getTeamId()), unitType).ok) {
-            return;
-        }
-
-        if (building.trainQueueSize() >= model::Building::kMaxTrainQueue) {
-            return;
-        }
-
-        const auto staticData = data::unitStaticDataFor(unitType);
-        const auto cost = staticData.cost();
-
+        building.trainUnit(unitType);
         auto resources = world.playerResources(building.getTeamId());
-        if (!resources.canAfford(cost)) {
-            world::emitSound(world, world::SoundCue::ResourceShortage,
-                             building.getPosition(), 70.0f);
-            return;
-        }
-
-        if (!building.trainUnit(unitType)) {
-            return;
-        }
-
-        resources.pay(cost);
+        resources.pay(data::unitStaticDataFor(unitType).cost());
         world.setPlayerResources(building.getTeamId(), resources);
     }
 
