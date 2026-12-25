@@ -556,8 +556,8 @@ namespace {
     }
 
     // Attackers chase in a straight line. This puts one on a route when the line leads
-    // through water or a wall, and takes it off again once the line is clear. Returns
-    // false when the unit has to wait a tick for its turn to plan.
+    // through water, a wall or a building, and takes it off again once the line is clear.
+    // Returns false when the unit has to wait a tick for its turn to plan.
     bool steerChase(
         const GameWorld& world,
         Unit& unit,
@@ -571,7 +571,7 @@ namespace {
 
         const bool onRoute = unit.hasAttackRoute();
         if (!onRoute) {
-            if (!rts::core::manager::chaseCrossesTerrain(world, unit, *target)) {
+            if (!rts::core::manager::isChaseObstructed(world, unit, *target)) {
                 return true;
             }
         } else {
@@ -592,7 +592,12 @@ namespace {
         if (cellsLeft <= 0) {
             return onRoute;
         }
-        if (const auto route = findAttackRoute(world, unit, *target, collision, cellsLeft)) {
+        if (auto route = findAttackRoute(world, unit, *target, collision, cellsLeft)) {
+            // The straight way in may be clear from the middle of the unit's own cell only.
+            // Routes leave out their first cell, so it goes in twice.
+            if (route->cells.size() == 1) {
+                route->cells.push_back(route->cells.front());
+            }
             unit.setAttackRoute(route->cells, route->spot);
         } else {
             unit.endAttack();  // out of reach, and as close as it gets
@@ -952,11 +957,10 @@ namespace rts::core::manager {
                         // nowhere to go: a new unit would walk to the corner of the map.
                         const bool standing = act == model::ActionType::Idle ||
                                               act == model::ActionType::Hold;
-                        // The avoidance path would lead to the target's center, which
-                        // is inside the building, and its failure would drop the attack
-                        // order. Attackers of buildings wait for an attack route instead,
-                        // and those on one wait for a new one.
-                        if (!standing && !unit->attackedBuilding() && !unit->hasAttackRoute()) {
+                        // An avoidance path is a plain move, so it would replace the attack
+                        // order. Attackers wait for an attack route instead, and those on
+                        // one wait for a new one.
+                        if (!standing && act != model::ActionType::Attack) {
                             if (finalTargetBlockedByHit(*unit, collision, *hit)) {
                                 unit->stop();
                                 continue;

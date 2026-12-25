@@ -50,7 +50,9 @@ namespace rts::core::sim {
     //   v11 (2026-12-25) 아군끼리 길을 비켜 준다. 쉬는 유닛은 지나가는 아군에게 비켰다가
     //                    제자리로 돌아오고, 마주 오는 둘은 각자 오른쪽으로 비켜 간다.
     //                    worldHash 에 비켜 선 상태(aside)가 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 11;
+    //   v12 (2026-12-25) 공격하러 가는 유닛이 건물, 자원과 서 있는 유닛을 돌아간다. 막혀도 공격
+    //                    명령이 이동 명령으로 바뀌지 않는다.
+    inline constexpr std::uint32_t kSimVersion = 12;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

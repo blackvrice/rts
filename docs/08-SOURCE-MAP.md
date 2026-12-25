@@ -113,7 +113,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v8). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
-| `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
+| `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 · 건물과 서 있는 유닛 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형이나 건물 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
 | `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
 | `GiveWay` | 아군끼리 길 비켜 주기. 쉬는 유닛은 비켰다가 돌아오고 마주 오는 둘은 오른쪽으로 비킨다. `MovementSystem` 이 틱마다 부르고 `CollisionSystem` 이 `letsPass` 로 막지 않을 상대를 묻는다 |

@@ -612,8 +612,7 @@ namespace rts::core::model {
         // Half a second without headway: long enough that slowing down behind a
         // moving neighbour does not count, short enough to look responsive.
         constexpr int kBlockedChaseTicks = sim::kLogicTickHz / 2;
-        return m_blockedTicks >= kBlockedChaseTicks &&
-               (hasAttackRoute() || attackedBuilding() != nullptr);
+        return m_blockedTicks >= kBlockedChaseTicks && m_action == ActionType::Attack;
     }
 
     bool Unit::hasAttackRoute() const noexcept {

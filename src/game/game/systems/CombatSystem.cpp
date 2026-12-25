@@ -27,15 +27,15 @@ namespace rts::core::manager {
         // a large one never got close enough to see it. Candidates are still ranked
         // by center, so a unit in front of a building stays the closer target.
         //
-        // An enemy behind water or a wall comes after every enemy the unit can walk
+        // An enemy behind water, a wall or a building comes after every enemy the unit can walk
         // straight up to, and only counts when the way around is short.
         std::shared_ptr<model::IGameElement> findClosestTargetWithin(
             const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision,
             const float radius) {
             std::shared_ptr<model::IGameElement> bestTarget;
-            std::shared_ptr<model::IGameElement> bestBehindTerrain;
+            std::shared_ptr<model::IGameElement> bestObstructed;
             float bestDistanceSq = std::numeric_limits<float>::max();
-            float bestBehindTerrainSq = std::numeric_limits<float>::max();
+            float bestObstructedSq = std::numeric_limits<float>::max();
             const sim::Fixed noticeDistance = sim::Fixed::fromFloat(radius);
 
             for (auto candidate : world::queryRadius(
@@ -52,15 +52,15 @@ namespace rts::core::manager {
                 if (candidateDistanceSq >= bestDistanceSq) {
                     continue;
                 }
-                if (!chaseCrossesTerrain(world, unit, *candidate)) {
+                if (!isChaseObstructed(world, unit, *candidate)) {
                     bestDistanceSq = candidateDistanceSq;
                     bestTarget = candidate;
-                } else if (candidateDistanceSq < bestBehindTerrainSq) {
-                    bestBehindTerrainSq = candidateDistanceSq;
-                    bestBehindTerrain = candidate;
+                } else if (candidateDistanceSq < bestObstructedSq) {
+                    bestObstructedSq = candidateDistanceSq;
+                    bestObstructed = candidate;
                 }
             }
-            if (bestTarget || !bestBehindTerrain) {
+            if (bestTarget || !bestObstructed) {
                 return bestTarget;
             }
 
@@ -70,8 +70,8 @@ namespace rts::core::manager {
                 (world.currentTick() + unit.entityId().index) % kLookIntervalTicks == 0;
             int ignored = 0;  // a short walk is a small search
             return looksNow && planAttackRoute(
-                       world, unit, *bestBehindTerrain, collision, kMaxUnorderedWalk, ignored)
-                       ? bestBehindTerrain
+                       world, unit, *bestObstructed, collision, kMaxUnorderedWalk, ignored)
+                       ? bestObstructed
                        : nullptr;
         }
     }
