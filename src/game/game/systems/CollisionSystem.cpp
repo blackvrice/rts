@@ -12,6 +12,8 @@
 #include <core/model/Unit.hpp>
 #include <core/world/GameWorld.hpp>
 
+#include "game/game/systems/GiveWay.hpp"
+
 namespace {
     constexpr float kMapMinX = 0.f;
     constexpr float kMapMinY = 0.f;
@@ -152,9 +154,11 @@ namespace rts::core::manager {
             const auto otherPosition = other->getPosition();
             const float dx = otherPosition.x - pos.x;
             const float dy = otherPosition.y - pos.y;
+            const auto* otherUnit = dynamic_cast<const model::Unit*>(other.get());
             const float minDistance = unit.getCollisionRadius() + collisionRadiusFor(*other);
 
-            if ((dx * dx + dy * dy) < minDistance * minDistance) {
+            if ((dx * dx + dy * dy) < minDistance * minDistance &&
+                !(otherUnit && letsPass(world, unit, *otherUnit))) {
                 return CollisionHit {
                     otherPosition,
                     collisionRadiusFor(*other),
@@ -199,7 +203,7 @@ namespace rts::core::manager {
             const float dy = pos.y - otherPosition.y;
             const float minDistance = unit.getCollisionRadius() + otherUnit->getCollisionRadius();
             const float distSq = dx * dx + dy * dy;
-            if (distSq >= minDistance * minDistance) {
+            if (distSq >= minDistance * minDistance || letsPass(world, unit, *otherUnit)) {
                 ++otherOrdinal;
                 continue;
             }

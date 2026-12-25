@@ -47,7 +47,10 @@ namespace rts::core::sim {
     //                    끝난다. worldHash 에 그 시간(lingerAnchor, lingerTicks)이 들어간다.
     //   v10 (2026-12-25) 이동 경로가 서 있는 유닛을 타일 한 칸이 아니라 몸 크기로 피한다.
     //                    다른 길이 있으면 훨씬 멀어도 그쪽으로 간다.
-    inline constexpr std::uint32_t kSimVersion = 10;
+    //   v11 (2026-12-25) 아군끼리 길을 비켜 준다. 쉬는 유닛은 지나가는 아군에게 비켰다가
+    //                    제자리로 돌아오고, 마주 오는 둘은 각자 오른쪽으로 비켜 간다.
+    //                    worldHash 에 비켜 선 상태(aside)가 들어간다.
+    inline constexpr std::uint32_t kSimVersion = 11;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
