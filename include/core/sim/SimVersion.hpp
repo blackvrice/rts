@@ -45,7 +45,9 @@ namespace rts::core::sim {
     //   v9 (2026-12-25) 무리의 가장자리에서 막힌 유닛은, 서 있는 유닛들이 자기 자리까지 이어져
     //                    있으면 도착한 것으로 친다. 제자리에서 오락가락하는 이동도 8초 뒤에
     //                    끝난다. worldHash 에 그 시간(lingerAnchor, lingerTicks)이 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 9;
+    //   v10 (2026-12-25) 이동 경로가 서 있는 유닛을 타일 한 칸이 아니라 몸 크기로 피한다.
+    //                    다른 길이 있으면 훨씬 멀어도 그쪽으로 간다.
+    inline constexpr std::uint32_t kSimVersion = 10;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

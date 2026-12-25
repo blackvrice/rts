@@ -115,6 +115,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `MatchSnapshot` | 세이브 JSON 형식 (v7). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
+| `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
 | `WalkGeometry` | 두 RoutePlanner 와 `MovementSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 

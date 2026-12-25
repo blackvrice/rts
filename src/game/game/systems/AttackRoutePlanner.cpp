@@ -13,6 +13,7 @@
 #include "core/path/IGridQuery.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
+#include "game/game/systems/StandingCrowd.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
@@ -43,13 +44,8 @@ namespace rts::core::manager {
             return walk > Fixed {} ? sim::stepToward(position, nearest, walk) : position;
         }
 
-        struct Body {
-            FixedVec2 position;
-            Fixed radius;
-        };
-
-        bool overlapsAny(const std::vector<Body>& bodies, const FixedVec2& spot, const Fixed ownRadius) {
-            return std::any_of(bodies.begin(), bodies.end(), [&](const Body& body) {
+        bool overlapsAny(const std::vector<UnitBody>& bodies, const FixedVec2& spot, const Fixed ownRadius) {
+            return std::any_of(bodies.begin(), bodies.end(), [&](const UnitBody& body) {
                 return (spot - body.position).length() < ownRadius + body.radius;
             });
         }
@@ -57,8 +53,8 @@ namespace rts::core::manager {
         // Units standing still are obstacles. Units on their own attack route only
         // reserve the spot they are walking to; other travelers will be gone soon.
         struct Crowd {
-            std::vector<Body> standing;
-            std::vector<Body> reserved;
+            std::vector<UnitBody> standing;
+            std::vector<UnitBody> reserved;
         };
 
         Crowd crowdAround(const world::GameWorld& world, const model::Unit& unit,
@@ -88,32 +84,6 @@ namespace rts::core::manager {
             return crowd;
         }
 
-        // Cells whose center would put this unit's body into a standing one. Cell
-        // centers miss the real gaps by up to half a tile, which would wall in a unit
-        // that only has to step back, so a graze is let through: separation pushes
-        // the two bodies apart as the unit passes.
-        std::vector<std::uint8_t> crowdedCells(const world::GridTransform& transform, const GridRegion& region,
-                                               const std::vector<Body>& standing, const Fixed ownRadius) {
-            const Fixed grazeAllowance = Fixed::fromFloat(transform.tileSize) / Fixed::fromInt(4);
-            std::vector<std::uint8_t> crowded(region.cellCount(), 0u);
-            for (const auto& body : standing) {
-                const Fixed clearance = ownRadius + body.radius - grazeAllowance;
-                const FixedVec2 box { clearance, clearance };
-                const auto from = transform.worldToGrid(toWorld(body.position - box));
-                const auto to = transform.worldToGrid(toWorld(body.position + box));
-                for (int y = from.y; y <= to.y; ++y) {
-                    for (int x = from.x; x <= to.x; ++x) {
-                        const path::GridPos cell { x, y };
-                        if (region.contains(cell) &&
-                            (toFixed(transform.gridToWorldCenter(cell)) - body.position).length() < clearance) {
-                            crowded[region.indexOf(cell)] = 1u;
-                        }
-                    }
-                }
-            }
-            return crowded;
-        }
-
         // What both kinds of route need to know about one unit and its target.
         struct Planner {
             const world::GameWorld& world;
@@ -131,6 +101,10 @@ namespace rts::core::manager {
             const Fixed reach = unit.chaseStopDistance(target);
             const Fixed ownRadius = Fixed::fromFloat(unit.getCollisionRadius());
             const Crowd crowd = crowdAround(world, unit, target);
+            // Cell centers miss the real gaps by up to half a tile, which would wall in a
+            // unit that only has to step back, so a graze is let through: separation pushes
+            // the two bodies apart as the unit passes.
+            const Fixed grazeAllowance = tile / Fixed::fromInt(4);
 
             FixedVec2 centerOf(const path::GridPos cell) const {
                 return toFixed(transform.gridToWorldCenter(cell));
@@ -178,7 +152,7 @@ namespace rts::core::manager {
             const GridRegion region = GridRegion::between(
                 { std::min(unitLow.x, targetLow.x), std::min(unitLow.y, targetLow.y) },
                 { std::max(unitHigh.x, targetHigh.x), std::max(unitHigh.y, targetHigh.y) });
-            const auto crowded = crowdedCells(transform, region, crowd.standing, ownRadius);
+            const auto crowded = crowdedCells(transform, region, crowd.standing, ownRadius, grazeAllowance);
 
             const auto extraCost = [&](const path::GridPos cell) {
                 return crowded[region.indexOf(cell)] || grid.isBlockedStatic(cell)
@@ -219,7 +193,7 @@ namespace rts::core::manager {
             // Standing units only make a cell expensive, since they may leave: about as
             // much as walking around a small group. With no other way, a unit queues.
             constexpr int kCrowdedCost = 2 * kStraightCost;
-            const auto crowded = crowdedCells(transform, region, crowd.standing, ownRadius);
+            const auto crowded = crowdedCells(transform, region, crowd.standing, ownRadius, grazeAllowance);
             const auto extraCost = [&](const path::GridPos cell) {
                 if (grid.isBlockedStatic(cell)) {
                     return GridSearch::kBlocked;

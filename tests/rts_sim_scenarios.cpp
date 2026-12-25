@@ -820,6 +820,72 @@ namespace {
                std::to_string(unit->getPosition().x) + ")");
     }
 
+    // Design doc 14, bug J: paths saw a standing unit as one tile, so they led through gaps
+    // that no body fits through, and a row of friends stopped everyone behind it for good.
+    // sim_standing_units.json: see the "_comment" of the map for what is where.
+    void testUnitsWalkAroundStandingFriends() {
+        struct Case { const char* what; rts::core::model::Vector2D from, to; float seconds; };
+        for (const Case& c : {
+                 Case { "a gap too narrow for it", { 200.0f, 296.0f }, { 1000.0f, 296.0f }, 12.0f },
+                 Case { "a row of eight", { 196.0f, 904.0f }, { 1000.0f, 904.0f }, 14.0f },
+                 Case { "a friend standing in a pass", { 500.0f, 1682.0f }, { 1100.0f, 1682.0f }, 18.0f } }) {
+            SimHarness sim(testMap("sim_standing_units.json"));
+            const auto unit = orderWarriorAt(sim, c.from, c.to);
+            expect(unit != nullptr, std::string("the map has a warrior to send past ") + c.what);
+            if (!unit) continue;
+            sim.tick(SimHarness::secondsToTicks(c.seconds));
+            const auto end = unit->getPosition();
+            expect(!isMoving(*unit) && std::hypot(end.x - c.to.x, end.y - c.to.y) < 20.0f,
+                   std::string("a unit gets past ") + c.what + " (at " + std::to_string(end.x) + ", " +
+                   std::to_string(end.y) + ")");
+        }
+    }
+
+    // A place that a standing friend's body covers in part is taken, not only its own tile.
+    void testMoveNextToAFriendLeavesItAlone() {
+        SimHarness sim(testMap("sim_standing_units.json"));
+        const rts::core::model::Vector2D friendAt { 596.0f, 241.0f };
+        const auto unit = orderWarriorAt(sim, { 200.0f, 296.0f }, { friendAt.x - 40.0f, friendAt.y });
+        expect(unit != nullptr, "the map has a warrior west of the two");
+        if (!unit) return;
+        const auto distanceToFriend = [&friendAt](const rts::core::model::Vector2D& p) {
+            return std::hypot(p.x - friendAt.x, p.y - friendAt.y);
+        };
+        sim.tick(5);
+        const float planned = distanceToFriend(unit->finalTargetWorld());
+        expect(isMoving(*unit) && planned >= 56.0f && planned < 90.0f,
+               "a unit heads for room next to a friend, not into it (" + std::to_string(planned) + " px)");
+        sim.tick(SimHarness::secondsToTicks(8.0f));
+        const float end = distanceToFriend(unit->getPosition());
+        expect(!isMoving(*unit) && std::abs(end - planned) < 10.0f,
+               "it gets there (" + std::to_string(end) + " px)");
+    }
+
+    // Paths are planned a few per tick, so most of a group still stands when the first of
+    // them get theirs. That must not send those on a detour around their own group.
+    void testGroupDoesNotWalkAroundItself() {
+        SimHarness sim(testMap("sim_standing_units.json"));
+        sim.send(command::SelectCommand({ 1380.0f, 280.0f }, { 1600.0f, 500.0f }));
+        sim.send(command::MoveCommand({ 1490.0f, 1100.0f }));
+        sim.tick(5);
+        const auto lock = sim.world().acquireReadLock();
+        int leaving = 0;
+        float farthest = 0.0f;
+        for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+            if (!isMoving(*unit)) continue;
+            ++leaving;
+            const float from = unit->getPosition().x;
+            const float to = unit->finalTargetWorld().x;
+            for (const auto& cell : unit->runtimeState().gridPath) {
+                const float x = sim.world().gridTransform().gridToWorldCenter(cell).x;
+                farthest = std::max({ farthest, std::min(from, to) - x, x - std::max(from, to) });
+            }
+        }
+        expect(leaving == 16, "all of the block is on its way (" + std::to_string(leaving) + "/16)");
+        expect(farthest < 32.0f, "nobody walks around units that leave with it (" +
+               std::to_string(farthest) + " px off the straight way)");
+    }
+
     // Walks a lone unit along `positionAt(tick)` with its spot at `spot`, and returns the
     // tick on which the move counted as over, or `limit`.
     int ticksUntilSettled(const rts::core::model::Vector2D& spot, const int limit,
@@ -1569,6 +1635,9 @@ int main() {
     testShutInUnitsFollowTheirOrder();
     testLastInAFullDeadEndStops();
     testFriendInAPassDoesNotEndTheOrder();
+    testUnitsWalkAroundStandingFriends();
+    testMoveNextToAFriendLeavesItAlone();
+    testGroupDoesNotWalkAroundItself();
     testSwayingUnitsSettle();
     testBigGroupComesToRest();
     testSaveLoadKeepsJammedMove();

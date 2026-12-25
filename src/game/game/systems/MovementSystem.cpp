@@ -23,6 +23,7 @@
 #include "game/game/systems/AttackRoutePlanner.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/StandingCrowd.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
 #include "game/game/systems/WorkRoutePlanner.hpp"
 
@@ -266,8 +267,30 @@ namespace {
         return "Unknown";
     }
 
-    rts::core::path::PathOptions movementPathOptions() {
+    // The units that stand around, except for those `isLeaving` accepts.
+    template <typename IsLeaving>
+    std::vector<rts::core::manager::UnitBody> standingUnits(
+        const GameWorld& world, const IsLeaving& isLeaving) {
+        std::vector<rts::core::manager::UnitBody> bodies;
+        for (const auto& element : world.getElements()) {
+            const auto unit = std::dynamic_pointer_cast<Unit>(element);
+            if (unit && (unit->getAction() == rts::core::model::ActionType::Idle ||
+                         unit->getAction() == rts::core::model::ActionType::Hold) &&
+                !isLeaving(*unit)) {
+                bodies.push_back({ walk::toFixed(unit->getPosition()),
+                                   rts::core::sim::Fixed::fromFloat(unit->getCollisionRadius()) });
+            }
+        }
+        return bodies;
+    }
+
+    // `crowded` are the cells where a unit would touch one that stands around. That one may
+    // never leave, so another way is better, even a much longer one. With no other way, units queue
+    // up behind it.
+    rts::core::path::PathOptions movementPathOptions(const std::vector<std::uint8_t>* crowded = nullptr) {
         rts::core::path::PathOptions options;
+        options.avoid = crowded;
+        options.avoidCost = 100;
         // Gameplay movement allows diagonals for natural paths, but PathManager still
         // rejects diagonal corner-cutting through blocked side cells.
         options.allowDiagonal = true;
@@ -288,14 +311,15 @@ namespace {
         return distanceSq(unit.finalTargetWorld(), hit.center) <= stopDistance * stopDistance;
     }
 
-    // The free cell nearest to `target` on the land that `start` is on; of equally near ones,
+    // The `isFree` cell nearest to `target` on the land that `start` is on; of equally near ones,
     // such as the four sides of a building, the one nearest to `start`. That one itself
     // counts as free, so a unit that is already as close as it gets stays there.
+    template <typename IsFree>
     std::optional<rts::core::path::GridPos> nearestFreeCell(
         const GameWorld& world,
         const rts::core::path::GridPos& start,
-        const Vector2D& target) {
-        const auto& grid = world.gridQuery();
+        const Vector2D& target,
+        const IsFree& isFree) {
         const int land = world.terrainRegion(start.x, start.y);  // 0: pushed into blocked terrain
         const auto centerOf = [&world](const rts::core::path::GridPos& cell) {
             return walk::toFixed(world.gridTransform().gridToWorldCenter(cell));
@@ -313,7 +337,7 @@ namespace {
                                            walk::squaredDistance(center, from) };
                 if (distance >= nearestDistance ||
                     (land != 0 && world.terrainRegion(x, y) != land) ||
-                    (cell != start && (grid.isBlockedStatic(cell) || grid.isBlockedDynamic(cell)))) {
+                    (cell != start && !isFree(cell))) {
                     continue;
                 }
                 nearestDistance = distance;
@@ -508,24 +532,15 @@ namespace {
     // is then at the edge of the crowd it was sent to join. A friend standing in a pass far
     // from the spot does not count, and neither does anyone still on the move.
     bool crowdReachesSpot(const GameWorld& world, const Unit& unit) {
-        struct Standing { rts::core::sim::FixedVec2 position; rts::core::sim::Fixed radius; };
-        std::vector<Standing> standing;
-        for (const auto& element : world.getElements()) {
-            const auto other = std::dynamic_pointer_cast<Unit>(element);
-            if (other && other.get() != &unit &&
-                (other->getAction() == rts::core::model::ActionType::Idle ||
-                 other->getAction() == rts::core::model::ActionType::Hold)) {
-                standing.push_back({ walk::toFixed(other->getPosition()),
-                                     rts::core::sim::Fixed::fromFloat(other->getCollisionRadius()) });
-            }
-        }
+        using rts::core::manager::UnitBody;
+        auto standing = standingUnits(world, [&unit](const Unit& other) { return &other == &unit; });
 
         const auto spot = walk::toFixed(unit.finalTargetWorld());
         const auto ownRadius = rts::core::sim::Fixed::fromFloat(unit.getCollisionRadius());
-        std::vector<Standing> reached { { walk::toFixed(unit.getPosition()), ownRadius } };
+        std::vector<UnitBody> reached { { walk::toFixed(unit.getPosition()), ownRadius } };
         for (std::size_t next = 0; next < reached.size(); ++next) {
-            const Standing from = reached[next];
-            const auto firstLinked = std::partition(standing.begin(), standing.end(), [&](const Standing& to) {
+            const UnitBody from = reached[next];
+            const auto firstLinked = std::partition(standing.begin(), standing.end(), [&](const UnitBody& to) {
                 return (to.position - from.position).length() >= from.radius + to.radius + ownRadius + ownRadius;
             });
             for (auto it = firstLinked; it != standing.end(); ++it) {
@@ -748,12 +763,19 @@ namespace {
             return unresolved;
         }
 
-        // Inside a building, on another unit's cell or across water: go next to it.
+        const auto isFree = [&](const rts::core::path::GridPos& cell) {
+            const auto index = static_cast<std::size_t>(cell.y) * static_cast<std::size_t>(world.gridWidth()) +
+                               static_cast<std::size_t>(cell.x);
+            return !grid.isBlockedStatic(cell) && !grid.isBlockedDynamic(cell) &&
+                   !(options.avoid && (*options.avoid)[index]);
+        };
+
+        // Inside a building, in another unit's place or across water: go next to it.
         const int land = world.terrainRegion(start.x, start.y);
         const bool canStandThere = start == targetCell ||
-            (!grid.isBlockedStatic(targetCell) && !grid.isBlockedDynamic(targetCell) &&
+            (isFree(targetCell) &&
              (land == 0 || world.terrainRegion(targetCell.x, targetCell.y) == land));
-        const auto goal = canStandThere ? std::optional(targetCell) : nearestFreeCell(world, start, target);
+        const auto goal = canStandThere ? std::optional(targetCell) : nearestFreeCell(world, start, target, isFree);
         if (!goal) {
             return unresolved;
         }
@@ -1319,6 +1341,23 @@ namespace rts::core::manager {
     }
 
     void MovementSystem::processPathBatch(world::GameWorld& world) {
+        if (m_pathRequests.empty() && m_repathRequests.empty()) {
+            return;
+        }
+
+        // Units with an order still waiting for its path are about to leave. Seen as standing,
+        // they would send the first ones of their group around it. One grid serves all units,
+        // so it is made for the widest, like the clearance GameWorld keeps around structures.
+        constexpr auto kWidestUnitRadius = sim::Fixed::fromInt(28);
+        const auto crowded = crowdedCells(
+            world.gridTransform(),
+            path::GridRegion::between({ 0, 0 }, { world.gridWidth() - 1, world.gridHeight() - 1 }),
+            standingUnits(world, [this](const model::Unit& unit) {
+                return m_latestPathRequestByUnit.contains(&unit);
+            }),
+            kWidestUnitRadius,
+            sim::Fixed {});
+
         std::vector<PathJob> jobs;
 
         // Drains up to `maxCount` live requests from a queue into `jobs`, snapshotting
@@ -1376,7 +1415,7 @@ namespace rts::core::manager {
             return;
         }
 
-        const auto options = movementPathOptions();
+        const auto options = movementPathOptions(&crowded);
 
         // Resolve every request in parallel (pure grid reads; no unit mutation), then
         // apply results in `jobs` order — so the outcome is independent of how the

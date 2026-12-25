@@ -3,6 +3,7 @@
 //
 #pragma once
 #include <cstdint>
+#include <vector>
 
 #include "GridTypes.hpp"
 
@@ -15,6 +16,10 @@ namespace rts::core::path {
         bool preventDiagonalCornerCutting = true;
         // moveCost 0 is blocked by the grid query; costs above 1 make the path less preferred.
         bool useTerrainCost = true;
+        // Cells to keep out of as long as there is another way: 1 at y * width + x. Each step
+        // into one costs as much as `avoidCost` more tiles. Such searches are not cached.
+        const std::vector<std::uint8_t>* avoid = nullptr;
+        int avoidCost = 0;
     };
 
     // 캐시 키: start/goal + "월드 충돌 버전"
