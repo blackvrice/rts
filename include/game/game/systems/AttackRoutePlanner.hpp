@@ -27,7 +27,11 @@ namespace rts::core::manager {
     // for a unit that is itself inside blocked terrain: straight on is its way out.
     bool chaseCrossesTerrain(
         const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target);
-    // The straight walk into weapon range keeps clear of terrain and of structures.
+    // The same for terrain or a structure other than the target, whatever stops the unit.
+    bool isChaseObstructed(
+        const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target);
+    // The straight walk into weapon range keeps clear of terrain, of structures and of units
+    // that stand still. Only then is a unit on a route better off without it.
     bool isChaseClear(
         const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target);
 

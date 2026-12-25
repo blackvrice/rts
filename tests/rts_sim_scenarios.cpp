@@ -594,6 +594,38 @@ namespace {
         }
     }
 
+    // An attacker that ran into a building or a row of friends used to trade its order for a
+    // plain move, or to push for good.
+    void testAttackerWalksAroundObstacles() {
+        for (const auto& [obstacle, y] : { std::pair { "a barracks", 800.0f }, std::pair { "a row of friends", 1500.0f } }) {
+            SimHarness sim(testMap("sim_chase_obstacles.json"));
+            const auto worker = [&sim, y]() -> std::shared_ptr<rts::core::model::Unit> {
+                for (const auto& unit : sim.units(TeamId::Enemy, rts::UnitType::Worker)) {
+                    if (std::abs(unit->getPosition().y - y) < 100.0f) return unit;
+                }
+                return nullptr;
+            };
+            rts::core::ecs::EntityId targetId {};
+            rts::core::model::Vector2D position {};
+            {
+                const auto lock = sim.world().acquireReadLock();
+                targetId = worker()->entityId();
+                position = worker()->getPosition();
+            }
+            sim.send(command::SelectCommand({ 360.0f, y - 40.0f }, { 440.0f, y + 40.0f }));
+            sim.send(command::AttackCommand(position, false, targetId));
+            int withoutOrder = 0;
+            const bool killed = sim.tickUntil([&] {
+                if (!worker()) return true;
+                withoutOrder += warriorsWithAttackOrder(sim) == 0;
+                return false;
+            }, SimHarness::secondsToTicks(20.0f));
+            expect(killed, std::string("a warrior gets around ") + obstacle + " to the worker behind it");
+            expect(withoutOrder == 0, std::string("it keeps its order on the way around ") + obstacle + " (" +
+                   std::to_string(withoutOrder) + " ticks without)");
+        }
+    }
+
     // A target nobody can walk to: the attackers go as far as the shore and let go,
     // instead of wading in or pushing against the shore forever.
     void testUnreachableTargetEndsAtTheShore() {
@@ -1778,6 +1810,7 @@ int main() {
     testAttackersWalkAroundTerrain();
     testUnreachableTargetEndsAtTheShore();
     testAttackMoveIgnoresEnemyAcrossTheLake();
+    testAttackerWalksAroundObstacles();
     testGroupPassesALakeCorner();
     testFarMoveOrders();
     testMoveOntoBuildingEndsOnTheNearSide();

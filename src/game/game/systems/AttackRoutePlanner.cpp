@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -42,6 +43,46 @@ namespace rts::core::manager {
                 position, toFixed(target.getPosition()), target.bodyHalfExtents());
             const Fixed walk = unit.distanceToBody(target) - unit.chaseStopDistance(target);
             return walk > Fixed {} ? sim::stepToward(position, nearest, walk) : position;
+        }
+
+        // A body of half size `half` around `center` reaches into the straight walk.
+        bool boxOnLine(const FixedVec2& from, const FixedVec2& to, const FixedVec2& center, const FixedVec2& half) {
+            // Separating axes, in whole raw steps: the products need up to 60 bits.
+            const std::int64_t dx = std::int64_t { to.x.raw() } - from.x.raw();
+            const std::int64_t dy = std::int64_t { to.y.raw() } - from.y.raw();
+            // Twice the way from the box to the middle of the walk.
+            const std::int64_t mx = std::int64_t { from.x.raw() } + to.x.raw() - 2 * std::int64_t { center.x.raw() };
+            const std::int64_t my = std::int64_t { from.y.raw() } + to.y.raw() - 2 * std::int64_t { center.y.raw() };
+            const std::int64_t hx = 2 * std::int64_t { half.x.raw() };
+            const std::int64_t hy = 2 * std::int64_t { half.y.raw() };
+            const std::int64_t ax = std::abs(dx);
+            const std::int64_t ay = std::abs(dy);
+            return std::abs(mx) < hx + ax && std::abs(my) < hy + ay &&
+                   std::abs(dx * my - dy * mx) < hx * ay + hy * ax;
+        }
+
+        // The straight walk runs into a building or a resource other than `target`.
+        bool structureOnLine(const world::GameWorld& world, const model::Unit& unit,
+                             const model::IGameElement& target, const FixedVec2& from, const FixedVec2& to) {
+            // What CollisionSystem keeps free around a structure, less a pixel: a unit that
+            // walks along a wall touches it.
+            const Fixed clearance = Fixed::fromFloat(unit.getCollisionRadius()) + Fixed::fromInt(15);
+            for (const auto& element : world.getElements()) {
+                const auto* structure = dynamic_cast<const model::IGameElement*>(element.get());
+                if (!structure || structure == &target || structure->getAction() == model::ActionType::Dead ||
+                    dynamic_cast<const model::Unit*>(structure)) {
+                    continue;
+                }
+                const FixedVec2 center = toFixed(structure->getPosition());
+                const FixedVec2 half = structure->bodyHalfExtents();
+                // One that stands closer than that, as at a corner, is free to walk away.
+                const Fixed gap = std::max((from.x - center.x).abs() - half.x, (from.y - center.y).abs() - half.y);
+                const Fixed room = std::min(clearance, gap - Fixed::fromInt(1));
+                if (room > Fixed {} && boxOnLine(from, to, center, half + FixedVec2 { room, room })) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         bool overlapsAny(const std::vector<UnitBody>& bodies, const FixedVec2& spot, const Fixed ownRadius) {
@@ -131,7 +172,8 @@ namespace rts::core::manager {
                 const FixedVec2 spot =
                     sim::stepToward(center, sim::clampToRect(center, targetCenter, half), gap);
                 const auto isTerrain = [this](const path::GridPos c) { return world.isTileBlocked(c.x, c.y); };
-                if (anyTileOnPath(center, spot, kPlannedMargin, tile, isTerrain)) {
+                if (anyTileOnPath(center, spot, kPlannedMargin, tile, isTerrain) ||
+                    structureOnLine(world, unit, target, center, spot)) {
                     return std::nullopt;
                 }
                 return spot;
@@ -190,9 +232,9 @@ namespace rts::core::manager {
                 return std::nullopt;
             }
 
-            // Standing units only make a cell expensive, since they may leave: about as
-            // much as walking around a small group. With no other way, a unit queues.
-            constexpr int kCrowdedCost = 2 * kStraightCost;
+            // Standing units only make a cell expensive, since they may leave: enough to
+            // walk around a row of them. With no other way, a unit queues.
+            constexpr int kCrowdedCost = 12 * kStraightCost;
             const auto crowded = crowdedCells(transform, region, crowd.standing, ownRadius, grazeAllowance);
             const auto extraCost = [&](const path::GridPos cell) {
                 if (grid.isBlockedStatic(cell)) {
@@ -260,12 +302,28 @@ namespace rts::core::manager {
                              Fixed::fromFloat(transform.tileSize), isTerrain);
     }
 
+    bool isChaseObstructed(
+        const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target) {
+        return chaseCrossesTerrain(world, unit, target) ||
+               structureOnLine(world, unit, target, toFixed(unit.getPosition()), chaseEnd(unit, target));
+    }
+
     bool isChaseClear(
         const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target) {
-        return !anyTileOnPath(
-            toFixed(unit.getPosition()), chaseEnd(unit, target), kWalkedMargin,
-            Fixed::fromFloat(world.gridTransform().tileSize),
-            [&world](const path::GridPos cell) { return world.gridQuery().isBlockedStatic(cell); });
+        const FixedVec2 position = toFixed(unit.getPosition());
+        const FixedVec2 end = chaseEnd(unit, target);
+        const auto isBlocked = [&world](const path::GridPos cell) { return world.gridQuery().isBlockedStatic(cell); };
+        // On coarse grids the blocked cells do not cover all the room a structure takes.
+        if (anyTileOnPath(position, end, kWalkedMargin, Fixed::fromFloat(world.gridTransform().tileSize), isBlocked) ||
+            structureOnLine(world, unit, target, position, end)) {
+            return false;
+        }
+        const Fixed ownRadius = Fixed::fromFloat(unit.getCollisionRadius());
+        const auto standing = crowdAround(world, unit, target).standing;
+        return std::none_of(standing.begin(), standing.end(), [&](const UnitBody& body) {
+            const Fixed room = ownRadius + body.radius;
+            return boxOnLine(position, end, body.position, { room, room });
+        });
     }
 
     std::optional<AttackRoute> planAttackRoute(

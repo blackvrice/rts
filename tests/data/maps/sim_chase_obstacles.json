@@ -1,0 +1,98 @@
+{
+  "width": 128,
+  "height": 128,
+  "tileSize": 16,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 200,
+      "y": 200
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 1850,
+      "y": 200
+    },
+    {
+      "type": "barracks",
+      "team": "player",
+      "x": 800,
+      "y": 800
+    }
+  ],
+  "resources": [],
+  "units": [
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 400,
+      "y": 800
+    },
+    {
+      "type": "worker",
+      "team": "enemy",
+      "x": 1100,
+      "y": 800
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 400,
+      "y": 1500
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1340
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1404
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1468
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1532
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1596
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1660
+    },
+    {
+      "type": "worker",
+      "team": "enemy",
+      "x": 1200,
+      "y": 1500
+    }
+  ]
+}
