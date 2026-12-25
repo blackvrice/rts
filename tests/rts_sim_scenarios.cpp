@@ -1158,6 +1158,22 @@ namespace {
         }
     }
 
+    // Design doc 14, bug AC: the straight way counted as clear although the wall kept the unit
+    // from walking it, so the unit gave up every route around the corner and stood still.
+    void testUnitAtAWallReachesItsTarget() {
+        SimHarness sim(testMap("sim_wall_corner.json"));
+        std::shared_ptr<rts::core::model::Unit> warrior, foe;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).front();
+            foe = sim.units(TeamId::Enemy, rts::UnitType::Worker).front();
+            warrior->attack(foe.get());
+        }
+        expect(sim.tickUntil([&] { return foe->getHp() < foe->getMaxHp(); }, SimHarness::secondsToTicks(3.0f)),
+               "a unit at a wall hits the enemy around the corner (stands " +
+               std::to_string(warrior->distanceToBody(*foe).toFloat()) + " px away)");
+    }
+
     // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which would
     // not notice it on its own. Everyone else is gone.
     struct ShotFromAfar {
@@ -2279,6 +2295,7 @@ int main() {
     testIdleUnitsMakeWayForAFriend();
     testUnitsOnHoldStandTheirGround();
     testUnitsOnHoldAttackLikeOnOrder();
+    testUnitAtAWallReachesItsTarget();
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();

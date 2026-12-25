@@ -3342,3 +3342,14 @@ worldHash 구성은 그대로입니다.
 - `GameLogicManager` 가 `SelectEntityCommand` 도 `acceptPlayerCommand` 를 거쳐 처리하고, `ReplayLog` 가 `selone`(칸 번호 `i`, 세대 `gen`)으로 저장합니다.
 - 게임 규칙은 그대로이므로 `simVersion` 과 골든 해시는 바뀌지 않았습니다. 이 버그가 있던 판의 옛 리플레이는 고쳐지지 않습니다(선택이 파일에 없습니다).
 - 새 테스트 `testReplayKeepsPortraitSelection`: 상자로 고른 뒤 초상화로 하나만 골라 이동한 판을 재생하면 WorldHash 가 같습니다.
+
+## 2026-12-25 — 벽에 닿은 유닛이 모서리 너머의 적에게 가지 못하던 버그 (★ simVersion 18)
+
+버그 G 를 고치고 싸움 96가지를 다시 재다가 찾았습니다(`docs/14-GAME-COMPLETION-DESIGN.md` 2.2절의 AC). 전사가 병영의 위쪽 벽에 닿아 선 채, 모서리 너머
+111px 떨어진 적에게 가지 않았습니다. G 와는 별개이고, 직접 내린 공격 명령에서도 같았습니다.
+
+- 원인: `AttackRoutePlanner` 의 `structureOnLine` 은 건물 둘레 43px 를 비우고, `CollisionSystem` 은 44px(반지름 28 + 16)를 비웁니다. 직선의 끝이 그 1px 띠에
+  걸리면 유닛은 막히는데 판정은 "트였다"고 했습니다. 0.5초 뒤 우회로를 받아도 다음 틱에 지웠습니다.
+- 수정: 판정이 충돌과 같은 간격을 씁니다. 이미 그보다 가까이 선 유닛은 지금 간격을 유지하거나 멀어질 때만 직선으로 갑니다.
+- 측정(G 없이): 싸움 96가지의 승패는 그대로이고, AI 대전 세 맵의 승자도 그대로입니다. 골든 해시도 그대로입니다.
+- 새 테스트 `testUnitAtAWallReachesItsTarget`(맵 `sim_wall_corner.json`): 3초 안에 모서리 너머의 적을 때립니다. 전의 코드에서는 107.7px 앞에 서 있었습니다.

@@ -61,7 +61,8 @@ namespace rts::core::sim {
     //   v16 (2026-12-25) 건물을 고르고 우클릭하면 집결지가 바뀐다. 자기 건물만 바꿀 수 있다.
     //   v17 (2026-12-25) 그림을 클릭하면 선택과 명령의 대상이 된다. 전에는 발밑이나 건물 중심에서
     //                    30px(명령은 64px) 안만 인정했다.
-    inline constexpr std::uint32_t kSimVersion = 17;
+    //   v18 (2026-12-25) 벽에 닿은 유닛이 모서리 너머의 적에게 돌아서 간다. 전에는 우회로를 버리고 멈춰 섰다.
+    inline constexpr std::uint32_t kSimVersion = 18;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
