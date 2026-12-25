@@ -347,6 +347,50 @@ namespace {
                "and the worker selected with it gathers");
     }
 
+    // Design doc 14, bug AB: a click counted only within 30px of an element's position, which is
+    // where a unit has its feet and a building its door. Heads, roofs and walls did not react.
+    void testClicksCountOnThePicture() {
+        using rts::core::model::Vector2D;
+        SimHarness sim(testMap("sim_hit_in_melee.json"));
+        const auto isSelected = [](const rts::core::model::IGameElement& element) {
+            return element.state().selected;
+        };
+        std::shared_ptr<rts::core::model::Unit> warrior, foe;
+        std::shared_ptr<rts::core::model::Building> hall, enemyHall;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).front();
+            foe = sim.units(TeamId::Enemy, rts::UnitType::Warrior).front();
+            hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front();
+            enemyHall = sim.buildings(TeamId::Enemy, BuildingType::TownHall).front();
+        }
+        const auto clickAt = [&sim](const Vector2D& from, const float dx, const float dy) {
+            const Vector2D point { from.x + dx, from.y + dy };
+            sim.send(command::SelectCommand(point, point));
+        };
+        for (const auto& [dx, dy] : { std::pair { 0.0f, 0.0f }, { 55.0f, 0.0f }, { -55.0f, -40.0f },
+                                      { 0.0f, -80.0f }, { 0.0f, 35.0f } }) {
+            clickAt(hall->getPosition(), dx, dy);
+            expect(isSelected(*hall), "a click on the town hall selects it (" +
+                   std::to_string(dx) + ", " + std::to_string(dy) + ")");
+        }
+        clickAt(hall->getPosition(), 80.0f, 0.0f);
+        expect(!isSelected(*hall), "a click beside the town hall does not select it");
+        clickAt(warrior->getPosition(), 0.0f, -80.0f);
+        expect(isSelected(*warrior), "a click on a warrior's head selects it");
+
+        // The nearer picture wins, whichever position is nearer: this is the foe's shoulder.
+        const auto feet = foe->getPosition();
+        sim.send(command::AttackCommand(Vector2D { feet.x - 5.0f, feet.y - 55.0f }));
+        expect(warrior->getAction() == rts::core::model::ActionType::Attack,
+               "a right-click on an enemy's shoulder attacks it");
+        const auto roof = enemyHall->getPosition();
+        sim.send(command::StopCommand(-1));
+        sim.send(command::AttackCommand(Vector2D { roof.x, roof.y - 80.0f }));
+        expect(warrior->getAction() == rts::core::model::ActionType::Attack,
+               "a right-click on an enemy's roof attacks the building");
+    }
+
     // On maps with 32px or larger tiles the first free tile beside a building lies
     // inside the clearance that movement keeps from structures, so a unit spawned
     // there was blocked on its very first step and stood still for good.
@@ -2185,6 +2229,7 @@ int main() {
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();
+    testClicksCountOnThePicture();
     testTrainedUnitLeavesBuilding();
     testCrowdedMoveOrdersFinish();
     testChaseReachesWeaponRange();

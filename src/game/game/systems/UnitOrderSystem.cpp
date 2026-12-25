@@ -55,8 +55,7 @@ namespace rts::core::manager {
             if (auto byId = world.resolve(cmd.targetEntityId())) {
                 const bool validKind = std::dynamic_pointer_cast<model::ResourceNode>(byId) ||
                                        world.areEnemies(attackerTeam, byId->getTeamId());
-                const bool nearClick =
-                    queries::distanceSq(byId->getPosition(), cmd.target()) <= queries::kCommandPickRadiusSq;
+                const bool nearClick = queries::clickHit(*byId, cmd.target()).isCommandTarget();
                 if (validKind && nearClick) {
                     target = std::move(byId);
                 }

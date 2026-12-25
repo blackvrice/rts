@@ -43,6 +43,7 @@
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/GameplayQueries.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -501,17 +502,8 @@ namespace rts::core::manager {
                 core::ecs::EntityId targetId = core::ecs::InvalidEntityId;
                 {
                     const auto lock = m_world.acquireReadLock();
-                    float bestDist = 64.0f;
-                    for (const auto& element : m_world.getElements()) {
-                        auto ge = std::dynamic_pointer_cast<core::model::IGameElement>(element);
-                        if (!ge || ge->getAction() == core::model::ActionType::Dead) {
-                            continue;
-                        }
-                        const float dist = ge->getPosition().distanceTo(worldPos);
-                        if (dist < bestDist) {
-                            bestDist = dist;
-                            targetId = ge->entityId();
-                        }
+                    if (const auto clicked = core::manager::queries::clickedElement(m_world, worldPos)) {
+                        targetId = clicked->entityId();
                     }
                 }
                 m_logicBus.push(std::make_unique<command::AttackCommand>(worldPos, m_shift, targetId));
@@ -919,7 +911,7 @@ namespace rts::core::manager {
                 auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
                 if (unit && m_world.areEnemies(m_world.localPlayerId(), unit->getTeamId()) &&
                     unit->getAction() != core::model::ActionType::Dead) {
-                    if (unit->getPosition().distanceTo(worldPos) < 32.0f) {
+                    if (core::manager::queries::clickHit(*unit, worldPos).isOnPicture()) {
                         cursorKey = "attack";
                         break;
                     }

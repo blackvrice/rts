@@ -1,6 +1,8 @@
 #include "game/game/systems/GameplayQueries.hpp"
 
+#include <algorithm>
 #include <limits>
+#include <optional>
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/model/Building.hpp"
@@ -12,6 +14,57 @@
 #include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace rts::core::manager::queries {
+    namespace {
+        // The middle of a picture relative to the position. With kPictureMargin around it this
+        // covers the sprite sizes and anchors in data/animations.json. It is a rule of its own
+        // because replays must not depend on artwork.
+        struct PictureCore { float halfWidth, top, bottom; };
+        constexpr PictureCore kUnitPicture { 0.0f, -60.0f, 0.0f };
+        constexpr PictureCore kBuildingPicture { 32.0f, -54.0f, 10.0f };
+        constexpr PictureCore kResourcePicture { 2.0f, -18.0f, 0.0f };
+        constexpr float kPictureMargin = 30.0f;
+        // No picture reaches farther from its position (a unit's: 60 up and the margin).
+        constexpr float kFarthestPicture = 96.0f;
+
+        PictureCore pictureOf(const model::IGameElement& element) {
+            if (dynamic_cast<const model::Unit*>(&element)) return kUnitPicture;
+            if (dynamic_cast<const model::Building*>(&element)) return kBuildingPicture;
+            return kResourcePicture;
+        }
+    }
+
+    bool ClickHit::isOnPicture() const noexcept {
+        return fromPicture <= kPictureMargin;
+    }
+
+    ClickHit clickHit(const model::IGameElement& element, const model::Vector2D& point) {
+        const auto center = element.getPosition();
+        const auto picture = pictureOf(element);
+        const model::Vector2D nearest {
+            std::clamp(point.x, center.x - picture.halfWidth, center.x + picture.halfWidth),
+            std::clamp(point.y, center.y + picture.top, center.y + picture.bottom)
+        };
+        return { nearest.distanceTo(point), distanceSq(center, point) };
+    }
+
+    std::shared_ptr<model::IGameElement> clickedElement(
+        const world::GameWorld& world, const model::Vector2D& point) {
+        std::shared_ptr<model::IGameElement> best;
+        std::optional<ClickHit> bestHit;
+        for (const auto& element : world.getElements()) {
+            auto candidate = std::dynamic_pointer_cast<model::IGameElement>(element);
+            if (!candidate || candidate->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const auto hit = clickHit(*candidate, point);
+            if (hit.isCommandTarget() && (!bestHit || hit < *bestHit)) {
+                bestHit = hit;
+                best = std::move(candidate);
+            }
+        }
+        return best;
+    }
+
     bool selectionContains(
         const SelectionSystem::SelectedList& selected,
         const model::IGameElement* candidate) {
@@ -28,9 +81,9 @@ namespace rts::core::manager::queries {
         const model::Vector2D& target,
         const SelectionSystem::SelectedList& selected) {
         std::shared_ptr<model::IGameElement> bestTarget;
-        float bestDistanceSq = std::numeric_limits<float>::max();
+        std::optional<ClickHit> bestHit;
 
-        for (auto candidate : world::queryRadius(world, target, kCommandPickRadius)) {
+        for (auto candidate : world::queryRadius(world, target, kFarthestPicture)) {
             if (!candidate ||
                 candidate->getAction() == model::ActionType::Dead) {
                 continue;
@@ -44,10 +97,9 @@ namespace rts::core::manager::queries {
                 continue;
             }
 
-            const float candidateDistanceSq = distanceSq(candidate->getPosition(), target);
-            if (candidateDistanceSq <= kCommandPickRadiusSq &&
-                candidateDistanceSq < bestDistanceSq) {
-                bestDistanceSq = candidateDistanceSq;
+            const auto hit = clickHit(*candidate, target);
+            if (hit.isCommandTarget() && (!bestHit || hit < *bestHit)) {
+                bestHit = hit;
                 bestTarget = std::move(candidate);
             }
         }
