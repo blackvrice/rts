@@ -99,6 +99,8 @@ namespace rts::core::model {
             // Jam detection for moving units (see trackMoveProgress).
             sim::FixedVec2 progressAnchor {};
             int blockedTicks { 0 };
+            sim::FixedVec2 lingerAnchor {};
+            int lingerTicks { 0 };
             // Remaining path waypoints (next first). Saves before v4 lack them;
             // such units resume without a path, as they used to.
             std::vector<path::GridPos> gridPath;
@@ -126,6 +128,16 @@ namespace rts::core::model {
         // instead of pushing forever. Jams far from the destination keep trying.
         // Attackers walking up to their target are tracked too (see needsAttackRoute).
         void trackMoveProgress();
+        // The move gets nowhere: the unit stands still, or sways back and forth between
+        // two ways that are both taken. Too far away to count as arrived, it goes on until
+        // MovementSystem finds that a crowd fills the whole way to its spot.
+        bool isMoveJammed() const noexcept;
+        // Ends the move here; the unit goes on with its patrol or its queued orders.
+        void settle() { finishMove(); }
+        int lingerTicks() const noexcept { return m_lingerTicks; }
+
+        // Near enough to a taken spot: about the radius of a 50-unit crowd standing on it.
+        static constexpr sim::Fixed kArrivalRadius = sim::Fixed::fromInt(256);
 
         void updateAttack(float dt);
         // Same, but first follows an attack route when the unit has one.
@@ -323,6 +335,7 @@ namespace rts::core::model {
         bool walkToward(const Vector2D& target, float dt);
         sim::Fixed weaponReach(const IGameElement& target) const;
         void resetMoveProgress();
+        bool isTraveling() const noexcept;
         void advancePatrolDestination();
         // Resolves an EntityId to a live element via the injected resolver
         // (nullptr if dead/recycled or no resolver). Typed helpers downcast.
@@ -365,6 +378,8 @@ namespace rts::core::model {
         bool m_attackRetargetRequested { false };
         sim::FixedVec2 m_progressAnchor{};  // where the unit last made real headway
         int m_blockedTicks { 0 };           // logic ticks spent within reach of that anchor
+        sim::FixedVec2 m_lingerAnchor{};    // the same over a wider area and a longer time
+        int m_lingerTicks { 0 };
 
         ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
         type::TypeId m_typeId {};

@@ -25,7 +25,8 @@ namespace rts::core::manager::snapshot {
     //     indices. Integer types from v4 and older still load.
     // v6: units carry their jam-detection state ("progressAnchorRaw", "blockedTicks"),
     //     which is part of the WorldHash. Older saves start with a fresh timer.
-    inline constexpr int kSaveVersion = 6;
+    // v7: the second half of that state ("lingerAnchorRaw", "lingerTicks").
+    inline constexpr int kSaveVersion = 7;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

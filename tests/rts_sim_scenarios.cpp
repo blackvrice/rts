@@ -769,6 +769,136 @@ namespace {
                std::to_string(arrived) + "/9)");
     }
 
+    // sim_full_ways.json: see the "_comment" of the map for what is where.
+    std::shared_ptr<rts::core::model::Unit> orderWarriorAt(
+        SimHarness& sim, const rts::core::model::Vector2D& from, const rts::core::model::Vector2D& to) {
+        sim.send(command::SelectCommand({ from.x - 20.0f, from.y - 20.0f }, { from.x + 20.0f, from.y + 20.0f }));
+        sim.send(command::MoveCommand(to));
+        const auto lock = sim.world().acquireReadLock();
+        for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+            if (std::hypot(unit->getPosition().x - from.x, unit->getPosition().y - from.y) < 20.0f) {
+                return unit;
+            }
+        }
+        return nullptr;
+    }
+
+    bool isMoving(const rts::core::model::Unit& unit) {
+        return unit.getAction() == rts::core::model::ActionType::Move;
+    }
+
+    // Design doc 14, bug T: units at the back of a big group are farther from their own
+    // spots than "near enough to have arrived". Those pushed against the others forever.
+    void testLastInAFullDeadEndStops() {
+        SimHarness sim(testMap("sim_full_ways.json"));
+        const rts::core::model::Vector2D spot { 1184.0f, 544.0f };
+        const auto last = orderWarriorAt(sim, { 224.0f, 544.0f }, spot);
+        expect(last != nullptr, "the map has a warrior west of the dead end");
+        if (!last) return;
+        sim.tick(SimHarness::secondsToTicks(1.0f));
+        const bool stopped = sim.tickUntil([&] { return !isMoving(*last); }, SimHarness::secondsToTicks(12.0f));
+        const float away = spot.x - last->getPosition().x;
+        expect(stopped, "a unit stops behind the crowd that fills the way to its spot");
+        expect(away > 256.0f && away < 620.0f,
+               "it stops at the end of the crowd (" + std::to_string(away) + " px from its spot)");
+    }
+
+    // The other side of that rule: one friend in a pass is no crowd to join.
+    void testFriendInAPassDoesNotEndTheOrder() {
+        SimHarness sim(testMap("sim_full_ways.json"));
+        const auto unit = orderWarriorAt(sim, { 800.0f, 1568.0f }, { 1900.0f, 1568.0f });
+        expect(unit != nullptr, "the map has a warrior west of the pass");
+        if (!unit) return;
+        sim.tick(SimHarness::secondsToTicks(18.0f));
+        expect(isMoving(*unit) && unit->getPosition().x < 1376.0f,
+               "a unit keeps its order while a friend stands in the pass (at x " +
+               std::to_string(unit->getPosition().x) + ")");
+        orderWarriorAt(sim, { 1376.0f, 1568.0f }, { 1700.0f, 1200.0f });
+        sim.tick(SimHarness::secondsToTicks(12.0f));
+        expect(!isMoving(*unit) && unit->getPosition().x > 1880.0f,
+               "it goes on once the friend is out of the way (at x " +
+               std::to_string(unit->getPosition().x) + ")");
+    }
+
+    // Walks a lone unit along `positionAt(tick)` with its spot at `spot`, and returns the
+    // tick on which the move counted as over, or `limit`.
+    int ticksUntilSettled(const rts::core::model::Vector2D& spot, const int limit,
+                          const std::function<rts::core::model::Vector2D(int)>& positionAt) {
+        rts::core::model::Unit unit(rts::UnitType::Warrior);
+        unit.setPosition(positionAt(0));
+        unit.moveTo(spot);
+        for (int t = 0; t < limit; ++t) {
+            unit.setPosition(positionAt(t));
+            unit.trackMoveProgress();
+            if (!isMoving(unit)) return t;
+        }
+        return limit;
+    }
+
+    // Two units in each other's way, or one between two taken places, got a new path every
+    // second and walked to and fro for good. No single tick of that looks stuck.
+    void testSwayingUnitsSettle() {
+        const int minute = SimHarness::secondsToTicks(60.0f);
+        const auto sway = [](const int t) {  // 100 px to and fro at walking speed
+            const int phase = t % 50;
+            return rts::core::model::Vector2D { 1000.0f + 4.0f * static_cast<float>(phase < 25 ? phase : 50 - phase), 1000.0f };
+        };
+        const int swaying = ticksUntilSettled({ 1150.0f, 1000.0f }, minute, sway);
+        expect(swaying >= SimHarness::secondsToTicks(7.0f) && swaying <= SimHarness::secondsToTicks(10.0f),
+               "a unit swaying next to its spot settles after 8 s (" + std::to_string(swaying) + " ticks)");
+        expect(ticksUntilSettled({ 1700.0f, 1000.0f }, minute, sway) == minute,
+               "a unit swaying far from its spot keeps trying");
+        const int walking = ticksUntilSettled({ 1000.0f, 1000.0f }, minute, [](const int t) {
+            const float angle = static_cast<float>(t) * 4.0f / 200.0f;
+            return rts::core::model::Vector2D { 1000.0f + 200.0f * std::cos(angle), 1000.0f + 200.0f * std::sin(angle) };
+        });
+        expect(walking == minute, "a unit walking around its spot is not cut off (" + std::to_string(walking) + " ticks)");
+    }
+
+    // From these places, and ordered on this tick, one of the 24 used to sway for good.
+    void testBigGroupComesToRest() {
+        SimHarness sim(testMap("sim_big_group.json"));
+        sim.tick(2);
+        rts::core::model::Vector2D hall {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->getPosition();
+        }
+        sim.send(command::SelectCommand({ 0.0f, 0.0f }, { 3072.0f, 3072.0f }));
+        sim.send(command::MoveCommand(hall));
+        sim.tick(SimHarness::secondsToTicks(2.0f));
+        std::ptrdiff_t moving = 0;
+        const bool atRest = sim.tickUntil([&] {
+            const auto units = sim.units(TeamId::Player, rts::UnitType::Warrior);
+            moving = std::count_if(units.begin(), units.end(), [](const auto& unit) { return isMoving(*unit); });
+            return moving == 0;
+        }, SimHarness::secondsToTicks(50.0f));
+        expect(atRest, "a group of 24 comes to rest around the building it was sent to (" +
+               std::to_string(moving) + " still moving)");
+    }
+
+    // The timers that end a jammed move are part of a save.
+    void testSaveLoadKeepsJammedMove() {
+        const auto saveDir = tempSaveDir("jammed_move");
+        SimHarness reference(siegeConfig("sim_full_ways.json", saveDir));
+        SimHarness loaded(siegeConfig("sim_full_ways.json", saveDir));
+        for (auto* sim : { &reference, &loaded }) {
+            const auto last = orderWarriorAt(*sim, { 224.0f, 544.0f }, { 1184.0f, 544.0f });
+            sim->tickUntil([&] { return last->runtimeState().blockedTicks >= 40; }, SimHarness::secondsToTicks(10.0f));
+            expect(isMoving(*last) && last->runtimeState().lingerTicks >= 40, "the save point has a jammed unit");
+        }
+        loaded.send(command::SaveGameCommand());
+        loaded.send(command::LoadGameCommand());
+        expect(loaded.worldHash() == reference.worldHash(), "loading restores how long a move has been stuck");
+        for (auto* sim : { &reference, &loaded }) {
+            sim->tick(SimHarness::secondsToTicks(5.0f));
+        }
+        expect(loaded.worldHash() == reference.worldHash(),
+               "save/load in a jam continues exactly like an uninterrupted run");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Stuck on a building while the target is still far away.
     void testFarAttackOrderGoesAroundABuilding() {
         SimHarness sim(testMap("sim_chase_lake.json"));
@@ -1437,6 +1567,11 @@ int main() {
     testFarMoveOrders();
     testMoveOntoBuildingEndsOnTheNearSide();
     testShutInUnitsFollowTheirOrder();
+    testLastInAFullDeadEndStops();
+    testFriendInAPassDoesNotEndTheOrder();
+    testSwayingUnitsSettle();
+    testBigGroupComesToRest();
+    testSaveLoadKeepsJammedMove();
     testFarAttackOrderGoesAroundABuilding();
     testSaveLoadKeepsAttackRoute();
     testAttackMoveNoticesLargeBuilding();

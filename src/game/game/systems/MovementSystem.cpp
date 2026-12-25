@@ -503,6 +503,42 @@ namespace {
         unit.setAttackRoute(route->cells, route->spot);
     }
 
+    // True when the units standing around `unit` fill the way to its spot: there is no gap
+    // it would fit through from one to the next, and the last one is near the spot. The unit
+    // is then at the edge of the crowd it was sent to join. A friend standing in a pass far
+    // from the spot does not count, and neither does anyone still on the move.
+    bool crowdReachesSpot(const GameWorld& world, const Unit& unit) {
+        struct Standing { rts::core::sim::FixedVec2 position; rts::core::sim::Fixed radius; };
+        std::vector<Standing> standing;
+        for (const auto& element : world.getElements()) {
+            const auto other = std::dynamic_pointer_cast<Unit>(element);
+            if (other && other.get() != &unit &&
+                (other->getAction() == rts::core::model::ActionType::Idle ||
+                 other->getAction() == rts::core::model::ActionType::Hold)) {
+                standing.push_back({ walk::toFixed(other->getPosition()),
+                                     rts::core::sim::Fixed::fromFloat(other->getCollisionRadius()) });
+            }
+        }
+
+        const auto spot = walk::toFixed(unit.finalTargetWorld());
+        const auto ownRadius = rts::core::sim::Fixed::fromFloat(unit.getCollisionRadius());
+        std::vector<Standing> reached { { walk::toFixed(unit.getPosition()), ownRadius } };
+        for (std::size_t next = 0; next < reached.size(); ++next) {
+            const Standing from = reached[next];
+            const auto firstLinked = std::partition(standing.begin(), standing.end(), [&](const Standing& to) {
+                return (to.position - from.position).length() >= from.radius + to.radius + ownRadius + ownRadius;
+            });
+            for (auto it = firstLinked; it != standing.end(); ++it) {
+                if ((it->position - spot).length() <= Unit::kArrivalRadius) {
+                    return true;
+                }
+                reached.push_back(*it);
+            }
+            standing.erase(firstLinked, standing.end());
+        }
+        return false;
+    }
+
     // Attackers chase in a straight line. This puts one on a route when the line leads
     // through water or a wall, and takes it off again once the line is clear. Returns
     // false when the unit has to wait a tick for its turn to plan.
@@ -907,6 +943,12 @@ namespace rts::core::manager {
                 }
 
                 unit->trackMoveProgress();
+                // Twice a second is plenty, and it spreads the cost of looking.
+                constexpr int kCrowdCheckTicks = sim::kLogicTickHz / 2;
+                if (unit->isMoveJammed() && unit->lingerTicks() % kCrowdCheckTicks == 0 &&
+                    crowdReachesSpot(world, *unit)) {
+                    unit->settle();
+                }
                 if (unit->needsAttackRoute() && routeCellsLeft > 0) {
                     rerouteStuckAttacker(world, *unit, collision, routeCellsLeft);
                 }

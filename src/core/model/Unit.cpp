@@ -489,12 +489,12 @@ namespace rts::core::model {
     }
 
     void Unit::resetMoveProgress() {
-        m_progressAnchor = toFixed(m_position);
-        m_blockedTicks = 0;
+        m_progressAnchor = m_lingerAnchor = toFixed(m_position);
+        m_blockedTicks = m_lingerTicks = 0;
     }
 
     void Unit::trackMoveProgress() {
-        const bool traveling = m_action == ActionType::Move || m_action == ActionType::Patrol;
+        const bool traveling = isTraveling();
         // An attacker plays its move animation exactly while the target is out of range.
         const bool chasing =
             m_action == ActionType::Attack && m_animationAction == ActionType::Move;
@@ -507,22 +507,35 @@ namespace rts::core::model {
         // an anchor instead of the previous tick. Any unit walking freely leaves
         // this distance behind within a few ticks.
         constexpr sim::Fixed kProgressDistance = sim::Fixed::fromInt(12);
-        // Two seconds. Shorter waits cut off units still sliding past a crowd.
-        constexpr int kBlockedArrivalTicks = 2 * sim::kLogicTickHz;
-        // About the radius of a 50-unit crowd standing on one point.
-        constexpr sim::Fixed kBlockedArrivalRadius = sim::Fixed::fromInt(256);
+        // Swaying between two blocked ways covers more than that every time.
+        constexpr sim::Fixed kLingerDistance = sim::Fixed::fromInt(160);
 
         const sim::FixedVec2 position = toFixed(m_position);
-        if ((position - m_progressAnchor).length() > kProgressDistance) {
-            resetMoveProgress();
-            return;
-        }
-
-        ++m_blockedTicks;
-        if (traveling && m_blockedTicks >= kBlockedArrivalTicks &&
-            (position - toFixed(m_finalTargetWorld)).length() <= kBlockedArrivalRadius) {
+        const auto countNear = [&position](sim::FixedVec2& anchor, int& ticks, const sim::Fixed distance) {
+            const bool stayed = (position - anchor).length() <= distance;
+            ticks = stayed ? ticks + 1 : 0;
+            if (!stayed) anchor = position;
+        };
+        countNear(m_progressAnchor, m_blockedTicks, kProgressDistance);
+        countNear(m_lingerAnchor, m_lingerTicks, kLingerDistance);
+        if (isMoveJammed() &&
+            (position - toFixed(m_finalTargetWorld)).length() <= kArrivalRadius) {
             finishMove();
         }
+    }
+
+    bool Unit::isTraveling() const noexcept {
+        return m_action == ActionType::Move || m_action == ActionType::Patrol;
+    }
+
+    bool Unit::isMoveJammed() const noexcept {
+        // Two seconds. Shorter waits cut off units still sliding past a crowd.
+        constexpr int kJammedTicks = 2 * sim::kLogicTickHz;
+        // Eight seconds. A free walk covers six times the lingering distance in that time,
+        // so not even a winding way keeps a unit around for so long.
+        constexpr int kLingeringTicks = 8 * sim::kLogicTickHz;
+        return isTraveling() &&
+               (m_blockedTicks >= kJammedTicks || m_lingerTicks >= kLingeringTicks);
     }
 
     Building* Unit::attackedBuilding() const {
@@ -1005,6 +1018,8 @@ namespace rts::core::model {
             .attackTimer = attackTimer,
             .progressAnchor = m_progressAnchor,
             .blockedTicks = m_blockedTicks,
+            .lingerAnchor = m_lingerAnchor,
+            .lingerTicks = m_lingerTicks,
             .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end())
         };
     }
@@ -1047,6 +1062,8 @@ namespace rts::core::model {
         attackTimer = state.attackTimer;
         m_progressAnchor = state.progressAnchor;
         m_blockedTicks = state.blockedTicks;
+        m_lingerAnchor = state.lingerAnchor;
+        m_lingerTicks = state.lingerTicks;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&

@@ -498,6 +498,9 @@ namespace rts::core::world {
                 mixSigned(state.progressAnchor.x.raw());
                 mixSigned(state.progressAnchor.y.raw());
                 mixSigned(state.blockedTicks);
+                mixSigned(state.lingerAnchor.x.raw());
+                mixSigned(state.lingerAnchor.y.raw());
+                mixSigned(state.lingerTicks);
                 mix(static_cast<std::uint64_t>(state.gridPath.size()));
                 for (const auto& cell : state.gridPath) {
                     mixSigned(cell.x);
