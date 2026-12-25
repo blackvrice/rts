@@ -3381,3 +3381,10 @@ worldHash 구성은 그대로입니다.
 - AI 대전은 세 맵 모두 승자가 같습니다. 걸린 시간은 portfolio 2.3 → 2.6분, skirmish 2.1 → 2.2분, tiled_skirmish 1.9 → 2.0분입니다. 골든 해시는 그대로입니다.
 - 새 테스트 `testUnitsWalkAroundEnemiesThatFight`. 막힌 유닛이 싸우는 규칙(버그 X)의 테스트는 이제 돌아갈 수 있는 자리여서, 길이 하나뿐인 새 맵
   `sim_pinned.json` 으로 옮겼습니다.
+
+## 2026-12-25 — 정지 명령의 규칙을 문서에서 바로잡음
+
+`docs/14-GAME-COMPLETION-DESIGN.md` 2.2절의 F 입니다. `docs/01-GAME-DESIGN.md` 는 정지한 유닛이 스스로 싸우지 않는다고 했지만, 게임에서는 유휴 상태가 되어
+가까운 적과 다시 싸웁니다. 게임 쪽이 맞다고 보고 문서를 고쳤습니다. 정지한 병력이 맞고만 있으면 더 답답하기 때문입니다.
+
+- 게임 코드는 바뀌지 않았습니다. 규칙을 지키는 테스트 `testStoppedUnitsStillFight` 를 넣었습니다.

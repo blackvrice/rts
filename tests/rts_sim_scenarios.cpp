@@ -1477,6 +1477,16 @@ namespace {
                "a patrolling unit strikes back and stays on patrol");
     }
 
+    // Design doc 14, bug F: stopping cancels orders. It does not keep a unit out of a fight.
+    void testStoppedUnitsStillFight() {
+        HitInMelee scene(kWarriorRow);
+        scene.sim.select(scene.victim->entityId());
+        scene.sim.send(command::MoveCommand(rts::core::model::Vector2D { 400.0f, kWarriorRow }));
+        scene.sim.send(command::StopCommand(-1));
+        scene.sim.tick(2);
+        expect(scene.victim->attackTarget() == scene.foe.get(), "a stopped unit fights the enemy next to it");
+    }
+
     // Holding a position is an order to stay, even with a friend behind.
     void testUnitsOnHoldStandTheirGround() {
         SimHarness sim(testMap("sim_make_way.json"));
@@ -2373,6 +2383,7 @@ int main() {
     testUnitsWalkAroundEnemiesThatFight();
     testPinnedUnitFightsAndMovesOn();
     testUnitsStrikeBackWhenFreeToFight();
+    testStoppedUnitsStillFight();
     testGroupsPassEachOtherOnABridge();
     testUnitsMeetingAtTheirGoalStop();
     testSaveLoadKeepsUnitsMakingWay();
