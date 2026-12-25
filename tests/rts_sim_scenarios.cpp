@@ -27,6 +27,8 @@
 #include "core/sim/Fixed.hpp"
 #include "core/path/GridLine.hpp"
 #include "core/world/GameWorld.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/OrderNotice.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "sim/SimHarness.hpp"
 
@@ -215,6 +217,259 @@ namespace {
             return !barracks.empty() && barracks.front()->isComplete();
         }, SimHarness::secondsToTicks(buildSeconds + 10.0f));
         expect(completed, "worker completes the barracks");
+    }
+
+    // Design doc 14, bug AE: a build order that was refused still took the worker's other orders away.
+    void testRefusedBuildLeavesTheWorkerAlone() {
+        SimHarness sim(testMap("sim_economy.json"));
+        rts::core::ecs::EntityId workerId {};
+        rts::core::model::Vector2D hall {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+            hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->getPosition();
+        }
+        const rts::core::model::Vector2D goal { 700.0f, 800.0f };
+        sim.select(workerId);
+        sim.send(command::MoveCommand({ 520.0f, 680.0f }));
+        sim.send(command::MoveCommand(goal, true));
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), hall));
+        sim.tick(SimHarness::secondsToTicks(12.0f));
+        const auto lock = sim.world().acquireReadLock();
+        const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
+        expect(sim.buildings(TeamId::Player, BuildingType::Barracks).empty(), "no barracks on top of the town hall");
+        expect(worker->getPosition().distanceTo(goal) < 8.0f,
+               "a worker carries on when a build order is refused (" +
+               std::to_string(worker->getPosition().distanceTo(goal)) + "px from its goal)");
+    }
+
+    // Design doc 14, bug AD: the training hotkey worked on a building that was not finished.
+    void testUnfinishedBuildingsDoNotTrain() {
+        SimHarness sim(testMap("sim_economy.json"));
+        rts::core::ecs::EntityId workerId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+        }
+        sim.select(workerId);
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 640.0f, 640.0f }));
+        rts::core::ecs::EntityId barracksId {};
+        int gold = 0;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            barracksId = sim.buildings(TeamId::Player, BuildingType::Barracks).front()->entityId();
+            gold = sim.economy(TeamId::Player).gold;
+        }
+        sim.select(barracksId);
+        sim.send(command::TrainUnitCommand(-1, -1));
+        const auto lock = sim.world().acquireReadLock();
+        expect(sim.buildings(TeamId::Player, BuildingType::Barracks).front()->trainQueueSize() == 0 &&
+               sim.economy(TeamId::Player).gold == gold,
+               "a building under construction takes no training orders, and no gold");
+    }
+
+    // Design doc 14, bug AF: with more units than the cap, nothing could be built, not even
+    // the town hall that raises the cap again.
+    void testBuildingsNeedNoSupply() {
+        SimHarness sim(testMap("sim_economy.json"));
+        rts::core::ecs::EntityId workerId {};
+        rts::core::ecs::EntityId hallId {};
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+            hallId = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
+            auto resources = sim.economy(TeamId::Player);
+            resources.foodUsed = 30;
+            resources.foodCapacity = 20;
+            sim.world().setPlayerResources(TeamId::Player, resources);
+        }
+        sim.select(hallId);
+        sim.send(command::TrainUnitCommand(-1, -1));
+        sim.select(workerId);
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::TownHall), { 640.0f, 640.0f }));
+        const auto lock = sim.world().acquireReadLock();
+        const auto halls = sim.buildings(TeamId::Player, BuildingType::TownHall);
+        expect(halls.size() == 2, "a player over the supply cap can build a town hall");
+        expect(halls.front()->trainQueueSize() == 0, "a player over the supply cap cannot train");
+    }
+
+    // Water all around a free square, so that nobody can walk to `center`.
+    void digMoat(SimHarness& sim, const rts::core::model::Vector2D& center) {
+        const auto lock = sim.world().acquireWriteLock();
+        const auto cell = sim.world().gridTransform().worldToGrid(center);
+        constexpr int kRadius = 5;
+        std::vector<rts::core::path::GridPos> water;
+        for (int dy = -kRadius; dy <= kRadius; ++dy) {
+            for (int dx = -kRadius; dx <= kRadius; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dy)) == kRadius) {
+                    water.push_back({ cell.x + dx, cell.y + dy });
+                }
+            }
+        }
+        sim.world().blockTiles(water);
+    }
+
+    // Design doc 14, section 8.1: every refused order says why, and only refused ones do.
+    using rts::core::world::RefusalReason;
+
+    class RefusalScene {
+    public:
+        RefusalScene() : sim(testMap("sim_economy.json")) {
+            const auto lock = sim.world().acquireReadLock();
+            worker = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+            hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
+        }
+
+        void setResources(const int gold, const int wood, const int foodUsed = 1) {
+            const auto lock = sim.world().acquireWriteLock();
+            auto resources = sim.economy(TeamId::Player);
+            resources.gold = gold;
+            resources.wood = wood;
+            resources.foodUsed = foodUsed;
+            resources.foodCapacity = 20;
+            sim.world().setPlayerResources(TeamId::Player, resources);
+        }
+
+        // Gives one order and expects this refusal, or None for an accepted order.
+        void expectRefusal(const std::string& what, const rts::core::ecs::EntityId selected,
+                           const command::LogicCommand& order, const RefusalReason reason,
+                           const std::string& text = {}) {
+            sim.select(selected);
+            const auto before = snapshot();
+            sim.send(order);
+            const auto lock = sim.world().acquireReadLock();
+            const auto& events = rts::core::world::refusalEvents(sim.world());
+            const std::size_t expected = before.refusals + (reason == RefusalReason::None ? 0 : 1);
+            expect(events.size() == expected, what + ": " + std::to_string(events.size() - before.refusals) +
+                   " refusals for one order");
+            if (reason == RefusalReason::None || events.size() != expected) return;
+            const auto& event = events.back();
+            expect(event.refusal.reason == reason && event.playerId == TeamId::Player, what + ": wrong reason");
+            const auto shown = rts::core::manager::refusalText(event.refusal);
+            expect(shown == text, what + ": says \"" + shown + "\"");
+            const auto& now = sim.economy(TeamId::Player);
+            expect(now.gold == before.gold && now.wood == before.wood &&
+                   sim.all<rts::core::model::Building>().size() == before.buildings,
+                   what + ": a refused order costs and builds nothing");
+        }
+
+        SimHarness sim;
+        rts::core::ecs::EntityId worker {};
+        rts::core::ecs::EntityId hall {};
+
+    private:
+        struct Snapshot { std::size_t refusals; std::size_t buildings; int gold; int wood; };
+        Snapshot snapshot() {
+            const auto lock = sim.world().acquireReadLock();
+            const auto& resources = sim.economy(TeamId::Player);
+            return { rts::core::world::refusalEvents(sim.world()).size(),
+                     sim.all<rts::core::model::Building>().size(), resources.gold, resources.wood };
+        }
+    };
+
+    const int kBarracks = static_cast<int>(BuildingType::Barracks);
+    const rts::core::model::Vector2D kFreeSite { 640.0f, 640.0f };
+
+    void testRefusalsForCost() {
+        const ChangedData changed(
+            "buildings.json",
+            R"({ "buildings": [ { "id": "barracks", "goldCost": 150, "woodCost": 80 } ] })");
+        RefusalScene scene;
+        const command::BuildCommand build(kBarracks, kFreeSite);
+        scene.setResources(120, 300);
+        scene.expectRefusal("gold", scene.worker, build, RefusalReason::NotEnoughResources, "금이 30 부족합니다");
+        scene.setResources(150, 60);
+        scene.expectRefusal("wood", scene.worker, build, RefusalReason::NotEnoughResources, "목재가 20 부족합니다");
+        scene.setResources(0, 0);
+        scene.expectRefusal("both", scene.worker, build, RefusalReason::NotEnoughResources,
+                            "금이 150, 목재가 80 부족합니다");
+        scene.setResources(49, 0);
+        scene.expectRefusal("training", scene.hall, command::TrainUnitCommand(-1, -1),
+                            RefusalReason::NotEnoughResources, "금이 1 부족합니다");
+        scene.setResources(150, 80);
+        scene.expectRefusal("just enough", scene.worker, build, RefusalReason::None);
+    }
+
+    void testRefusalsForTraining() {
+        RefusalScene scene;
+        const command::TrainUnitCommand train(-1, -1);
+        scene.setResources(5000, 5000, 20);
+        scene.expectRefusal("supply", scene.hall, train, RefusalReason::SupplyFull,
+                            "인구가 가득 찼습니다. 본진이 더 필요합니다");
+        scene.expectRefusal("a unit of the barracks in the town hall", scene.hall,
+                            command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)),
+                            RefusalReason::NotTrainedHere, "이 건물에서는 훈련할 수 없습니다");
+        scene.setResources(5000, 5000);
+        for (int i = 0; i < rts::core::model::Building::kMaxTrainQueue; ++i) {
+            scene.expectRefusal("room in the queue", scene.hall, train, RefusalReason::None);
+        }
+        scene.expectRefusal("full queue", scene.hall, train, RefusalReason::QueueFull,
+                            "생산 대기열이 가득 찼습니다");
+        scene.expectRefusal("a new barracks", scene.worker, command::BuildCommand(kBarracks, kFreeSite),
+                            RefusalReason::None);
+        rts::core::ecs::EntityId barracks {};
+        {
+            const auto lock = scene.sim.world().acquireReadLock();
+            barracks = scene.sim.buildings(TeamId::Player, BuildingType::Barracks).front()->entityId();
+        }
+        scene.expectRefusal("under construction", barracks, train, RefusalReason::UnderConstruction,
+                            "아직 짓고 있는 건물입니다");
+    }
+
+    void testRefusalsForWorkers() {
+        {
+            RefusalScene scene;
+            rts::core::model::Vector2D hall {};
+            rts::core::model::Vector2D gold {};
+            {
+                const auto lock = scene.sim.world().acquireReadLock();
+                hall = scene.sim.buildings(TeamId::Player, BuildingType::TownHall).front()->getPosition();
+                gold = scene.sim.resources(ResourceNode::ResourceType::Gold).front()->getPosition();
+            }
+            scene.expectRefusal("blocked site", scene.worker, command::BuildCommand(kBarracks, hall),
+                                RefusalReason::BlockedSite, "여기에는 지을 수 없습니다");
+            scene.expectRefusal("no resource there", scene.worker, command::GatherCommand(rts::core::model::Vector2D { 1000.0f, 1000.0f }),
+                                RefusalReason::NothingToGather, "여기에는 채집할 자원이 없습니다");
+            scene.expectRefusal("gold there", scene.worker, command::GatherCommand(gold), RefusalReason::None);
+        }
+        {
+            RefusalScene scene;
+            digMoat(scene.sim, kFreeSite);
+            scene.expectRefusal("a site behind water", scene.worker, command::BuildCommand(kBarracks, kFreeSite),
+                                RefusalReason::SiteOutOfReach, "일꾼이 갈 수 없는 곳입니다");
+        }
+        // A town hall that needs a barracks first: the player has none.
+        const ChangedData changed(
+            "buildings.json",
+            R"({ "buildings": [ { "id": "town_hall", "requirements": [ "barracks" ] } ] })");
+        RefusalScene scene;
+        scene.expectRefusal("no barracks yet", scene.worker,
+                            command::BuildCommand(static_cast<int>(BuildingType::TownHall), kFreeSite),
+                            RefusalReason::MissingBuilding, "병영부터 지어야 합니다");
+    }
+
+    // The UI skips the sounds and refusals it has seen by their serial. A load began the serials
+    // again at 1, so the game fell silent until they had caught up.
+    void testFeedbackSerialsKeepRisingAfterALoad() {
+        rts::core::app::MatchConfig config;
+        config.mapPath = testMap("sim_economy.json");
+        config.recordReplay = false;
+        config.saveDirectory = tempSaveDir("serials");
+        SimHarness sim(config);
+        const auto lastSerial = [&] {
+            const auto lock = sim.world().acquireReadLock();
+            const auto& events = rts::core::world::feedbackEvents(sim.world());
+            return events.empty() ? 0 : events.back().serial;
+        };
+        const command::SelectCommand select({ 0.0f, 0.0f }, { 100.0f, 100.0f });
+        for (int i = 0; i < 5; ++i) sim.send(select);
+        const auto before = lastSerial();
+        sim.send(command::SaveGameCommand());
+        sim.send(command::LoadGameCommand());
+        sim.send(select);
+        expect(before != 0 && lastSerial() > before, "sounds after a load are newer than those before it");
+        std::error_code ec;
+        std::filesystem::remove_all(config.saveDirectory, ec);
     }
 
     // A mixed army attack-moves onto the enemy base: the lone enemy warrior dies
@@ -1851,8 +2106,10 @@ namespace {
             const auto all = sim.buildings(TeamId::Player, BuildingType::Barracks);
             return std::count_if(all.begin(), all.end(), [](const auto& b) { return b->isComplete(); });
         };
+        const rts::core::model::Vector2D island { 320.0f, 320.0f };
+        digMoat(sim, island);
         sim.select(workerId);
-        sim.send(command::BuildCommand(barracks, { 352.0f, 1376.0f }));
+        sim.send(command::BuildCommand(barracks, island));
         {
             const auto lock = sim.world().acquireReadLock();
             expect(sim.buildings(TeamId::Player, BuildingType::Barracks).size() == 1 &&
@@ -2480,6 +2737,13 @@ int main() {
     testGatherDeliversGold();
     testTrainWorker();
     testBuildBarracks();
+    testRefusedBuildLeavesTheWorkerAlone();
+    testUnfinishedBuildingsDoNotTrain();
+    testBuildingsNeedNoSupply();
+    testRefusalsForCost();
+    testRefusalsForTraining();
+    testRefusalsForWorkers();
+    testFeedbackSerialsKeepRisingAfterALoad();
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();

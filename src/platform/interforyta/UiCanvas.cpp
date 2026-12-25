@@ -13,7 +13,6 @@ namespace rts::platform::interforyta {
     namespace {
         // Outside the range FontManager hands out, so ids never collide.
         constexpr ui::FontId kHudFont = 1'000'000;
-        constexpr double kHudTextSize = 13.0;
         // Segoe UI leaves more room above its capitals than the 13px bitmap font the HUD
         // was laid out for; lifting the line keeps labels centred in their boxes.
         constexpr double kHudTextLift = 3.0;
@@ -130,8 +129,8 @@ namespace rts::platform::interforyta {
     }
 
     void UiCanvas::hudText(const Vector2D& position, const UiColor color, const std::string_view utf8,
-                           const Align align) {
-        addText(kHudFont, kHudTextSize, position.x, position.y - kHudTextLift, color, utf8, align);
+                           const Align align, const float size) {
+        addText(kHudFont, size, position.x, position.y - kHudTextLift, color, utf8, align);
     }
 
     void UiCanvas::addText(const ui::FontId font, const double size, const double x, const double y,

@@ -33,12 +33,13 @@ namespace rts::platform::interforyta {
         // Screen area whose mouse input belongs to the HUD.
         static core::model::Rect area(const Vector2D& screen);
 
+        // `notice` is a line shown over the world, just above the console; it may be empty.
         // `liveSprite` is the world sprite of the selected unit, shown as its portrait so
         // the panel plays the same animation.
         void draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
                   const core::model::PlayerResourceState& resources,
                   const core::render::UpdateHudSelection& selection,
-                  const core::render::UpdateMinimap& minimap,
+                  const core::render::UpdateMinimap& minimap, const std::string& notice,
                   const std::optional<core::render::DrawSprite>& liveSprite);
 
     private:
@@ -60,7 +61,7 @@ namespace rts::platform::interforyta {
             Kind kind = Kind::Action;
             core::command::GameplayInputAction action{};
             int payloadId = -1;        // buildingTypeId (SelectBuild) or unitTypeId (SelectTrain)
-            bool locked = false;       // greyed out and ignores clicks
+            bool locked = false;       // greyed out; a click only asks why
         };
 
         static Layout layout(const Vector2D& screen);

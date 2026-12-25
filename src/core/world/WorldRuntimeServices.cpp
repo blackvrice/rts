@@ -29,15 +29,19 @@ namespace rts::core::world {
         };
 
         struct RuntimeState {
-            std::uint64_t nextSerial { 1 };
             std::vector<FeedbackEvent> feedback;
+            std::vector<RefusalEvent> refusals;
             std::vector<ActiveEffect> effects;
             std::unordered_map<SpatialCell, std::vector<std::weak_ptr<model::IGameElement>>, SpatialCellHash> spatial;
             float cellSize { 256.0f };
         };
 
         std::unordered_map<const GameWorld*, RuntimeState> g_runtime;
+        // Outlives the state of a world: the UI keeps the last serial it has seen, and would
+        // take every event after a restart for an old one if this began again at 1.
+        std::uint64_t g_nextSerial { 1 };
         const std::vector<FeedbackEvent> g_emptyFeedback;
+        const std::vector<RefusalEvent> g_emptyRefusals;
         const std::vector<ActiveEffect> g_emptyEffects;
 
         RuntimeState& stateFor(const GameWorld& world) {
@@ -74,17 +78,24 @@ namespace rts::core::world {
         if (state.feedback.size() > 256) {
             state.feedback.erase(state.feedback.begin(), state.feedback.end() - 256);
         }
+        if (state.refusals.size() > 32) {
+            state.refusals.erase(state.refusals.begin(), state.refusals.end() - 32);
+        }
     }
 
     void emitSound(GameWorld& world, const SoundCue cue,
                    const model::Vector2D position, const float volume) {
         auto& state = stateFor(world);
         state.feedback.push_back(FeedbackEvent {
-            .serial = state.nextSerial++,
+            .serial = g_nextSerial++,
             .cue = cue,
             .position = position,
             .volume = volume
         });
+    }
+
+    void emitRefusal(GameWorld& world, const int playerId, const OrderRefusal& refusal) {
+        stateFor(world).refusals.push_back(RefusalEvent { g_nextSerial++, playerId, refusal });
     }
 
     void emitEffect(GameWorld& world, const EffectType type,
@@ -111,6 +122,11 @@ namespace rts::core::world {
     const std::vector<FeedbackEvent>& feedbackEvents(const GameWorld& world) {
         const auto it = g_runtime.find(&world);
         return it == g_runtime.end() ? g_emptyFeedback : it->second.feedback;
+    }
+
+    const std::vector<RefusalEvent>& refusalEvents(const GameWorld& world) {
+        const auto it = g_runtime.find(&world);
+        return it == g_runtime.end() ? g_emptyRefusals : it->second.refusals;
     }
 
     const std::vector<ActiveEffect>& activeEffects(const GameWorld& world) {

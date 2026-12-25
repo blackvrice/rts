@@ -699,6 +699,100 @@ namespace {
         expect(bulk && bulk != changed && bulk->isBlocked(12, 10) && bulk->isBlocked(13, 10),
                "tiles blocked in bulk reach the renderer");
     }
+
+    // A refused order shows its reason and sounds once, whether the UI or the simulation refused it.
+    void testRefusalsReachTheScreen() {
+        namespace render = rts::core::render;
+        using rts::core::model::BuildingType;
+        rts::core::command::LogicCommandBus logicBus;
+        rts::core::command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+
+        rts::core::command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+
+        const auto setGold = [&](const int gold) {
+            const auto lock = world.acquireWriteLock();
+            auto resources = world.playerResources(world.localPlayerId());
+            resources.gold = gold;
+            world.setPlayerResources(world.localPlayerId(), resources);
+        };
+        // Runs one UI frame: the notice on it, and how often the refusal sound starts.
+        struct Frame { std::string notice; int sounds; bool barracksLocked; };
+        const auto renderFrame = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            Frame frame { {}, 0, false };
+            for (const auto& command : renderQueue.commands()) {
+                if (const auto* notice = std::get_if<render::UpdateHudNotice>(&command.data)) {
+                    frame.notice = notice->text;
+                } else if (const auto* sound = std::get_if<render::PlaySound>(&command.data)) {
+                    frame.sounds += sound->cue == "shortage" ? 1 : 0;
+                } else if (const auto* selection = std::get_if<render::UpdateHudSelection>(&command.data)) {
+                    for (const auto& option : selection->buildOptions) {
+                        if (option.buildingTypeId == static_cast<int>(BuildingType::Barracks)) {
+                            frame.barracksLocked = option.locked;
+                        }
+                    }
+                }
+            }
+            return frame;
+        };
+        // What a right-click on the ground sends to the simulation.
+        const auto rightClickBuilds = [&] {
+            logicBus.clear();
+            uiRouter.dispatch(rts::core::command::MouseRightPressedCommand({ 400.0f, 400.0f }));
+            rts::core::command::LogicCommandPtr sent;
+            return logicBus.tryPop(sent) &&
+                   dynamic_cast<const rts::core::command::BuildCommand*>(sent.get()) != nullptr;
+        };
+
+        rts::core::ecs::EntityId workerId {};
+        {
+            const auto lock = world.acquireReadLock();
+            for (const auto& element : world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<rts::core::model::Unit>(element);
+                if (unit && unit->canBuild() && unit->getTeamId() == world.localPlayerId()) {
+                    workerId = unit->entityId();
+                }
+            }
+        }
+        const rts::core::command::BuildMenuSelectCommand pickBarracks(static_cast<int>(BuildingType::Barracks));
+        const rts::core::command::GameplayInputCommand buildKey(rts::core::command::GameplayInputAction::Build);
+
+        setGold(100);
+        uiRouter.dispatch(buildKey);
+        expect(renderFrame().notice.empty(), "the build key without a worker says nothing");
+
+        logicRouter.dispatch(rts::core::command::SelectEntityCommand(workerId.index, workerId.generation));
+        expect(renderFrame().barracksLocked, "a barracks that is too expensive is locked in the build menu");
+        uiRouter.dispatch(pickBarracks);
+        const auto refused = renderFrame();
+        expect(refused.notice == "금이 50 부족합니다" && refused.sounds == 1,
+               "picking a building that is too expensive says how much is missing");
+        const auto later = renderFrame();
+        expect(later.notice == refused.notice && later.sounds == 0, "the notice stays, its sound does not repeat");
+        expect(!rightClickBuilds(), "a refused building is not armed");
+
+        logicRouter.dispatch(rts::core::command::BuildCommand(
+            static_cast<int>(BuildingType::TownHall), { 3000.0f, 3000.0f }));
+        const auto fromSimulation = renderFrame();
+        expect(fromSimulation.notice == "금이 300 부족합니다" && fromSimulation.sounds == 1,
+               "an order refused by the simulation is shown too");
+        expect(renderFrame().sounds == 0, "a refusal of the simulation sounds once");
+
+        setGold(500);
+        expect(!renderFrame().barracksLocked, "a barracks that can be paid is not locked");
+        uiRouter.dispatch(buildKey);
+        expect(renderFrame().sounds == 0 && rightClickBuilds(), "a building that can be paid is armed");
+    }
 }
 
 int main() {
@@ -715,6 +809,7 @@ int main() {
     testPortfolioGameTicks();
     testCameraBoundsFollowPortfolioMap();
     testBlockedTilesReachTheRenderer();
+    testRefusalsReachTheScreen();
 
     if (g_failures != 0) {
         std::cerr << "[rts_headless_smoke] " << g_failures << " check(s) failed\n";

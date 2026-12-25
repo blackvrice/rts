@@ -153,6 +153,8 @@ namespace rts::core::manager {
         const auto target = queries::findCommandTargetAt(world, cmd.target(), selected);
         auto resource = std::dynamic_pointer_cast<model::ResourceNode>(target);
         if (!resource) {
+            world::emitRefusal(world, world.localPlayerId(),
+                               { .reason = world::RefusalReason::NothingToGather });
             return;
         }
 

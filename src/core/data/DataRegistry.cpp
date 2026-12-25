@@ -543,6 +543,21 @@ namespace rts::core::data {
             allOk = false;
         }
 
+        // ----- On-screen text -----
+        if (json doc; readJsonFile(base + "strings/ko.json", doc)) {
+            const json strings = doc.value("strings", json::object());
+            for (const auto& [key, text] : strings.items()) {
+                if (!text.is_string()) {
+                    std::cerr << "[DataRegistry] string '" << key << "' is not text, skipped\n";
+                    allOk = false;
+                    continue;
+                }
+                m_texts[key] = text.get<std::string>();
+            }
+        } else {
+            allOk = false;
+        }
+
         std::cout << "[DataRegistry] loaded " << unitCount << " units, "
                   << buildingCount << " buildings, " << resourceCount
                   << " resources, " << spriteCount << " sprites from " << dir
@@ -683,6 +698,11 @@ namespace rts::core::data {
     std::string DataRegistry::unitSpriteSet(const std::string& unitId) const {
         const auto it = m_unitSpriteSets.find(unitId);
         return it == m_unitSpriteSets.end() ? unitId : it->second;
+    }
+
+    std::string DataRegistry::text(const std::string& key) const {
+        const auto it = m_texts.find(key);
+        return it == m_texts.end() ? key : it->second;
     }
 
     // ----- Registry-backed free functions declared in the *StaticData headers -----

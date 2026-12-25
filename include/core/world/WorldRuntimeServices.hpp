@@ -8,6 +8,7 @@
 
 namespace rts::core::model {
     class IGameElement;
+    enum class BuildingType;
 }
 
 namespace rts::core::world {
@@ -47,6 +48,37 @@ namespace rts::core::world {
         float volume { 70.0f };
     };
 
+    // Why the game does not carry out an order. The simulation only names the reason; the
+    // UI chooses the words and the sound. Not part of worldHash or of a saved game.
+    enum class RefusalReason : std::uint8_t {
+        None,
+        NotEnoughResources,
+        SupplyFull,
+        MissingBuilding,
+        MissingUpgrade,
+        QueueFull,
+        UnderConstruction,
+        NotTrainedHere,
+        BlockedSite,
+        SiteOutOfReach,
+        NothingToGather
+    };
+
+    struct OrderRefusal {
+        RefusalReason reason { RefusalReason::None };
+        int missingGold { 0 };  // both only for NotEnoughResources
+        int missingWood { 0 };
+        model::BuildingType missingBuilding {};  // only for MissingBuilding
+
+        bool refused() const noexcept { return reason != RefusalReason::None; }
+    };
+
+    struct RefusalEvent {
+        std::uint64_t serial { 0 };
+        int playerId { 0 };  // whose order it was
+        OrderRefusal refusal {};
+    };
+
     struct ActiveEffect {
         EffectType type { EffectType::HitSpark };
         model::Vector2D position {};
@@ -62,12 +94,15 @@ namespace rts::core::world {
 
     void emitSound(GameWorld& world, SoundCue cue,
                    model::Vector2D position = {}, float volume = 70.0f);
+    void emitRefusal(GameWorld& world, int playerId, const OrderRefusal& refusal);
     void emitEffect(GameWorld& world, EffectType type,
                     model::Vector2D position, float radius,
                     float duration, std::uint32_t color = 0xFFFFFFFFu,
                     float rotation = 0.0f);
 
+    // Serials keep rising over a restart or a load, so a reader can skip what it has seen.
     const std::vector<FeedbackEvent>& feedbackEvents(const GameWorld& world);
+    const std::vector<RefusalEvent>& refusalEvents(const GameWorld& world);
     const std::vector<ActiveEffect>& activeEffects(const GameWorld& world);
 
     void rebuildSpatialIndex(const GameWorld& world);

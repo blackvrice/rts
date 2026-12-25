@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "core/data/BuildingStaticData.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/Unit.hpp"
@@ -265,6 +266,54 @@ namespace rts::core::manager::queries {
         const world::GameWorld& world, const int teamId, const data::BuildingStaticData& data) {
         return tech::TechTreeValidator::canBuild(
             buildTechState(world, teamId), data.buildingType).ok;
+    }
+
+    namespace {
+        world::OrderRefusal techRefusal(const tech::TechResult& tech) {
+            if (tech.ok) return {};
+            if (tech.reason == tech::LockReason::MissingBuilding) {
+                return { .reason = world::RefusalReason::MissingBuilding, .missingBuilding = tech.missingBuilding };
+            }
+            return { .reason = world::RefusalReason::MissingUpgrade };
+        }
+
+        world::OrderRefusal costRefusal(const model::PlayerResourceState& have, const model::Cost& cost) {
+            if (have.gold < cost.gold || have.wood < cost.wood) {
+                return { .reason = world::RefusalReason::NotEnoughResources,
+                         .missingGold = std::max(0, cost.gold - have.gold),
+                         .missingWood = std::max(0, cost.wood - have.wood) };
+            }
+            if (!have.hasSupplyFor(cost)) return { .reason = world::RefusalReason::SupplyFull };
+            return {};
+        }
+    }
+
+    world::OrderRefusal trainRefusal(
+        const world::GameWorld& world, const model::Building& building, const ::rts::UnitType unitType) {
+        const auto& registry = data::DataRegistry::global();
+        if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
+        const auto& produces = registry.building(building.buildingType()).produces;
+        if (std::find(produces.begin(), produces.end(), unitType) == produces.end()) {
+            return { .reason = world::RefusalReason::NotTrainedHere };
+        }
+        const int team = building.getTeamId();
+        if (const auto tech = techRefusal(tech::TechTreeValidator::canProduce(
+                buildTechState(world, team), unitType)); tech.refused()) {
+            return tech;
+        }
+        if (building.trainQueueSize() >= model::Building::kMaxTrainQueue) {
+            return { .reason = world::RefusalReason::QueueFull };
+        }
+        return costRefusal(world.playerResources(team), registry.unit(unitType).cost());
+    }
+
+    world::OrderRefusal buildRefusal(
+        const world::GameWorld& world, const int teamId, const model::BuildingType type) {
+        if (const auto tech = techRefusal(tech::TechTreeValidator::canBuild(
+                buildTechState(world, teamId), type)); tech.refused()) {
+            return tech;
+        }
+        return costRefusal(world.playerResources(teamId), data::DataRegistry::global().building(type).cost());
     }
 
     std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected) {

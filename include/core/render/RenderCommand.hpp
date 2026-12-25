@@ -138,7 +138,7 @@ namespace rts::core::render {
     struct HudBuildOption {
         int buildingTypeId { -1 };
         std::string label;
-        bool locked { false };  // requirements unmet or unaffordable
+        bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
     };
 
@@ -146,7 +146,7 @@ namespace rts::core::render {
     struct HudTrainOption {
         int unitTypeId { -1 };
         std::string label;
-        bool locked { false };  // requirements unmet or unaffordable
+        bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
     };
 
@@ -172,9 +172,7 @@ namespace rts::core::render {
         model::Vector2D position {};
         HudSelectionKind kind { HudSelectionKind::None };
         bool takesOrders { false };  // the player's own: only then are there command buttons
-        bool canProduce { false };   // completed building whose produces list is non-empty
         bool producesUnits { false };  // building type can train units (even if not yet ready)
-        bool trainAffordable { true };  // player can pay for the building's default unit
         // Building progress overlays (0..1; <0 means not applicable).
         bool underConstruction { false };
         float buildProgress01 { 0.0f };   // construction completion
@@ -188,6 +186,12 @@ namespace rts::core::render {
         std::vector<HudTrainOption> trainOptions {};
         // Actual in-progress/queued units for a selected production building.
         std::vector<HudProductionQueueItem> trainQueue {};
+    };
+
+    // One line over the world, such as the reason why an order was refused. Sent on every
+    // frame it is to be seen.
+    struct UpdateHudNotice {
+        std::string text {};
     };
 
     struct UpdateHudCursor {
@@ -236,6 +240,7 @@ namespace rts::core::render {
         DrawFog,
         UpdateHudResources,
         UpdateHudSelection,
+        UpdateHudNotice,
         UpdateHudCursor,
         PlaySound,
         UpdateMinimap

@@ -11,7 +11,6 @@
 #include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
 #include "core/path/IGridQuery.hpp"
-#include "core/tech/TechTreeValidator.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
@@ -170,32 +169,14 @@ namespace rts::core::manager {
             ? defaultUnitFor(building.buildingType())
             : static_cast<::rts::UnitType>(unitTypeId);
 
-        // Tech gate: the selected building enforces "produced here"; this also checks
-        // the unit's own prerequisites (e.g. a future tech building).
-        if (!tech::TechTreeValidator::canProduce(
-                queries::buildTechState(world, building.getTeamId()), unitType).ok) {
+        if (const auto refusal = queries::trainRefusal(world, building, unitType); refusal.refused()) {
+            world::emitRefusal(world, building.getTeamId(), refusal);
             return;
         }
 
-        if (building.trainQueueSize() >= model::Building::kMaxTrainQueue) {
-            return;
-        }
-
-        const auto staticData = data::unitStaticDataFor(unitType);
-        const auto cost = staticData.cost();
-
+        building.trainUnit(unitType);
         auto resources = world.playerResources(building.getTeamId());
-        if (!resources.canAfford(cost)) {
-            world::emitSound(world, world::SoundCue::ResourceShortage,
-                             building.getPosition(), 70.0f);
-            return;
-        }
-
-        if (!building.trainUnit(unitType)) {
-            return;
-        }
-
-        resources.pay(cost);
+        resources.pay(data::unitStaticDataFor(unitType).cost());
         world.setPlayerResources(building.getTeamId(), resources);
     }
 

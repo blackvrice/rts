@@ -22,7 +22,8 @@ namespace rts::core::data {
         // it is safe to query before any JSON has been loaded.
         static DataRegistry& global();
 
-        // Loads units.json / buildings.json / resources.json from dir. Missing
+        // Loads units.json / buildings.json / resources.json / animations.json and
+        // strings/ko.json from dir. Missing
         // or malformed files are logged and skipped (seeded defaults stay in
         // place); unknown string ids and out-of-range values are logged and the
         // offending entry is skipped. Returns true only if every file parsed
@@ -70,6 +71,10 @@ namespace rts::core::data {
         // returns the id itself when no mapping is defined.
         std::string unitSpriteSet(const std::string& unitId) const;
 
+        // On-screen text by key (e.g. "refusal.gold"), from data/strings. An unknown key
+        // comes back as it is, so that a missing text shows on the screen.
+        std::string text(const std::string& key) const;
+
     private:
         DataRegistry();
         void seedDefaults();
@@ -95,5 +100,6 @@ namespace rts::core::data {
 
         std::unordered_map<std::string, SpriteClip> m_sprites;
         std::unordered_map<std::string, std::string> m_unitSpriteSets;
+        std::unordered_map<std::string, std::string> m_texts;
     };
 }
