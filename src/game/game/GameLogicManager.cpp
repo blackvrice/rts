@@ -102,6 +102,7 @@ namespace rts::core::manager {
 
         // Select a single entity by handle (multi-selection portrait click).
         m_router.on<command::SelectEntityCommand>([this](const command::SelectEntityCommand &cmd) {
+            if (!acceptPlayerCommand(cmd)) return;
             auto lock = m_world.acquireWriteLock();
             const core::ecs::EntityId id{ cmd.index(), cmd.generation() };
             if (auto element = m_world.resolve(id)) {

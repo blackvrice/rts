@@ -1989,6 +1989,33 @@ namespace {
         std::filesystem::remove_all(saveDir, ec);
     }
 
+    // Design doc 14, bug AA: picking one unit by its portrait was not recorded, so the playback
+    // gave the next order to everyone who had been selected before.
+    void testReplayKeepsPortraitSelection() {
+        const auto saveDir = tempSaveDir("replay_portrait");
+        SimHarness sim(combatConfig(saveDir));
+        sim.send(command::ToggleRecordCommand());  // restarts the match and records
+        sim.send(command::SelectCommand({ 960.0f, 960.0f }, { 1120.0f, 1120.0f }));
+        rts::core::ecs::EntityId one {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            one = sim.units(TeamId::Player, rts::UnitType::Warrior).front()->entityId();
+        }
+        sim.select(one);
+        sim.send(command::MoveCommand({ 700.0f, 700.0f }));
+        const int ticks = SimHarness::secondsToTicks(5.0f);
+        sim.tick(ticks);
+        const auto recorded = sim.worldHash();
+        sim.send(command::ToggleRecordCommand());  // stop + save
+
+        sim.send(command::PlayReplayCommand());
+        sim.tick(ticks);
+        expect(sim.worldHash() == recorded, "a replay knows which unit was picked by its portrait");
+
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Save 10s into the fight (a dead unit lingers, arrows in flight), load,
     // and continue: the match must play out exactly like an uninterrupted run.
     void testSaveLoadContinuation() {
@@ -2279,6 +2306,7 @@ int main() {
     testDeterministicReplayOfScenario();
     testSaveLoadRestoresWorldHash();
     testReplayPlaybackMatchesRecording();
+    testReplayKeepsPortraitSelection();
     testFourPlayerFreeForAll();
     testAlliances();
     testSaveLoadContinuation();

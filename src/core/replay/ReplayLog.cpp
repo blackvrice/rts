@@ -238,6 +238,9 @@ namespace rts::core::replay {
                          { "l", r.left() }, { "tp", r.top() }, { "r", r.right() }, { "b", r.bottom() },
                          { "add", sel->additive() }, { "same", sel->sameType() } };
         }
+        if (const auto* one = dynamic_cast<const cmd::SelectEntityCommand*>(&c)) {
+            return json{ { "t", "selone" }, { "i", one->index() }, { "gen", one->generation() } };
+        }
         if (const auto* cg = dynamic_cast<const cmd::ControlGroupSelectCommand*>(&c)) {
             return json{ { "t", "cgsel" }, { "g", cg->groupId() } };
         }
@@ -292,6 +295,10 @@ namespace rts::core::replay {
             const core::model::Vector2D a{ j.value("l", 0.0f), j.value("tp", 0.0f) };
             const core::model::Vector2D b{ j.value("r", 0.0f), j.value("b", 0.0f) };
             return std::make_unique<cmd::SelectCommand>(a, b, j.value("add", false), j.value("same", false));
+        }
+        if (t == "selone") {
+            return std::make_unique<cmd::SelectEntityCommand>(
+                j.value("i", std::uint32_t { 0 }), j.value("gen", std::uint32_t { 0 }));
         }
         if (t == "cgsel") {
             return std::make_unique<cmd::ControlGroupSelectCommand>(j.value("g", 0));

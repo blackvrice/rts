@@ -3333,3 +3333,12 @@ worldHash 구성은 그대로입니다.
 - 그림의 범위는 `data/animations.json` 이 아니라 코드의 상수입니다. 그림 파일을 바꿔도 리플레이가 달라지지 않습니다.
 - 골든 해시 세 값은 그대로입니다. 이전 버전의 리플레이는 다르게 재생될 수 있습니다.
 - 새 테스트 `testClicksCountOnThePicture`: 본진의 다섯 곳, 본진 바깥, 전사의 머리, 적의 어깨와 지붕 우클릭.
+
+## 2026-12-25 — 초상화로 고른 선택이 리플레이에 남지 않던 버그
+
+`docs/14-GAME-COMPLETION-DESIGN.md` 2.2절의 AA 를 수정했습니다. 여러 유닛을 고르고 초상화를 눌러 하나만 고르면 그 선택이 기록되지 않아, 재생할 때는
+다음 명령이 전에 고른 모두에게 내려졌습니다.
+
+- `GameLogicManager` 가 `SelectEntityCommand` 도 `acceptPlayerCommand` 를 거쳐 처리하고, `ReplayLog` 가 `selone`(칸 번호 `i`, 세대 `gen`)으로 저장합니다.
+- 게임 규칙은 그대로이므로 `simVersion` 과 골든 해시는 바뀌지 않았습니다. 이 버그가 있던 판의 옛 리플레이는 고쳐지지 않습니다(선택이 파일에 없습니다).
+- 새 테스트 `testReplayKeepsPortraitSelection`: 상자로 고른 뒤 초상화로 하나만 골라 이동한 판을 재생하면 WorldHash 가 같습니다.
