@@ -41,6 +41,7 @@ namespace rts::core::command {
         std::string m_sceneName;
     };
 
+    // Stops the match between two ticks: until it is resumed no tick runs and no order counts.
     class PauseGameCommand final : public LogicCommand {
     };
 
@@ -61,8 +62,12 @@ namespace rts::core::command {
     class PlayReplayCommand final : public LogicCommand {
     };
 
+    // The local player gives up, which decides the match as a defeat.
+    class SurrenderCommand final : public LogicCommand {
+    };
+
     // Leave the current match: the logic layer saves the recorded replay, then the
-    // scene returns to the lobby (ESC).
+    // scene returns to the lobby.
     class QuitToLobbyCommand final : public LogicCommand {
     };
 

@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "core/app/SessionContext.hpp"
 #include "core/command/CommandRouterBase.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
@@ -54,6 +55,7 @@ namespace rts::core::manager {
         // 멈췄던 프레임(최소화, 창 끌기) 뒤에 카메라가 한 번에 멀리 튀지 않게 하는 상한.
         constexpr float kMaxScrollFrameSeconds = 0.1f;
         constexpr std::chrono::seconds kNoticeDuration { 2 };
+        constexpr int kVolumeStep = 10;
 
         model::Vector2D mapWorldSize(const world::GameWorld& world) {
             const float tile = std::max(world.gridTransform().tileSize, 1.0f);
@@ -251,9 +253,15 @@ namespace rts::core::manager {
 
         router.on<command::MouseLeftPressedCommand>(
             [this](const command::MouseLeftPressedCommand &cmd) {
-                if (m_world.isReplayActive()) return;  // viewer-only during playback
-                m_isDragging = true;
                 const core::model::Vector2D &pos = cmd.position();
+                if (m_menu.isOpen()) {
+                    if (const auto choice = m_menu.choiceAt(pos, menuMatch(), m_camera.viewportSize())) {
+                        choose(*choice);
+                    }
+                    return;
+                }
+                if (m_world.isReplayActive() || isPaused()) return;  // only to look at
+                m_isDragging = true;
 
                 // Ctrl-click or a quick double-click on the same spot arms
                 // "select all of this type" for the release that follows.
@@ -316,16 +324,22 @@ namespace rts::core::manager {
 
         router.on<command::BuildMenuSelectCommand>(
             [this](const command::BuildMenuSelectCommand &cmd) {
-                if (m_world.gameResult() != core::world::GameResult::InProgress ||
-                    m_world.isReplayActive()) return;
-                armBuildPlacement(static_cast<core::model::BuildingType>(cmd.buildingTypeId()));
+                if (!canOrder()) return;
+                // After a refusal the submenu stays open to choose something else.
+                m_buildMenuOpen = !armBuildPlacement(
+                    static_cast<core::model::BuildingType>(cmd.buildingTypeId()));
+            }
+        );
+
+        router.on<command::ShowBuildMenuCommand>(
+            [this](const command::ShowBuildMenuCommand &cmd) {
+                if (!isPaused()) m_buildMenuOpen = cmd.open();
             }
         );
 
         router.on<command::TrainMenuSelectCommand>(
             [this](const command::TrainMenuSelectCommand &cmd) {
-                if (m_world.gameResult() != core::world::GameResult::InProgress ||
-                    m_world.isReplayActive()) return;
+                if (!canOrder()) return;
                 // Train the unit chosen from the production building's list (current
                 // selection resolves the building; the logic validates cost/tech).
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1, cmd.unitTypeId()));
@@ -334,7 +348,7 @@ namespace rts::core::manager {
 
         router.on<command::SelectEntityUICommand>(
             [this](const command::SelectEntityUICommand &cmd) {
-                if (m_world.isReplayActive()) return;  // viewer-only during playback
+                if (m_world.isReplayActive() || isPaused()) return;  // only to look at
                 // Clicking a portrait in the multi-selection list selects only that unit.
                 m_logicBus.push(std::make_unique<command::SelectEntityCommand>(
                     cmd.index(), cmd.generation()));
@@ -349,116 +363,7 @@ namespace rts::core::manager {
 
         router.on<command::KeyPressedCommand>(
             [this](const command::KeyPressedCommand &cmd) {
-                const core::model::Key &key = cmd.getCode();
-                using KM = core::model::KeyModifier;
-                const KM &modifier = cmd.getMods();
-                if (isControlKey(key) || static_cast<bool>(modifier & KM::Ctrl)) m_ctrl = true;
-                if (isShiftKey(key) || static_cast<bool>(modifier & KM::Shift)) m_shift = true;
-
-                // Replay playback: viewer can only pan the camera, toggle the debug
-                // overlay, or press ESC to leave. No gameplay/production input applies.
-                if (m_world.isReplayActive()) {
-                    switch (key) {
-                        case core::model::Key::Escape:
-                            m_logicBus.push(std::make_unique<command::QuitToLobbyCommand>());
-                            break;
-                        case core::model::Key::Left:  m_camera.moveBy({-kCameraStep, 0.0f}); break;
-                        case core::model::Key::Right: m_camera.moveBy({ kCameraStep, 0.0f}); break;
-                        case core::model::Key::Up:    m_camera.moveBy({0.0f, -kCameraStep}); break;
-                        case core::model::Key::Down:  m_camera.moveBy({0.0f,  kCameraStep}); break;
-                        case core::model::Key::F3:    m_showDebugOverlay = !m_showDebugOverlay; break;
-                        default: break;
-                    }
-                    return;
-                }
-
-                // Result screen: Enter restarts the match; all other input is inert.
-                if (m_world.gameResult() != core::world::GameResult::InProgress) {
-                    if (key == core::model::Key::Enter) {
-                        m_logicBus.push(std::make_unique<command::RestartCommand>());
-                    }
-                    return;
-                }
-
-                command::GameplayInputAction hotkeyAction {};
-                // StarCraft-style command hotkeys mirror the HUD command buttons
-                // so both input paths stay aligned with the same LogicCommand bridge.
-                if (!usesCommandModifier(modifier) && starCraftHotkeyAction(key, hotkeyAction)) {
-                    const command::GameplayInputCommand hotkeyCommand(hotkeyAction);
-                    handleGameplayInput(hotkeyCommand);
-                    return;
-                }
-
-                switch (key) {
-                    case core::model::Key::Escape:
-                        // First press cancels an armed order (build placement, etc.)
-                        // back to the default mode; from the default mode it leaves the
-                        // match and returns to the lobby (the replay is saved there).
-                        if (m_worldOrderMode != WorldOrderMode::Attack) {
-                            m_worldOrderMode = WorldOrderMode::Attack;
-                        } else {
-                            m_logicBus.push(std::make_unique<command::QuitToLobbyCommand>());
-                        }
-                        break;
-                    case core::model::Key::F3:
-                        // Toggle the deterministic debug overlay (tick + world hash).
-                        m_showDebugOverlay = !m_showDebugOverlay;
-                        break;
-                    case core::model::Key::F5:
-                        // Quick-save the current match.
-                        m_logicBus.push(std::make_unique<command::SaveGameCommand>());
-                        break;
-                    case core::model::Key::F9:
-                        // Quick-load the last quick-save.
-                        m_logicBus.push(std::make_unique<command::LoadGameCommand>());
-                        break;
-                    case core::model::Key::F6:
-                        // Toggle replay recording (writes the log on stop).
-                        m_logicBus.push(std::make_unique<command::ToggleRecordCommand>());
-                        break;
-                    case core::model::Key::F7:
-                        // Replay the saved command log from the start.
-                        m_logicBus.push(std::make_unique<command::PlayReplayCommand>());
-                        break;
-                    case core::model::Key::Left:
-                        m_camera.moveBy({-kCameraStep, 0.0f});
-                        break;
-                    case core::model::Key::Right:
-                        m_camera.moveBy({kCameraStep, 0.0f});
-                        break;
-                    case core::model::Key::Up:
-                        m_camera.moveBy({0.0f, -kCameraStep});
-                        break;
-                    case core::model::Key::Down:
-                        m_camera.moveBy({0.0f, kCameraStep});
-                        break;
-                    case core::model::Key::Num1:
-                    case core::model::Key::Num2:
-                    case core::model::Key::Num3:
-                    case core::model::Key::Num4:
-                    case core::model::Key::Num5:
-                    case core::model::Key::Num6:
-                    case core::model::Key::Num7:
-                    case core::model::Key::Num8:
-                    case core::model::Key::Num9:
-                    case core::model::Key::Num0:
-                    {
-
-                        uint16_t num = static_cast<uint16_t>(key - core::model::Key::Num1);
-                        if (static_cast<bool>(modifier & KM::Ctrl) && static_cast<bool>(modifier & KM::Shift)) {
-                        }
-                        else if (static_cast<bool>(modifier & KM::Ctrl)) {
-                            m_logicBus.push(std::make_unique<command::ControlGroupAssignCommand>(num));
-                        }
-                        else if (static_cast<bool>(modifier & KM::Shift)) {
-                            m_logicBus.push(std::make_unique<command::ControlGroupAddCommand>(num));
-                        }
-                        else {
-                            m_logicBus.push(std::make_unique<command::ControlGroupSelectCommand>(num));
-                        }
-                        break;
-                    }
-                }
+                handleKeyPressed(cmd);
             }
         );
 
@@ -481,13 +386,213 @@ namespace rts::core::manager {
             logicBus, m_camera, m_shift, m_selectSameType));
     }
 
+    bool GameUIManager::canOrder() const {
+        return m_world.gameResult() == core::world::GameResult::InProgress &&
+               !m_world.isReplayActive() && !isPaused();
+    }
+
+    GameMenu::Match GameUIManager::menuMatch() const {
+        if (m_world.isReplayActive()) return GameMenu::Match::Replay;
+        return m_world.gameResult() == core::world::GameResult::InProgress
+            ? GameMenu::Match::Playing : GameMenu::Match::Decided;
+    }
+
+    void GameUIManager::syncPause() {
+        if (isPaused() == m_pauseSent) {
+            return;
+        }
+        m_pauseSent = isPaused();
+        if (m_pauseSent) {
+            m_logicBus.push(std::make_unique<command::PauseGameCommand>());
+        } else {
+            m_logicBus.push(std::make_unique<command::ResumeGameCommand>());
+        }
+    }
+
+    void GameUIManager::endPause() {
+        m_menu.close();
+        m_pausedByKey = false;
+        syncPause();
+    }
+
+    void GameUIManager::handleKeyPressed(const command::KeyPressedCommand& cmd) {
+        using core::model::Key;
+        using KM = core::model::KeyModifier;
+        const Key key = cmd.getCode();
+        const KM modifier = cmd.getMods();
+        if (isControlKey(key) || static_cast<bool>(modifier & KM::Ctrl)) m_ctrl = true;
+        if (isShiftKey(key) || static_cast<bool>(modifier & KM::Shift)) m_shift = true;
+
+        // A key held down must not open and close the menu over and over.
+        if (key == Key::Escape) {
+            if (!cmd.isRepeated()) handleEscape();
+            return;
+        }
+        if (m_menu.isOpen() || handleViewKey(key)) {
+            return;
+        }
+
+        // Result screen: Enter restarts the match; the rest is in the menu.
+        if (!m_world.isReplayActive() && m_world.gameResult() != core::world::GameResult::InProgress) {
+            if (key == Key::Enter) {
+                m_logicBus.push(std::make_unique<command::RestartCommand>());
+            }
+            return;
+        }
+        if (key == Key::Pause) {
+            if (!cmd.isRepeated()) {
+                m_pausedByKey = !m_pausedByKey;
+                syncPause();
+            }
+            return;
+        }
+        if (m_world.isReplayActive()) {
+            return;  // there is nothing to do but watch
+        }
+        if (key == Key::F5) {
+            m_logicBus.push(std::make_unique<command::SaveGameCommand>());
+            return;
+        }
+        if (key == Key::F9) {
+            m_logicBus.push(std::make_unique<command::LoadGameCommand>());
+            return;
+        }
+        if (isPaused()) {
+            return;
+        }
+
+        command::GameplayInputAction hotkeyAction {};
+        // StarCraft-style command hotkeys mirror the HUD command buttons
+        // so both input paths stay aligned with the same LogicCommand bridge.
+        if (!usesCommandModifier(modifier) && starCraftHotkeyAction(key, hotkeyAction)) {
+            handleGameplayInput(command::GameplayInputCommand(hotkeyAction));
+            return;
+        }
+
+        switch (key) {
+            case Key::F6:
+                // Toggle replay recording (writes the log on stop).
+                m_logicBus.push(std::make_unique<command::ToggleRecordCommand>());
+                break;
+            case Key::F7:
+                // Replay the saved command log from the start.
+                m_logicBus.push(std::make_unique<command::PlayReplayCommand>());
+                break;
+            case core::model::Key::Num1:
+            case core::model::Key::Num2:
+            case core::model::Key::Num3:
+            case core::model::Key::Num4:
+            case core::model::Key::Num5:
+            case core::model::Key::Num6:
+            case core::model::Key::Num7:
+            case core::model::Key::Num8:
+            case core::model::Key::Num9:
+            case core::model::Key::Num0:
+            {
+
+                uint16_t num = static_cast<uint16_t>(key - core::model::Key::Num1);
+                if (static_cast<bool>(modifier & KM::Ctrl) && static_cast<bool>(modifier & KM::Shift)) {
+                }
+                else if (static_cast<bool>(modifier & KM::Ctrl)) {
+                    m_logicBus.push(std::make_unique<command::ControlGroupAssignCommand>(num));
+                }
+                else if (static_cast<bool>(modifier & KM::Shift)) {
+                    m_logicBus.push(std::make_unique<command::ControlGroupAddCommand>(num));
+                }
+                else {
+                    m_logicBus.push(std::make_unique<command::ControlGroupSelectCommand>(num));
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    bool GameUIManager::handleViewKey(const core::model::Key key) {
+        switch (key) {
+            case core::model::Key::Left:  m_camera.moveBy({-kCameraStep, 0.0f}); return true;
+            case core::model::Key::Right: m_camera.moveBy({ kCameraStep, 0.0f}); return true;
+            case core::model::Key::Up:    m_camera.moveBy({0.0f, -kCameraStep}); return true;
+            case core::model::Key::Down:  m_camera.moveBy({0.0f,  kCameraStep}); return true;
+            case core::model::Key::F3:
+                // Toggle the deterministic debug overlay (tick + world hash).
+                m_showDebugOverlay = !m_showDebugOverlay;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    void GameUIManager::handleEscape() {
+        if (m_menu.isOpen()) {
+            m_menu.back();
+        } else if (canOrder() && m_worldOrderMode != WorldOrderMode::Attack) {
+            m_worldOrderMode = WorldOrderMode::Attack;
+        } else if (canOrder() && m_buildMenuOpen) {
+            m_buildMenuOpen = false;
+        } else {
+            m_menu.open();
+        }
+        syncPause();
+    }
+
+    void GameUIManager::choose(const GameMenu::Choice choice) {
+        using Choice = GameMenu::Choice;
+        switch (choice) {
+            case Choice::Continue:
+                endPause();
+                break;
+            case Choice::Save:
+                m_logicBus.push(std::make_unique<command::SaveGameCommand>());
+                break;
+            case Choice::Load:
+                // The menu stays until the save is loaded (renderNotice), in case it cannot be.
+                m_logicBus.push(std::make_unique<command::LoadGameCommand>());
+                break;
+            case Choice::Settings:
+                m_menu.openSettings();
+                break;
+            case Choice::Surrender:
+                m_menu.askToSurrender();
+                break;
+            case Choice::ConfirmSurrender:
+                endPause();  // first, since a paused match takes no orders
+                m_logicBus.push(std::make_unique<command::SurrenderCommand>());
+                break;
+            case Choice::Restart:
+                endPause();
+                m_logicBus.push(std::make_unique<command::RestartCommand>());
+                break;
+            case Choice::Leave:
+                m_logicBus.push(std::make_unique<command::QuitToLobbyCommand>());
+                break;
+            case Choice::VolumeDown:
+                changeVolume(-kVolumeStep);
+                break;
+            case Choice::VolumeUp:
+                changeVolume(kVolumeStep);
+                break;
+            case Choice::Back:
+                m_menu.back();
+                break;
+        }
+    }
+
+    void GameUIManager::changeVolume(const int by) {
+        auto& session = core::app::SessionContext::instance();
+        auto settings = session.settings();
+        settings.volume = std::clamp(settings.volume + by, 0, core::app::UserSettings::kMaxVolume);
+        session.changeSettings(settings);
+        m_volumeChanged = true;
+    }
+
     void GameUIManager::issueWorldOrder(const core::model::Vector2D& screenPosition) {
         issueWorldOrderAtWorld(m_camera.screenToWorld(screenPosition));
     }
 
     void GameUIManager::issueWorldOrderAtWorld(const core::model::Vector2D& worldPos) {
-        if (m_world.gameResult() != core::world::GameResult::InProgress ||
-            m_world.isReplayActive()) {
+        if (!canOrder()) {
             return;
         }
 
@@ -541,28 +646,29 @@ namespace rts::core::manager {
         return nullptr;
     }
 
-    void GameUIManager::armBuildPlacement(const core::model::BuildingType type) {
+    bool GameUIManager::armBuildPlacement(const core::model::BuildingType type) {
         core::world::OrderRefusal refusal;
         {
             const auto lock = m_world.acquireReadLock();
             if (!selectedBuilder()) {
-                return;  // the hotkey without a worker
+                return false;  // the hotkey without a worker
             }
             refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), type);
         }
         if (refusal.refused()) {
-            showRefusal(refusal);
-            return;
+            showNotice(refusalText(refusal), true);
+            return false;
         }
         // The next right-click chooses the site.
         m_pendingBuildType = type;
         m_worldOrderMode = WorldOrderMode::Build;
+        return true;
     }
 
-    void GameUIManager::showRefusal(const core::world::OrderRefusal& refusal) {
-        m_notice = refusalText(refusal);
+    void GameUIManager::showNotice(std::string text, const bool problem) {
+        m_notice = std::move(text);
         m_noticeUntil = std::chrono::steady_clock::now() + kNoticeDuration;
-        m_noticeSoundPending = true;
+        m_noticeSoundPending = problem;
     }
 
     void GameUIManager::renderNotice() {
@@ -572,7 +678,20 @@ namespace rts::core::manager {
             }
             m_lastRefusalSerial = event.serial;
             if (event.playerId == m_world.localPlayerId()) {
-                showRefusal(event.refusal);
+                showNotice(refusalText(event.refusal), true);
+            }
+        }
+        for (const auto& event : core::world::saveEvents(m_world)) {
+            if (event.serial <= m_lastSaveSerial) {
+                continue;
+            }
+            m_lastSaveSerial = event.serial;
+            const bool done = event.notice == core::world::SaveNotice::Saved ||
+                              event.notice == core::world::SaveNotice::Loaded;
+            showNotice(saveText(event.notice), !done);
+            if (event.notice == core::world::SaveNotice::Loaded) {
+                m_worldOrderMode = WorldOrderMode::Attack;  // it was armed in another match
+                endPause();
             }
         }
         if (m_noticeSoundPending) {
@@ -591,9 +710,33 @@ namespace rts::core::manager {
         }
     }
 
+    void GameUIManager::renderMenu() {
+        const int volume = core::app::SessionContext::instance().settings().volume;
+        if (m_volumeChanged) {
+            m_volumeChanged = false;
+            m_renderQueue.emplace(core::render::RenderLayer::UI, -96,
+                                  core::render::SetVolume { static_cast<float>(volume) });
+            if (m_menu.isOpen()) {
+                // Lets the player hear what was chosen.
+                m_renderQueue.emplace(core::render::RenderLayer::UI, -96, core::render::PlaySound {
+                    .cue = core::world::soundCueKey(core::world::SoundCue::Select)
+                });
+            }
+        }
+        if (m_menu.isOpen()) {
+            m_renderQueue.emplace(core::render::RenderLayer::UI, -94,
+                                  m_menu.view(menuMatch(), m_camera.viewportSize(), m_mousePos, volume));
+        } else if (m_pausedByKey) {
+            const auto& registry = core::data::DataRegistry::global();
+            m_renderQueue.emplace(core::render::RenderLayer::UI, -94, core::render::UpdateGameMenu {
+                .title = registry.text("pause.title"),
+                .hint = registry.text("pause.hint")
+            });
+        }
+    }
+
     void GameUIManager::handleGameplayInput(const command::GameplayInputCommand& cmd) {
-        if (m_world.gameResult() != core::world::GameResult::InProgress ||
-            m_world.isReplayActive()) {
+        if (!canOrder()) {
             return;
         }
         switch (cmd.action()) {
@@ -664,12 +807,14 @@ namespace rts::core::manager {
             // 여러 틱이 한 프레임에 지나갔으면 나눠서 한 틱분으로 만든다.
             // 튀는 값이 보간을 망치지 않게 지수 평활 + 넉넉한 클램프.
             const float perTick = observed / ticksPassed;
-            if (perTick > 0.001f && perTick < 1.0f) {
+            if (perTick > 0.001f && perTick < 1.0f && !m_pausedSinceTick) {
                 m_measuredTickSeconds = m_measuredTickSeconds * 0.8f + perTick * 0.2f;
             }
             m_lastSeenTick = worldTick;
             m_lastTickSeenAt = nowWall;
+            m_pausedSinceTick = false;
         }
+        m_pausedSinceTick = m_pausedSinceTick || isPaused();
         const core::viewmodel::ViewSyncContext syncCtx {
             .tick = worldTick,
             .tickAlpha = tickAlphaNow(nowWall)
@@ -681,7 +826,7 @@ namespace rts::core::manager {
             : std::min(std::chrono::duration<float>(nowWall - m_lastFrameAt).count(), kMaxScrollFrameSeconds);
         m_lastFrameAt = nowWall;
 
-        if (m_hasMousePos) {
+        if (m_hasMousePos && !m_menu.isOpen()) {
             const auto& vp = m_camera.viewportSize();
             core::model::Vector2D delta{0.0f, 0.0f};
             // 화면 갱신은 주사율을 따르므로 프레임 수가 아니라 경과 시간으로 이동량을 정한다.
@@ -867,6 +1012,10 @@ namespace rts::core::manager {
                       buildCommandIconKey(bt) });
             }
         }
+        // The submenu goes away with the worker it belongs to.
+        m_buildMenuOpen = m_buildMenuOpen && selection.takesOrders &&
+                          selection.kind == core::render::HudSelectionKind::Worker;
+        selection.buildMenuOpen = m_buildMenuOpen;
 
         m_renderQueue.emplace(
             core::render::RenderLayer::UI,
@@ -998,6 +1147,7 @@ namespace rts::core::manager {
         }
 
         renderNotice();
+        renderMenu();
 
         for (const auto& effect : core::world::activeEffects(m_world)) {
             if (!seenAt(effect.position)) {
@@ -1139,11 +1289,12 @@ namespace rts::core::manager {
                 core::render::RenderLayer::UI,
                 -50,
                 core::render::DrawText {
-                    .pos = { vp.x * 0.5f - 120.0f, vp.y * 0.5f + 36.0f },
+                    .pos = { vp.x * 0.5f - (m_world.isReplayActive() ? 42.0f : 130.0f), vp.y * 0.5f + 36.0f },
                     .color = 0xFFFFFFFFu,
                     .fontId = 1u,
                     .size = 20,
-                    .text = "Press Enter to restart"
+                    .text = core::data::DataRegistry::global().text(
+                        m_world.isReplayActive() ? "result.replay_hint" : "result.hint")
                 }
             );
         }

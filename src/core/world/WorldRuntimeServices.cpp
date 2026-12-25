@@ -31,6 +31,7 @@ namespace rts::core::world {
         struct RuntimeState {
             std::vector<FeedbackEvent> feedback;
             std::vector<RefusalEvent> refusals;
+            std::vector<SaveEvent> saves;
             std::vector<ActiveEffect> effects;
             std::unordered_map<SpatialCell, std::vector<std::weak_ptr<model::IGameElement>>, SpatialCellHash> spatial;
             float cellSize { 256.0f };
@@ -42,6 +43,7 @@ namespace rts::core::world {
         std::uint64_t g_nextSerial { 1 };
         const std::vector<FeedbackEvent> g_emptyFeedback;
         const std::vector<RefusalEvent> g_emptyRefusals;
+        const std::vector<SaveEvent> g_emptySaves;
         const std::vector<ActiveEffect> g_emptyEffects;
 
         RuntimeState& stateFor(const GameWorld& world) {
@@ -81,6 +83,9 @@ namespace rts::core::world {
         if (state.refusals.size() > 32) {
             state.refusals.erase(state.refusals.begin(), state.refusals.end() - 32);
         }
+        if (state.saves.size() > 32) {
+            state.saves.erase(state.saves.begin(), state.saves.end() - 32);
+        }
     }
 
     void emitSound(GameWorld& world, const SoundCue cue,
@@ -96,6 +101,10 @@ namespace rts::core::world {
 
     void emitRefusal(GameWorld& world, const int playerId, const OrderRefusal& refusal) {
         stateFor(world).refusals.push_back(RefusalEvent { g_nextSerial++, playerId, refusal });
+    }
+
+    void emitSaveNotice(GameWorld& world, const SaveNotice notice) {
+        stateFor(world).saves.push_back(SaveEvent { g_nextSerial++, notice });
     }
 
     void emitEffect(GameWorld& world, const EffectType type,
@@ -127,6 +136,11 @@ namespace rts::core::world {
     const std::vector<RefusalEvent>& refusalEvents(const GameWorld& world) {
         const auto it = g_runtime.find(&world);
         return it == g_runtime.end() ? g_emptyRefusals : it->second.refusals;
+    }
+
+    const std::vector<SaveEvent>& saveEvents(const GameWorld& world) {
+        const auto it = g_runtime.find(&world);
+        return it == g_runtime.end() ? g_emptySaves : it->second.saves;
     }
 
     const std::vector<ActiveEffect>& activeEffects(const GameWorld& world) {

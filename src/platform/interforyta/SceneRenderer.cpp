@@ -83,11 +83,6 @@ float4 PS(VertexOutput input) : SV_Target0 {
             return {{{{0.0f, kTile + static_cast<float>(cell % cellsPerTile) * size, size}}}, 1};
         }
 
-        float animationSeconds() {
-            static const auto start = std::chrono::steady_clock::now();
-            return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
-        }
-
         graphoryta::GraphicsPipelineDesc pipelineDescription() {
             using namespace graphoryta;
             GraphicsPipelineDesc desc;
@@ -378,14 +373,22 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
     }
 
-    SourceRect SceneRenderer::currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) {
+    void SceneRenderer::advanceAnimation(const bool running) {
+        const auto now = std::chrono::steady_clock::now();
+        if (running && m_lastFrameAt != std::chrono::steady_clock::time_point{}) {
+            m_animationSeconds += std::chrono::duration<double>(now - m_lastFrameAt).count();
+        }
+        m_lastFrameAt = now;
+    }
+
+    SourceRect SceneRenderer::currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) const {
         SourceRect source{0, 0, texture.width, texture.height};
         if (sprite.sourceW > 0 && sprite.sourceH > 0) {
             // Tiny Swords sheets are one horizontal row of equally sized frames.
             const int available = std::max(1, (texture.width - sprite.sourceX) / sprite.sourceW);
             const int frames = std::clamp(sprite.frameCount, 1, available);
             const int frame = sprite.framesPerSecond > 0.0f
-                ? static_cast<int>(std::floor(animationSeconds() * sprite.framesPerSecond)) % frames
+                ? static_cast<int>(std::floor(m_animationSeconds * sprite.framesPerSecond)) % frames
                 : 0;
             source = {sprite.sourceX + frame * sprite.sourceW, sprite.sourceY, sprite.sourceW, sprite.sourceH};
         }

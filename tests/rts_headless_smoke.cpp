@@ -7,8 +7,10 @@
 #include <memory>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "core/app/MatchConfig.hpp"
+#include "core/app/SessionContext.hpp"
 #include "core/command/CommandRouterBase.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
@@ -32,6 +34,7 @@
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameUIManager.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
+#include "game/lobby/LobbyUIManager.hpp"
 
 namespace {
     int g_failures = 0;
@@ -793,6 +796,257 @@ namespace {
         uiRouter.dispatch(buildKey);
         expect(renderFrame().sounds == 0 && rightClickBuilds(), "a building that can be paid is armed");
     }
+
+    // The menu (Esc) and the Pause key, from the key to the simulation and back to the screen.
+    void testMenuAndPause() {
+        namespace command = rts::core::command;
+        namespace render = rts::core::render;
+        using rts::core::model::Key;
+        using rts::core::world::GameResult;
+        using Labels = std::vector<std::string>;
+
+        const auto folder = std::filesystem::temp_directory_path() / "rts_headless_smoke_menu";
+        std::error_code ec;
+        std::filesystem::remove_all(folder, ec);
+        const auto settingsFile = (folder / "settings.json").string();
+        rts::core::app::SessionContext::instance().useSettingsFile(settingsFile);
+
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.mapPath = dataPath("maps/portfolio.json");
+        config.saveDirectory = folder.string();
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1920.0f, 1080.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+
+        struct Frame {
+            bool paused { false };  // something says that the match stands still
+            render::UpdateGameMenu menu;
+            std::string notice;
+            bool buildMenuOpen { false };
+            float volume { -1.0f };  // only when it changed
+
+            Labels labels() const {
+                Labels result;
+                for (const auto& button : menu.buttons) result.push_back(button.label);
+                return result;
+            }
+        };
+        const auto renderFrame = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            Frame frame;
+            for (const auto& item : renderQueue.commands()) {
+                if (const auto* menu = std::get_if<render::UpdateGameMenu>(&item.data)) {
+                    frame.paused = true;
+                    frame.menu = *menu;
+                } else if (const auto* notice = std::get_if<render::UpdateHudNotice>(&item.data)) {
+                    frame.notice = notice->text;
+                } else if (const auto* selection = std::get_if<render::UpdateHudSelection>(&item.data)) {
+                    frame.buildMenuOpen = selection->buildMenuOpen;
+                } else if (const auto* volume = std::get_if<render::SetVolume>(&item.data)) {
+                    frame.volume = volume->volume;
+                }
+            }
+            return frame;
+        };
+        const auto press = [&](const Key key, const bool repeated = false) {
+            uiRouter.dispatch(command::KeyPressedCommand(
+                key, rts::core::model::Scan::Unknown, rts::core::model::KeyModifier::None, repeated));
+        };
+        const auto click = [&](const std::string& label) {
+            for (const auto& button : renderFrame().menu.buttons) {
+                if (button.label != label) continue;
+                const rts::core::model::Vector2D middle {
+                    (button.rect.left() + button.rect.right()) * 0.5f,
+                    (button.rect.top() + button.rect.bottom()) * 0.5f
+                };
+                uiRouter.dispatch(command::MouseMoveCommand(middle));
+                uiRouter.dispatch(command::MouseLeftPressedCommand(middle));
+                uiRouter.dispatch(command::MouseLeftReleasedCommand(middle));
+                return true;
+            }
+            return false;
+        };
+        // Runs the simulation for one turn of its thread. Returns how many ticks it moved on.
+        const auto turn = [&] {
+            const auto before = world.currentTick();
+            command::LogicCommandPtr sent;
+            while (logicBus.tryPop(sent)) logicRouter.dispatch(*sent);
+            logic.tick(rts::core::sim::kFixedDeltaSeconds);
+            return static_cast<int>(world.currentTick() - before);
+        };
+        const Labels playing { "계속", "저장", "불러오기", "설정", "항복" };
+
+        expect(!renderFrame().paused && turn() == 1, "a match starts without a menu");
+
+        // ── Esc ──
+        press(Key::Escape);
+        auto frame = renderFrame();
+        expect(frame.menu.title == "메뉴" && frame.labels() == playing, "Esc opens the menu of a running match");
+        expect(turn() == 0, "the match stands still under the menu");
+        press(Key::Escape, true);
+        expect(renderFrame().menu.buttons.size() == playing.size(), "holding Esc does not close the menu again");
+        press(Key::Escape);
+        expect(!renderFrame().paused && turn() == 1, "Esc closes the menu and the match goes on");
+        for (const rts::core::model::Vector2D size : { rts::core::model::Vector2D { 1280.0f, 720.0f },
+                                                       { 1920.0f, 1080.0f }, { 3840.0f, 2160.0f } }) {
+            rts::core::manager::GameMenu menu;
+            menu.open();
+            const auto panel = menu.view(rts::core::manager::GameMenu::Match::Playing, size, {}, 0).panel;
+            // The console's height (HudOverlay::layout) and the notice above it.
+            const float free = size.y - std::clamp(size.y * 0.24f, 220.0f, 270.0f) - 52.0f;
+            expect(panel.top() > 0.0f && panel.bottom() < free, "the menu leaves the console and the notice free");
+        }
+
+        // ── One thing at a time ──
+        uiRouter.dispatch(command::GameplayInputCommand(command::GameplayInputAction::AttackMove));
+        press(Key::Escape);
+        expect(!renderFrame().paused, "Esc only takes back an armed order");
+        rts::core::ecs::EntityId workerId {};
+        {
+            const auto lock = world.acquireReadLock();
+            for (const auto& element : world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<rts::core::model::Unit>(element);
+                if (unit && unit->canBuild() && unit->getTeamId() == world.localPlayerId()) {
+                    workerId = unit->entityId();
+                }
+            }
+        }
+        uiRouter.dispatch(command::ShowBuildMenuCommand(true));
+        expect(!renderFrame().buildMenuOpen, "there is no build menu without a worker");
+        logicRouter.dispatch(command::SelectEntityCommand(workerId.index, workerId.generation));
+        uiRouter.dispatch(command::ShowBuildMenuCommand(true));
+        expect(renderFrame().buildMenuOpen, "the build menu of a worker opens");
+        press(Key::Escape);
+        frame = renderFrame();
+        expect(!frame.buildMenuOpen && !frame.paused, "Esc closes the build menu before it opens the other");
+
+        // ── Pause key ──
+        press(Key::Pause);
+        frame = renderFrame();
+        expect(frame.paused && frame.menu.title == "일시정지" && frame.menu.buttons.empty() && turn() == 0,
+               "the Pause key stops the match without a menu");
+        press(Key::Pause, true);
+        expect(renderFrame().paused, "holding Pause does not go on again");
+        const auto cameraAt = camera.position();
+        press(Key::Right);
+        expect(camera.position().x > cameraAt.x, "the camera moves in a pause");
+        logicBus.clear();
+        uiRouter.dispatch(command::MouseRightPressedCommand({ 400.0f, 400.0f }));
+        uiRouter.dispatch(command::MouseLeftPressedCommand({ 400.0f, 400.0f }));
+        uiRouter.dispatch(command::MouseLeftReleasedCommand({ 500.0f, 500.0f }));
+        press(Key::S);
+        press(Key::Num1);
+        command::LogicCommandPtr sent;
+        expect(!logicBus.tryPop(sent), "no order leaves the screen in a pause");
+        press(Key::Escape);
+        press(Key::Escape);
+        turn();
+        expect(renderFrame().paused && turn() == 0, "closing the menu keeps the pause of the key");
+        press(Key::Pause);
+        expect(!renderFrame().paused && turn() == 1, "the Pause key goes on");
+
+        // ── Save and load ──
+        press(Key::Escape);
+        expect(click("불러오기") && turn() == 0, "the load button is there");
+        frame = renderFrame();
+        expect(frame.notice == "저장한 게임이 없습니다" && frame.labels() == playing,
+               "a load without a save says so and keeps the menu");
+        expect(click("저장") && turn() == 0 && renderFrame().notice == "게임을 저장했습니다",
+               "a save from the menu is confirmed");
+        const auto savedTick = world.currentTick();
+        click("계속");
+        for (int i = 0; i < 5; ++i) turn();
+        press(Key::Escape);
+        turn();
+        click("불러오기");
+        turn();
+        expect(world.currentTick() == savedTick, "a load from the menu goes back to the save");
+        frame = renderFrame();
+        expect(frame.notice == "저장한 게임을 불러왔습니다" && !frame.paused && turn() == 1,
+               "a loaded match goes on at once");
+
+        // ── Settings ──
+        press(Key::Escape);
+        click("설정");
+        frame = renderFrame();
+        expect(frame.menu.hint == "소리 크기 100%" && frame.volume < 0.0f, "the settings show the volume");
+        click("작게");
+        frame = renderFrame();
+        expect(frame.menu.hint == "소리 크기 90%" && frame.volume == 90.0f, "the volume goes down");
+        expect(rts::core::app::UserSettings::load(settingsFile).volume == 90, "the volume is kept in the file");
+        for (int i = 0; i < 12; ++i) click("작게");
+        expect(renderFrame().menu.hint == "소리 크기 0%", "the volume ends at 0");
+        click("크게");
+        press(Key::Escape);
+        expect(renderFrame().labels() == playing, "Esc goes back from the settings to the menu");
+
+        // ── Surrender ──
+        click("항복");
+        frame = renderFrame();
+        expect(frame.menu.hint == "정말 항복할까요?" && world.gameResult() == GameResult::InProgress,
+               "a surrender has to be confirmed");
+        click("뒤로");
+        expect(renderFrame().labels() == playing, "a surrender can be taken back");
+        click("항복");
+        click("항복");
+        expect(turn() == 1 && world.gameResult() == GameResult::Defeat, "a confirmed surrender is a defeat");
+        expect(!renderFrame().paused, "nothing covers the result");
+        press(Key::Escape);
+        expect((renderFrame().labels() == Labels { "다시 하기", "불러오기", "설정", "로비로 나가기" }),
+               "the menu after a match leads on");
+        click("다시 하기");
+        turn();
+        expect(world.gameResult() == GameResult::InProgress && world.currentTick() == 1,
+               "the match can be played again from the menu");
+
+        // ── Replay ──
+        world.setReplayActive(true);
+        logicBus.clear();
+        press(Key::Escape);
+        expect((renderFrame().labels() == Labels { "계속", "설정", "로비로 나가기" }), "a replay has a menu too");
+        logicBus.clear();
+        click("로비로 나가기");
+        expect(logicBus.tryPop(sent) && dynamic_cast<const command::QuitToLobbyCommand*>(sent.get()),
+               "the lobby is reached through the menu");
+
+        std::ofstream(settingsFile) << "{ \"volume\": 900 }";
+        expect(rts::core::app::UserSettings::load(settingsFile).volume == 100, "a volume out of range is limited");
+        std::ofstream(settingsFile) << "[ 1,";
+        expect(rts::core::app::UserSettings::load(settingsFile).volume == 100, "broken settings are the defaults");
+        std::filesystem::remove_all(folder, ec);
+    }
+
+    // All scenes draw through one queue, so the lobby has to take away what the match left there:
+    // its menu stayed on the screen after "leave to the lobby".
+    void testLobbyShowsNothingOfTheMatch() {
+        namespace render = rts::core::render;
+        rts::core::command::LogicCommandBus logicBus;
+        rts::core::command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1920.0f, 1080.0f });
+        rts::core::manager::LobbyUIManager lobby(uiRouter, logicBus, renderQueue, camera);
+        renderQueue.emplace(render::RenderLayer::UI, 0, render::UpdateGameMenu {});
+
+        lobby.render();
+        const auto count = renderQueue.commands().size();
+        const bool menuLeft = std::ranges::any_of(renderQueue.commands(), [](const auto& item) {
+            return std::holds_alternative<render::UpdateGameMenu>(item.data);
+        });
+        lobby.render();
+        expect(count > 0 && !menuLeft && renderQueue.commands().size() == count,
+               "the lobby draws itself and nothing that was there before");
+    }
 }
 
 int main() {
@@ -810,6 +1064,8 @@ int main() {
     testCameraBoundsFollowPortfolioMap();
     testBlockedTilesReachTheRenderer();
     testRefusalsReachTheScreen();
+    testMenuAndPause();
+    testLobbyShowsNothingOfTheMatch();
 
     if (g_failures != 0) {
         std::cerr << "[rts_headless_smoke] " << g_failures << " check(s) failed\n";

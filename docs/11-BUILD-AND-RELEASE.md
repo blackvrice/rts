@@ -116,10 +116,10 @@ assets/audio/               사운드 (SonorytaAudioManager의 AudioRoot, WAV)
 %LOCALAPPDATA%\RTS\replays\     리플레이
 %LOCALAPPDATA%\RTS\saves\       세이브        [목표]
 %LOCALAPPDATA%\RTS\maps\        사용자 제작 맵 [목표]
-%LOCALAPPDATA%\RTS\settings.json 설정         [목표]
+%LOCALAPPDATA%\RTS\settings.json 설정 (소리 크기). 없거나 읽지 못하면 기본값
 ```
 
-`SessionContext::replaysDir()`가 `LOCALAPPDATA` → `APPDATA` → `./replays` 순으로 폴백합니다.
+`SessionContext::userDir()`가 `LOCALAPPDATA` → `APPDATA` → `.` 순으로 폴백합니다.
 
 ---
 

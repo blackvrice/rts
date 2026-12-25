@@ -182,6 +182,7 @@ namespace rts::core::render {
         std::vector<HudPortrait> portraits {};
         // Constructible buildings for a worker's build submenu.
         std::vector<HudBuildOption> buildOptions {};
+        bool buildMenuOpen { false };  // the submenu takes the place of the worker's commands
         // Trainable units for a selected production building.
         std::vector<HudTrainOption> trainOptions {};
         // Actual in-progress/queued units for a selected production building.
@@ -192,6 +193,20 @@ namespace rts::core::render {
     // frame it is to be seen.
     struct UpdateHudNotice {
         std::string text {};
+    };
+
+    // Sent on every frame while the match stands still. Without buttons the player paused it
+    // and there is only the title and the hint to show.
+    struct UpdateGameMenu {
+        struct Button {
+            model::Rect rect {};
+            std::string label {};
+            bool hovered { false };
+        };
+        std::string title {};
+        std::string hint {};
+        model::Rect panel {};
+        std::vector<Button> buttons {};
     };
 
     struct UpdateHudCursor {
@@ -205,6 +220,11 @@ namespace rts::core::render {
         // uses synthesized one-shot tones, so no external audio assets are required.
         std::string cue {};
         float volume { 70.0f };
+    };
+
+    // How loud every sound is from now on, 0..100.
+    struct SetVolume {
+        float volume { 100.0f };
     };
 
     // A single blip on the minimap; position is normalized 0..1 over the world.
@@ -241,8 +261,10 @@ namespace rts::core::render {
         UpdateHudResources,
         UpdateHudSelection,
         UpdateHudNotice,
+        UpdateGameMenu,
         UpdateHudCursor,
         PlaySound,
+        SetVolume,
         UpdateMinimap
     >;
 

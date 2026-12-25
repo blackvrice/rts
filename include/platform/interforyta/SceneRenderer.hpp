@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -49,8 +50,10 @@ namespace rts::platform::interforyta {
         graphics_ui::core::ImageHandle fogMask() const { return m_fogImage; }
         void finish();
 
+        // Once per frame. Animations stand still while the match does.
+        void advanceAnimation(bool running);
         // Current animation frame of a sprite sheet, trimmed when the sprite asks for it.
-        static SourceRect currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite);
+        SourceRect currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) const;
 
     private:
         using Color = std::uint32_t;  // bytes R, G, B, A in memory order
@@ -103,6 +106,8 @@ namespace rts::platform::interforyta {
         int m_width = 0;
         int m_height = 0;
         core::model::Vector2D m_origin;
+        double m_animationSeconds = 0.0;
+        std::chrono::steady_clock::time_point m_lastFrameAt{};
         bool m_hasFog = false;
         Pass m_pass = Pass::World;
         Blend m_blend = Blend::Alpha;

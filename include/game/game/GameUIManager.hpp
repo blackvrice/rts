@@ -6,8 +6,10 @@
 
 #include <core/manager/IUIManager.hpp>
 #include "core/model/Building.hpp"  // BuildingType (member by value)
+#include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/sim/SimClock.hpp"
+#include "game/game/GameMenu.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -22,6 +24,7 @@ namespace rts::core::model {
 
 namespace rts::core::command {
     class GameplayInputCommand;
+    class KeyPressedCommand;
 }
 
 namespace rts::core::render {
@@ -72,13 +75,30 @@ namespace rts::core::manager {
         // Same as issueWorldOrder but takes a world-space point directly (minimap).
         void issueWorldOrderAtWorld(const core::model::Vector2D& worldPos);
         void handleGameplayInput(const command::GameplayInputCommand& cmd);
+        void handleKeyPressed(const command::KeyPressedCommand& cmd);
+        // Keys that only move the view. They work whenever the menu is closed.
+        bool handleViewKey(core::model::Key key);
+        // Backs out of one thing at a time: the menu's page, an armed order, the build
+        // submenu. With nothing left to back out of it opens the menu.
+        void handleEscape();
+        void choose(GameMenu::Choice choice);
+        void changeVolume(int by);
+
+        // Whether the player can give orders now: not after the match, in a replay or in a pause.
+        bool canOrder() const;
+        bool isPaused() const { return m_pausedByKey || m_menu.isOpen(); }
+        // Tells the simulation when isPaused() has changed.
+        void syncPause();
+        void endPause();
+        GameMenu::Match menuMatch() const;
         // The player's first selected worker, which takes the build orders. Needs a read lock.
         std::shared_ptr<core::model::Unit> selectedBuilder() const;
-        // Arms placement of the building, or says why it cannot be built now.
-        void armBuildPlacement(core::model::BuildingType type);
-        // Tells the player why an order was refused: a line of text and a sound.
-        void showRefusal(const core::world::OrderRefusal& refusal);
+        // Arms placement of the building, or says why it cannot be built now and returns false.
+        bool armBuildPlacement(core::model::BuildingType type);
+        // Shows a line of text for a while. A problem also makes a sound.
+        void showNotice(std::string text, bool problem);
         void renderNotice();
+        void renderMenu();
         void syncTerrain();
 
         std::vector<int> unitElement;
@@ -109,6 +129,13 @@ namespace rts::core::manager {
         std::string m_notice;
         std::chrono::steady_clock::time_point m_noticeUntil {};
         bool m_noticeSoundPending { false };
+        std::uint64_t m_lastSaveSerial { 0 };
+
+        GameMenu m_menu;
+        bool m_buildMenuOpen { false };  // the worker's build submenu in the command card
+        bool m_pausedByKey { false };
+        bool m_pauseSent { false };      // what the simulation was told last
+        bool m_volumeChanged { true };   // the audio has yet to hear of the volume
 
         // ── 틱 간 보간용 시계 (docs/02-ARCHITECTURE.md 7.1) ─────────────────
         // 벽시계는 **표현 계층에서만** 읽는다. 시뮬레이션은 kFixedDeltaSeconds 만
@@ -116,6 +143,7 @@ namespace rts::core::manager {
         core::sim::TickCount m_lastSeenTick { 0 };
         std::chrono::steady_clock::time_point m_lastTickSeenAt {};
         bool m_tickClockSeeded { false };
+        bool m_pausedSinceTick { false };  // the time since the last tick says nothing about its length
         // 가장자리 스크롤을 주사율과 무관하게 만드는 직전 프레임 시각과, 아직 옮기지 못한 1px 미만 이동량.
         std::chrono::steady_clock::time_point m_lastFrameAt {};
         core::model::Vector2D m_scrollRemainder {};

@@ -32,6 +32,11 @@ namespace rts::platform::interforyta {
         std::map<std::tuple<int, int, int, int>, SourceRect> trimmed;
     };
 
+    struct TextureRegion {
+        TextureAsset* texture = nullptr;
+        SourceRect source;
+    };
+
     // Loads Tiny Swords images by asset-relative path. Shared by the world and the HUD,
     // so an image used by both is decoded and uploaded once.
     class TextureStore {

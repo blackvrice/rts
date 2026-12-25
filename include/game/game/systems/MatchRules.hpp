@@ -13,9 +13,9 @@ namespace rts::core::manager {
     class MatchRules {
     public:
         // Marks newly eliminated players, then sets the world's game result (and
-        // plays the result cue) on the tick the match is decided. Returns true
-        // only on that transition so the caller can react once (e.g. auto-save
-        // the replay).
-        static bool checkVictoryDefeat(world::GameWorld& world);
+        // plays the result cue) on the tick the match is decided.
+        static void checkVictoryDefeat(world::GameWorld& world);
+        // The local player gives up: a defeat, whatever allies are left.
+        static void surrender(world::GameWorld& world);
     };
 }

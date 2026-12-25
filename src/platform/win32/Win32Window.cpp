@@ -327,7 +327,8 @@ namespace rts::platform::win32 {
         const Scan scan = toScan(lParam);
         const KeyModifier mods = currentModifiers();
         if (pressed) {
-            m_bus.push(std::make_unique<core::command::KeyPressedCommand>(key, scan, mods));
+            const bool repeated = (lParam & (LParam{1} << 30)) != 0;  // it was down before this message
+            m_bus.push(std::make_unique<core::command::KeyPressedCommand>(key, scan, mods, repeated));
         } else {
             m_bus.push(std::make_unique<core::command::KeyReleasedCommand>(key, scan, mods));
         }

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -26,6 +27,7 @@
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/path/GridLine.hpp"
+#include "core/replay/ReplayLog.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/OrderNotice.hpp"
@@ -470,6 +472,161 @@ namespace {
         expect(before != 0 && lastSerial() > before, "sounds after a load are newer than those before it");
         std::error_code ec;
         std::filesystem::remove_all(config.saveDirectory, ec);
+    }
+
+    // Files the game writes for the player go to a folder of the test while this exists.
+    class OwnAppData {
+    public:
+        explicit OwnAppData(const char* name) : m_dir(tempSaveDir(name)) {
+            if (const char* before = std::getenv("LOCALAPPDATA")) m_before = before;
+            _putenv_s("LOCALAPPDATA", m_dir.c_str());
+        }
+        ~OwnAppData() {
+            _putenv_s("LOCALAPPDATA", m_before.c_str());
+            std::error_code ec;
+            std::filesystem::remove_all(m_dir, ec);
+        }
+        OwnAppData(const OwnAppData&) = delete;
+        OwnAppData& operator=(const OwnAppData&) = delete;
+
+        std::vector<std::filesystem::path> replays() const {
+            std::vector<std::filesystem::path> files;
+            std::error_code ec;
+            for (const auto& entry :
+                 std::filesystem::directory_iterator(std::filesystem::path(m_dir) / "RTS" / "replays", ec)) {
+                files.push_back(entry.path());
+            }
+            return files;
+        }
+
+    private:
+        std::string m_dir;
+        std::string m_before;
+    };
+
+    rts::core::app::MatchConfig combatConfig(const std::string& saveDir);
+    void startCombat(SimHarness& sim);
+
+    // A pause stops the match between two ticks. Orders do not count meanwhile, and afterwards the
+    // match goes on as if there had been none.
+    void testPauseHoldsTheMatch() {
+        const auto saveDir = tempSaveDir("pause");
+        SimHarness reference(combatConfig(saveDir));
+        startCombat(reference);
+        reference.tick(300);
+
+        SimHarness sim(combatConfig(saveDir));
+        startCombat(sim);
+        sim.tick(100);
+        const auto before = sim.worldHash();
+        sim.send(command::PauseGameCommand());
+        sim.tick(50);
+        sim.send(command::MoveCommand({ 100.0f, 100.0f }));
+        sim.send(command::SelectCommand({ 0.0f, 0.0f }, { 10.0f, 10.0f }));
+        sim.send(command::StopCommand(-1));
+        sim.send(command::SurrenderCommand());
+        sim.tick(50);
+        expect(sim.worldHash() == before && sim.world().currentTick() == 100, "a paused match stands still");
+        sim.send(command::ResumeGameCommand());
+        sim.tick(200);
+        expect(sim.worldHash() == reference.worldHash(), "a pause leaves no trace in the match");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // Giving up is a defeat at once. It is an order like others to a replay, which ends the same way.
+    void testSurrenderIsADefeatAndReplays() {
+        using rts::core::world::GameResult;
+        const OwnAppData appData("surrender_appdata");
+        const auto saveDir = tempSaveDir("surrender");
+        SimHarness sim(combatConfig(saveDir));
+        sim.send(command::ToggleRecordCommand());
+        startCombat(sim);
+        sim.tick(100);
+        sim.send(command::SurrenderCommand());
+        expect(sim.world().gameResult() == GameResult::Defeat, "a surrender is a defeat");
+        sim.tick();
+        const auto lastHash = sim.worldHash();
+        sim.tick(10);
+        const auto saved = appData.replays();
+        expect(saved.size() == 1, "a match given up saves its replay once");
+        if (saved.empty()) return;
+
+        rts::core::replay::ReplayLog replay;
+        expect(replay.load(saved.front().string()) && replay.result() == "defeat" && replay.lastTick() == 101,
+               "the replay ends with the tick after the surrender");
+        std::error_code ec;
+        std::filesystem::copy_file(saved.front(), std::filesystem::path(saveDir) / "replay.json",
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        sim.send(command::PlayReplayCommand());
+        sim.tick(100);
+        expect(sim.world().gameResult() == GameResult::InProgress, "the replay is not over before the surrender");
+        sim.tick(20);
+        expect(sim.world().gameResult() == GameResult::Defeat && sim.world().currentTick() == 101 &&
+               sim.worldHash() == lastHash, "the replay ends in the same defeat");
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // A replay plays a map from its first tick, so a match that went on from a save has none. The
+    // recording used to go on over the load and was saved with orders from two different pasts.
+    void testNoReplayOfALoadedMatch() {
+        const OwnAppData appData("loaded_appdata");
+        const auto saveDir = tempSaveDir("loaded");
+        SimHarness sim(combatConfig(saveDir));
+        sim.send(command::ToggleRecordCommand());
+        startCombat(sim);
+        sim.tick(60);
+        sim.send(command::LoadGameCommand());  // there is nothing to load yet: still recording
+        sim.send(command::SaveGameCommand());
+        sim.tick(60);
+        sim.send(command::LoadGameCommand());
+        sim.send(command::SurrenderCommand());
+        sim.tick(2);
+        expect(appData.replays().empty(), "a match that went on from a save leaves no replay");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
+    // The player hears how every save and load went, and a load that fails changes nothing.
+    void testSavesTellHowTheyWent() {
+        using rts::core::world::SaveNotice;
+        const auto saveDir = tempSaveDir("notices");
+        const auto slot = std::filesystem::path(saveDir) / "quicksave.json";
+        SimHarness sim(combatConfig(saveDir));
+        sim.tick(30);
+        const auto expectNotice = [&](const command::LogicCommand& order, const SaveNotice notice,
+                                      const std::string& what) {
+            const auto before = sim.worldHash();
+            const auto countOf = [&] {
+                const auto lock = sim.world().acquireReadLock();
+                return rts::core::world::saveEvents(sim.world()).size();
+            };
+            const bool replaced = notice == SaveNotice::Loaded;  // a load begins the events again
+            const auto count = replaced ? 0 : countOf();
+            sim.send(order);
+            const auto lock = sim.world().acquireReadLock();
+            const auto& events = rts::core::world::saveEvents(sim.world());
+            expect(events.size() == count + 1 && events.back().notice == notice, what + " is reported");
+            expect(sim.world().worldHash() == before, what + " leaves the match as it was");
+        };
+        expectNotice(command::LoadGameCommand(), SaveNotice::NothingToLoad, "a load without a save");
+        expectNotice(command::SaveGameCommand(), SaveNotice::Saved, "a save");
+        expectNotice(command::LoadGameCommand(), SaveNotice::Loaded, "a load");
+        std::ofstream(slot) << "{ \"units\": [";
+        expectNotice(command::LoadGameCommand(), SaveNotice::NotLoaded, "a torn save");
+
+        // A file where the folder should be.
+        auto config = combatConfig(slot.string());
+        SimHarness blocked(config);
+        blocked.send(command::SaveGameCommand());
+        {
+            const auto lock = blocked.world().acquireReadLock();
+            const auto& events = rts::core::world::saveEvents(blocked.world());
+            expect(events.size() == 1 && events.back().notice == SaveNotice::NotSaved,
+                   "a save that cannot be written is reported");
+        }
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
     }
 
     // A mixed army attack-moves onto the enemy base: the lone enemy warrior dies
@@ -2744,6 +2901,10 @@ int main() {
     testRefusalsForTraining();
     testRefusalsForWorkers();
     testFeedbackSerialsKeepRisingAfterALoad();
+    testPauseHoldsTheMatch();
+    testSurrenderIsADefeatAndReplays();
+    testNoReplayOfALoadedMatch();
+    testSavesTellHowTheyWent();
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();

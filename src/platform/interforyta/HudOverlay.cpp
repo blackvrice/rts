@@ -9,7 +9,6 @@
 #include "core/data/DataRegistry.hpp"
 #include "core/model/PlayerSlot.hpp"
 #include "core/render/RenderCommand.hpp"
-#include "platform/interforyta/SceneRenderer.hpp"
 
 namespace rts::platform::interforyta {
     using namespace hud;
@@ -80,13 +79,9 @@ namespace rts::platform::interforyta {
         }
 
         // The selected unit's current world frame, standing on the bottom of the portrait.
-        void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const core::render::DrawSprite& sprite) {
-            TextureAsset* texture = canvas.textures().load(sprite.texturePath);
-            if (!texture) {
-                return;
-            }
-            const SourceRect source = SceneRenderer::currentFrame(*texture, sprite);
-            if (source.w <= 0 || source.h <= 0) {
+        void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const TextureRegion& sprite) {
+            const auto& [texture, source] = sprite;
+            if (!texture || source.w <= 0 || source.h <= 0) {
                 return;
             }
             const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
@@ -145,7 +140,7 @@ namespace rts::platform::interforyta {
                           const core::model::PlayerResourceState& resources,
                           const core::render::UpdateHudSelection& selection,
                           const core::render::UpdateMinimap& minimap, const std::string& notice,
-                          const std::optional<core::render::DrawSprite>& liveSprite) {
+                          const TextureRegion& liveSprite) {
         m_mouse = mouse;
         if (m_mouse.leftPressed) {
             m_heldId.clear();
@@ -266,13 +261,13 @@ namespace rts::platform::interforyta {
 
     void HudOverlay::drawSingleSelection(UiCanvas& canvas, const Box& status,
                                          const core::render::UpdateHudSelection& selection,
-                                         const std::optional<core::render::DrawSprite>& liveSprite) {
+                                         const TextureRegion& liveSprite) {
         auto& textures = canvas.textures();
         const Box portrait{{status.min.x + 18.0f, status.min.y + 44.0f}, {status.min.x + 150.0f, status.max.y - 18.0f}};
         drawPortrait(canvas, portrait, selection.portraits.empty()
             ? textures.load(kAvatar) : portraitArt(textures, selection.portraits.front()));
-        if (selection.selectedCount == 1 && liveSprite) {
-            drawLivePortrait(canvas, portrait, *liveSprite);
+        if (selection.selectedCount == 1) {
+            drawLivePortrait(canvas, portrait, liveSprite);
         }
         if (selection.hasPrimaryUnit && selection.maxHp > 0.0f) {
             const float ratio = std::clamp(selection.hp / selection.maxHp, 0.0f, 1.0f);
@@ -393,7 +388,7 @@ namespace rts::platform::interforyta {
                 commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
                 break;
             case HudSelectionKind::Worker:
-                if (m_buildMenuOpen) {
+                if (selection.buildMenuOpen) {
                     for (const auto& option : selection.buildOptions) {
                         commands.push_back({option.label, option.iconKey, "", Kind::SelectBuild, {},
                                             option.buildingTypeId, option.locked});
@@ -419,11 +414,6 @@ namespace rts::platform::interforyta {
 
     void HudOverlay::drawCommandCard(UiCanvas& canvas, const Box& panel,
                                      const core::render::UpdateHudSelection& selection) {
-        // The build submenu only applies to a selection with a worker of the player's.
-        if (selection.kind != HudSelectionKind::Worker || !selection.takesOrders) {
-            m_buildMenuOpen = false;
-        }
-
         // HUD ADJUST: command button grid, three columns.
         constexpr float kGap = 8.0f;
         const float gridTop = panel.min.y + 44.0f;
@@ -468,14 +458,12 @@ namespace rts::platform::interforyta {
                 m_uiBus.push(std::make_unique<core::command::GameplayInputCommand>(command.action));
                 break;
             case CommandButton::Kind::OpenBuildMenu:
-                m_buildMenuOpen = true;
+            case CommandButton::Kind::CloseBuildMenu:
+                m_uiBus.push(std::make_unique<core::command::ShowBuildMenuCommand>(
+                    command.kind == CommandButton::Kind::OpenBuildMenu));
                 break;
             case CommandButton::Kind::SelectBuild:
                 m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.payloadId));
-                m_buildMenuOpen = command.locked;  // stays open to choose something else
-                break;
-            case CommandButton::Kind::CloseBuildMenu:
-                m_buildMenuOpen = false;
                 break;
             case CommandButton::Kind::SelectTrain:
                 m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.payloadId));

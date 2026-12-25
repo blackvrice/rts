@@ -10,6 +10,7 @@ namespace rts::core::data {
 }
 
 namespace rts::core::render {
+    struct UpdateGameMenu;
     struct UpdateMinimap;
 }
 
@@ -66,6 +67,9 @@ namespace rts::platform::interforyta::hud {
                              std::string_view label, float ratio, UiColor color);
     // A small stat icon, or a coloured swatch when the texture is missing.
     void drawStatIcon(UiCanvas& canvas, const Vector2D& position, TextureAsset* icon, UiColor fallback);
+
+    // The menu over a match, or the title alone while the match is only paused.
+    void drawGameMenu(UiCanvas& canvas, const core::render::UpdateGameMenu& menu);
 
     // Rect the map itself occupies in the minimap panel, letterboxed to the world aspect.
     Box minimapArea(const Box& panel, const core::render::UpdateMinimap& minimap);

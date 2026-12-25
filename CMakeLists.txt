@@ -108,6 +108,7 @@ add_executable(RTS
         src/core/thread/AudioThread.cpp
         include/core/app/GameApp.hpp
         include/core/app/MatchConfig.hpp
+        include/core/app/UserSettings.hpp
         src/core/di/GameApp.cpp
         include/core/ecs/EntityId.hpp
         include/core/ecs/EntityManager.hpp
@@ -136,6 +137,7 @@ add_executable(RTS
         include/core/data/DataRegistry.hpp
         include/core/data/TypeIdJson.hpp
         include/core/data/DataPaths.hpp.in
+        src/core/app/UserSettings.cpp
         src/core/data/DataRegistry.cpp
         include/core/factory/BuildingFactory.hpp
         include/core/data/TileStaticData.hpp
@@ -189,6 +191,7 @@ add_executable(RTS
         include/game/game/systems/MatchSnapshot.hpp
         src/game/game/systems/MatchSnapshot.cpp
         include/game/game/GameUIManager.hpp
+        include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
         include/game/login/LoginScene.hpp
         src/game/login/LoginScene.cpp
@@ -232,6 +235,7 @@ add_executable(RTS
         src/game/lobby/LobbyLogicManager.cpp
         src/game/lobby/LobbyUIManager.cpp
         src/game/game/GameUIManager.cpp
+        src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
         src/game/game/GameLogicManager.cpp
         include/core/factory/SceneFacotry.hpp
@@ -337,6 +341,7 @@ endif()
 if(BUILD_TESTING)
         # 모든 헤드리스 테스트 타깃이 공유하는 시뮬레이션 소스. 한 곳에서만 관리한다.
         set(RTS_SIM_SOURCES
+                src/core/app/UserSettings.cpp
                 src/core/data/DataRegistry.cpp
                 src/core/manager/CameraManager.cpp
                 src/core/manager/PathManager.cpp
@@ -359,6 +364,7 @@ if(BUILD_TESTING)
                 src/core/world/GameWorldGridQuery.cpp
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
+                src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
                 src/game/game/GameLogicManager.cpp
                 src/game/game/systems/AttackRoutePlanner.cpp
@@ -379,6 +385,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/MatchRules.cpp
                 src/game/game/systems/FeedbackSystem.cpp
                 src/game/game/systems/MatchSnapshot.cpp
+                src/game/lobby/LobbyUIManager.cpp
         )
 
         # Compiled once, linked into each test executable.

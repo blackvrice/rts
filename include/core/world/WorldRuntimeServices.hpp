@@ -79,6 +79,20 @@ namespace rts::core::world {
         OrderRefusal refusal {};
     };
 
+    // How a save or a load went, for the player who asked for it.
+    enum class SaveNotice : std::uint8_t {
+        Saved,
+        NotSaved,
+        Loaded,
+        NotLoaded,
+        NothingToLoad
+    };
+
+    struct SaveEvent {
+        std::uint64_t serial { 0 };
+        SaveNotice notice { SaveNotice::Saved };
+    };
+
     struct ActiveEffect {
         EffectType type { EffectType::HitSpark };
         model::Vector2D position {};
@@ -95,6 +109,7 @@ namespace rts::core::world {
     void emitSound(GameWorld& world, SoundCue cue,
                    model::Vector2D position = {}, float volume = 70.0f);
     void emitRefusal(GameWorld& world, int playerId, const OrderRefusal& refusal);
+    void emitSaveNotice(GameWorld& world, SaveNotice notice);
     void emitEffect(GameWorld& world, EffectType type,
                     model::Vector2D position, float radius,
                     float duration, std::uint32_t color = 0xFFFFFFFFu,
@@ -103,6 +118,7 @@ namespace rts::core::world {
     // Serials keep rising over a restart or a load, so a reader can skip what it has seen.
     const std::vector<FeedbackEvent>& feedbackEvents(const GameWorld& world);
     const std::vector<RefusalEvent>& refusalEvents(const GameWorld& world);
+    const std::vector<SaveEvent>& saveEvents(const GameWorld& world);
     const std::vector<ActiveEffect>& activeEffects(const GameWorld& world);
 
     void rebuildSpatialIndex(const GameWorld& world);
