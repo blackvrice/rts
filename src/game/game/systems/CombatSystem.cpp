@@ -74,6 +74,30 @@ namespace rts::core::manager {
                        ? bestObstructed
                        : nullptr;
         }
+
+        // The enemy whose shot hit `unit` in this tick, wherever it stands: an archer shoots
+        // from farther away than most units look for enemies. The way around may not be longer
+        // than for any other enemy the unit picks by itself.
+        std::shared_ptr<model::IGameElement> findShooter(
+            const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
+            auto shooter = world.resolve(unit.shotBy());
+            if (!shooter || !unit.canAttackTarget(shooter.get())) {
+                return nullptr;
+            }
+            int ignored = 0;  // a short walk is a small search
+            const bool reachable =
+                !isChaseObstructed(world, unit, *shooter) ||
+                planAttackRoute(world, unit, *shooter, collision, kMaxUnorderedWalk, ignored);
+            return reachable ? shooter : nullptr;
+        }
+
+        void forgetShots(const world::GameWorld& world) {
+            for (const auto& element : world.getElements()) {
+                if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
+                    unit->forgetShot();
+                }
+            }
+        }
     }
 
     void CombatSystem::update(
@@ -84,12 +108,14 @@ namespace rts::core::manager {
         handlePatrolOrders(world, movement, collision);
         handleHoldPositionOrders(world);
         handleIdleAutoAcquire(world, collision, enemyAiPassive);
+        forgetShots(world);
     }
 
     std::shared_ptr<model::IGameElement> CombatSystem::findClosestAcquireTarget(
         const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
-        return findClosestTargetWithin(
+        auto target = findClosestTargetWithin(
             world, unit, collision, std::max(kAttackMoveAcquireRadius, unit.getAttackRange()));
+        return target ? target : findShooter(world, unit, collision);
     }
 
     void CombatSystem::handleAttackMoveOrders(
@@ -238,12 +264,13 @@ namespace rts::core::manager {
                 continue;
             }
             // Passive mode (MatchConfig debug switch): AI players never engage on
-            // their own; only human players' idle units auto-acquire nearby threats.
-            if (enemyAiPassive && world.isAiControlled(unit->getTeamId())) {
-                continue;
+            // their own, but their units fight back, as they do when hit in melee.
+            const bool startsFights = !enemyAiPassive || !world.isAiControlled(unit->getTeamId());
+            auto target = startsFights ? findClosestIdleTarget(world, *unit, collision) : nullptr;
+            if (!target) {
+                target = findShooter(world, *unit, collision);
             }
-
-            if (auto target = findClosestIdleTarget(world, *unit, collision)) {
+            if (target) {
                 unit->attack(target.get());
             }
         }

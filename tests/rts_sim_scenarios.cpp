@@ -1036,6 +1036,136 @@ namespace {
         }
     }
 
+    // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which would
+    // not notice it on its own. Everyone else is gone.
+    struct ShotFromAfar {
+        SimHarness sim;
+        std::shared_ptr<rts::core::model::Unit> warrior;
+        std::shared_ptr<rts::core::model::Unit> archer;
+        rts::core::model::Vector2D post;
+
+        explicit ShotFromAfar(const rts::core::model::Vector2D warriorAt, const std::string& saveDir = {})
+            : sim(config(saveDir)), post(warriorAt) {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& unit : sim.all<rts::core::model::Unit>()) {
+                const auto at = unit->getPosition();
+                if (at.y != warriorAt.y) {
+                    unit->takeDamage(1000.0f, nullptr);
+                } else {
+                    (at.x == warriorAt.x ? warrior : archer) = unit;
+                }
+            }
+            archer->attack(warrior.get());
+        }
+
+        static rts::core::app::MatchConfig config(const std::string& saveDir) {
+            rts::core::app::MatchConfig config;
+            config.mapPath = testMap("sim_shot_from_afar.json");
+            config.enemyAiPassive = true;
+            config.recordReplay = false;
+            config.saveDirectory = saveDir;
+            return config;
+        }
+
+        bool isHit() const { return warrior->getHp() < warrior->getMaxHp(); }
+        bool isArcherDead() const { return archer->getAction() == rts::core::model::ActionType::Dead; }
+        // True when the warrior kills the archer in time.
+        bool fightsBack() {
+            return sim.tickUntil([this] { return isArcherDead(); }, SimHarness::secondsToTicks(12.0f));
+        }
+        float distanceFrom(const rts::core::model::Vector2D& point) const {
+            const auto at = warrior->getPosition();
+            return std::hypot(at.x - point.x, at.y - point.y);
+        }
+    };
+
+    const rts::core::model::Vector2D kShotInTheOpen { 400.0f, 1000.0f };
+
+    // Design doc 14, bug W: an idle unit shot from beyond its notice distance stood still
+    // until it was dead.
+    void testUnitsGoAfterAFarShooter() {
+        {
+            ShotFromAfar duel(kShotInTheOpen);
+            const bool hit = duel.sim.tickUntil([&] { return duel.isHit(); }, SimHarness::secondsToTicks(3.0f));
+            expect(hit && duel.warrior->attackTarget() == duel.archer.get(),
+                   "an idle unit turns on its shooter in the tick the arrow lands");
+            expect(duel.distanceFrom(kShotInTheOpen) < 1.0f, "and did not notice it before");
+            // Kept any longer, it would have to be saved and hashed.
+            expect(duel.warrior->shotBy() == rts::core::ecs::InvalidEntityId, "and forgets the shot itself");
+            expect(duel.fightsBack(), "an idle unit gets the archer that shoots it from afar");
+        }
+        expect(ShotFromAfar({ 1200.0f, 1504.0f }).fightsBack(), "a pond in between is no excuse");
+        expect(ShotFromAfar({ 400.0f, 1700.0f }).fightsBack(), "units of a passive AI player fight back too");
+        {
+            const rts::core::model::Vector2D target { 400.0f, 300.0f };
+            ShotFromAfar duel(kShotInTheOpen);
+            duel.warrior->attackMove(target);
+            expect(duel.fightsBack(), "a unit on attack-move gets its shooter");
+            duel.sim.tick(SimHarness::secondsToTicks(15.0f));
+            expect(duel.distanceFrom(target) < 20.0f, "and then goes on to its goal (" +
+                   std::to_string(duel.distanceFrom(target)) + " px off)");
+        }
+        {
+            ShotFromAfar duel(kShotInTheOpen);
+            duel.warrior->patrol(kShotInTheOpen, { 400.0f, 500.0f });
+            expect(duel.fightsBack(), "a patrolling unit gets its shooter");
+            expect(duel.warrior->isPatrolActive(), "and is still on patrol");
+        }
+    }
+
+    // Who has something better to do, or no way to the shooter, does not go after it.
+    void testUnitsLeaveSomeShootersAlone() {
+        {
+            const rts::core::model::Vector2D acrossTheLake { 1200.0f, 800.0f };
+            ShotFromAfar duel(acrossTheLake);
+            duel.sim.tick(SimHarness::secondsToTicks(10.0f));
+            expect(duel.isHit() && duel.distanceFrom(acrossTheLake) < 1.0f,
+                   "an idle unit does not walk around a lake for its shooter");
+        }
+        {
+            const rts::core::model::Vector2D refuge { 100.0f, 1000.0f };
+            ShotFromAfar duel(kShotInTheOpen);
+            duel.sim.tickUntil([&] { return !duel.sim.world().projectiles().empty(); },
+                               SimHarness::secondsToTicks(3.0f));
+            duel.warrior->moveTo(refuge);
+            // Once there it is idle again, and the next arrow counts.
+            const bool escapes = duel.sim.tickUntil([&] { return duel.distanceFrom(refuge) < 20.0f; },
+                                                    SimHarness::secondsToTicks(6.0f));
+            expect(escapes && duel.isHit(), "an arrow does not turn a retreating unit around (" +
+                   std::to_string(duel.distanceFrom(refuge)) + " px off)");
+        }
+        {
+            ShotFromAfar duel(kShotInTheOpen);
+            duel.sim.tickUntil([&] { return !duel.sim.world().projectiles().empty(); },
+                               SimHarness::secondsToTicks(3.0f));
+            duel.archer->takeDamage(1000.0f, nullptr);
+            duel.sim.tick(SimHarness::secondsToTicks(3.0f));
+            expect(duel.isHit() && duel.warrior->getAction() == rts::core::model::ActionType::Idle &&
+                   duel.distanceFrom(kShotInTheOpen) < 1.0f,
+                   "a unit stays when its shooter died before the arrow landed");
+        }
+    }
+
+    // The arrow in the air decides whom the unit goes after, so a save has to keep its shooter.
+    void testSaveLoadKeepsTheShooterOfAnArrow() {
+        const auto play = [](const std::string& saveDir) {
+            ShotFromAfar duel(kShotInTheOpen, saveDir);
+            const bool inTheAir = duel.sim.tickUntil(
+                [&] { return !duel.sim.world().projectiles().empty(); }, SimHarness::secondsToTicks(3.0f));
+            expect(inTheAir && !duel.isHit(), "save point has an arrow in the air");
+            if (!saveDir.empty()) {
+                duel.sim.send(command::SaveGameCommand());
+                duel.sim.send(command::LoadGameCommand());
+            }
+            duel.sim.tick(SimHarness::secondsToTicks(4.0f));
+            return duel.sim.worldHash();
+        };
+        const auto saveDir = tempSaveDir("shooter");
+        expect(play(saveDir) == play({}), "a unit goes after its shooter after save/load as without it");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Holding a position is an order to stay, even with a friend behind.
     void testUnitsOnHoldStandTheirGround() {
         SimHarness sim(testMap("sim_make_way.json"));
@@ -1893,6 +2023,9 @@ int main() {
     testIdleUnitsMakeWayForAFriend();
     testUnitsOnHoldStandTheirGround();
     testUnitsOnHoldAttackLikeOnOrder();
+    testUnitsGoAfterAFarShooter();
+    testUnitsLeaveSomeShootersAlone();
+    testSaveLoadKeepsTheShooterOfAnArrow();
     testGroupsPassEachOtherOnABridge();
     testUnitsMeetingAtTheirGoalStop();
     testSaveLoadKeepsUnitsMakingWay();

@@ -53,7 +53,10 @@ namespace rts::core::sim {
     //   v12 (2026-12-25) 공격하러 가는 유닛이 건물, 자원과 서 있는 유닛을 돌아간다. 막혀도 공격
     //                    명령이 이동 명령으로 바뀌지 않는다.
     //   v13 (2026-12-25) 홀드한 유닛도 준비 동작 뒤에 때리고, 원거리 유닛은 투사체를 쏜다.
-    inline constexpr std::uint32_t kSimVersion = 13;
+    //   v14 (2026-12-25) 투사체가 쏜 유닛을 기억한다. 감지 거리 밖에서 맞은 유닛도 쏜 적을
+    //                    상대한다(유휴 · 공격 이동 · 순찰). worldHash 에 투사체를 쏜
+    //                    유닛이 들어간다.
+    inline constexpr std::uint32_t kSimVersion = 14;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

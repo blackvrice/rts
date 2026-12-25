@@ -7,16 +7,16 @@ namespace rts::core::model {
     static constexpr float kPi = 3.14159265f;
 
     Projectile::Projectile(Vector2D origin, IGameElement* target, float damage,
-                            int ownerTeamId, float speed, data::WeaponType weaponType,
+                            int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                             data::SplashRadii splash, SplashApplier applySplash,
                             std::string texturePath)
         : m_position(origin) {
-        reset(origin, target, damage, ownerTeamId, speed, weaponType,
+        reset(origin, target, damage, ownerTeamId, shooter, speed, weaponType,
               splash, std::move(applySplash), std::move(texturePath));
     }
 
     void Projectile::reset(Vector2D origin, IGameElement* target, float damage,
-                           int ownerTeamId, float speed, data::WeaponType weaponType,
+                           int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                            data::SplashRadii splash, SplashApplier applySplash,
                            std::string texturePath) {
         m_position = origin;
@@ -24,6 +24,7 @@ namespace rts::core::model {
         m_lastKnownTargetPos = target ? target->getPosition() : origin;
         m_damage = damage;
         m_ownerTeamId = ownerTeamId;
+        m_shooter = shooter;
         m_speed = speed;
         m_weaponType = weaponType;
         m_splash = splash;
@@ -53,11 +54,12 @@ namespace rts::core::model {
             if (m_splash.any() && m_applySplash) {
                 // Area shot: damage everyone in range around the impact point.
                 m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
-                              m_ownerTeamId, m_splash);
+                              m_ownerTeamId, m_shooter, m_splash);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
                 m_target->takeDamage(
                     m_damage * data::damageMultiplier(m_weaponType, m_target->armorType()),
                     nullptr);
+                m_target->noticeShot(m_shooter);
             }
             m_expired = true;
             return;

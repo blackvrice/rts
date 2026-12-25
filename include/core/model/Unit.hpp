@@ -209,6 +209,11 @@ namespace rts::core::model {
         sim::Fixed chaseStopDistance(const IGameElement& target) const;
 
         void takeDamage(float amount, IGameElement *attacker) override;
+        // Who shot this unit in the current tick. CombatSystem reads it and forgets it in the
+        // same tick, so it is never part of a save or the WorldHash.
+        void noticeShot(const ecs::EntityId shooter) override { m_shotBy = shooter; }
+        ecs::EntityId shotBy() const noexcept { return m_shotBy; }
+        void forgetShot() noexcept { m_shotBy = ecs::InvalidEntityId; }
 
         float getHp() const;
         // Restores HP (clamped to [0, maxHp]); used by save/load.
@@ -397,6 +402,7 @@ namespace rts::core::model {
         // Attack target referenced by handle, resolved through m_resolveEntity so
         // a dead/recycled target stops resolving instead of dangling.
         ecs::EntityId m_attackTargetId { ecs::InvalidEntityId };
+        ecs::EntityId m_shotBy { ecs::InvalidEntityId };
         std::function<IGameElement*(ecs::EntityId)> m_resolveEntity;
         ProjectileSpawner m_fireProjectile;  // set for ranged attacks by GameWorld
         // Set by GameWorld. Without it (a unit outside any world) every other

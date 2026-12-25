@@ -71,7 +71,7 @@ namespace rts::core::world {
         // Re-creates an in-flight projectile without the firing sound/effect.
         void restoreProjectile(model::Vector2D position, model::IGameElement* target,
                                model::Vector2D lastKnownTargetPosition, float angleDeg,
-                               float damage, int ownerTeam, float speed,
+                               float damage, int ownerTeam, ecs::EntityId shooter, float speed,
                                data::WeaponType weapon, data::SplashRadii splash,
                                const std::string& texturePath);
         // Clears all dynamic state (elements, entity handles, tick, result) so the
@@ -92,6 +92,7 @@ namespace rts::core::world {
         void spawnProjectile(const std::shared_ptr<model::Projectile>& projectile);
         void spawnProjectile(model::Vector2D origin, model::IGameElement* target,
                              float damage, data::WeaponType weapon, int ownerTeam,
+                             ecs::EntityId shooter,
                              data::SplashRadii splash, const std::string& texturePath = {});
         const std::vector<std::shared_ptr<model::Projectile>>& projectiles() const;
         void updateProjectiles(float dt);
@@ -195,7 +196,7 @@ namespace rts::core::world {
         // Area-of-effect damage around a splash impact; opposing team only, with
         // distance falloff and weapon/armor scaling. Used by splashing projectiles.
         void applySplashDamage(const model::Vector2D& center, float damage,
-                               data::WeaponType weapon, int ownerTeam,
+                               data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
                                const data::SplashRadii& splash);
 
         // Rebuilds the cached structure-occupancy grid (building/resource footprints)

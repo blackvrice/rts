@@ -2,6 +2,7 @@
 #include <functional>
 #include <string>
 #include "core/data/CombatTypes.hpp"
+#include "core/ecs/EntityId.hpp"
 #include "core/model/Vector2D.hpp"
 
 namespace rts::core::model {
@@ -12,17 +13,18 @@ namespace rts::core::model {
     // with a splash radius hand off to a GameWorld-injected area-damage callback.
     class Projectile {
     public:
-        // Area-of-effect resolver: (impact center, base damage, weapon, owner team, radii).
+        // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
+        // radii).
         using SplashApplier = std::function<void(
-            const Vector2D&, float, data::WeaponType, int, data::SplashRadii)>;
+            const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii)>;
 
         Projectile(Vector2D origin, IGameElement* target, float damage,
-                   int ownerTeamId, float speed, data::WeaponType weaponType,
+                   int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                    data::SplashRadii splash = {}, SplashApplier applySplash = {},
                    std::string texturePath = {});
 
         void reset(Vector2D origin, IGameElement* target, float damage,
-                   int ownerTeamId, float speed, data::WeaponType weaponType,
+                   int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                    data::SplashRadii splash = {}, SplashApplier applySplash = {},
                    std::string texturePath = {});
         void tick(float dt);
@@ -41,6 +43,8 @@ namespace rts::core::model {
         float    damage() const noexcept { return m_damage; }
         float    speed() const noexcept { return m_speed; }
         int      ownerTeamId() const noexcept { return m_ownerTeamId; }
+        // A handle, since the shooter may die while its shot is still in the air.
+        ecs::EntityId shooter() const noexcept { return m_shooter; }
         const IGameElement* target() const noexcept { return m_target; }
         data::WeaponType weaponType() const noexcept { return m_weaponType; }
         data::SplashRadii splash() const noexcept { return m_splash; }
@@ -52,6 +56,7 @@ namespace rts::core::model {
         Vector2D      m_lastKnownTargetPos;
         float         m_damage;
         int           m_ownerTeamId;
+        ecs::EntityId m_shooter;
         float         m_speed;
         data::WeaponType m_weaponType;
         data::SplashRadii m_splash;

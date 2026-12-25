@@ -38,8 +38,9 @@ namespace rts::core::manager {
         static void handleIdleAutoAcquire(world::GameWorld& world, const CollisionSystem& collision,
                                           bool enemyAiPassive);
 
-        // Closest attackable enemy within max(shared acquire radius, weapon range).
-        // Used by attack-move, post-kill retarget and patrol.
+        // Closest attackable enemy within max(shared acquire radius, weapon range), or else
+        // the one that just shot the unit from farther away. Used by attack-move, post-kill
+        // retarget and patrol.
         static std::shared_ptr<model::IGameElement> findClosestAcquireTarget(
             const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision);
         // Closest attackable enemy already inside weapon range (+ target body radius).
