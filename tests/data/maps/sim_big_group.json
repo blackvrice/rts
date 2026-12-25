@@ -1,0 +1,178 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): 24 warriors, as many as can be selected at once, to be sent onto their own town hall.",
+  "width": 96,
+  "height": 96,
+  "tileSize": 32,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "team": "player",
+      "type": "town_hall",
+      "x": 1567,
+      "y": 1532
+    },
+    {
+      "team": "enemy",
+      "type": "town_hall",
+      "x": 2900,
+      "y": 2900
+    }
+  ],
+  "units": [
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 1991,
+      "y": 2190
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2051,
+      "y": 2190
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2111,
+      "y": 2190
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2171,
+      "y": 2190
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2231,
+      "y": 2190
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 1991,
+      "y": 2250
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2051,
+      "y": 2250
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2111,
+      "y": 2250
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2171,
+      "y": 2250
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2231,
+      "y": 2250
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 1991,
+      "y": 2310
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2051,
+      "y": 2310
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2111,
+      "y": 2310
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2171,
+      "y": 2310
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2231,
+      "y": 2310
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 1991,
+      "y": 2370
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2051,
+      "y": 2370
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2111,
+      "y": 2370
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2171,
+      "y": 2370
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2231,
+      "y": 2370
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 1991,
+      "y": 2430
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2051,
+      "y": 2430
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2111,
+      "y": 2430
+    },
+    {
+      "team": "player",
+      "type": "warrior",
+      "x": 2171,
+      "y": 2430
+    }
+  ],
+  "resources": [],
+  "blockedTiles": []
+}

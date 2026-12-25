@@ -1,0 +1,110 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): eight warriors stand in a dead end one tile wide with only its last tile free, and one comes from the west to go there. South of them a wall has a pass one tile wide, with a warrior standing in it and another to the west.",
+  "width": 32,
+  "height": 32,
+  "tileSize": 64,
+  "startResources": {
+    "player": {
+      "gold": 0,
+      "wood": 0
+    },
+    "enemy": {
+      "gold": 0,
+      "wood": 0
+    }
+  },
+  "buildings": [
+    {
+      "type": "town_hall",
+      "team": "player",
+      "x": 300,
+      "y": 1200
+    },
+    {
+      "type": "town_hall",
+      "team": "enemy",
+      "x": 1900,
+      "y": 300
+    }
+  ],
+  "units": [
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 672,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 736,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 864,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 928,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 992,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 1056,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 1120,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 224,
+      "y": 544
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 1376,
+      "y": 1568
+    },
+    {
+      "type": "warrior",
+      "team": "player",
+      "x": 800,
+      "y": 1568
+    }
+  ],
+  "resources": [],
+  "blockedTiles": [
+    [8, 7], [9, 7], [10, 7], [11, 7], [12, 7], [13, 7], [14, 7], [15, 7], [16, 7], [17, 7], [18, 7], [19, 7],
+    [8, 9], [9, 9], [10, 9], [11, 9], [12, 9], [13, 9], [14, 9], [15, 9], [16, 9], [17, 9], [18, 9], [19, 9],
+    [19, 8], [20, 12], [21, 12], [22, 12], [20, 13], [21, 13], [22, 13], [20, 14], [21, 14], [22, 14], [20, 15], [21, 15],
+    [22, 15], [20, 16], [21, 16], [22, 16], [20, 17], [21, 17], [22, 17], [20, 18], [21, 18], [22, 18], [20, 19], [21, 19],
+    [22, 19], [20, 20], [21, 20], [22, 20], [20, 21], [21, 21], [22, 21], [20, 22], [21, 22], [22, 22], [20, 23], [21, 23],
+    [22, 23], [20, 25], [21, 25], [22, 25], [20, 26], [21, 26], [22, 26], [20, 27], [21, 27], [22, 27], [20, 28], [21, 28],
+    [22, 28], [20, 29], [21, 29], [22, 29], [20, 30], [21, 30], [22, 30], [20, 31], [21, 31], [22, 31], [23, 12], [23, 13],
+    [24, 12], [24, 13], [25, 12], [25, 13], [26, 12], [26, 13], [27, 12], [27, 13], [28, 12], [28, 13], [29, 12], [29, 13],
+    [30, 12], [30, 13], [31, 12], [31, 13]
+  ]
+}

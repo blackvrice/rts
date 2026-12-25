@@ -42,7 +42,10 @@ namespace rts::core::sim {
     //                    거리로는 닿지 않았다). 걸어서 갈 수 없는 곳에는 짓지 않는다.
     //   v8 (2026-12-24) 이동 명령이 얼마나 돌아가든 길을 찾고, 갈 수 없는 곳이면 가장 가까운
     //                    자리까지 간다. 건물을 찍으면 유닛 쪽 면으로 간다.
-    inline constexpr std::uint32_t kSimVersion = 8;
+    //   v9 (2026-12-25) 무리의 가장자리에서 막힌 유닛은, 서 있는 유닛들이 자기 자리까지 이어져
+    //                    있으면 도착한 것으로 친다. 제자리에서 오락가락하는 이동도 8초 뒤에
+    //                    끝난다. worldHash 에 그 시간(lingerAnchor, lingerTicks)이 들어간다.
+    inline constexpr std::uint32_t kSimVersion = 9;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
