@@ -1,6 +1,7 @@
 #include "game/game/systems/MatchSnapshot.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -76,6 +77,16 @@ namespace {
         return order;
     }
 
+    nlohmann::json asideJson(const std::optional<rts::core::model::Unit::SteppedAside>& aside) {
+        if (!aside) {
+            return nullptr;
+        }
+        return nlohmann::json {
+            { "postRaw", { aside->post.x.raw(), aside->post.y.raw() } },
+            { "ticks", aside->ticks }
+        };
+    }
+
     nlohmann::json unitRuntimeJson(const rts::core::model::Unit::RuntimeState& state) {
         nlohmann::json queue = nlohmann::json::array();
         for (const auto& order : state.orderQueue) {
@@ -113,6 +124,7 @@ namespace {
             { "blockedTicks", state.blockedTicks },
             { "lingerAnchorRaw", { state.lingerAnchor.x.raw(), state.lingerAnchor.y.raw() } },
             { "lingerTicks", state.lingerTicks },
+            { "aside", asideJson(state.aside) },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -154,16 +166,21 @@ namespace {
         state.targetDropOffId = remapEntityId(entityIdFromJson(j.value("targetDropOffId", nlohmann::json::object())), remap);
         state.attackPhase = static_cast<rts::core::model::Unit::AttackPhase>(j.value("attackPhase", 0));
         state.attackTimer = j.value("attackTimer", 0.0f);
-        const auto readAnchor = [&j](const char* key, rts::core::sim::FixedVec2& anchor) {
-            if (const auto raw = j.value(key, nlohmann::json::array()); raw.is_array() && raw.size() == 2) {
+        const auto readAnchor = [](const nlohmann::json& from, const char* key,
+                                   rts::core::sim::FixedVec2& anchor) {
+            if (const auto raw = from.value(key, nlohmann::json::array()); raw.is_array() && raw.size() == 2) {
                 anchor = { rts::core::sim::Fixed::fromRaw(raw[0].get<std::int32_t>()),
                            rts::core::sim::Fixed::fromRaw(raw[1].get<std::int32_t>()) };
             }
         };
-        readAnchor("progressAnchorRaw", state.progressAnchor);
+        readAnchor(j, "progressAnchorRaw", state.progressAnchor);
         state.blockedTicks = j.value("blockedTicks", 0);
-        readAnchor("lingerAnchorRaw", state.lingerAnchor);
+        readAnchor(j, "lingerAnchorRaw", state.lingerAnchor);
         state.lingerTicks = j.value("lingerTicks", 0);
+        if (const auto aside = j.find("aside"); aside != j.end() && aside->is_object()) {
+            readAnchor(*aside, "postRaw", state.aside.emplace().post);
+            state.aside->ticks = aside->value("ticks", 0);
+        }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
                 state.gridPath.push_back({ cell[0].get<int>(), cell[1].get<int>() });

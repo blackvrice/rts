@@ -5,6 +5,7 @@
 #pragma once
 #include <cstddef>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -70,6 +71,12 @@ namespace rts::core::model {
             Cooldown
         };
 
+        // An idle unit away from its post.
+        struct SteppedAside {
+            sim::FixedVec2 post;
+            int ticks { 0 };  // to stay away; negative on the way back
+        };
+
         struct RuntimeState {
             ActionType action { ActionType::Idle };
             ActionType animationAction { ActionType::Idle };
@@ -101,6 +108,7 @@ namespace rts::core::model {
             int blockedTicks { 0 };
             sim::FixedVec2 lingerAnchor {};
             int lingerTicks { 0 };
+            std::optional<SteppedAside> aside;
             // Remaining path waypoints (next first). Saves before v4 lack them;
             // such units resume without a path, as they used to.
             std::vector<path::GridPos> gridPath;
@@ -135,6 +143,27 @@ namespace rts::core::model {
         // Ends the move here; the unit goes on with its patrol or its queued orders.
         void settle() { finishMove(); }
         int lingerTicks() const noexcept { return m_lingerTicks; }
+        bool isTraveling() const noexcept;
+        // Where the path leads: the first waypoint that is not right in front of the unit, or the
+        // destination. The next one alone may point sideways, on the way back onto the path.
+        Vector2D wayAhead(const world::GridTransform& tf) const;
+        // Drops the nearest waypoints when `isClear(from, to)` accepts the straight way to a later
+        // one. A unit that had to leave its path then goes on instead of back.
+        void skipWaypoints(const world::GridTransform& tf,
+                           const std::function<bool(const sim::FixedVec2&, const sim::FixedVec2&)>& isClear);
+
+        // An idle unit makes room for a friend walking by (see GiveWay) and then goes back to
+        // the place it stood on, its post. It counts as idle all the while.
+        bool isAwayFromPost() const noexcept { return m_action == ActionType::Idle && m_aside.has_value(); }
+        bool isMakingRoom() const noexcept { return isAwayFromPost() && m_aside->ticks > 0; }
+        // Only while isAwayFromPost().
+        const sim::FixedVec2& post() const { return m_aside->post; }
+        // Leaves the post, or stays away from it a little longer.
+        void leavePost();
+        void stepTo(const Vector2D& spot, float dt);
+        void returnToPost(float dt);
+        // The place it stands on becomes its post.
+        void settleHere();
 
         // Near enough to a taken spot: about the radius of a 50-unit crowd standing on it.
         static constexpr sim::Fixed kArrivalRadius = sim::Fixed::fromInt(256);
@@ -335,7 +364,6 @@ namespace rts::core::model {
         bool walkToward(const Vector2D& target, float dt);
         sim::Fixed weaponReach(const IGameElement& target) const;
         void resetMoveProgress();
-        bool isTraveling() const noexcept;
         void advancePatrolDestination();
         // Resolves an EntityId to a live element via the injected resolver
         // (nullptr if dead/recycled or no resolver). Typed helpers downcast.
@@ -380,6 +408,7 @@ namespace rts::core::model {
         int m_blockedTicks { 0 };           // logic ticks spent within reach of that anchor
         sim::FixedVec2 m_lingerAnchor{};    // the same over a wider area and a longer time
         int m_lingerTicks { 0 };
+        std::optional<SteppedAside> m_aside;
 
         ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
         type::TypeId m_typeId {};

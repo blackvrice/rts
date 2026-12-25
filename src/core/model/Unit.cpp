@@ -494,6 +494,9 @@ namespace rts::core::model {
     }
 
     void Unit::trackMoveProgress() {
+        if (m_action != ActionType::Idle) {
+            m_aside.reset();  // it has something else to do now
+        }
         const bool traveling = isTraveling();
         // An attacker plays its move animation exactly while the target is out of range.
         const bool chasing =
@@ -526,6 +529,69 @@ namespace rts::core::model {
 
     bool Unit::isTraveling() const noexcept {
         return m_action == ActionType::Move || m_action == ActionType::Patrol;
+    }
+
+    Vector2D Unit::wayAhead(const world::GridTransform& tf) const {
+        constexpr sim::Fixed kNear = sim::Fixed::fromInt(48);
+        const sim::FixedVec2 position = toFixed(m_position);
+        for (const auto& cell : m_gridPath) {
+            const Vector2D waypoint = tf.gridToWorldCenter(cell);
+            if ((toFixed(waypoint) - position).length() >= kNear) {
+                return waypoint;
+            }
+        }
+        return m_finalTargetWorld;
+    }
+
+    void Unit::skipWaypoints(
+        const world::GridTransform& tf,
+        const std::function<bool(const sim::FixedVec2&, const sim::FixedVec2&)>& isClear) {
+        constexpr sim::Fixed kNear = sim::Fixed::fromInt(96);
+        const sim::FixedVec2 position = toFixed(m_position);
+        while (m_gridPath.size() > 1) {
+            const sim::FixedVec2 next = toFixed(tf.gridToWorldCenter(m_gridPath[1]));
+            if ((next - position).length() > kNear || !isClear(position, next)) {
+                return;
+            }
+            m_gridPath.pop_front();
+        }
+    }
+
+    void Unit::leavePost() {
+        constexpr int kStayAwayTicks = sim::kLogicTickHz / 2;
+        if (!m_aside) {
+            m_aside = SteppedAside { .post = toFixed(m_position) };
+        }
+        m_aside->ticks = kStayAwayTicks;
+    }
+
+    void Unit::stepTo(const Vector2D& spot, const float dt) {
+        m_animationAction = walkToward(spot, dt) ? ActionType::Idle : ActionType::Move;
+    }
+
+    void Unit::settleHere() {
+        m_aside.reset();
+        m_animationAction = ActionType::Idle;
+    }
+
+    void Unit::returnToPost(const float dt) {
+        if (!m_aside) {
+            return;
+        }
+        constexpr int kGiveUpTicks = 3 * sim::kLogicTickHz;
+        m_animationAction = ActionType::Idle;
+        if (--m_aside->ticks > 0) {
+            return;
+        }
+        const Vector2D post { m_aside->post.x.toFloat(), m_aside->post.y.toFloat() };
+        if (walkToward(post, dt)) {
+            m_position = post;
+            settleHere();
+        } else if (m_aside->ticks <= -kGiveUpTicks) {
+            settleHere();
+        } else {
+            m_animationAction = ActionType::Move;
+        }
     }
 
     bool Unit::isMoveJammed() const noexcept {
@@ -830,6 +896,7 @@ namespace rts::core::model {
 
     void Unit::idle() {
         if (m_action == ActionType::Dead) return;
+        m_aside.reset();
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();
@@ -1020,6 +1087,7 @@ namespace rts::core::model {
             .blockedTicks = m_blockedTicks,
             .lingerAnchor = m_lingerAnchor,
             .lingerTicks = m_lingerTicks,
+            .aside = m_aside,
             .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end())
         };
     }
@@ -1064,6 +1132,7 @@ namespace rts::core::model {
         m_blockedTicks = state.blockedTicks;
         m_lingerAnchor = state.lingerAnchor;
         m_lingerTicks = state.lingerTicks;
+        m_aside = state.aside;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -1089,6 +1158,7 @@ namespace rts::core::model {
         // Every fresh order goes through stop(), so time spent blocked under the
         // previous order never counts against the new one.
         resetMoveProgress();
+        m_aside.reset();
     }
 
     const GameState& Unit::state() const {

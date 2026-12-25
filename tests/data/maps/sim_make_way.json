@@ -1,0 +1,45 @@
+{
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): 25 warriors in a block, 60 px apart, which leaves 4 px between their bodies. Its middle one stands at (700, 600). South of them two warriors 600 px apart, west and east of (600, 1100).",
+  "width": 96,
+  "height": 96,
+  "tileSize": 16,
+  "startResources": {
+    "player": { "gold": 0, "wood": 0 },
+    "enemy": { "gold": 0, "wood": 0 }
+  },
+  "buildings": [
+    { "type": "town_hall", "team": "player", "x": 120, "y": 1400 },
+    { "type": "town_hall", "team": "enemy", "x": 1416, "y": 1400 }
+  ],
+  "units": [
+    { "type": "warrior", "team": "player", "x": 580, "y": 480 },
+    { "type": "warrior", "team": "player", "x": 640, "y": 480 },
+    { "type": "warrior", "team": "player", "x": 700, "y": 480 },
+    { "type": "warrior", "team": "player", "x": 760, "y": 480 },
+    { "type": "warrior", "team": "player", "x": 820, "y": 480 },
+    { "type": "warrior", "team": "player", "x": 580, "y": 540 },
+    { "type": "warrior", "team": "player", "x": 640, "y": 540 },
+    { "type": "warrior", "team": "player", "x": 700, "y": 540 },
+    { "type": "warrior", "team": "player", "x": 760, "y": 540 },
+    { "type": "warrior", "team": "player", "x": 820, "y": 540 },
+    { "type": "warrior", "team": "player", "x": 580, "y": 600 },
+    { "type": "warrior", "team": "player", "x": 640, "y": 600 },
+    { "type": "warrior", "team": "player", "x": 700, "y": 600 },
+    { "type": "warrior", "team": "player", "x": 760, "y": 600 },
+    { "type": "warrior", "team": "player", "x": 820, "y": 600 },
+    { "type": "warrior", "team": "player", "x": 580, "y": 660 },
+    { "type": "warrior", "team": "player", "x": 640, "y": 660 },
+    { "type": "warrior", "team": "player", "x": 700, "y": 660 },
+    { "type": "warrior", "team": "player", "x": 760, "y": 660 },
+    { "type": "warrior", "team": "player", "x": 820, "y": 660 },
+    { "type": "warrior", "team": "player", "x": 580, "y": 720 },
+    { "type": "warrior", "team": "player", "x": 640, "y": 720 },
+    { "type": "warrior", "team": "player", "x": 700, "y": 720 },
+    { "type": "warrior", "team": "player", "x": 760, "y": 720 },
+    { "type": "warrior", "team": "player", "x": 820, "y": 720 },
+    { "type": "warrior", "team": "player", "x": 300, "y": 1100 },
+    { "type": "warrior", "team": "player", "x": 900, "y": 1100 }
+  ],
+  "resources": [],
+  "blockedTiles": []
+}

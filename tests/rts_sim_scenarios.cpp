@@ -886,6 +886,155 @@ namespace {
                std::to_string(farthest) + " px off the straight way)");
     }
 
+    // sim_make_way.json: the 24 around the middle of the block and where they stood at first.
+    struct Bystander { std::shared_ptr<rts::core::model::Unit> unit; rts::core::model::Vector2D post; };
+
+    const rts::core::model::Vector2D kMiddleOfTheBlock { 700.0f, 600.0f };
+
+    std::vector<Bystander> aroundTheMiddle(SimHarness& sim) {
+        std::vector<Bystander> others;
+        const auto lock = sim.world().acquireReadLock();
+        for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+            const auto at = unit->getPosition();
+            if (at.y < 1000.0f && std::hypot(at.x - kMiddleOfTheBlock.x, at.y - kMiddleOfTheBlock.y) > 20.0f) {
+                others.push_back({ unit, at });
+            }
+        }
+        return others;
+    }
+
+    float farthestFromPost(const std::vector<Bystander>& others) {
+        float farthest = 0.0f;
+        for (const auto& [unit, post] : others) {
+            const auto at = unit->getPosition();
+            farthest = std::max(farthest, std::hypot(at.x - post.x, at.y - post.y));
+        }
+        return farthest;
+    }
+
+    // Design doc 14, bug U: nobody made room for a friend, so a unit in the middle of a dense
+    // group never got out of it.
+    void testIdleUnitsMakeWayForAFriend() {
+        SimHarness sim(testMap("sim_make_way.json"));
+        const auto others = aroundTheMiddle(sim);
+        const rts::core::model::Vector2D target { 1200.0f, 600.0f };
+        const auto walker = orderWarriorAt(sim, kMiddleOfTheBlock, target);
+        expect(walker != nullptr && others.size() == 24, "the map has a block of 25 warriors");
+        if (!walker) return;
+        sim.tick(SimHarness::secondsToTicks(12.0f));
+        const auto end = walker->getPosition();
+        expect(!isMoving(*walker) && std::hypot(end.x - target.x, end.y - target.y) < 20.0f,
+               "a unit gets out of the middle of a group (at " + std::to_string(end.x) + ", " +
+               std::to_string(end.y) + ")");
+        expect(farthestFromPost(others) < 8.0f, "those who made room go back to their places (" +
+               std::to_string(farthestFromPost(others)) + " px off)");
+        expect(std::none_of(others.begin(), others.end(), [](const Bystander& other) {
+                   return other.unit->getAction() != rts::core::model::ActionType::Idle ||
+                          other.unit->isAwayFromPost();
+               }), "and they are idle again");
+    }
+
+    // Holding a position is an order to stay, even with a friend behind.
+    void testUnitsOnHoldStandTheirGround() {
+        SimHarness sim(testMap("sim_make_way.json"));
+        const auto others = aroundTheMiddle(sim);
+        sim.send(command::SelectCommand({ 500.0f, 400.0f }, { 900.0f, 800.0f }));
+        sim.send(command::HoldPositionCommand(-1));
+        const auto walker = orderWarriorAt(sim, kMiddleOfTheBlock, { 1200.0f, 600.0f });
+        if (!walker) return;
+        float farthest = 0.0f;
+        for (int t = 0; t < SimHarness::secondsToTicks(8.0f); ++t) {
+            sim.tick();
+            farthest = std::max(farthest, farthestFromPost(others));
+        }
+        expect(farthest < 1.0f, "units on hold do not move over (" + std::to_string(farthest) + " px)");
+        expect(walker->getPosition().x < 820.0f, "so the one between them stays where it is");
+    }
+
+    // Design doc 14, bug V: two groups met on a bridge and pushed against each other for good.
+    void testGroupsPassEachOtherOnABridge() {
+        SimHarness sim(testMap("sim_narrow_bridge.json"));
+        std::vector<std::shared_ptr<rts::core::model::Unit>> eastward, westward;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            for (const auto& unit : sim.units(TeamId::Player, rts::UnitType::Warrior)) {
+                (unit->getPosition().x < 1280.0f ? eastward : westward).push_back(unit);
+            }
+        }
+        sim.send(command::SelectCommand({ 700.0f, 200.0f }, { 1100.0f, 440.0f }));
+        sim.send(command::MoveCommand({ 1880.0f, 320.0f }));
+        sim.send(command::SelectCommand({ 1500.0f, 200.0f }, { 1860.0f, 440.0f }));
+        sim.send(command::MoveCommand({ 680.0f, 320.0f }));
+        const auto across = [&] {
+            return std::count_if(eastward.begin(), eastward.end(),
+                                 [](const auto& unit) { return unit->getPosition().x > 1376.0f; }) +
+                   std::count_if(westward.begin(), westward.end(),
+                                 [](const auto& unit) { return unit->getPosition().x < 1184.0f; });
+        };
+        int overlapping = 0;  // pairs less than 40 px apart, added up over the ticks; bodies are 56 px wide
+        // An empty bridge takes them about nine seconds.
+        for (int t = 0; t < SimHarness::secondsToTicks(15.0f) && across() < 16; ++t) {
+            sim.tick();
+            for (const auto& a : eastward) {
+                overlapping += static_cast<int>(std::count_if(westward.begin(), westward.end(), [&a](const auto& b) {
+                    return std::hypot(a->getPosition().x - b->getPosition().x,
+                                      a->getPosition().y - b->getPosition().y) < 40.0f;
+                }));
+            }
+        }
+        expect(eastward.size() == 8 && westward.size() == 8 && across() == 16,
+               "two groups pass each other on a narrow bridge (" + std::to_string(across()) + "/16 across)");
+        expect(overlapping < 200, "they step aside rather than walk through each other (" +
+               std::to_string(overlapping) + " pair-ticks on top of each other)");
+    }
+
+    // Two that come for the same place from opposite sides are not passing each other. They
+    // used to make way for one another there, on top of each other, until the move timed out.
+    void testUnitsMeetingAtTheirGoalStop() {
+        SimHarness sim(testMap("sim_make_way.json"));
+        const rts::core::model::Vector2D spot { 600.0f, 1100.0f };
+        const auto fromWest = orderWarriorAt(sim, { 300.0f, 1100.0f }, spot);
+        const auto fromEast = orderWarriorAt(sim, { 900.0f, 1100.0f }, spot);
+        expect(fromWest && fromEast, "the map has a warrior on either side of the spot");
+        if (!fromWest || !fromEast) return;
+        const bool atRest = sim.tickUntil([&] { return !isMoving(*fromWest) && !isMoving(*fromEast); },
+                                          SimHarness::secondsToTicks(5.0f));
+        const auto a = fromWest->getPosition();
+        const auto b = fromEast->getPosition();
+        const float apart = std::hypot(a.x - b.x, a.y - b.y);
+        expect(atRest && apart > 50.0f, "two units sent to one place stop side by side (" +
+               std::to_string(apart) + " px apart)");
+    }
+
+    // Where a unit goes back to, and when, is part of a save.
+    void testSaveLoadKeepsUnitsMakingWay() {
+        const auto saveDir = tempSaveDir("make_way");
+        const auto count = [](const std::vector<Bystander>& others, const bool goingBack) {
+            return std::count_if(others.begin(), others.end(), [goingBack](const Bystander& other) {
+                return other.unit->isAwayFromPost() && other.unit->isMakingRoom() != goingBack;
+            });
+        };
+        SimHarness reference(siegeConfig("sim_make_way.json", saveDir));
+        SimHarness loaded(siegeConfig("sim_make_way.json", saveDir));
+        for (auto* sim : { &reference, &loaded }) {
+            const auto others = aroundTheMiddle(*sim);
+            orderWarriorAt(*sim, kMiddleOfTheBlock, { 1200.0f, 600.0f });
+            expect(sim->tickUntil([&] { return count(others, false) > 0 && count(others, true) > 0; },
+                                  SimHarness::secondsToTicks(8.0f)),
+                   "the save point has units making room and units going back");
+        }
+        loaded.send(command::SaveGameCommand());
+        loaded.send(command::LoadGameCommand());
+        expect(loaded.worldHash() == reference.worldHash(), "loading restores who made room for whom");
+        for (auto* sim : { &reference, &loaded }) {
+            sim->tick(SimHarness::secondsToTicks(8.0f));
+        }
+        expect(loaded.worldHash() == reference.worldHash(),
+               "save/load while units make room continues exactly like an uninterrupted run");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Walks a lone unit along `positionAt(tick)` with its spot at `spot`, and returns the
     // tick on which the move counted as over, or `limit`.
     int ticksUntilSettled(const rts::core::model::Vector2D& spot, const int limit,
@@ -1638,6 +1787,11 @@ int main() {
     testUnitsWalkAroundStandingFriends();
     testMoveNextToAFriendLeavesItAlone();
     testGroupDoesNotWalkAroundItself();
+    testIdleUnitsMakeWayForAFriend();
+    testUnitsOnHoldStandTheirGround();
+    testGroupsPassEachOtherOnABridge();
+    testUnitsMeetingAtTheirGoalStop();
+    testSaveLoadKeepsUnitsMakingWay();
     testSwayingUnitsSettle();
     testBigGroupComesToRest();
     testSaveLoadKeepsJammedMove();

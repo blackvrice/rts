@@ -23,6 +23,7 @@
 #include "game/game/systems/AttackRoutePlanner.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/GiveWay.hpp"
 #include "game/game/systems/StandingCrowd.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
 #include "game/game/systems/WorkRoutePlanner.hpp"
@@ -899,6 +900,7 @@ namespace rts::core::manager {
         bool worldCollisionChanged = false;
         int routeCellsLeft = kRouteCellsPerTick;
         std::optional<WorkRoutePlanner> workRoutes;  // made for the first worker that needs it
+        const GiveWay giveWay(world, collision);
         for (const auto& element : world.getElements()) {
             if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 const auto previousPosition = unit->getPosition();
@@ -906,6 +908,9 @@ namespace rts::core::manager {
                 if (unit->getAction() == model::ActionType::Move ||
                     unit->getAction() == model::ActionType::Patrol) {
                     unit->updateMove(dt, world.gridTransform());
+                    giveWay.keepRight(*unit);
+                } else if (unit->getAction() == model::ActionType::Idle) {
+                    separatedFromUnits = giveWay.stepAside(*unit, dt);
                 } else if (unit->getAction() == model::ActionType::Attack) {
                     if (steerChase(world, *unit, collision, routeCellsLeft)) {
                         unit->updateAttack(dt, world.gridTransform());
@@ -922,7 +927,7 @@ namespace rts::core::manager {
                     unit->tick(dt);
                 }
 
-                if (unit->getAction() != model::ActionType::Dead) {
+                if (unit->getAction() != model::ActionType::Dead && !separatedFromUnits) {
                     separatedFromUnits = applyUnitSeparation(world, *unit, collision);
                 }
 
