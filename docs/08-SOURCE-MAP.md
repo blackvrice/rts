@@ -53,7 +53,7 @@ CMakeLists.txt       빌드 정의
 
 | 폴더 | 내용 | 비고 |
 |---|---|---|
-| `app/` | `GameApp`, `SessionContext`, `MatchConfig` | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 적 AI 수동 여부, 저장 폴더) |
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
 | `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
@@ -94,7 +94,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유 → 화면 문구) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은

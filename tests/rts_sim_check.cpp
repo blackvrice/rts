@@ -43,6 +43,7 @@
 #include "core/sim/SimVersion.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
+#include "game/game/GameMenu.hpp"
 #include "game/game/OrderNotice.hpp"
 
 namespace {
@@ -545,6 +546,27 @@ int validateData(const std::string& dir) {
         const auto text = rts::core::manager::refusalText(refusal);
         if (text.empty() || text.starts_with("refusal.") || text.find('{') != std::string::npos) {
             problem("명령 거절 이유의 문구가 strings/ko.json 에 없거나 덜 채워졌습니다: '" + text + "'");
+        }
+    }
+
+    std::vector<std::string> keys {
+        "menu.title", "menu.volume", "menu.surrender_question",
+        "pause.title", "pause.hint", "result.hint", "result.replay_hint"
+    };
+    using rts::core::manager::GameMenu;
+    for (int c = 0; c <= static_cast<int>(GameMenu::Choice::Back); ++c) {
+        keys.emplace_back(GameMenu::textKey(static_cast<GameMenu::Choice>(c)));
+    }
+    for (const auto& key : keys) {
+        if (const auto text = registry.text(key); text.empty() || text == key) {
+            problem("메뉴 문구가 strings/ko.json 에 없습니다: '" + key + "'");
+        }
+    }
+    using rts::core::world::SaveNotice;
+    for (int n = 0; n <= static_cast<int>(SaveNotice::NothingToLoad); ++n) {
+        if (const auto text = rts::core::manager::saveText(static_cast<SaveNotice>(n));
+            text.empty() || text.starts_with("save.")) {
+            problem("저장 결과의 문구가 strings/ko.json 에 없습니다: '" + text + "'");
         }
     }
 

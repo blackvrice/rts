@@ -127,10 +127,24 @@ namespace rts::core::manager {
 
         // Quick-save / quick-load to a fixed slot (F5 / F9).
         m_router.on<command::SaveGameCommand>([this](const command::SaveGameCommand &) {
-            saveGame(quickSavePath());
+            const bool saved = saveGame(quickSavePath());
+            auto lock = m_world.acquireWriteLock();
+            world::emitSaveNotice(m_world, saved ? world::SaveNotice::Saved : world::SaveNotice::NotSaved);
         });
         m_router.on<command::LoadGameCommand>([this](const command::LoadGameCommand &) {
-            loadGame(quickSavePath());
+            loadQuickSave();
+        });
+
+        m_router.on<command::PauseGameCommand>([this](const command::PauseGameCommand &) {
+            m_paused = true;
+        });
+        m_router.on<command::ResumeGameCommand>([this](const command::ResumeGameCommand &) {
+            m_paused = false;
+        });
+        m_router.on<command::SurrenderCommand>([this](const command::SurrenderCommand &cmd) {
+            if (!acceptPlayerCommand(cmd)) return;
+            auto lock = m_world.acquireWriteLock();
+            MatchRules::surrender(m_world);
         });
 
         // Replay record/play (F6 / F7).
@@ -141,7 +155,7 @@ namespace rts::core::manager {
             startReplay();
         });
 
-        // Leave the match (ESC): persist the recorded replay, then return to the lobby.
+        // Leave the match: persist the recorded replay, then return to the lobby.
         m_router.on<command::QuitToLobbyCommand>([this](const command::QuitToLobbyCommand &) {
             saveReplayToAppData();
             m_bus.push(std::make_unique<command::SceneChangeCommand>("lobby"));
@@ -213,7 +227,7 @@ namespace rts::core::manager {
     void GameLogicManager::tick(float dt) {
         // A finished replay freezes on its final frame: no further simulation, and
         // input stays locked (replayActive) until the viewer leaves to the lobby.
-        if (m_simFrozen) {
+        if (m_simFrozen || m_paused) {
             return;
         }
         // Playback: re-dispatch the recorded commands for this tick before the world
@@ -244,7 +258,10 @@ namespace rts::core::manager {
         for (auto& ai : m_ais) {
             ai.update(m_world, m_movement, m_production, dt, m_config.enemyAiPassive);
         }
-        if (MatchRules::checkVictoryDefeat(m_world)) {
+        MatchRules::checkVictoryDefeat(m_world);
+        // A surrender decides the match between two ticks, so this asks for the result and
+        // not for the change. The replay is saved only once.
+        if (m_world.gameResult() != core::world::GameResult::InProgress) {
             saveReplayToAppData();
         }
 
@@ -514,6 +531,21 @@ namespace rts::core::manager {
         return true;
     }
 
+    void GameLogicManager::loadQuickSave() {
+        const std::string path = quickSavePath();
+        std::error_code ec;
+        auto notice = world::SaveNotice::NothingToLoad;
+        if (std::filesystem::exists(path, ec)) {
+            notice = loadGame(path) ? world::SaveNotice::Loaded : world::SaveNotice::NotLoaded;
+        }
+        if (notice == world::SaveNotice::Loaded && m_replayMode == ReplayMode::Record) {
+            // A replay starts at tick 0 of its map. It cannot show a match that went on from a save.
+            m_replayMode = ReplayMode::Off;
+        }
+        auto lock = m_world.acquireWriteLock();
+        world::emitSaveNotice(m_world, notice);
+    }
+
     // =========================================================
     // Replay
     // =========================================================
@@ -605,6 +637,9 @@ namespace rts::core::manager {
     }
 
     bool GameLogicManager::acceptPlayerCommand(const command::LogicCommand& c) {
+        if (m_paused) {
+            return false;
+        }
         if (m_replayMode == ReplayMode::Play && !m_applyingReplay) {
             return false;  // live input is ignored while a replay plays
         }

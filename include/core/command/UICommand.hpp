@@ -96,18 +96,22 @@ namespace rts::core::command {
         explicit KeyPressedCommand(
             core::model::Key code,
             core::model::Scan scancode,
-            core::model::KeyModifier mods
-        ) : m_code(code), m_scancode(scancode), m_mods(mods) {
+            core::model::KeyModifier mods,
+            bool repeated = false
+        ) : m_code(code), m_scancode(scancode), m_mods(mods), m_repeated(repeated) {
         }
 
         core::model::Key getCode() const { return m_code; }
         core::model::Scan getScanCode() const { return m_scancode; }
         core::model::KeyModifier getMods() const { return m_mods; }
+        // Sent again by the system because the key is held down.
+        bool isRepeated() const { return m_repeated; }
 
     private:
         core::model::Key m_code;
         core::model::Scan m_scancode;
         core::model::KeyModifier m_mods;
+        bool m_repeated;
     };
 
     class KeyReleasedCommand final : public UICommand {
@@ -187,6 +191,18 @@ namespace rts::core::command {
         float m_u;
         float m_v;
         bool m_right;
+    };
+
+    // The Build button of a worker opens its submenu, Cancel closes it.
+    class ShowBuildMenuCommand final : public UICommand {
+    public:
+        explicit ShowBuildMenuCommand(bool open)
+            : m_open(open) {}
+
+        bool open() const noexcept { return m_open; }
+
+    private:
+        bool m_open;
     };
 
     // Chosen from a worker's build submenu: arm placement of this building type.

@@ -142,6 +142,7 @@ namespace rts::core::manager {
     }
 
     void LobbyUIManager::render() {
+        m_renderQueue.clear();  // the last frame of this scene, or of the match before it
         if (m_view == View::Menu) {
             renderMenu();
         } else {

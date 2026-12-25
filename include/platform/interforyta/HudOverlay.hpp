@@ -1,6 +1,5 @@
 #pragma once
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,7 +14,6 @@ namespace rts::core::command {
 }
 
 namespace rts::core::render {
-    struct DrawSprite;
     struct HudPortrait;
     struct HudProductionQueueItem;
     struct UpdateHudSelection;
@@ -34,13 +32,13 @@ namespace rts::platform::interforyta {
         static core::model::Rect area(const Vector2D& screen);
 
         // `notice` is a line shown over the world, just above the console; it may be empty.
-        // `liveSprite` is the world sprite of the selected unit, shown as its portrait so
-        // the panel plays the same animation.
+        // `liveSprite` is the world sprite of the selected unit as it looks in this frame, shown
+        // as its portrait so the panel plays the same animation. Its texture may be null.
         void draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
                   const core::model::PlayerResourceState& resources,
                   const core::render::UpdateHudSelection& selection,
                   const core::render::UpdateMinimap& minimap, const std::string& notice,
-                  const std::optional<core::render::DrawSprite>& liveSprite);
+                  const TextureRegion& liveSprite);
 
     private:
         struct Layout {
@@ -53,7 +51,8 @@ namespace rts::platform::interforyta {
         };
         struct CommandButton {
             // What a click does: fire a gameplay action, open/close the worker build
-            // submenu, arm a specific building, or train a specific unit.
+            // submenu (its state is GameUIManager's), arm a specific building, or train a
+            // specific unit.
             enum class Kind { Action, OpenBuildMenu, SelectBuild, CloseBuildMenu, SelectTrain };
             std::string label;
             std::string iconKey;       // data/animations.json key, e.g. command.move
@@ -74,7 +73,7 @@ namespace rts::platform::interforyta {
         void drawPortraitGrid(UiCanvas& canvas, const hud::Box& status, const core::render::UpdateHudSelection& selection);
         void drawSingleSelection(UiCanvas& canvas, const hud::Box& status,
                                  const core::render::UpdateHudSelection& selection,
-                                 const std::optional<core::render::DrawSprite>& liveSprite);
+                                 const TextureRegion& liveSprite);
         void drawProduction(UiCanvas& canvas, const hud::Box& status, const Vector2D& info,
                             const core::render::UpdateHudSelection& selection);
         void drawCommandCard(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateHudSelection& selection);
@@ -86,6 +85,5 @@ namespace rts::platform::interforyta {
         std::string m_heldId;           // button that received the current press
         Vector2D m_lastMinimapDrag;
         std::string m_lastCommand = "Move";
-        bool m_buildMenuOpen = false;   // worker build submenu is showing structures
     };
 }

@@ -96,6 +96,34 @@ namespace rts::platform::interforyta::hud {
         canvas.horizontalLine(box.min.x + 8.0f, box.max.x - 8.0f, box.min.y + 30.0f, {70, 120, 132, 180});
     }
 
+    void drawGameMenu(UiCanvas& canvas, const core::render::UpdateGameMenu& menu) {
+        constexpr float kTitleSize = 28.0f, kHintSize = 18.0f, kButtonSize = 20.0f;
+        const float centerX = canvas.size().x * 0.5f;
+        if (menu.buttons.empty()) {
+            // The match stays in view, so only the words get a dark ground.
+            const float top = canvas.size().y * 0.12f;
+            canvas.fill({centerX - 170.0f, top - 14.0f}, {centerX + 170.0f, top + 72.0f}, {0, 0, 0, 150});
+            canvas.hudText({centerX, top}, kTextMain, menu.title, UiCanvas::Align::Center, kTitleSize);
+            canvas.hudText({centerX, top + 40.0f}, kWarning, menu.hint, UiCanvas::Align::Center, kHintSize);
+            return;
+        }
+
+        const auto boxOf = [](const core::model::Rect& rect) { return Box{rect.min(), rect.max()}; };
+        const Box panel = boxOf(menu.panel);
+        canvas.fill({0.0f, 0.0f}, canvas.size(), {0, 0, 0, 130});
+        canvas.fill(panel.min, panel.max, kPanelDark);
+        canvas.frame(panel.min, panel.max, kPanelEdge, 2.0f);
+        canvas.hudText({centerX, panel.min.y + 20.0f}, kTextMain, menu.title, UiCanvas::Align::Center, kTitleSize);
+        canvas.hudText({centerX, panel.min.y + 72.0f}, kWarning, menu.hint, UiCanvas::Align::Center, kHintSize);
+        for (const auto& button : menu.buttons) {
+            const Box box = boxOf(button.rect);
+            canvas.fill(box.min, box.max, button.hovered ? UiColor{58, 126, 114, 255} : UiColor{36, 76, 70, 255});
+            canvas.frame(box.min, box.max, button.hovered ? kWhite : kPanelEdge);
+            canvas.hudText({(box.min.x + box.max.x) * 0.5f, box.min.y + (box.height() - kButtonSize) * 0.5f},
+                           kTextMain, button.label, UiCanvas::Align::Center, kButtonSize);
+        }
+    }
+
     void drawResourcePill(UiCanvas& canvas, const Box& box, const std::string_view label,
                           const std::string_view value, const UiColor color, const core::data::SpriteClip* icon,
                           const UiColor valueColor) {

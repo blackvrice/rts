@@ -250,6 +250,9 @@ namespace rts::core::replay {
         if (const auto* cg = dynamic_cast<const cmd::ControlGroupAddCommand*>(&c)) {
             return json{ { "t", "cgadd" }, { "g", cg->groupId() } };
         }
+        if (dynamic_cast<const cmd::SurrenderCommand*>(&c)) {
+            return json{ { "t", "surrender" } };
+        }
         return std::nullopt;  // not part of the replay stream
     }
 
@@ -308,6 +311,9 @@ namespace rts::core::replay {
         }
         if (t == "cgadd") {
             return std::make_unique<cmd::ControlGroupAddCommand>(j.value("g", 0));
+        }
+        if (t == "surrender") {
+            return std::make_unique<cmd::SurrenderCommand>();
         }
         return nullptr;
     }

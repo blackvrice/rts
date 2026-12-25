@@ -68,6 +68,7 @@ namespace rts::core::manager {
     }
 
     void LoginUIManager::render() {
+        m_renderQueue.clear();
         for (const auto &element: m_elements) {
             element->buildRenderCommands(m_renderQueue);
         }

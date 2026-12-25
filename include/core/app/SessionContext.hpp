@@ -6,6 +6,7 @@
 #include <string>
 
 #include "core/app/MatchConfig.hpp"
+#include "core/app/UserSettings.hpp"
 
 namespace rts::core::app {
     // Process-wide handoff between scenes (the DI scopes are torn down on scene
@@ -36,21 +37,37 @@ namespace rts::core::app {
         // AppData replay folder (created on demand): %LOCALAPPDATA%/RTS/replays,
         // falling back to ./replays when the env var is unavailable.
         static std::string replaysDir() {
-            std::filesystem::path base;
-            if (const char* local = std::getenv("LOCALAPPDATA"); local && *local) {
-                base = std::filesystem::path(local) / "RTS" / "replays";
-            } else if (const char* appdata = std::getenv("APPDATA"); appdata && *appdata) {
-                base = std::filesystem::path(appdata) / "RTS" / "replays";
-            } else {
-                base = std::filesystem::path("replays");
-            }
+            const auto base = userDir() / "replays";
             std::error_code ec;
             std::filesystem::create_directories(base, ec);
             return base.string();
         }
 
+        const UserSettings& settings() const { return m_settings; }
+        // Takes effect at once and is kept for the next start of the game.
+        void changeSettings(const UserSettings& settings) {
+            m_settings = settings;
+            m_settings.save(m_settingsPath);
+        }
+        // Tests keep the player's own settings out of reach with a file of their own.
+        void useSettingsFile(std::string path) {
+            m_settingsPath = std::move(path);
+            m_settings = UserSettings::load(m_settingsPath);
+        }
+
     private:
+        static std::filesystem::path userDir() {
+            for (const char* name : { "LOCALAPPDATA", "APPDATA" }) {
+                if (const char* base = std::getenv(name); base && *base) {
+                    return std::filesystem::path(base) / "RTS";
+                }
+            }
+            return {};
+        }
+
         std::optional<std::string> m_replayToPlay;
         MatchConfig m_matchConfig { MatchConfig::fromEnvironment() };
+        std::string m_settingsPath { (userDir() / "settings.json").string() };
+        UserSettings m_settings { UserSettings::load(m_settingsPath) };
     };
 }

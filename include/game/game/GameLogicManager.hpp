@@ -84,6 +84,8 @@ namespace rts::core::manager {
         // unit/building/resource's major state). Returns false on I/O/parse failure.
         bool saveGame(const std::string& path);
         bool loadGame(const std::string& path);
+        // Loads the quick-save slot and tells the player how it went.
+        void loadQuickSave();
         // Quick-save slot and F6/F7 replay slot inside MatchConfig::saveDirectory
         // (default <data>/saves).
         std::string saveDirectory() const;
@@ -103,8 +105,8 @@ namespace rts::core::manager {
         void beginRecording();
         // Saves the recorded replay to AppData with a timestamped name (once per match).
         void saveReplayToAppData();
-        // Gate + record a live player command: returns false when it should be
-        // ignored (live input during playback), records it while in Record mode.
+        // Gate + record a live player command: returns false when it should be ignored
+        // (live input during playback or a pause), records it while in Record mode.
         bool acceptPlayerCommand(const command::LogicCommand& cmd);
         // Re-dispatches the recorded commands stamped for a tick (playback).
         void applyReplayCommands(std::uint64_t tick);
@@ -141,5 +143,8 @@ namespace rts::core::manager {
         // is frozen on its final frame (no advance/AI) and input stays locked so the
         // finished replay never silently turns into a live, controllable match.
         bool m_simFrozen { false };
+        // The player stopped the match. Not part of the match itself: neither a save nor a
+        // replay knows about it, and a restart or a load leaves it alone.
+        bool m_paused { false };
     };
 } // namespace rts::manager

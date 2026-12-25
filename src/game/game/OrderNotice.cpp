@@ -46,4 +46,16 @@ namespace rts::core::manager {
         fill(text, "{building}", registry.text("building." + std::string(building.str())));
         return text;
     }
+
+    std::string saveText(const world::SaveNotice notice) {
+        const char* key = "";
+        switch (notice) {
+            case world::SaveNotice::Saved:         key = "save.saved"; break;
+            case world::SaveNotice::NotSaved:      key = "save.not_saved"; break;
+            case world::SaveNotice::Loaded:        key = "save.loaded"; break;
+            case world::SaveNotice::NotLoaded:     key = "save.not_loaded"; break;
+            case world::SaveNotice::NothingToLoad: key = "save.nothing_to_load"; break;
+        }
+        return data::DataRegistry::global().text(key);
+    }
 }

@@ -34,7 +34,9 @@ short reproduction steps.
 
 - Press F5 during a live match, then F9, and confirm the match restores to the saved snapshot.
 - After load, issue at least one move, gather, build, train, and attack command.
-- Exit a live match to the lobby and confirm a replay file is created under AppData.
+- Open the menu with Esc, save and load from it, and confirm the match stands still while it is open.
+- Press Pause during a fight and confirm nothing moves (units, arrows, animations) while the camera does.
+- Surrender from the menu, leave to the lobby and confirm a replay file is created under AppData.
 - Open the replay browser, load the newest replay, and confirm live gameplay input is ignored.
 - Let a replay reach the end and confirm it freezes on the final frame instead of becoming controllable.
 - Watch the log for replay hash divergence messages.

@@ -34,6 +34,7 @@ namespace rts::platform::interforyta {
             const render::UpdateHudSelection* selection = nullptr;
             const render::UpdateMinimap* minimap = nullptr;
             std::string notice;
+            const render::UpdateGameMenu* menu = nullptr;  // only while the match stands still
             std::optional<render::DrawSprite> liveSprite;
             std::string cursor = "default";
 
@@ -52,6 +53,8 @@ namespace rts::platform::interforyta {
                     if (!state.minimap) state.minimap = minimap;
                 } else if (const auto* notice = std::get_if<render::UpdateHudNotice>(&command.data)) {
                     state.notice = notice->text;
+                } else if (const auto* menu = std::get_if<render::UpdateGameMenu>(&command.data)) {
+                    state.menu = menu;
                 } else if (const auto* cursor = std::get_if<render::UpdateHudCursor>(&command.data)) {
                     state.cursor = cursor->cursorKey;
                 } else if (const auto* sprite = std::get_if<render::DrawSprite>(&command.data);
@@ -101,6 +104,8 @@ namespace rts::platform::interforyta {
         camera.setViewportSize(screen);
         const Vector2D origin = camera.position();
 
+        const HudState hud = collectHud(queue);
+        m_scene.advanceAnimation(!hud.menu);
         m_scene.begin(m_width, m_height, origin);
         m_canvas.begin(m_width, m_height);
         m_scene.drawTileGrid();
@@ -143,6 +148,8 @@ namespace rts::platform::interforyta {
                         }
                     } else if constexpr (std::is_same_v<T, render::PlaySound>) {
                         m_audioBus.push(std::make_unique<core::command::PlayCueCommand>(data.cue, data.volume));
+                    } else if constexpr (std::is_same_v<T, render::SetVolume>) {
+                        m_audioBus.push(std::make_unique<core::command::SetMasterVolumeCommand>(data.volume));
                     }
                     // Update* commands carry HUD data and were read by collectHud.
                 }, command.data);
@@ -152,14 +159,31 @@ namespace rts::platform::interforyta {
         m_scene.useScreenSpace();
         drawLayer(render::RenderLayer::UI);
 
-        const HudState hud = collectHud(queue);
-        const auto mouse = m_window->takeMouseFrame();
+        auto mouse = m_window->takeMouseFrame();
+        const bool menuOpen = hud.menu && !hud.menu->buttons.empty();
+        if (hud.menu) {
+            hud::drawGameMenu(m_canvas, *hud.menu);
+        }
         if (hud.visible()) {
+            if (menuOpen) {
+                // The menu has the mouse. The console sees it let go outside, so that nothing
+                // stays pressed or lit there.
+                mouse = {};
+                mouse.leftReleased = true;
+                mouse.position = mouse.leftReleasePosition = {-1.0f, -1.0f};
+            }
+            TextureRegion portrait;
+            if (hud.liveSprite) {
+                portrait.texture = m_textures.load(hud.liveSprite->texturePath);
+                if (portrait.texture) {
+                    portrait.source = m_scene.currentFrame(*portrait.texture, *hud.liveSprite);
+                }
+            }
             m_hud.draw(m_canvas, mouse,
                        hud.resources ? *hud.resources : core::model::PlayerResourceState{},
                        hud.selection ? *hud.selection : render::UpdateHudSelection{},
-                       hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, hud.liveSprite);
-            m_window->setHudArea(HudOverlay::area(screen));
+                       hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, portrait);
+            m_window->setHudArea(menuOpen ? std::nullopt : std::optional(HudOverlay::area(screen)));
         } else {
             m_window->setHudArea(std::nullopt);
         }

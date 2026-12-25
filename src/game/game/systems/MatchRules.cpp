@@ -6,9 +6,9 @@
 #include "game/game/systems/GameplayQueries.hpp"
 
 namespace rts::core::manager {
-    bool MatchRules::checkVictoryDefeat(world::GameWorld& world) {
+    void MatchRules::checkVictoryDefeat(world::GameWorld& world) {
         if (world.gameResult() != world::GameResult::InProgress) {
-            return false;
+            return;
         }
 
         // Elimination is permanent: a rebuilt Town Hall does not bring a player back.
@@ -33,13 +33,19 @@ namespace rts::core::manager {
         if (!localAllianceAlive) {
             world.setGameResult(world::GameResult::Defeat);
             world::emitSound(world, world::SoundCue::Defeat, {}, 80.0f);
-            return true;
+            return;
         }
         if (!enemyAlive) {
             world.setGameResult(world::GameResult::Victory);
             world::emitSound(world, world::SoundCue::Victory, {}, 80.0f);
-            return true;
         }
-        return false;
+    }
+
+    void MatchRules::surrender(world::GameWorld& world) {
+        if (world.gameResult() != world::GameResult::InProgress) {
+            return;
+        }
+        world.setGameResult(world::GameResult::Defeat);
+        world::emitSound(world, world::SoundCue::Defeat, {}, 80.0f);
     }
 }
