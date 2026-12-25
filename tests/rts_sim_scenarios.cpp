@@ -2289,6 +2289,138 @@ namespace {
                "the local alliance wins once every enemy is eliminated");
     }
 
+    // sim_alliances.json with player 2 as an ally (alliance 1) or an enemy of player 1. Player
+    // 2's worker is on its way and its Town Hall trains, so an order to stop or cancel would show.
+    struct NeighborBase {
+        explicit NeighborBase(const int allianceOfPlayer2) : sim(rules(allianceOfPlayer2)) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                auto& world = sim.world();
+                ownWorker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                ownWorker->setPosition({ 700.0f, 300.0f });
+                ownWorker->setTeamId(1);
+                world.addElement(ownWorker);
+                world.addElement(std::make_shared<ResourceNode>(kGold, ResourceNode::ResourceType::Gold, 500));
+                for (const int player : { 1, 2 }) {
+                    auto economy = world.playerResources(player);
+                    economy.gold = 1000;
+                    economy.wood = 1000;
+                    world.setPlayerResources(player, economy);
+                }
+                ownHall = sim.buildings(1, BuildingType::TownHall).front();
+                hall = sim.buildings(2, BuildingType::TownHall).front();
+                hall->trainUnit(rts::UnitType::Worker);
+                worker = sim.units(2, rts::UnitType::Worker).front();
+                worker->moveTo({ 1500.0f, 1500.0f });
+            }
+            sim.tick();
+        }
+
+        static rts::core::app::MatchConfig rules(const int allianceOfPlayer2) {
+            using rts::core::model::PlayerController;
+            rts::core::app::MatchConfig config;
+            config.mapPath = testMap("sim_alliances.json");
+            config.recordReplay = false;
+            config.players = {
+                slot(1, 1, PlayerController::Human), slot(2, allianceOfPlayer2, PlayerController::Human),
+                slot(3, 3, PlayerController::Human), slot(4, 3, PlayerController::Human)
+            };
+            return config;
+        }
+
+        // Player 2's element first, then the player's own with Shift.
+        void selectBoth(const rts::core::model::IGameElement& theirs,
+                        const rts::core::model::IGameElement& own) {
+            sim.select(theirs.entityId());
+            const auto at = own.getPosition();
+            sim.send(command::SelectCommand(at, at, true));
+            expect(theirs.state().selected && own.state().selected, "Shift adds to a selected enemy");
+        }
+
+        static inline const rts::core::model::Vector2D kGold { 1300.0f, 600.0f };
+
+        SimHarness sim;
+        std::shared_ptr<rts::core::model::Unit> worker, ownWorker;
+        std::shared_ptr<rts::core::model::Building> hall, ownHall;
+    };
+
+    // Design doc 14, bug Z: anything that can be selected took orders, so the player could
+    // walk enemy units away and train units from enemy buildings with the enemy's gold.
+    void testOnlyTheOwnerGivesOrders() {
+        const rts::core::model::Vector2D spot { 1200.0f, 800.0f };
+        const rts::core::model::Vector2D playersHall { 200.0f, 200.0f };
+        const int barracks = static_cast<int>(BuildingType::Barracks);
+        const int workerType = static_cast<int>(rts::UnitType::Worker);
+
+        for (const int alliance : { 1, 2 }) {
+            const auto hashAfter = [&](const std::function<void(NeighborBase&)>& input) {
+                NeighborBase base(alliance);
+                input(base);
+                base.sim.tick(SimHarness::secondsToTicks(1.0f));
+                return base.sim.worldHash();
+            };
+            const auto untouched = hashAfter([](NeighborBase&) {});
+            const auto expectIgnored = [&](const std::string& order, const bool byHall,
+                                           const command::LogicCommand& cmd) {
+                const auto hash = hashAfter([&](NeighborBase& base) {
+                    const rts::core::model::IGameElement& target =
+                        byHall ? static_cast<const rts::core::model::IGameElement&>(*base.hall) : *base.worker;
+                    base.sim.select(target.entityId());
+                    expect(target.state().selected, "anyone's units and buildings can be selected to look at");
+                    base.sim.send(cmd);
+                });
+                expect(hash == untouched, std::string(alliance == 1 ? "an ally" : "an enemy") +
+                       (byHall ? "'s Town Hall" : "'s worker") + " takes no order from the player: " + order);
+            };
+
+            expectIgnored("move", false, command::MoveCommand(spot));
+            expectIgnored("queued move", false, command::MoveCommand(spot, true));
+            expectIgnored("right-click on the ground", false, command::AttackCommand(spot));
+            expectIgnored("right-click on a building", false, command::AttackCommand(playersHall));
+            expectIgnored("queued right-click", false, command::AttackCommand(playersHall, true));
+            expectIgnored("attack-move", false, command::AttackMoveCommand(-1, spot));
+            expectIgnored("patrol", false, command::PatrolCommand(-1, {}, spot));
+            expectIgnored("gather", false, command::GatherCommand(NeighborBase::kGold));
+            expectIgnored("stop", false, command::StopCommand(-1));
+            expectIgnored("hold", false, command::HoldPositionCommand(-1));
+            expectIgnored("build", false, command::BuildCommand(barracks, spot));
+            expectIgnored("train", true, command::TrainUnitCommand(-1, workerType));
+            expectIgnored("cancel", true, command::CancelProductionCommand(-1));
+            expectIgnored("rally", true, command::MoveCommand(spot));
+            expectIgnored("right-click rally", true, command::AttackCommand(spot));
+        }
+    }
+
+    // Selected along with an enemy, the player's own follow as if the enemy were not there.
+    void testMixedSelectionOrdersTheOwnPart() {
+        using rts::core::model::ActionType;
+        {
+            // An enemy selected first used to decide who the foes are, so its own hall was a friend.
+            NeighborBase base(2);
+            base.selectBoth(*base.worker, *base.ownWorker);
+            base.sim.send(command::AttackCommand(base.hall->getPosition(), false, base.hall->entityId()));
+            expect(base.ownWorker->getAction() == ActionType::Attack, "the player's unit attacks the enemy hall");
+            expect(base.worker->getAction() == ActionType::Move, "the enemy unit goes on with what it was doing");
+        }
+        {
+            NeighborBase base(2);
+            base.selectBoth(*base.worker, *base.ownWorker);
+            base.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 700.0f, 600.0f }));
+            const auto lock = base.sim.world().acquireReadLock();
+            expect(base.sim.buildings(1, BuildingType::Barracks).size() == 1 &&
+                   base.sim.buildings(2, BuildingType::Barracks).empty(), "the player's worker builds");
+        }
+        {
+            NeighborBase base(2);
+            base.selectBoth(*base.hall, *base.ownHall);
+            base.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            const auto lock = base.sim.world().acquireReadLock();
+            expect(base.ownHall->trainQueueSize() == 1 && base.hall->trainQueueSize() == 1,
+                   "the player's Town Hall trains");
+            expect(base.sim.economy(1).gold < 1000 && base.sim.economy(2).gold == 1000, "and the player pays");
+        }
+    }
+
     // 4 AI players, saved mid-match (AI build orders and timers, queued paths,
     // training queues), loaded, and continued: must match the uninterrupted
     // match at every sample.
@@ -2408,6 +2540,8 @@ int main() {
     testReplayKeepsPortraitSelection();
     testFourPlayerFreeForAll();
     testAlliances();
+    testOnlyTheOwnerGivesOrders();
+    testMixedSelectionOrdersTheOwnPart();
     testSaveLoadContinuation();
     testFreeForAllSaveLoadContinuation();
 

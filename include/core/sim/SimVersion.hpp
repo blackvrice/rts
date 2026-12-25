@@ -65,7 +65,8 @@ namespace rts::core::sim {
     //   v19 (2026-12-25) 유닛이 적을 알아채는 거리를 데이터(acquisitionRange, 320px)로 정한다.
     //                    전에는 맵의 타일 크기에 따라 220 ~ 576px 였다.
     //   v20 (2026-12-25) 이동하는 유닛이 제자리에서 싸우는 유닛을 돌아간다. 전에는 밀고 가려다 막혔다.
-    inline constexpr std::uint32_t kSimVersion = 20;
+    //   v21 (2026-12-25) 명령은 로컬 플레이어의 유닛과 건물에만 적용된다. 적과 동맹은 고를 수만 있다.
+    inline constexpr std::uint32_t kSimVersion = 21;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
