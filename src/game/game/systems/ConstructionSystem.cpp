@@ -101,9 +101,6 @@ namespace rts::core::manager {
         model::Unit& worker,
         const int buildingTypeId,
         const model::Vector2D& position) {
-        worker.clearOrderQueue();
-        movement.cancelQueuedPath(worker);
-
         // Resolve the requested building type; reject ids outside the known range.
         if (buildingTypeId < 0) {
             return;
@@ -150,6 +147,9 @@ namespace rts::core::manager {
         resources.pay(data.cost());
         world.setPlayerResources(worker.getTeamId(), resources);
 
+        // Only now: a refused order must leave what the worker was doing alone.
+        worker.clearOrderQueue();
+        movement.cancelQueuedPath(worker);
         worker.buildAt(site.get());
     }
 }

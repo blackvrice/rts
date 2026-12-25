@@ -3428,3 +3428,22 @@ worldHash 구성은 그대로입니다.
 - `fix/remaining-bugs`(E · AB · AA · AC · G · Y · F, simVersion 17 ~ 20)와 합쳤습니다. 충돌은 문서와 버전 번호뿐이었습니다. 이것으로 2.2절의 버그는 모두 고쳤습니다.
 - 합친 뒤 다시 확인했습니다: CTest 7/7 (Debug, Release), `rts_sim_check` 5400틱 18가지, 골든 해시 세 값 그대로. AI 대전 세 맵은 승자와 시간이 합치기 전과
   같습니다. `RTS.exe`(Debug)에서 적 일꾼의 몸과 적 병영의 지붕을 눌러 고르면 정보만 나오고, 우클릭해도 움직이지 않습니다. 자기 일꾼은 움직입니다.
+
+## 2026-12-25 - 버그 AD, AE, AF 수정: 거절된 명령이 남긴 것들 (★ simVersion 22)
+
+`docs/14-GAME-COMPLETION-DESIGN.md` 2단계의 "거절 이유 표시"를 만들려고 명령이 거절되는 곳을 모두 살피다가 찾았습니다. 이유를 띄우기 전에
+규칙부터 맞아야 해서 따로 고쳤습니다.
+
+- **AD** (`ProductionSystem::train`): 짓고 있는 건물에 `T` 로 훈련을 예약할 수 있었습니다. 짓는 중인 병영에 세 번 누르면 대기열이 3이 되고 돈이
+  나갔습니다. 이제 완성되지 않은 건물은 거절합니다. 그 건물의 `produces` 에 없는 유닛도 거절합니다(화면에서는 보낼 수 없는 명령입니다).
+- **AE** (`ConstructionSystem::orderWorkerToBuild`): 거절할지 정하기 전에 일꾼의 예약 명령과 경로 요청을 지웠습니다. 걸어가던 일꾼에게 본진 위에
+  지으라고 하면 멈추거나 예약한 곳에 가지 않았습니다. 이제 건설을 받아들인 뒤에 지웁니다.
+- **AF** (`PlayerResourceState::hasSupplyFor`): 인구가 상한을 넘으면 인구가 0인 건물도 살 수 없었습니다. 본진 둘 중 하나를 잃은 플레이어가 본진을
+  다시 짓지 못했습니다. 인구가 드는 것만 상한을 따집니다.
+
+### 검증
+
+- 새 테스트 `testRefusedBuildLeavesTheWorkerAlone`, `testUnfinishedBuildingsDoNotTrain`, `testBuildingsNeedNoSupply`. 고치기 전 규칙에서는 셋 다 실패합니다.
+- CTest 7/7 (Debug, Release), `rts_sim_check` 5400틱 18가지 통과. 골든 해시 세 값은 그대로이고 `simVersion` 만 올렸습니다.
+- AI 는 이 명령들을 쓰지 않습니다. 세 맵의 AI 대전은 1800 · 5400 · 9000틱의 worldHash 가 고치기 전과 같습니다.
+- `RTS.exe`(Debug) 실행과 정상 종료(코드 0). 이 세 가지를 화면에서 따로 조작해 보지는 않았습니다.

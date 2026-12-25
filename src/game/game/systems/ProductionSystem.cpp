@@ -170,8 +170,15 @@ namespace rts::core::manager {
             ? defaultUnitFor(building.buildingType())
             : static_cast<::rts::UnitType>(unitTypeId);
 
-        // Tech gate: the selected building enforces "produced here"; this also checks
-        // the unit's own prerequisites (e.g. a future tech building).
+        if (!building.isComplete()) {
+            return;
+        }
+        const auto& produces = data::DataRegistry::global().building(building.buildingType()).produces;
+        if (std::find(produces.begin(), produces.end(), unitType) == produces.end()) {
+            return;
+        }
+
+        // The unit's own prerequisites (e.g. a future tech building).
         if (!tech::TechTreeValidator::canProduce(
                 queries::buildTechState(world, building.getTeamId()), unitType).ok) {
             return;

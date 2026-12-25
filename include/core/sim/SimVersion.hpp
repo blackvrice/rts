@@ -66,7 +66,9 @@ namespace rts::core::sim {
     //                    전에는 맵의 타일 크기에 따라 220 ~ 576px 였다.
     //   v20 (2026-12-25) 이동하는 유닛이 제자리에서 싸우는 유닛을 돌아간다. 전에는 밀고 가려다 막혔다.
     //   v21 (2026-12-25) 명령은 로컬 플레이어의 유닛과 건물에만 적용된다. 적과 동맹은 고를 수만 있다.
-    inline constexpr std::uint32_t kSimVersion = 21;
+    //   v22 (2026-12-25) 거절된 건설 명령은 일꾼이 하던 일을 지우지 않는다. 짓고 있는 건물에는 훈련을
+    //                    예약할 수 없다. 인구가 상한을 넘어도 인구가 들지 않는 건물은 지을 수 있다.
+    inline constexpr std::uint32_t kSimVersion = 22;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

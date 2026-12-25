@@ -217,6 +217,80 @@ namespace {
         expect(completed, "worker completes the barracks");
     }
 
+    // Design doc 14, bug AE: a build order that was refused still took the worker's other orders away.
+    void testRefusedBuildLeavesTheWorkerAlone() {
+        SimHarness sim(testMap("sim_economy.json"));
+        rts::core::ecs::EntityId workerId {};
+        rts::core::model::Vector2D hall {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+            hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->getPosition();
+        }
+        const rts::core::model::Vector2D goal { 700.0f, 800.0f };
+        sim.select(workerId);
+        sim.send(command::MoveCommand({ 520.0f, 680.0f }));
+        sim.send(command::MoveCommand(goal, true));
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), hall));
+        sim.tick(SimHarness::secondsToTicks(12.0f));
+        const auto lock = sim.world().acquireReadLock();
+        const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
+        expect(sim.buildings(TeamId::Player, BuildingType::Barracks).empty(), "no barracks on top of the town hall");
+        expect(worker->getPosition().distanceTo(goal) < 8.0f,
+               "a worker carries on when a build order is refused (" +
+               std::to_string(worker->getPosition().distanceTo(goal)) + "px from its goal)");
+    }
+
+    // Design doc 14, bug AD: the training hotkey worked on a building that was not finished.
+    void testUnfinishedBuildingsDoNotTrain() {
+        SimHarness sim(testMap("sim_economy.json"));
+        rts::core::ecs::EntityId workerId {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+        }
+        sim.select(workerId);
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 640.0f, 640.0f }));
+        rts::core::ecs::EntityId barracksId {};
+        int gold = 0;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            barracksId = sim.buildings(TeamId::Player, BuildingType::Barracks).front()->entityId();
+            gold = sim.economy(TeamId::Player).gold;
+        }
+        sim.select(barracksId);
+        sim.send(command::TrainUnitCommand(-1, -1));
+        const auto lock = sim.world().acquireReadLock();
+        expect(sim.buildings(TeamId::Player, BuildingType::Barracks).front()->trainQueueSize() == 0 &&
+               sim.economy(TeamId::Player).gold == gold,
+               "a building under construction takes no training orders, and no gold");
+    }
+
+    // Design doc 14, bug AF: with more units than the cap, nothing could be built, not even
+    // the town hall that raises the cap again.
+    void testBuildingsNeedNoSupply() {
+        SimHarness sim(testMap("sim_economy.json"));
+        rts::core::ecs::EntityId workerId {};
+        rts::core::ecs::EntityId hallId {};
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+            hallId = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
+            auto resources = sim.economy(TeamId::Player);
+            resources.foodUsed = 30;
+            resources.foodCapacity = 20;
+            sim.world().setPlayerResources(TeamId::Player, resources);
+        }
+        sim.select(hallId);
+        sim.send(command::TrainUnitCommand(-1, -1));
+        sim.select(workerId);
+        sim.send(command::BuildCommand(static_cast<int>(BuildingType::TownHall), { 640.0f, 640.0f }));
+        const auto lock = sim.world().acquireReadLock();
+        const auto halls = sim.buildings(TeamId::Player, BuildingType::TownHall);
+        expect(halls.size() == 2, "a player over the supply cap can build a town hall");
+        expect(halls.front()->trainQueueSize() == 0, "a player over the supply cap cannot train");
+    }
+
     // A mixed army attack-moves onto the enemy base: the lone enemy warrior dies
     // first, then destroying the town hall ends the match in victory.
     void testCombatToVictory() {
@@ -2480,6 +2554,9 @@ int main() {
     testGatherDeliversGold();
     testTrainWorker();
     testBuildBarracks();
+    testRefusedBuildLeavesTheWorkerAlone();
+    testUnfinishedBuildingsDoNotTrain();
+    testBuildingsNeedNoSupply();
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();

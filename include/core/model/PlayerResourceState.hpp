@@ -24,7 +24,13 @@ namespace rts::core::model {
         bool canAfford(const Cost& cost) const {
             return gold >= cost.gold &&
                    wood >= cost.wood &&
-                   foodUsed + cost.food <= foodCapacity;
+                   hasSupplyFor(cost);
+        }
+
+        // Losing a building can leave more units than the cap allows. What needs no
+        // supply is still allowed then, such as the building that raises the cap again.
+        bool hasSupplyFor(const Cost& cost) const {
+            return cost.food == 0 || foodUsed + cost.food <= foodCapacity;
         }
 
         void pay(const Cost& cost) {
