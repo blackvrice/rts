@@ -64,9 +64,9 @@ namespace rts::core::manager {
         // The straight walk runs into a building or a resource other than `target`.
         bool structureOnLine(const world::GameWorld& world, const model::Unit& unit,
                              const model::IGameElement& target, const FixedVec2& from, const FixedVec2& to) {
-            // What CollisionSystem keeps free around a structure, less a pixel: a unit that
-            // walks along a wall touches it.
-            const Fixed clearance = Fixed::fromFloat(unit.getCollisionRadius()) + Fixed::fromInt(15);
+            // What CollisionSystem keeps free around a structure, to the pixel. If this allowed
+            // more, a unit at a wall would lose every route again to a straight line it cannot walk.
+            const Fixed clearance = Fixed::fromFloat(unit.getCollisionRadius()) + Fixed::fromInt(16);
             for (const auto& element : world.getElements()) {
                 const auto* structure = dynamic_cast<const model::IGameElement*>(element.get());
                 if (!structure || structure == &target || structure->getAction() == model::ActionType::Dead ||
@@ -75,9 +75,9 @@ namespace rts::core::manager {
                 }
                 const FixedVec2 center = toFixed(structure->getPosition());
                 const FixedVec2 half = structure->bodyHalfExtents();
-                // One that stands closer than that, as at a corner, is free to walk away.
+                // One that stands closer than that, as at a corner, is free to walk along or away.
                 const Fixed gap = std::max((from.x - center.x).abs() - half.x, (from.y - center.y).abs() - half.y);
-                const Fixed room = std::min(clearance, gap - Fixed::fromInt(1));
+                const Fixed room = std::min(clearance, gap);
                 if (room > Fixed {} && boxOnLine(from, to, center, half + FixedVec2 { room, room })) {
                     return true;
                 }

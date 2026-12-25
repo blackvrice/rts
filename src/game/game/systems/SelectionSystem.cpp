@@ -1,7 +1,7 @@
 #include "game/game/systems/SelectionSystem.hpp"
 
 #include <algorithm>
-#include <limits>
+#include <optional>
 #include <vector>
 
 #include <core/model/IGameElement.hpp>
@@ -9,19 +9,27 @@
 #include <core/model/Unit.hpp>
 #include <core/world/GameWorld.hpp>
 
+#include "game/game/systems/GameplayQueries.hpp"
+
 namespace rts::core::manager {
     namespace {
         // A select area smaller than this counts as a click (point pick) rather
         // than a drag box.
         constexpr float kClickThreshold = 6.0f;
-        // Click/point picks snap to the nearest element within this world radius.
-        constexpr float kClickPickRadius = 30.0f;
 
-        float distanceSq(const model::Vector2D& a, const model::Vector2D& b) {
-            const float dx = a.x - b.x;
-            const float dy = a.y - b.y;
-            return dx * dx + dy * dy;
-        }
+        // The best hit of a click among the elements it was offered.
+        template <typename Element>
+        struct BestHit {
+            std::shared_ptr<Element> element;
+            std::optional<queries::ClickHit> hit;
+
+            void offer(const std::shared_ptr<Element>& candidate, const queries::ClickHit& candidateHit) {
+                if (!hit || candidateHit < *hit) {
+                    hit = candidateHit;
+                    element = candidate;
+                }
+            }
+        };
 
         bool isLiveUnit(const std::shared_ptr<model::IElement>& element) {
             return std::dynamic_pointer_cast<model::Unit>(element) != nullptr;
@@ -90,42 +98,36 @@ namespace rts::core::manager {
             area.width() < kClickThreshold && area.height() < kClickThreshold;
 
         if (isClick) {
-            // Point pick: nearest element under the cursor, preferring the
+            // Point pick: the element whose picture is under the cursor, preferring the
             // player's own units, then any unit, then a building/resource.
             const model::Vector2D point {
                 (area.left() + area.right()) * 0.5f,
                 (area.top() + area.bottom()) * 0.5f
             };
-            std::shared_ptr<model::IGameElement> bestPlayerUnit, bestUnit, bestOther;
-            float dPlayer = std::numeric_limits<float>::max();
-            float dUnit = dPlayer;
-            float dOther = dPlayer;
-            const float pickSq = kClickPickRadius * kClickPickRadius;
+            BestHit<model::IGameElement> playerUnit, anyUnit, other;
 
             for (const auto& element : world.getElements()) {
                 auto ge = std::dynamic_pointer_cast<model::IGameElement>(element);
                 if (!ge || ge->getAction() == model::ActionType::Dead) {
                     continue;
                 }
-                const float d = distanceSq(ge->getPosition(), point);
-                if (d > pickSq) {
+                const auto hit = queries::clickHit(*ge, point);
+                if (!hit.isOnPicture()) {
                     continue;
                 }
                 if (isLiveUnit(element)) {
-                    if (d < dUnit) { dUnit = d; bestUnit = ge; }
-                    if (ge->getTeamId() == world.localPlayerId() && d < dPlayer) {
-                        dPlayer = d;
-                        bestPlayerUnit = ge;
+                    anyUnit.offer(ge, hit);
+                    if (ge->getTeamId() == world.localPlayerId()) {
+                        playerUnit.offer(ge, hit);
                     }
-                } else if (d < dOther) {
-                    dOther = d;
-                    bestOther = ge;
+                } else {
+                    other.offer(ge, hit);
                 }
             }
 
-            auto target = bestPlayerUnit ? bestPlayerUnit
-                        : bestUnit ? bestUnit
-                        : bestOther;
+            auto target = playerUnit.element ? playerUnit.element
+                        : anyUnit.element ? anyUnit.element
+                        : other.element;
             applySelection({ target }, additive, /*toggle=*/true);
             return;
         }
@@ -158,28 +160,24 @@ namespace rts::core::manager {
     void SelectionSystem::selectSameType(const world::GameWorld& world,
                                          const model::Vector2D& point, const bool additive) {
         // Resolve the unit under the cursor (prefer the player's own).
-        std::shared_ptr<model::Unit> picked, pickedPlayer;
-        float dAny = std::numeric_limits<float>::max();
-        float dPlayer = dAny;
-        const float pickSq = kClickPickRadius * kClickPickRadius;
+        BestHit<model::Unit> any, player;
 
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!unit || unit->getAction() == model::ActionType::Dead) {
                 continue;
             }
-            const float d = distanceSq(unit->getPosition(), point);
-            if (d > pickSq) {
+            const auto hit = queries::clickHit(*unit, point);
+            if (!hit.isOnPicture()) {
                 continue;
             }
-            if (d < dAny) { dAny = d; picked = unit; }
-            if (unit->getTeamId() == world.localPlayerId() && d < dPlayer) {
-                dPlayer = d;
-                pickedPlayer = unit;
+            any.offer(unit, hit);
+            if (unit->getTeamId() == world.localPlayerId()) {
+                player.offer(unit, hit);
             }
         }
 
-        const auto anchor = pickedPlayer ? pickedPlayer : picked;
+        const auto anchor = player.element ? player.element : any.element;
         if (!anchor) {
             // Nothing to match: behave like a normal click.
             const model::Rect clickArea{ point, point };
@@ -213,5 +211,15 @@ namespace rts::core::manager {
 
     const SelectionSystem::SelectedList& SelectionSystem::selected() const noexcept {
         return m_selectedElements;
+    }
+
+    SelectionSystem::SelectedList SelectionSystem::ownedBy(const int playerId) const {
+        SelectedList own;
+        for (const auto& weak : m_selectedElements) {
+            if (const auto element = weak.lock(); element && element->getTeamId() == playerId) {
+                own.push_back(weak);
+            }
+        }
+        return own;
     }
 }

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -57,6 +58,40 @@ namespace {
         std::filesystem::remove_all(dir, ec);
         std::filesystem::create_directories(dir, ec);
         return dir.string();
+    }
+
+    // Game data with one file changed on top, for as long as this lives. Entries may be partial.
+    class ChangedData {
+    public:
+        ChangedData(const char* file, const char* content) : m_dir(tempSaveDir("data")) {
+            std::ofstream(std::filesystem::path(m_dir) / file) << content;
+            registry().loadFromDirectory(m_dir);
+        }
+        ~ChangedData() {
+            expect(registry().loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
+            std::error_code ec;
+            std::filesystem::remove_all(m_dir, ec);
+        }
+        ChangedData(const ChangedData&) = delete;
+        ChangedData& operator=(const ChangedData&) = delete;
+
+    private:
+        static rts::core::data::DataRegistry& registry() { return rts::core::data::DataRegistry::global(); }
+        std::string m_dir;
+    };
+
+    // Design doc 14, bug E: buildings ignored the hit points and the name in buildings.json.
+    void testBuildingsUseTheirData() {
+        const ChangedData changed(
+            "buildings.json",
+            R"({ "buildings": [ { "id": "barracks", "displayName": "War Camp", "maxHp": 950 } ] })");
+        SimHarness sim(testMap("sim_rally.json"));
+        const auto lock = sim.world().acquireReadLock();
+        const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks).front();
+        expect(barracks->getMaxHp() == 950.0f && barracks->getHp() == 950.0f,
+               "a building has the hit points its data says (" +
+               std::to_string(barracks->getMaxHp()) + ")");
+        expect(barracks->displayName() == "War Camp", "a building has the name its data says");
     }
 
     // A worker ordered onto gold completes trips and the gold lands in the
@@ -323,6 +358,50 @@ namespace {
         expect(isRally(*hall, gold), "a building selected with units rallies too");
         expect(worker->getAction() == rts::core::model::ActionType::Gather,
                "and the worker selected with it gathers");
+    }
+
+    // Design doc 14, bug AB: a click counted only within 30px of an element's position, which is
+    // where a unit has its feet and a building its door. Heads, roofs and walls did not react.
+    void testClicksCountOnThePicture() {
+        using rts::core::model::Vector2D;
+        SimHarness sim(testMap("sim_hit_in_melee.json"));
+        const auto isSelected = [](const rts::core::model::IGameElement& element) {
+            return element.state().selected;
+        };
+        std::shared_ptr<rts::core::model::Unit> warrior, foe;
+        std::shared_ptr<rts::core::model::Building> hall, enemyHall;
+        {
+            const auto lock = sim.world().acquireReadLock();
+            warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).front();
+            foe = sim.units(TeamId::Enemy, rts::UnitType::Warrior).front();
+            hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front();
+            enemyHall = sim.buildings(TeamId::Enemy, BuildingType::TownHall).front();
+        }
+        const auto clickAt = [&sim](const Vector2D& from, const float dx, const float dy) {
+            const Vector2D point { from.x + dx, from.y + dy };
+            sim.send(command::SelectCommand(point, point));
+        };
+        for (const auto& [dx, dy] : { std::pair { 0.0f, 0.0f }, { 55.0f, 0.0f }, { -55.0f, -40.0f },
+                                      { 0.0f, -80.0f }, { 0.0f, 35.0f } }) {
+            clickAt(hall->getPosition(), dx, dy);
+            expect(isSelected(*hall), "a click on the town hall selects it (" +
+                   std::to_string(dx) + ", " + std::to_string(dy) + ")");
+        }
+        clickAt(hall->getPosition(), 80.0f, 0.0f);
+        expect(!isSelected(*hall), "a click beside the town hall does not select it");
+        clickAt(warrior->getPosition(), 0.0f, -80.0f);
+        expect(isSelected(*warrior), "a click on a warrior's head selects it");
+
+        // The nearer picture wins, whichever position is nearer: this is the foe's shoulder.
+        const auto feet = foe->getPosition();
+        sim.send(command::AttackCommand(Vector2D { feet.x - 5.0f, feet.y - 55.0f }));
+        expect(warrior->getAction() == rts::core::model::ActionType::Attack,
+               "a right-click on an enemy's shoulder attacks it");
+        const auto roof = enemyHall->getPosition();
+        sim.send(command::StopCommand(-1));
+        sim.send(command::AttackCommand(Vector2D { roof.x, roof.y - 80.0f }));
+        expect(warrior->getAction() == rts::core::model::ActionType::Attack,
+               "a right-click on an enemy's roof attacks the building");
     }
 
     // On maps with 32px or larger tiles the first free tile beside a building lies
@@ -1092,9 +1171,27 @@ namespace {
         }
     }
 
-    // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which would
-    // not notice it on its own. Everyone else is gone.
+    // Design doc 14, bug AC: the straight way counted as clear although the wall kept the unit
+    // from walking it, so the unit gave up every route around the corner and stood still.
+    void testUnitAtAWallReachesItsTarget() {
+        SimHarness sim(testMap("sim_wall_corner.json"));
+        std::shared_ptr<rts::core::model::Unit> warrior, foe;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).front();
+            foe = sim.units(TeamId::Enemy, rts::UnitType::Worker).front();
+            warrior->attack(foe.get());
+        }
+        expect(sim.tickUntil([&] { return foe->getHp() < foe->getMaxHp(); }, SimHarness::secondsToTicks(3.0f)),
+               "a unit at a wall hits the enemy around the corner (stands " +
+               std::to_string(warrior->distanceToBody(*foe).toFloat()) + " px away)");
+    }
+
+    // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which is too
+    // short-sighted to notice it on its own. Everyone else is gone.
     struct ShotFromAfar {
+        ChangedData shortSighted {
+            "units.json", R"({ "units": [ { "id": "warrior", "acquisitionRange": 220 } ] })" };
         SimHarness sim;
         std::shared_ptr<rts::core::model::Unit> warrior;
         std::shared_ptr<rts::core::model::Unit> archer;
@@ -1134,6 +1231,43 @@ namespace {
             return std::hypot(at.x - point.x, at.y - point.y);
         }
     };
+
+    // Design doc 14, bug G: how far away a unit noticed an enemy depended on the tile size of the
+    // map, 220 px on 16 px tiles and 512 px on 64 px tiles. The data says 320 px.
+    void testUnitsNoticeEnemiesAtTheSameDistance() {
+        const auto dir = tempSaveDir("notice");
+        const auto notices = [&dir](const int tileSize, const int distance, const bool attackMoves) {
+            const auto path = (std::filesystem::path(dir) / "map.json").string();
+            const auto size = std::to_string(2048 / tileSize);
+            std::ofstream(path) << R"({ "width": )" << size << R"(, "height": )" << size << R"(, "tileSize": )"
+                                << tileSize << R"(, "resources": [], "buildings": [
+                { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
+                { "type": "town_hall", "team": "enemy", "x": 1792, "y": 1792 } ], "units": [
+                { "type": "warrior", "team": "player", "x": 600, "y": 1000 },
+                { "type": "worker", "team": "enemy", "x": )" << 600 + distance << R"(, "y": 1000 } ] })";
+            SimHarness sim(path);
+            std::shared_ptr<rts::core::model::Unit> warrior;
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).front();
+                if (attackMoves) {
+                    warrior->attackMove({ 600.0f, 1300.0f });
+                }
+            }
+            sim.tick(1);
+            return warrior->getAction() == rts::core::model::ActionType::Attack;
+        };
+        for (const int tileSize : { 16, 32, 64 }) {
+            for (const bool attackMoves : { false, true }) {
+                const std::string name = std::string(attackMoves ? "a unit on attack-move" : "an idle unit") +
+                    " on " + std::to_string(tileSize) + " px tiles";
+                expect(notices(tileSize, 310, attackMoves), name + " notices an enemy 310 px away");
+                expect(!notices(tileSize, 330, attackMoves), name + " ignores an enemy 330 px away");
+            }
+        }
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
 
     const rts::core::model::Vector2D kShotInTheOpen { 400.0f, 1000.0f };
 
@@ -1225,11 +1359,11 @@ namespace {
     // The player's unit of `sim_hit_in_melee.json` in the given row, and the enemy warrior next
     // to it.
     struct HitInMelee {
-        SimHarness sim { testMap("sim_hit_in_melee.json") };
+        SimHarness sim;
         std::shared_ptr<rts::core::model::Unit> victim;
         std::shared_ptr<rts::core::model::Unit> foe;
 
-        explicit HitInMelee(const float row) {
+        explicit HitInMelee(const float row, const char* map = "sim_hit_in_melee.json") : sim(testMap(map)) {
             const auto lock = sim.world().acquireReadLock();
             for (const auto& unit : sim.all<rts::core::model::Unit>()) {
                 if (unit->getPosition().y != row) continue;
@@ -1288,10 +1422,27 @@ namespace {
         }
     }
 
+    // Design doc 14, bug Y: units that fight in place were no obstacle for a path, so the way led
+    // right into them.
+    void testUnitsWalkAroundEnemiesThatFight() {
+        const rts::core::model::Vector2D beyond { 1400.0f, kWarriorRow };
+        HitInMelee scene(kWarriorRow);
+        scene.foe->attack(scene.victim.get());
+        scene.sim.select(scene.victim->entityId());
+        scene.sim.send(command::MoveCommand(beyond));
+        bool fought = false;
+        const bool arrived = scene.sim.tickUntil([&] {
+            fought = fought || scene.victim->getAction() == rts::core::model::ActionType::Attack;
+            return scene.victim->getPosition().x > beyond.x - 20.0f;
+        }, SimHarness::secondsToTicks(6.0f));
+        expect(arrived && !fought, "a unit walks around the enemy that hits it (at x " +
+               std::to_string(scene.victim->getPosition().x) + ")");
+    }
+
     // Told to walk right through its enemy, a unit pushed against it until it was dead.
     void testPinnedUnitFightsAndMovesOn() {
         const rts::core::model::Vector2D beyond { 1400.0f, kWarriorRow };
-        HitInMelee scene(kWarriorRow);
+        HitInMelee scene(kWarriorRow, "sim_pinned.json");
         scene.foe->takeDamage(100.0f, nullptr);  // weak enough to lose
         scene.foe->attack(scene.victim.get());
         scene.sim.select(scene.victim->entityId());
@@ -1324,6 +1475,16 @@ namespace {
         patrolling.victim->patrol(patrolling.victim->getPosition(), goal);
         expect(strikesBack(patrolling) && patrolling.victim->isPatrolActive(),
                "a patrolling unit strikes back and stays on patrol");
+    }
+
+    // Design doc 14, bug F: stopping cancels orders. It does not keep a unit out of a fight.
+    void testStoppedUnitsStillFight() {
+        HitInMelee scene(kWarriorRow);
+        scene.sim.select(scene.victim->entityId());
+        scene.sim.send(command::MoveCommand(rts::core::model::Vector2D { 400.0f, kWarriorRow }));
+        scene.sim.send(command::StopCommand(-1));
+        scene.sim.tick(2);
+        expect(scene.victim->attackTarget() == scene.foe.get(), "a stopped unit fights the enemy next to it");
     }
 
     // Holding a position is an order to stay, even with a friend behind.
@@ -1923,6 +2084,33 @@ namespace {
         std::filesystem::remove_all(saveDir, ec);
     }
 
+    // Design doc 14, bug AA: picking one unit by its portrait was not recorded, so the playback
+    // gave the next order to everyone who had been selected before.
+    void testReplayKeepsPortraitSelection() {
+        const auto saveDir = tempSaveDir("replay_portrait");
+        SimHarness sim(combatConfig(saveDir));
+        sim.send(command::ToggleRecordCommand());  // restarts the match and records
+        sim.send(command::SelectCommand({ 960.0f, 960.0f }, { 1120.0f, 1120.0f }));
+        rts::core::ecs::EntityId one {};
+        {
+            const auto lock = sim.world().acquireReadLock();
+            one = sim.units(TeamId::Player, rts::UnitType::Warrior).front()->entityId();
+        }
+        sim.select(one);
+        sim.send(command::MoveCommand({ 700.0f, 700.0f }));
+        const int ticks = SimHarness::secondsToTicks(5.0f);
+        sim.tick(ticks);
+        const auto recorded = sim.worldHash();
+        sim.send(command::ToggleRecordCommand());  // stop + save
+
+        sim.send(command::PlayReplayCommand());
+        sim.tick(ticks);
+        expect(sim.worldHash() == recorded, "a replay knows which unit was picked by its portrait");
+
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Save 10s into the fight (a dead unit lingers, arrows in flight), load,
     // and continue: the match must play out exactly like an uninterrupted run.
     void testSaveLoadContinuation() {
@@ -2101,6 +2289,138 @@ namespace {
                "the local alliance wins once every enemy is eliminated");
     }
 
+    // sim_alliances.json with player 2 as an ally (alliance 1) or an enemy of player 1. Player
+    // 2's worker is on its way and its Town Hall trains, so an order to stop or cancel would show.
+    struct NeighborBase {
+        explicit NeighborBase(const int allianceOfPlayer2) : sim(rules(allianceOfPlayer2)) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                auto& world = sim.world();
+                ownWorker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                ownWorker->setPosition({ 700.0f, 300.0f });
+                ownWorker->setTeamId(1);
+                world.addElement(ownWorker);
+                world.addElement(std::make_shared<ResourceNode>(kGold, ResourceNode::ResourceType::Gold, 500));
+                for (const int player : { 1, 2 }) {
+                    auto economy = world.playerResources(player);
+                    economy.gold = 1000;
+                    economy.wood = 1000;
+                    world.setPlayerResources(player, economy);
+                }
+                ownHall = sim.buildings(1, BuildingType::TownHall).front();
+                hall = sim.buildings(2, BuildingType::TownHall).front();
+                hall->trainUnit(rts::UnitType::Worker);
+                worker = sim.units(2, rts::UnitType::Worker).front();
+                worker->moveTo({ 1500.0f, 1500.0f });
+            }
+            sim.tick();
+        }
+
+        static rts::core::app::MatchConfig rules(const int allianceOfPlayer2) {
+            using rts::core::model::PlayerController;
+            rts::core::app::MatchConfig config;
+            config.mapPath = testMap("sim_alliances.json");
+            config.recordReplay = false;
+            config.players = {
+                slot(1, 1, PlayerController::Human), slot(2, allianceOfPlayer2, PlayerController::Human),
+                slot(3, 3, PlayerController::Human), slot(4, 3, PlayerController::Human)
+            };
+            return config;
+        }
+
+        // Player 2's element first, then the player's own with Shift.
+        void selectBoth(const rts::core::model::IGameElement& theirs,
+                        const rts::core::model::IGameElement& own) {
+            sim.select(theirs.entityId());
+            const auto at = own.getPosition();
+            sim.send(command::SelectCommand(at, at, true));
+            expect(theirs.state().selected && own.state().selected, "Shift adds to a selected enemy");
+        }
+
+        static inline const rts::core::model::Vector2D kGold { 1300.0f, 600.0f };
+
+        SimHarness sim;
+        std::shared_ptr<rts::core::model::Unit> worker, ownWorker;
+        std::shared_ptr<rts::core::model::Building> hall, ownHall;
+    };
+
+    // Design doc 14, bug Z: anything that can be selected took orders, so the player could
+    // walk enemy units away and train units from enemy buildings with the enemy's gold.
+    void testOnlyTheOwnerGivesOrders() {
+        const rts::core::model::Vector2D spot { 1200.0f, 800.0f };
+        const rts::core::model::Vector2D playersHall { 200.0f, 200.0f };
+        const int barracks = static_cast<int>(BuildingType::Barracks);
+        const int workerType = static_cast<int>(rts::UnitType::Worker);
+
+        for (const int alliance : { 1, 2 }) {
+            const auto hashAfter = [&](const std::function<void(NeighborBase&)>& input) {
+                NeighborBase base(alliance);
+                input(base);
+                base.sim.tick(SimHarness::secondsToTicks(1.0f));
+                return base.sim.worldHash();
+            };
+            const auto untouched = hashAfter([](NeighborBase&) {});
+            const auto expectIgnored = [&](const std::string& order, const bool byHall,
+                                           const command::LogicCommand& cmd) {
+                const auto hash = hashAfter([&](NeighborBase& base) {
+                    const rts::core::model::IGameElement& target =
+                        byHall ? static_cast<const rts::core::model::IGameElement&>(*base.hall) : *base.worker;
+                    base.sim.select(target.entityId());
+                    expect(target.state().selected, "anyone's units and buildings can be selected to look at");
+                    base.sim.send(cmd);
+                });
+                expect(hash == untouched, std::string(alliance == 1 ? "an ally" : "an enemy") +
+                       (byHall ? "'s Town Hall" : "'s worker") + " takes no order from the player: " + order);
+            };
+
+            expectIgnored("move", false, command::MoveCommand(spot));
+            expectIgnored("queued move", false, command::MoveCommand(spot, true));
+            expectIgnored("right-click on the ground", false, command::AttackCommand(spot));
+            expectIgnored("right-click on a building", false, command::AttackCommand(playersHall));
+            expectIgnored("queued right-click", false, command::AttackCommand(playersHall, true));
+            expectIgnored("attack-move", false, command::AttackMoveCommand(-1, spot));
+            expectIgnored("patrol", false, command::PatrolCommand(-1, {}, spot));
+            expectIgnored("gather", false, command::GatherCommand(NeighborBase::kGold));
+            expectIgnored("stop", false, command::StopCommand(-1));
+            expectIgnored("hold", false, command::HoldPositionCommand(-1));
+            expectIgnored("build", false, command::BuildCommand(barracks, spot));
+            expectIgnored("train", true, command::TrainUnitCommand(-1, workerType));
+            expectIgnored("cancel", true, command::CancelProductionCommand(-1));
+            expectIgnored("rally", true, command::MoveCommand(spot));
+            expectIgnored("right-click rally", true, command::AttackCommand(spot));
+        }
+    }
+
+    // Selected along with an enemy, the player's own follow as if the enemy were not there.
+    void testMixedSelectionOrdersTheOwnPart() {
+        using rts::core::model::ActionType;
+        {
+            // An enemy selected first used to decide who the foes are, so its own hall was a friend.
+            NeighborBase base(2);
+            base.selectBoth(*base.worker, *base.ownWorker);
+            base.sim.send(command::AttackCommand(base.hall->getPosition(), false, base.hall->entityId()));
+            expect(base.ownWorker->getAction() == ActionType::Attack, "the player's unit attacks the enemy hall");
+            expect(base.worker->getAction() == ActionType::Move, "the enemy unit goes on with what it was doing");
+        }
+        {
+            NeighborBase base(2);
+            base.selectBoth(*base.worker, *base.ownWorker);
+            base.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 700.0f, 600.0f }));
+            const auto lock = base.sim.world().acquireReadLock();
+            expect(base.sim.buildings(1, BuildingType::Barracks).size() == 1 &&
+                   base.sim.buildings(2, BuildingType::Barracks).empty(), "the player's worker builds");
+        }
+        {
+            NeighborBase base(2);
+            base.selectBoth(*base.hall, *base.ownHall);
+            base.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            const auto lock = base.sim.world().acquireReadLock();
+            expect(base.ownHall->trainQueueSize() == 1 && base.hall->trainQueueSize() == 1,
+                   "the player's Town Hall trains");
+            expect(base.sim.economy(1).gold < 1000 && base.sim.economy(2).gold == 1000, "and the player pays");
+        }
+    }
+
     // 4 AI players, saved mid-match (AI build orders and timers, queued paths,
     // training queues), loaded, and continued: must match the uninterrupted
     // match at every sample.
@@ -2156,12 +2476,14 @@ int main() {
         return 1;
     }
 
+    testBuildingsUseTheirData();
     testGatherDeliversGold();
     testTrainWorker();
     testBuildBarracks();
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();
+    testClicksCountOnThePicture();
     testTrainedUnitLeavesBuilding();
     testCrowdedMoveOrdersFinish();
     testChaseReachesWeaponRange();
@@ -2184,12 +2506,16 @@ int main() {
     testIdleUnitsMakeWayForAFriend();
     testUnitsOnHoldStandTheirGround();
     testUnitsOnHoldAttackLikeOnOrder();
+    testUnitAtAWallReachesItsTarget();
+    testUnitsNoticeEnemiesAtTheSameDistance();
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();
     testUnitsCarryOnWhenHitInMelee();
+    testUnitsWalkAroundEnemiesThatFight();
     testPinnedUnitFightsAndMovesOn();
     testUnitsStrikeBackWhenFreeToFight();
+    testStoppedUnitsStillFight();
     testGroupsPassEachOtherOnABridge();
     testUnitsMeetingAtTheirGoalStop();
     testSaveLoadKeepsUnitsMakingWay();
@@ -2211,8 +2537,11 @@ int main() {
     testDeterministicReplayOfScenario();
     testSaveLoadRestoresWorldHash();
     testReplayPlaybackMatchesRecording();
+    testReplayKeepsPortraitSelection();
     testFourPlayerFreeForAll();
     testAlliances();
+    testOnlyTheOwnerGivesOrders();
+    testMixedSelectionOrdersTheOwnPart();
     testSaveLoadContinuation();
     testFreeForAllSaveLoadContinuation();
 

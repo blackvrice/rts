@@ -16,22 +16,21 @@
 
 namespace rts::core::manager {
     namespace {
-        constexpr float kAttackMoveAcquireRadius = 220.0f;
         // Upper bound on the distance from a target's center to its body's edge
         // (largest building footprint half-diagonal). Queries go by center, so they
         // are widened by this much before the per-target range check.
         constexpr float kMaxTargetBodyRadius = 200.0f;
 
-        // Closest attackable enemy whose body starts within `radius`. A building is
+        // Closest attackable enemy whose body starts within the unit's acquisition range. A building is
         // noticed by its edge: measured to the center, a unit stopped by the walls of
         // a large one never got close enough to see it. Candidates are still ranked
         // by center, so a unit in front of a building stays the closer target.
         //
         // An enemy behind water, a wall or a building comes after every enemy the unit can walk
         // straight up to, and only counts when the way around is short.
-        std::shared_ptr<model::IGameElement> findClosestTargetWithin(
-            const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision,
-            const float radius) {
+        std::shared_ptr<model::IGameElement> findClosestNoticed(
+            const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
+            const float radius = unit.getAcquisitionRange();
             std::shared_ptr<model::IGameElement> bestTarget;
             std::shared_ptr<model::IGameElement> bestObstructed;
             float bestDistanceSq = std::numeric_limits<float>::max();
@@ -113,8 +112,7 @@ namespace rts::core::manager {
 
     std::shared_ptr<model::IGameElement> CombatSystem::findClosestAcquireTarget(
         const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
-        auto target = findClosestTargetWithin(
-            world, unit, collision, std::max(kAttackMoveAcquireRadius, unit.getAttackRange()));
+        auto target = findClosestNoticed(world, unit, collision);
         return target ? target : findShooter(world, unit, collision);
     }
 
@@ -233,17 +231,6 @@ namespace rts::core::manager {
         }
     }
 
-    std::shared_ptr<model::IGameElement> CombatSystem::findClosestIdleTarget(
-        const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
-        // An idle unit watches its full sight radius for enemies to engage, with
-        // the shared acquire radius and its own weapon range as lower bounds so a
-        // long-range or wide-sighted unit still reaches what it can perceive.
-        const float sightWorld = unit.getSightRange() * world.gridTransform().tileSize;
-        return findClosestTargetWithin(
-            world, unit, collision,
-            std::max({ kAttackMoveAcquireRadius, unit.getAttackRange(), sightWorld }));
-    }
-
     void CombatSystem::handleIdleAutoAcquire(
         world::GameWorld& world, const CollisionSystem& collision, const bool enemyAiPassive) {
         for (const auto& element : world.getElements()) {
@@ -266,10 +253,8 @@ namespace rts::core::manager {
             // Passive mode (MatchConfig debug switch): AI players never engage on
             // their own, but their units fight back, as they do when hit in melee.
             const bool startsFights = !enemyAiPassive || !world.isAiControlled(unit->getTeamId());
-            auto target = startsFights ? findClosestIdleTarget(world, *unit, collision) : nullptr;
-            if (!target) {
-                target = findShooter(world, *unit, collision);
-            }
+            const auto target = startsFights ? findClosestAcquireTarget(world, *unit, collision)
+                                             : findShooter(world, *unit, collision);
             if (target) {
                 unit->attack(target.get());
             }

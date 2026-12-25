@@ -327,7 +327,7 @@ namespace rts::platform::interforyta {
             canvas.frame(box.min, box.max, hovered ? kWhite : (locked ? kTextDim : kPanelEdge), hovered ? 2.0f : 1.0f);
         };
 
-        if (selection.producesUnits) {
+        if (selection.producesUnits && selection.takesOrders) {
             const float producesY = info.y + 84.0f;
             canvas.hudText({listX, producesY - 17.0f}, kTextDim, "Produces");
             const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
@@ -342,16 +342,15 @@ namespace rts::platform::interforyta {
                     m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(option.unitTypeId));
                 }
             }
-
-            if (!selection.trainQueue.empty()) {
-                const float queueY = info.y + 144.0f;
-                canvas.hudText({listX, queueY - 17.0f}, kTextDim,
-                               "Queue " + std::to_string(selection.trainQueue.size()) + "/" + std::to_string(kMaxCells));
-                const int queued = std::min(static_cast<int>(selection.trainQueue.size()), kMaxCells);
-                for (int i = 0; i < queued; ++i) {
-                    const auto& item = selection.trainQueue[static_cast<std::size_t>(i)];
-                    drawCell(cellAt(i, queueY), item.iconKey, false, false, i == 0 ? item.progress01 : 0.0f);
-                }
+        }
+        if (!selection.trainQueue.empty()) {
+            const float queueY = info.y + 144.0f;
+            canvas.hudText({listX, queueY - 17.0f}, kTextDim,
+                           "Queue " + std::to_string(selection.trainQueue.size()) + "/" + std::to_string(kMaxCells));
+            const int queued = std::min(static_cast<int>(selection.trainQueue.size()), kMaxCells);
+            for (int i = 0; i < queued; ++i) {
+                const auto& item = selection.trainQueue[static_cast<std::size_t>(i)];
+                drawCell(cellAt(i, queueY), item.iconKey, false, false, i == 0 ? item.progress01 : 0.0f);
             }
         }
 
@@ -375,6 +374,9 @@ namespace rts::platform::interforyta {
         const CommandButton attackMove{"A-Move", "command.attack_move", "A", Kind::Action, Action::AttackMove};
 
         std::vector<CommandButton> commands;
+        if (!selection.takesOrders) {
+            return commands;
+        }
         switch (selection.kind) {
             case HudSelectionKind::Building:
                 // One button per trainable unit, locked while the building is not ready
@@ -414,8 +416,8 @@ namespace rts::platform::interforyta {
 
     void HudOverlay::drawCommandCard(UiCanvas& canvas, const Box& panel,
                                      const core::render::UpdateHudSelection& selection) {
-        // The build submenu only applies to a worker selection.
-        if (selection.kind != HudSelectionKind::Worker) {
+        // The build submenu only applies to a selection with a worker of the player's.
+        if (selection.kind != HudSelectionKind::Worker || !selection.takesOrders) {
             m_buildMenuOpen = false;
         }
 

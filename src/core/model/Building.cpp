@@ -5,19 +5,8 @@
 
 namespace rts::core::model {
 
-    static float maxHpFor(BuildingType t) {
-        return t == BuildingType::TownHall ? 1500.f : 800.f;
-    }
-
-    static float trainTimeFor(BuildingType t) {
-        // TownHall trains Workers (slower), Barracks trains combat units
-        return t == BuildingType::TownHall ? 12.f : 8.f;
-    }
-
-    // Training duration for the unit currently at the front of the queue, taken
-    // from its static data; falls back to the building's default when idle.
     float Building::currentTrainTime() const {
-        if (m_trainQueue.empty()) return m_trainTime;
+        if (m_trainQueue.empty()) return 0.f;
         return ::rts::core::data::DataRegistry::global()
             .unit(m_trainQueue.front()).buildTimeSeconds;
     }
@@ -25,10 +14,9 @@ namespace rts::core::model {
     Building::Building(BuildingType type, Vector2D pos, int teamId)
         : m_type(type)
         , m_position(pos)
-        , m_maxHp(maxHpFor(type))
+        , m_maxHp(::rts::core::data::DataRegistry::global().building(type).maxHp)
         , m_hp(m_maxHp)
-        , m_teamId(teamId)
-        , m_trainTime(trainTimeFor(type)) {}
+        , m_teamId(teamId) {}
 
     ActionType Building::getAction() const {
         if (m_hp <= 0.f) return ActionType::Dead;
@@ -37,11 +25,7 @@ namespace rts::core::model {
     }
 
     std::string Building::displayName() const {
-        switch (m_type) {
-            case BuildingType::TownHall: return "Town Hall";
-            case BuildingType::Barracks: return "Barracks";
-        }
-        return "Building";
+        return ::rts::core::data::DataRegistry::global().building(m_type).displayName;
     }
 
     bool Building::isDropOff() const noexcept {

@@ -1,4 +1,4 @@
-﻿//
+//
 // Created by black on 25. 12. 25..
 //
 
@@ -64,6 +64,10 @@ namespace rts::core::manager {
 
     private:
         void registerCommandHandlers();
+        // Registers an order. The handler runs under the write lock while the match is on, with
+        // the selected elements of the local player only; without any the order is dropped.
+        template <typename Command, typename Handler>
+        void onOrder(Handler handler);
         bool inputLocked() const;
 
         // Match lifecycle

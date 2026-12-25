@@ -350,6 +350,7 @@ namespace rts::core::data {
                 d.moveSpeed     = e.value("moveSpeed", d.moveSpeed);
                 d.armor         = e.value("armor", d.armor);
                 d.sightRange    = e.value("sightRange", d.sightRange);
+                d.acquisitionRange = e.value("acquisitionRange", d.acquisitionRange);
                 d.collisionRadius = e.value("collisionRadius", d.collisionRadius);
                 d.buildTimeSeconds= e.value("buildTimeSeconds", d.buildTimeSeconds);
                 d.weaponType    = weaponTypeFromString(e.value("weaponType", std::string{}), d.weaponType);
@@ -382,6 +383,7 @@ namespace rts::core::data {
                 d.foodCost      = e.value("foodCost", d.foodCost);
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
                 if (!requirePositive("sightRange", id, d.sightRange)) { allOk = false; continue; }
+                if (!requirePositive("acquisitionRange", id, d.acquisitionRange)) { allOk = false; continue; }
                 if (!requirePositive("collisionRadius", id, d.collisionRadius)) { allOk = false; continue; }
                 m_units[tid.index()] = d;
                 ++unitCount;

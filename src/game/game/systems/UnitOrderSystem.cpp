@@ -39,13 +39,7 @@ namespace rts::core::manager {
             return;
         }
 
-        int attackerTeam = model::TeamId::Neutral;
-        for (const auto& weak : selected) {
-            if (auto unit = weak.lock(); unit && unit->getAction() != model::ActionType::Dead) {
-                attackerTeam = unit->getTeamId();
-                break;
-            }
-        }
+        const int attackerTeam = world.localPlayerId();
 
         // Prefer the EntityId the UI captured under the cursor, but only when it
         // resolves to a live resource or opposing unit near the click — otherwise
@@ -55,8 +49,7 @@ namespace rts::core::manager {
             if (auto byId = world.resolve(cmd.targetEntityId())) {
                 const bool validKind = std::dynamic_pointer_cast<model::ResourceNode>(byId) ||
                                        world.areEnemies(attackerTeam, byId->getTeamId());
-                const bool nearClick =
-                    queries::distanceSq(byId->getPosition(), cmd.target()) <= queries::kCommandPickRadiusSq;
+                const bool nearClick = queries::clickHit(*byId, cmd.target()).isCommandTarget();
                 if (validKind && nearClick) {
                     target = std::move(byId);
                 }
@@ -208,11 +201,8 @@ namespace rts::core::manager {
                 unitsSelected |= std::dynamic_pointer_cast<model::Unit>(element) != nullptr;
                 continue;
             }
-            // Enemy buildings can be selected too, to look at them.
-            if (building->getTeamId() == world.localPlayerId()) {
-                building->setRallyPoint(point);
-                rallied = true;
-            }
+            building->setRallyPoint(point);
+            rallied = true;
         }
         if (rallied) {
             world::emitEffect(world, world::EffectType::ConstructionDust, point, 34.0f, 0.35f);

@@ -268,6 +268,21 @@ namespace {
         return "Unknown";
     }
 
+    // Idle, on hold, or hitting something without having to walk up to it.
+    bool standsStill(const Unit& unit) {
+        switch (unit.getAction()) {
+            case rts::core::model::ActionType::Idle:
+            case rts::core::model::ActionType::Hold:
+                return true;
+            case rts::core::model::ActionType::Attack: {
+                const auto* target = unit.attackTarget();
+                return target && unit.isInWeaponRange(*target);
+            }
+            default:
+                return false;
+        }
+    }
+
     // The units that stand around, except for those `isLeaving` accepts.
     template <typename IsLeaving>
     std::vector<rts::core::manager::UnitBody> standingUnits(
@@ -275,9 +290,7 @@ namespace {
         std::vector<rts::core::manager::UnitBody> bodies;
         for (const auto& element : world.getElements()) {
             const auto unit = std::dynamic_pointer_cast<Unit>(element);
-            if (unit && (unit->getAction() == rts::core::model::ActionType::Idle ||
-                         unit->getAction() == rts::core::model::ActionType::Hold) &&
-                !isLeaving(*unit)) {
+            if (unit && standsStill(*unit) && !isLeaving(*unit)) {
                 bodies.push_back({ walk::toFixed(unit->getPosition()),
                                    rts::core::sim::Fixed::fromFloat(unit->getCollisionRadius()) });
             }

@@ -36,6 +36,8 @@ namespace rts::core::manager {
         void replaceSelected(SelectedList selected);
 
         const SelectedList& selected() const noexcept;
+        // The part of the selection that belongs to playerId, in selection order.
+        SelectedList ownedBy(int playerId) const;
 
     private:
         // Adds the chosen elements (capped). With additive, skips duplicates;

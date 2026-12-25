@@ -26,7 +26,8 @@ namespace rts::core::manager {
 
     // Player orders for the selected units (move, smart right-click, attack-move,
     // patrol, gather, stop, hold) and Shift-queued order chains. Callers hold the
-    // world write lock and have already rejected input (replay / match over).
+    // world write lock, have already rejected input (replay / match over) and pass
+    // only what the local player owns as `selected`.
     class UnitOrderSystem {
     public:
         UnitOrderSystem(MovementSystem& movement, EconomySystem& economy)
@@ -52,7 +53,7 @@ namespace rts::core::manager {
         void handleQueuedOrders(world::GameWorld& world);
 
     private:
-        // Sends what the player's selected buildings train from now on to `point`. True when
+        // Sends what the selected buildings train from now on to `point`. True when
         // that is all there is to do, because no unit is selected.
         bool rallySelectedBuildings(world::GameWorld& world,
                                     const SelectionSystem::SelectedList& selected,

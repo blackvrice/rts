@@ -33,6 +33,7 @@ namespace rts::core::data {
 namespace rts::core::manager::queries {
     // Radius around a clicked point within which an element counts as the
     // command target (also used for "enemy near the rally point").
+    // A click on the picture of an element counts too, however far from its position.
     inline constexpr float kCommandPickRadius = 64.0f;
     inline constexpr float kCommandPickRadiusSq = kCommandPickRadius * kCommandPickRadius;
 
@@ -42,10 +43,29 @@ namespace rts::core::manager::queries {
         return dx * dx + dy * dy;
     }
 
+    // How well a click hits an element; the smaller one wins. Pictures reach far above the
+    // position they stand on, so the picture counts and not the distance to that position.
+    struct ClickHit {
+        float fromPicture;   // to the middle of the picture, 0 along it
+        float fromCenterSq;  // to the position; decides between overlapping pictures
+
+        bool isOnPicture() const noexcept;
+        // Orders are more generous than selection: next to the target will do.
+        bool isCommandTarget() const noexcept {
+            return isOnPicture() || fromCenterSq <= kCommandPickRadiusSq;
+        }
+        auto operator<=>(const ClickHit&) const = default;
+    };
+    ClickHit clickHit(const model::IGameElement& element, const model::Vector2D& point);
+
+    // Live element of any kind that a click at `point` means, or null.
+    std::shared_ptr<model::IGameElement> clickedElement(
+        const world::GameWorld& world, const model::Vector2D& point);
+
     bool selectionContains(const SelectionSystem::SelectedList& selected,
                            const model::IGameElement* candidate);
 
-    // Closest live element to a clicked point, skipping already-selected ones
+    // Best hit live element at a clicked point, skipping already-selected ones
     // (except selected resource nodes, which workers still need as targets).
     std::shared_ptr<model::IGameElement> findCommandTargetAt(
         const world::GameWorld& world,

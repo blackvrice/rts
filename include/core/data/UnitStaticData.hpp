@@ -20,9 +20,11 @@ namespace rts::core::data {
         float attackCooldown { 0.8f };
         float moveSpeed { 120.0f };
         float armor { 0.0f };
-        // Reveal radius authored in map tiles. World-space size is this value
-        // multiplied by the current map tileSize.
+        // Reveal radius in 64px picture tiles, whatever the tileSize of the map.
         float sightRange { 8.0f };
+        // How far away (world units) the unit notices an enemy it may fight without an order.
+        // A longer attackRange counts instead.
+        float acquisitionRange { 320.0f };
         float collisionRadius { 28.0f };
         float buildTimeSeconds { 8.0f };
         WeaponType weaponType { WeaponType::Normal };

@@ -43,6 +43,7 @@
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/GameplayQueries.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -501,17 +502,8 @@ namespace rts::core::manager {
                 core::ecs::EntityId targetId = core::ecs::InvalidEntityId;
                 {
                     const auto lock = m_world.acquireReadLock();
-                    float bestDist = 64.0f;
-                    for (const auto& element : m_world.getElements()) {
-                        auto ge = std::dynamic_pointer_cast<core::model::IGameElement>(element);
-                        if (!ge || ge->getAction() == core::model::ActionType::Dead) {
-                            continue;
-                        }
-                        const float dist = ge->getPosition().distanceTo(worldPos);
-                        if (dist < bestDist) {
-                            bestDist = dist;
-                            targetId = ge->entityId();
-                        }
+                    if (const auto clicked = core::manager::queries::clickedElement(m_world, worldPos)) {
+                        targetId = clicked->entityId();
                     }
                 }
                 m_logicBus.push(std::make_unique<command::AttackCommand>(worldPos, m_shift, targetId));
@@ -694,6 +686,25 @@ namespace rts::core::manager {
         selection.primaryName = "No unit selected";
         selection.action = "None";
 
+        // The panel and the command buttons describe one selected element: the first of the
+        // player's own, since only those take orders, or else the first of anyone's.
+        const core::model::IGameElement* primary = nullptr;
+        for (const auto& element : m_world.getElements()) {
+            const auto* candidate = dynamic_cast<const core::model::IGameElement*>(element.get());
+            if (!candidate || !candidate->state().selected ||
+                candidate->getAction() == core::model::ActionType::Dead) {
+                continue;
+            }
+            if (candidate->getTeamId() == m_world.localPlayerId()) {
+                primary = candidate;
+                selection.takesOrders = true;
+                break;
+            }
+            if (!primary) {
+                primary = candidate;
+            }
+        }
+
         for (const auto& element : m_world.getElements()) {
             auto gameElement = std::dynamic_pointer_cast<core::model::IGameElement>(element);
             if (!gameElement ||
@@ -732,7 +743,7 @@ namespace rts::core::manager {
                 selection.portraits.push_back(portrait);
             }
 
-            if (!selection.hasPrimaryUnit) {
+            if (gameElement.get() == primary) {
                 selection.hasPrimaryUnit = true;
                 selection.primaryName = gameElement->displayName();
                 selection.action = actionText(gameElement->getAction());
@@ -867,10 +878,11 @@ namespace rts::core::manager {
                 }
             }
 
-            // The first selected builder takes the order, so it has to be able to walk there.
+            // The player's first selected builder takes the order, so it has to be able to walk there.
             for (const auto& element : m_world.getElements()) {
                 const auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
                 if (unit && unit->state().selected && unit->canBuild() &&
+                    unit->getTeamId() == m_world.localPlayerId() &&
                     unit->getAction() != core::model::ActionType::Dead) {
                     placeable = placeable && ConstructionSystem::canReachSite(
                         m_world, *unit,
@@ -919,7 +931,7 @@ namespace rts::core::manager {
                 auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
                 if (unit && m_world.areEnemies(m_world.localPlayerId(), unit->getTeamId()) &&
                     unit->getAction() != core::model::ActionType::Dead) {
-                    if (unit->getPosition().distanceTo(worldPos) < 32.0f) {
+                    if (core::manager::queries::clickHit(*unit, worldPos).isOnPicture()) {
                         cursorKey = "attack";
                         break;
                     }
