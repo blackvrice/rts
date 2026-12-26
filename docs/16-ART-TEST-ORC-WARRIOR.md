@@ -1,13 +1,13 @@
 # 16. 그림 시험: 오크 도끼 전사 (도트)
 
-> **상태: 기준 그림과 공격 완료, 이동과 대기는 아직.** [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 코드와 데이터는 바꾸지 않습니다.
+> **상태: 세 동작 완료. 팀 색을 뺀 모든 기준을 통과했다.** 게임에는 아직 넣지 않았다. [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 게임 코드와 데이터는 바꾸지 않습니다.
 
 작성: 2026-12-26 · 같은 날 카툰풍에서 **도트**로 바꿈
 
-**알아낼 것은 하나입니다: 생성 AI가 같은 캐릭터를 세 동작에서 똑같이 그려 주는가.** 되면 나머지 77개 동작도 같은 방법으로 만들고,
+**알아낼 것은 하나입니다: 생성 AI가 같은 캐릭터를 세 동작에서 똑같이 그려 주는가.** 답은 **된다**입니다(5장의 결과). 되면 나머지 77개 동작도 같은 방법으로 만들고,
 안 되면 돈을 쓰기 전에 방법을 바꿉니다.
 
-도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 기준 그림과 공격은 PixelLab MCP로 직접 뽑았습니다.
+도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 기준 그림과 세 동작 모두 PixelLab MCP로 직접 뽑았습니다.
 
 ---
 
@@ -85,11 +85,11 @@ FFF8E7
 | 1 | ✅ 기준 그림을 뽑아 고르고 고치기 | Pixen 만들기 · 고치기 (`create_image_pixen`, `edit_image_pixen`) | 12회 썼다 |
 | 2 | ✅ 고른 그림을 96×96 캔버스에 놓기 | `sprite_sheet.py place` (6장) | 없음 |
 | 3 | ✅ 공격 | PixMiniMax (`animate_image_pixminimax`) | 5회 썼다 |
-| 4 | 이동 | 같음 | 1~2회 |
-| 5 | 대기 | 같음 | 1~2회 |
+| 4 | ✅ 이동 | 같음 | 4회 썼다 |
+| 5 | ✅ 대기 | 같음 | 2회 썼다 |
 
 - **가장 어려운 공격을 먼저** 만듭니다. 여기서 캐릭터가 무너지면 나머지는 만들지 않습니다.
-- 무료 체험은 40회이고, 공격까지 만든 뒤 23회가 남았습니다. 만들기와 고치기는 한 장에 1회, 8프레임 동작은 PixMiniMax로 1회입니다.
+- 무료 체험은 40회이고, 세 동작까지 23회를 써서 17회가 남았습니다. 만들기와 고치기는 한 장에 1회, 동작은 PixMiniMax로 12프레임까지 1회입니다.
 - 2번은 그림의 크기를 바꾸지 않고 **투명한 여백만 더하는 것**입니다. 스크립트가 두 발의 가운데를 가로 48, 발바닥을 세로 88에 맞춥니다.
 
 **설정값.** 표에 없는 항목은 기본값 그대로 둡니다.
@@ -102,8 +102,8 @@ FFF8E7
 | | Details | Medium Detail |
 | | Remove background | 켬 |
 | 동작 | Reference Image | `art/orc_warrior/orc_warrior_still_raw.png` (96×96) |
-| | Last frame | **첫 프레임과 같은 그림.** 끝이 처음으로 돌아와 반복이 끊기지 않는다 |
-| | Frame Count | 8. 기준 그림까지 9장이 나오고, 마지막 장은 첫 장과 겹치므로 뺀다 (`--drop-last 1`) |
+| | Last frame | 대기와 공격: **첫 프레임과 같은 그림.** 끝이 처음으로 돌아와 반복이 끊기지 않는다. 이동: **비운다.** 넣으면 한 바퀴마다 멈춰 선 자세를 지난다 |
+| | Frame Count | 대기와 공격: 8. 기준 그림까지 9장이 나오고, 마지막 장은 첫 장과 겹치므로 뺀다 (`--drop-last 1`). 이동: 12. 그중 한 바퀴인 8장을 고른다 |
 | | View · Direction | side · east |
 | | Remove Background | 켬 |
 
@@ -166,8 +166,8 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 | 동작 | 먼저 넣을 문장 | 짧은 말 |
 |---|---|---|
 | 공격 ✅ | `raises the axe back over the shoulder with both hands, then chops it down hard in front, then returns to the ready stance, feet planted` | `attack with axe` |
-| 이동 | `runs in place facing right with short heavy steps, holding the axe across the body` | `run` |
-| 대기 | `stands still and breathes slowly, feet planted, holding the axe` | `idle` |
+| 이동 ✅ | `runs in place facing right, the left and right legs alternate, two full steps, each boot lifts and swings forward, heavy bounce on every step, holding the axe across the body` | `run` |
+| 대기 ✅ | `breathes heavily, the chest swells and the shoulders and head rise, then sink back down, the axe bobs up and down with the breath, feet planted` | `idle` |
 
 **공격의 결과** (2026-12-26, 5회 사용)
 
@@ -182,6 +182,33 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 - 휘두르기 궤적이 적갈색으로 나와 쇠 색(`#C4C1BA`)으로 바꿨습니다. 몸과 떨어진 도트 141개뿐이라 몸은 바뀌지 않았습니다.
 - 팀 색은 18.1%로 기준 20%에 못 미칩니다. 외곽선을 빼면 25.8%입니다.
 - 도끼가 맞는 것은 여섯째 프레임입니다. 게임은 공격 순간에 맞춰 재생하지 않으므로 실제 피해와는 어긋납니다(1.3절).
+
+**이동의 결과** (2026-12-26, 4회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| 처음 문장, 8프레임, 끝에 기준 그림, 시드 51 | 탈락. 걸음이 작고 한 바퀴마다 멈춰 선 자세를 지난다 |
+| 처음 문장, 12프레임, 끝을 비움, 시드 52 | 탈락. 걸음은 크지만 한 바퀴에 한 걸음뿐이라 같은 다리만 나간다 |
+| 고친 문장, 8프레임, 끝에 기준 그림, 시드 53 | 탈락. 한 걸음만 뛰고 멈춰 선다 |
+| 고친 문장, 12프레임, 끝을 비움, 시드 54 | **골랐다.** 두 다리가 번갈아 나가는 두 걸음이다 |
+
+- 12프레임 중 `12, 4, 5, 6, 7, 8, 9, 11`번을 이 순서로 썼습니다. 한 바퀴가 9장이라, 빼도 앞뒤가 매끄럽게 이어지는 10번을 뺐습니다. 3번은 12번과 거의 같은 자세입니다.
+- 첫 장이 걸음 중간이라 발로는 자리를 맞출 수 없습니다. `make`의 `--still`로 기준 그림의 머리에 맞췄습니다(6장).
+- 머리는 가로로 0.7도트 안에서만 움직이고, 위아래로 2도트 들썩입니다. 가장 낮은 발은 세로 88입니다.
+- 첫 장의 얼굴 테두리가 뭉개져 다섯째 장의 머리에서 도트 22개를 옮겼습니다.
+- 달릴 때 허리천이 말려 올라가 **팀 색이 12.7%까지 줄어듭니다.** 외곽선을 빼도 18.1%입니다.
+
+**대기의 결과** (2026-12-26, 2회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| `stands still and breathes slowly, …`, 시드 51 | 탈락. 거의 움직이지 않는다. 프레임 사이에 바뀐 도트가 6개 이하 |
+| 고친 문장, 시드 52 | **골랐다.** 가슴이 부풀고 머리가 4도트 올라갔다 내려온다 |
+
+- `stands still`은 정지 화면을 만듭니다. **무엇이 어떻게 움직이는지** 적어야 합니다.
+- 발바닥은 8프레임 모두 세로 88입니다.
+- 넷째 장의 얼굴과 여덟째 장의 이마 테두리를 옆 프레임의 머리로 고쳤습니다(도트 64개, 6개). 머리는 모든 프레임에서 같은 모양이라 자리만 맞추면 됩니다.
+- 팀 색은 15.2%입니다. 외곽선을 빼면 21.5%입니다.
 
 ---
 
@@ -217,6 +244,21 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 | 8 | 팀 색 | 불투명한 도트의 20% 이상 | 자동 |
 | 9 | 첫 프레임과 마지막 프레임 | 이어 볼 때 튀지 않는다 | 눈 |
 
+**결과** (2026-12-26)
+
+| | 대기 | 이동 | 공격 |
+|---|---|---|---|
+| 1 같은 캐릭터 (눈) | 통과 | 통과 | 통과 |
+| 2 검게 칠한 그림 (눈) | 통과 | 통과 | 통과 |
+| 3 발바닥 높이 | 모두 88 | 해당 없음 | 모두 88 |
+| 4 몸통 중심 | 해당 없음 | 0.7도트 | 해당 없음 |
+| 5~7 투명도, 가장자리, 색 | 통과 | 통과 | 통과 |
+| **8 팀 색** (외곽선을 빼면) | **15.2%** (21.5%) | **12.7%** (18.1%) | **18.1%** (25.8%) |
+| 9 반복 (눈) | 통과 | 통과 | 통과 |
+
+1, 2, 9번은 만든 AI가 프레임을 늘어놓고 본 판단입니다. 움직이는 모습은 사람이 한 번 더 봐야 합니다.
+**8번만 세 동작 모두 실패입니다.** 외곽선을 빼고 재도 이동은 모자랍니다. 기준을 바꿀지, 그림에 파랑을 더할지는 정하지 않았습니다.
+
 | 결과 | 다음 |
 |---|---|
 | 모두 통과 | 게임에서 전사 대신 움직여 본다 |
@@ -237,6 +279,7 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
   ```powershell
   py scripts/sprite_sheet.py place still.png orc_warrior_still.png
   py scripts/sprite_sheet.py make attack attack.png orc_warrior_attack.png
+  py scripts/sprite_sheet.py make move move.png orc_warrior_move.png --still orc_warrior_still.png
   py scripts/sprite_sheet.py check orc_warrior_idle.png orc_warrior_move.png orc_warrior_attack.png
   ```
 
@@ -248,6 +291,7 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 
   - 정확히 2~8배로 확대된 그림은 1배로 되돌립니다. 그 밖의 크기 조절은 하지 않습니다.
   - 이동은 프레임마다 옆으로 옮겨 제자리에서 뛰게 맞춥니다. 머리의 가운데를 기준으로 합니다.
+  - 첫 프레임이 두 발로 선 자세가 아니면 이동에 `--still 기준그림`을 붙입니다. 없으면 뒤로 뻗은 발을 몸의 가운데로 알고 그림을 옆으로 밉니다.
   - `make`의 옵션: 끝 프레임 빼기 `--drop-last 1`, 첫 프레임을 끝에 넣기 `--repeat-first`, 프레임이 96×96이 아닐 때 `--frame 64x64`.
   - 팔레트는 `scripts/sprite_palettes/`에 유닛마다 하나씩 둡니다. 다른 유닛은 `--palette`로 고릅니다.
 - **게임 데이터:** 그때 `animations.json`에 넣을 값은 `sourceW/H` 96, `displayW/H` 192, `anchorX` 96, `anchorY` 176, `trim` false입니다.

@@ -495,7 +495,17 @@ def place(args):
                               f"{height}도트 (기준 {HEIGHT_RANGE[0]}~{HEIGHT_RANGE[1]})")])
 
 
+def still_on_anchor(path):
+    """The placed still, checked to stand where the game expects it."""
+    still, _ = shrink_exact(read_png(path))
+    if (still.width, still.height) != (CANVAS, CANVAS) or foot_anchor(still) != (FOOT_X, FOOT_Y):
+        raise SpriteError(f"{path}: place로 {CANVAS}x{CANVAS} 캔버스에 놓은 기준 그림이 아닙니다")
+    return still
+
+
 def make(args):
+    if args.still and args.action != "move":
+        raise SpriteError("--still은 이동에만 씁니다. 대기와 공격은 발로 맞춥니다")
     palette = load_palette(args.palette)
     paths = png_paths(args.inputs)
     if any(same_file(path, args.output) for path in paths):
@@ -515,12 +525,19 @@ def make(args):
 
     # One shift for all frames keeps the motion between them.
     x, y = foot_anchor(frames[0])
+    heads = [head_center(f) for f in frames]
+    home = heads[0]
+    if args.still:
+        # A run may start in mid stride, where the lowest boot is far behind the body. The still
+        # tells where the head belongs, and the lowest boot of the whole clip where the ground is.
+        still = still_on_anchor(args.still)
+        x = FOOT_X + round(home - head_center(still))
+        y = max(foot_anchor(f)[1] for f in frames if f.opaque())
     dx, dy = FOOT_X - x, FOOT_Y - y
     slides = [0] * len(frames)
     if args.action == "move" and not args.keep_drift:
         # The game moves the unit, so a run that travels across its cell is pulled back.
-        heads = [head_center(f) for f in frames]
-        slides = [round(heads[0] - h) if h is not None else 0 for h in heads]
+        slides = [round(home - h) if h is not None else 0 for h in heads]
     frames = [moved(f, dx + s, dy) for f, s in zip(frames, slides)]
     sheet = join_row(frames)
     write_png(args.output, sheet)
@@ -583,6 +600,7 @@ def main(argv=None):
     p.add_argument("--frame", type=frame_size, help="시트의 프레임 크기. 예: 64x64")
     p.add_argument("--drop-last", type=int, default=0, metavar="N", help="끝의 N프레임을 뺀다")
     p.add_argument("--repeat-first", action="store_true", help="첫 프레임을 끝에 한 번 더 넣는다")
+    p.add_argument("--still", metavar="PNG", help="이동이 걸음 중간에서 시작할 때, 자리를 맞출 기준 그림")
     p.add_argument("--keep-drift", action="store_true", help="이동 동작의 가로 위치를 맞추지 않는다")
     p.set_defaults(run=make)
 

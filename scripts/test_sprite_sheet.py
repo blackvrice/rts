@@ -250,6 +250,25 @@ class SpriteSheetTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assert_failed(output, "몸 흔들림")
 
+    def test_run_starting_in_mid_stride_is_placed_by_the_still(self):
+        def stride(x, lift):
+            """Both boots off the body: one far behind on the ground, one lifted in front."""
+            image = orc(foot=(x, 88))
+            rect(image, x - 9, 83, x + 9, 88, tool.CLEAR)
+            rect(image, x - 20, 83 - lift, x - 13, 88 - lift, rgba(BOOT))
+            rect(image, x + 10, 78, x + 17, 83, rgba(BOOT))
+            return image
+        still = self.save("still.png", orc())
+        source = self.save("row.png", grid([stride(47, 2)] + [stride(49, 0)] * 7, 8))
+        code, output = self.run_tool("make", "move", source, self.path("o.png"), "--still", still)
+        self.assertEqual(0, code, output)
+        made = tool.read_png(self.path("o.png"))
+        self.assertEqual(grid([stride(48, 2)] + [stride(48, 0)] * 7, 8).pixels, made.pixels)
+        for args in (("move", "--still", self.save("off.png", orc(foot=(40, 88)))), ("attack", "--still", still)):
+            code, output = self.run_tool("make", args[0], source, self.path("bad.png"), *args[1:])
+            self.assertEqual(2, code, output)
+            self.assertFalse(os.path.exists(self.path("bad.png")))
+
     def test_loop_helpers_change_the_frame_count(self):
         source = self.save("row.png", grid([orc(axe=i) for i in range(8)], 8))
         code, output = self.run_tool("make", "attack", source, self.path("o.png"), "--drop-last", 2, "--repeat-first")
