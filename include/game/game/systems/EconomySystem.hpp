@@ -20,6 +20,9 @@ namespace rts::core::manager {
     // resource snapshot used for change logging.
     class EconomySystem {
     public:
+        // Whether the resource is one of those around the base at `point`.
+        static bool isNearby(const model::ResourceNode& resource, const model::Vector2D& point);
+
         // Sends every selected live worker to gather the node, as gatherAt does. Those that
         // have nowhere to bring the cargo are stopped.
         void issueGather(world::GameWorld& world,

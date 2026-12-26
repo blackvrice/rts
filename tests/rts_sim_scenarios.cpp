@@ -3769,6 +3769,119 @@ namespace {
     // 4 AI players, saved mid-match (AI build orders and timers, queued paths,
     // training queues), loaded, and continued: must match the uninterrupted
     // match at every sample.
+    // One computer player in a corner of the four-player map: a town hall, three workers, one
+    // gold and one wood close by. The same again is 1972 px away.
+    struct AiBase {
+        using Type = ResourceNode::ResourceType;
+        static constexpr int kPlayer = 3;
+
+        SimHarness sim { testMap("sim_ffa4.json") };
+        rts::core::model::Vector2D home { sim.buildings(kPlayer, BuildingType::TownHall).front()->getPosition() };
+
+        bool isAtHome(const ResourceNode& node) const { return node.getPosition().distanceTo(home) < 640.0f; }
+
+        void useUp(const std::function<bool(const ResourceNode&)>& which) {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& node : sim.all<ResourceNode>(which)) {
+                node->setRemaining(0);
+            }
+        }
+
+        void setWood(const int amount) {
+            const auto lock = sim.world().acquireWriteLock();
+            auto economy = sim.world().playerResources(kPlayer);
+            economy.wood = amount;
+            sim.world().setPlayerResources(kPlayer, economy);
+        }
+
+        int countAt(const Type type, const bool atHome) const {
+            const auto workers = sim.units(kPlayer, rts::UnitType::Worker);
+            int count = 0;
+            for (const auto& node : sim.resources(type)) {
+                if (isAtHome(*node) == atHome) {
+                    count += static_cast<int>(std::ranges::count_if(workers, [&](const auto& w) { return gathersAt(*w, *node); }));
+                }
+            }
+            return count;
+        }
+
+        // How far any worker got from the town hall in that time.
+        float farthestWithin(const float seconds) {
+            float farthest = 0.0f;
+            for (int t = 0; t < SimHarness::secondsToTicks(seconds); ++t) {
+                sim.tick();
+                for (const auto& worker : sim.units(kPlayer, rts::UnitType::Worker)) {
+                    farthest = std::max(farthest, worker->getPosition().distanceTo(home));
+                }
+            }
+            return farthest;
+        }
+    };
+
+    // Design doc 14, bug AM: with three workers at its gold, a computer player sent the next one
+    // to the gold of somebody else, however far.
+    void testAiWorkersStayAtHome() {
+        using Type = AiBase::Type;
+        AiBase full;
+        const float farthest = full.farthestWithin(75.0f);
+        expect(farthest < 640.0f, "the workers of the computer stay at home (" + std::to_string(farthest) + " px away)");
+        expect(full.countAt(Type::Gold, true) == 6, "all six at the gold (" +
+               std::to_string(full.countAt(Type::Gold, true)) + ")");
+
+        // It wants some wood first, and looked for nothing else when there was none.
+        AiBase treeless;
+        treeless.setWood(0);
+        treeless.useUp([](const ResourceNode& node) { return node.type() == Type::Wood; });
+        treeless.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(treeless.countAt(Type::Gold, true) == 2, "without any wood on the map they mine gold");
+
+        AiBase cleared;
+        cleared.setWood(0);
+        cleared.useUp([&](const ResourceNode& node) { return node.type() == Type::Wood && cleared.isAtHome(node); });
+        cleared.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(cleared.countAt(Type::Gold, true) == 2, "and do not leave for the wood of others");
+    }
+
+    void testAiWorkersFetchWoodFirst() {
+        using Type = AiBase::Type;
+        AiBase game;
+        game.setWood(0);
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            for (int i = 0; i < 3; ++i) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 560.0f + 50.0f * static_cast<float>(i), 2440.0f });
+                worker->setTeamId(AiBase::kPlayer);
+                game.sim.world().addElement(worker);
+            }
+        }
+        game.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(game.countAt(Type::Wood, true) == 3 && game.countAt(Type::Gold, true) == 2,
+               "without wood in stock three fetch some, and the others mine gold instead of waiting (" +
+               std::to_string(game.countAt(Type::Wood, true)) + " and " +
+               std::to_string(game.countAt(Type::Gold, true)) + ")");
+    }
+
+    // A base without gold, like the one of the computer on tiled_skirmish.
+    void testAiWorkersLeaveAnEmptyBase() {
+        using Type = AiBase::Type;
+        AiBase game;
+        game.useUp([&](const ResourceNode& node) { return node.type() == Type::Gold && game.isAtHome(node); });
+        game.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(game.countAt(Type::Gold, false) == 2, "with no gold left at home they look for it elsewhere");
+
+        AiBase bare;
+        bare.setWood(0);
+        bare.useUp([&](const ResourceNode& node) { return node.type() == Type::Wood || bare.isAtHome(node); });
+        bare.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(bare.countAt(Type::Gold, false) == 2, "also when they would rather have wood");
+
+        AiBase goldless;
+        goldless.useUp([](const ResourceNode& node) { return node.type() == Type::Gold; });
+        goldless.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(goldless.countAt(Type::Wood, true) == 2, "and fetch wood when there is none at all");
+    }
+
     void testFreeForAllSaveLoadContinuation() {
         using rts::core::model::PlayerController;
         const auto makeConfig = [](const std::string& saveDir) {
@@ -3917,6 +4030,9 @@ int main() {
     testWorkersWaitingForAWayAreNotIdle();
     testSaveKeepsWaitingOrders();
     testFourPlayerFreeForAll();
+    testAiWorkersStayAtHome();
+    testAiWorkersFetchWoodFirst();
+    testAiWorkersLeaveAnEmptyBase();
     testAlliances();
     testOnlyTheOwnerGivesOrders();
     testMixedSelectionOrdersTheOwnPart();
