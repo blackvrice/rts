@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 #include "IGameElement.hpp"
+#include "ResourceNode.hpp"
 #include "UnitType.hpp"
 #include "core/type/TypeId.hpp"
 
@@ -18,18 +19,23 @@ namespace rts::core::model {
 
     class Building : public IGameElement {
     public:
+        // Where units go once they are trained.
+        struct Rally {
+            Vector2D point {};
+            // Gatherers start on this kind of resource, as near to the point as there is room.
+            std::optional<ResourceNode::ResourceType> gather {};
+        };
+
         // Spawn callback supplies the trained unit type, the building anchor (caller
-        // resolves a free tile around it), the rally destination, whether a rally was
-        // set, and the owning team.
+        // resolves a free tile around it), the rally if one was set, and the owning team.
         using UnitSpawnFn = std::function<void(UnitType, const Vector2D& anchor,
-                                               const Vector2D& rally, bool hasRally, int team)>;
+                                               const std::optional<Rally>& rally, int team)>;
         static constexpr int kMaxTrainQueue = 5;
 
         struct RuntimeState {
             std::vector<UnitType> trainQueue;
             float trainTimer { 0.0f };
-            Vector2D rallyPoint {};
-            bool hasRallyPoint { false };
+            std::optional<Rally> rally {};
             bool completed { true };
             float buildTime { 0.0f };
             float buildProgress { 0.0f };
@@ -72,6 +78,8 @@ namespace rts::core::model {
         // 병력으로 집계되는 유닛을 하나라도 생산하는가. 별도 플래그가 아니라
         // produces 목록과 유닛의 countsAsArmy 에서 파생된다 — "바락인가"를 대신한다.
         bool producesArmy() const noexcept;
+        // 자원을 캐는 유닛을 생산하는가. 자원을 집결지로 삼을 수 있는 건물이다.
+        bool producesGatherers() const noexcept;
         core::data::ArmorType armorType() const override;
         std::string displayName() const override;
         float getHp() const { return m_hp; }
@@ -97,9 +105,8 @@ namespace rts::core::model {
         UnitType trainQueueAt(int i) const noexcept;
         float trainProgress() const noexcept;
 
-        void setRallyPoint(const Vector2D& point);
-        Vector2D rallyPoint() const noexcept { return m_rallyPoint; }
-        bool hasRallyPoint() const noexcept { return m_hasRallyPoint; }
+        void setRally(const Rally& rally) { m_rally = rally; }
+        const std::optional<Rally>& rally() const noexcept { return m_rally; }
         RuntimeState runtimeState() const;
         void restoreRuntimeState(const RuntimeState& state);
 
@@ -115,8 +122,7 @@ namespace rts::core::model {
         float m_trainTimer = 0.f;
         std::deque<UnitType> m_trainQueue;
         UnitSpawnFn m_spawnFn;
-        Vector2D m_rallyPoint{};
-        bool m_hasRallyPoint = false;
+        std::optional<Rally> m_rally {};
         bool m_completed = true;
         float m_buildTime = 0.f;
         float m_buildProgress = 0.f;

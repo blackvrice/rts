@@ -29,7 +29,9 @@ namespace rts::core::manager::snapshot {
     // v8: where an idle unit that made room for a friend goes back to ("aside").
     // v9: projectiles know who shot them ("shooter"). In older saves nobody goes after the
     //     shooter of an arrow that was in the air.
-    inline constexpr int kSaveVersion = 9;
+    // v10: what new workers gather at a rally point ("rallyGather"), on buildings and on
+    //      units still waiting for room.
+    inline constexpr int kSaveVersion = 10;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

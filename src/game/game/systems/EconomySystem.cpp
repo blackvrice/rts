@@ -42,6 +42,18 @@ namespace rts::core::manager {
         }
     }
 
+    bool EconomySystem::gatherNear(
+        world::GameWorld& world, model::Unit& worker,
+        const model::ResourceNode::ResourceType type, const model::Vector2D& point) const {
+        const auto resource = queries::findAvailableResourceNear(world, type, point, worker);
+        const auto dropOff = queries::findClosestDropOffFor(world, worker);
+        if (!resource || !dropOff) {
+            return false;
+        }
+        worker.gather(resource.get(), dropOff.get());
+        return true;
+    }
+
     void EconomySystem::applyReadyResourceDeliveries(world::GameWorld& world) const {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);

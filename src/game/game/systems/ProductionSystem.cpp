@@ -13,6 +13,7 @@
 #include "core/path/IGridQuery.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 
@@ -28,8 +29,8 @@ namespace rts::core::manager {
         // flushPendingSpawns() after the per-tick element sweep completes.
         building.setUnitSpawnFn(
             [this](::rts::UnitType type, const model::Vector2D& anchor,
-                   const model::Vector2D& rally, bool hasRally, int team) {
-                m_pendingSpawns.push_back(PendingSpawn{ type, anchor, rally, hasRally, team });
+                   const std::optional<model::Building::Rally>& rally, int team) {
+                m_pendingSpawns.push_back(PendingSpawn{ type, anchor, rally, team });
             });
     }
 
@@ -95,7 +96,8 @@ namespace rts::core::manager {
         return false;
     }
 
-    void ProductionSystem::flushPendingSpawns(world::GameWorld& world, MovementSystem& movement) {
+    void ProductionSystem::flushPendingSpawns(
+        world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy) {
         if (m_pendingSpawns.empty()) {
             return;
         }
@@ -106,7 +108,7 @@ namespace rts::core::manager {
 
         for (const auto& spawn : spawns) {
             const std::optional<model::Vector2D> prefer =
-                spawn.hasRally ? std::optional{ spawn.rally } : std::nullopt;
+                spawn.rally ? std::optional{ spawn.rally->point } : std::nullopt;
             const auto position = findFreeSpawnPosition(world, spawn.anchor, prefer);
             if (!position) {
                 // No room around the building yet — hold the unit and retry next tick.
@@ -123,11 +125,14 @@ namespace rts::core::manager {
             world::emitEffect(world, world::EffectType::ConstructionDust,
                               *position, 42.0f, 0.45f);
 
-            if (spawn.hasRally) {
+            if (!spawn.rally) {
+                continue;
+            }
+            const auto& [point, gather] = *spawn.rally;
+            if (!gather || !unit->canGather() || !economy.gatherNear(world, *unit, *gather, point)) {
                 // A rally point on/near an enemy means attack-move there instead of
                 // a passive move, so rallied units engage on arrival.
-                movement.issueRally(world, *unit, spawn.rally,
-                                    isEnemyNear(world, spawn.rally, spawn.team));
+                movement.issueRally(world, *unit, point, isEnemyNear(world, point, spawn.team));
             }
         }
     }
@@ -135,13 +140,19 @@ namespace rts::core::manager {
     nlohmann::json ProductionSystem::saveState() const {
         nlohmann::json spawns = nlohmann::json::array();
         for (const auto& spawn : m_pendingSpawns) {
-            spawns.push_back({
+            nlohmann::json entry {
                 { "type", data::typeIdJson(spawn.type) },
                 { "anchor", { { "x", spawn.anchor.x }, { "y", spawn.anchor.y } } },
-                { "rally", { { "x", spawn.rally.x }, { "y", spawn.rally.y } } },
-                { "hasRally", spawn.hasRally },
+                { "hasRally", spawn.rally.has_value() },
                 { "team", spawn.team }
-            });
+            };
+            if (spawn.rally) {
+                entry["rally"] = { { "x", spawn.rally->point.x }, { "y", spawn.rally->point.y } };
+                if (spawn.rally->gather) {
+                    entry["rallyGather"] = data::typeIdJson(*spawn.rally->gather);
+                }
+            }
+            spawns.push_back(std::move(entry));
         }
         return spawns;
     }
@@ -153,11 +164,17 @@ namespace rts::core::manager {
             return model::Vector2D { j.value("x", 0.0f), j.value("y", 0.0f) };
         };
         for (const auto& s : state) {
+            std::optional<model::Building::Rally> rally;
+            if (s.value("hasRally", false)) {
+                rally.emplace().point = vecFrom(s.value("rally", nlohmann::json::object()));
+                if (s.contains("rallyGather")) {
+                    rally->gather = data::resourceTypeFromJson(s["rallyGather"]);
+                }
+            }
             m_pendingSpawns.push_back(PendingSpawn {
                 data::unitTypeFromJson(s.value("type", nlohmann::json(0))),
                 vecFrom(s.value("anchor", nlohmann::json::object())),
-                vecFrom(s.value("rally", nlohmann::json::object())),
-                s.value("hasRally", false),
+                rally,
                 s.value("team", 0)
             });
         }

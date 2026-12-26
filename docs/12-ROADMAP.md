@@ -473,7 +473,7 @@ Phase 1.3에서 구현 파일을 기계적으로 쪼개 두었고 1.5에서 컴�
   ([03. 결정론](03-DETERMINISM.md) 6장)
 
 흡수되는 잔여 UX 항목:
-- RallyPoint 월드 마커 표시
+- ~~RallyPoint 월드 마커 표시~~ (2026-12-26 완료)
 - InvalidCommand 공통 피드백 (사운드 / 커서 / HUD 힌트)
 - 우클릭 resolver 정리 (미완성 아군 건물 = build/repair, 완성 = rally/repair)
 - 합성 톤을 실제 사운드 에셋으로 교체

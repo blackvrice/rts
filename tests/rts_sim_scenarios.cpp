@@ -33,6 +33,7 @@
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/ProductionSystem.hpp"
 #include "sim/SimHarness.hpp"
 
 namespace {
@@ -811,7 +812,7 @@ namespace {
             return sim.buildings(team, type).front();
         };
         const auto isRally = [](const rts::core::model::Building& building, const Vector2D& at) {
-            return building.hasRallyPoint() && building.rallyPoint().distanceTo(at) < 1.0f;
+            return building.rally() && building.rally()->point.distanceTo(at) < 1.0f;
         };
 
         SimHarness sim(testMap("sim_rally.json"));
@@ -835,7 +836,7 @@ namespace {
         sim.select(enemyHall->entityId());
         sim.send(command::AttackCommand(rally));
         sim.send(command::MoveCommand(rally));
-        expect(!enemyHall->hasRallyPoint(), "the player cannot rally for the enemy");
+        expect(!enemyHall->rally(), "the player cannot rally for the enemy");
 
         // With units selected as well, each does its own part.
         SimHarness mixed(testMap("sim_economy.json"));
@@ -855,6 +856,221 @@ namespace {
         expect(isRally(*hall, gold), "a building selected with units rallies too");
         expect(worker->getAction() == rts::core::model::ActionType::Gather,
                "and the worker selected with it gathers");
+    }
+
+    // sim_economy with its town hall selected.
+    class RallyEconomy {
+    public:
+        using Type = ResourceNode::ResourceType;
+        using Vector2D = rts::core::model::Vector2D;
+
+        explicit RallyEconomy(rts::core::app::MatchConfig config = {}) : sim(prepared(std::move(config))) {
+            findHall();
+        }
+        void findHall() {
+            {
+                const auto lock = sim.world().acquireReadLock();
+                hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front();
+            }
+            sim.select(hall->entityId());
+        }
+        std::shared_ptr<ResourceNode> node(const Type type) const {
+            const auto lock = sim.world().acquireReadLock();
+            return sim.resources(type).front();
+        }
+        std::shared_ptr<ResourceNode> addGold(const Vector2D& at) {
+            const auto lock = sim.world().acquireWriteLock();
+            auto gold = std::make_shared<ResourceNode>(at, Type::Gold, 5000);
+            sim.world().addElement(gold);
+            return gold;
+        }
+        // Trains a worker and returns it on the tick it appears.
+        std::shared_ptr<rts::core::model::Unit> train() {
+            const auto workers = [&] { return sim.units(TeamId::Player, rts::UnitType::Worker); };
+            std::size_t before = 0;
+            {
+                const auto lock = sim.world().acquireReadLock();
+                before = workers().size();
+            }
+            sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            const bool appeared = sim.tickUntil([&] { return workers().size() > before; }, 1200);
+            expect(appeared, "the town hall trains a worker");
+            const auto lock = sim.world().acquireReadLock();
+            return workers().back();
+        }
+        bool ralliesTo(const Vector2D& at, const std::optional<Type> gather) const {
+            const auto& rally = hall->rally();
+            return rally && rally->point.distanceTo(at) < 1.0f && rally->gather == gather;
+        }
+
+        // Mutable: reading the world under its lock is not const in the harness.
+        mutable SimHarness sim;
+        std::shared_ptr<rts::core::model::Building> hall;
+
+    private:
+        static rts::core::app::MatchConfig prepared(rts::core::app::MatchConfig config) {
+            config.mapPath = testMap("sim_economy.json");
+            config.enemyAiPassive = true;
+            config.recordReplay = false;
+            return config;
+        }
+    };
+
+    bool gathersAt(const rts::core::model::Unit& worker, const ResourceNode& node) {
+        return worker.getAction() == rts::core::model::ActionType::Gather &&
+               worker.runtimeState().targetResourceId == node.entityId();
+    }
+
+    // Design doc 14, 8.2: a rally point on a resource puts new workers to work there.
+    void testWorkersGatherAtRally() {
+        using Type = RallyEconomy::Type;
+        RallyEconomy game;
+        const auto gold = game.node(Type::Gold), wood = game.node(Type::Wood);
+        const auto beside = [](const ResourceNode& node) {
+            return rts::core::model::Vector2D { node.getPosition().x + 25.0f, node.getPosition().y - 20.0f };
+        };
+
+        game.sim.send(command::AttackCommand(beside(*gold)));
+        expect(game.ralliesTo(gold->getPosition(), Type::Gold), "a right-click on gold rallies to the gold");
+        const auto miner = game.train();
+        expect(gathersAt(*miner, *gold), "the new worker mines the gold at once");
+        const auto before = game.sim.economy(TeamId::Player).gold;
+        expect(game.sim.tickUntil([&] { return game.sim.economy(TeamId::Player).gold > before; }, 1200),
+               "and brings gold home");
+
+        game.sim.send(command::MoveCommand(beside(*wood)));
+        expect(game.ralliesTo(wood->getPosition(), Type::Wood), "M on a tree rallies to the tree");
+        const auto lumberjack = game.train();
+        expect(gathersAt(*lumberjack, *wood), "the next worker chops the tree");
+        expect(miner->getAction() == rts::core::model::ActionType::Gather &&
+               miner->runtimeState().carryingType == Type::Gold, "the first one stays with the gold");
+
+        const rts::core::model::Vector2D ground { 620.0f, 620.0f };
+        game.sim.send(command::AttackCommand(ground));
+        expect(game.ralliesTo(ground, std::nullopt), "a right-click on the ground is a plain rally point again");
+        const auto idler = game.train();
+        game.sim.tick(SimHarness::secondsToTicks(8.0f));
+        expect(idler->getAction() == rts::core::model::ActionType::Idle &&
+               idler->getPosition().distanceTo(ground) < 80.0f, "a worker sent to the ground waits there");
+
+        // Soldiers cannot gather. Theirs is the clicked spot, not the middle of the resource.
+        SimHarness army(testMap("sim_rally.json"));
+        const rts::core::model::Vector2D click { 1120.0f, 690.0f };
+        std::shared_ptr<rts::core::model::Building> barracks;
+        {
+            const auto lock = army.world().acquireWriteLock();
+            army.world().addElement(std::make_shared<ResourceNode>(
+                rts::core::model::Vector2D { 1100.0f, 700.0f }, Type::Gold, 5000));
+            barracks = army.buildings(TeamId::Player, BuildingType::Barracks).front();
+        }
+        army.select(barracks->entityId());
+        army.send(command::AttackCommand(click));
+        expect(barracks->rally() && barracks->rally()->point.distanceTo(click) < 1.0f && !barracks->rally()->gather,
+               "a barracks rallies to the clicked spot beside a resource");
+        army.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        army.tick(SimHarness::secondsToTicks(
+            rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds + 10.0f));
+        expectSettledAround(army, click, 1, "soldiers rallied to a resource");
+    }
+
+    // When the clicked node is full or used up, the next one of its kind around the rally point
+    // takes the worker, not one that happens to be nearer to the town hall.
+    void testRallyWithoutRoomToGather() {
+        using Type = RallyEconomy::Type;
+        RallyEconomy game;
+        const auto gold = game.node(Type::Gold);  // at 320, 640; the hall is at 320, 320
+        const auto nearHall = game.addGold({ 100.0f, 420.0f });
+        const auto nearRally = game.addGold({ 320.0f, 880.0f });
+        game.sim.send(command::AttackCommand(gold->getPosition()));
+
+        std::vector<std::shared_ptr<rts::core::model::Unit>> others;
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            while (gold->reservedGathererCount() < gold->maxGatherers()) {
+                others.push_back(std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker));
+                gold->reserveGatherSlot(*others.back());
+            }
+        }
+        expect(gathersAt(*game.train(), *nearRally), "with the gold full, the worker takes the one next to it");
+
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            for (const auto& other : others) gold->releaseGatherSlot(*other);
+            gold->setRemaining(0);
+        }
+        expect(gathersAt(*game.train(), *nearRally), "with the gold used up as well");
+
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            nearRally->setRemaining(0);
+            nearHall->setRemaining(0);
+        }
+        const auto idler = game.train();
+        expect(idler->getAction() != rts::core::model::ActionType::Gather, "without any gold left it does not gather");
+        game.sim.tick(SimHarness::secondsToTicks(8.0f));
+        expect(idler->getAction() == rts::core::model::ActionType::Idle &&
+               idler->getPosition().distanceTo(gold->getPosition()) < 120.0f, "but goes where the gold was");
+    }
+
+    // Saves, replays and the WorldHash know what a rally point is for.
+    void testRallyGatherIsKept() {
+        using Type = RallyEconomy::Type;
+        const auto saveDir = tempSaveDir("rally_gather");
+        RallyEconomy game({ .saveDirectory = saveDir });
+        const auto gold = game.node(Type::Gold)->getPosition();
+
+        game.hall->setRally({ .point = gold });
+        const auto plain = game.sim.worldHash();
+        game.hall->setRally({ .point = gold, .gather = Type::Gold });
+        const auto toGold = game.sim.worldHash();
+        game.hall->setRally({ .point = gold, .gather = Type::Wood });
+        const auto toWood = game.sim.worldHash();
+        expect(plain != toGold && toGold != toWood && plain != toWood, "the WorldHash covers what to gather");
+
+        game.sim.send(command::AttackCommand(gold));
+        const auto saved = game.sim.worldHash();
+        game.sim.send(command::SaveGameCommand());
+        game.sim.send(command::MoveCommand({ 620.0f, 620.0f }));
+        game.sim.send(command::LoadGameCommand());
+        game.findHall();
+        expect(game.sim.worldHash() == saved && game.ralliesTo(gold, Type::Gold), "a save keeps what to gather");
+        expect(gathersAt(*game.train(), *game.node(Type::Gold)), "a worker trained after the load gathers");
+
+        // A unit that waits for room beside its building has left the building's queue.
+        rts::core::manager::ProductionSystem production, restored;
+        rts::core::model::Building hall(BuildingType::TownHall, { 320.0f, 320.0f }, TeamId::Player);
+        production.registerBuildingSpawn(hall);
+        const auto finishOne = [&hall] {
+            hall.trainUnit(rts::UnitType::Worker);
+            for (int i = 0; i < 3000 && hall.trainQueueSize() > 0; ++i) hall.tick(rts::core::sim::kFixedDeltaSeconds);
+        };
+        finishOne();
+        hall.setRally({ .point = gold });
+        finishOne();
+        hall.setRally({ .point = gold, .gather = Type::Wood });
+        finishOne();
+        const auto waiting = production.saveState();
+        restored.restoreState(waiting);
+        expect(waiting.size() == 3 && !waiting[1].contains("rallyGather") && waiting[2].contains("rallyGather") &&
+               restored.saveState() == waiting, "a save keeps where units go that wait for room");
+
+        game.sim.send(command::ToggleRecordCommand());  // restarts the match and records
+        game.findHall();
+        game.sim.send(command::AttackCommand(gold));
+        game.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        const int ticks = SimHarness::secondsToTicks(25.0f);
+        game.sim.tick(ticks);
+        const auto recorded = game.sim.worldHash();
+        const auto earned = game.sim.economy(TeamId::Player).gold;
+        game.sim.send(command::ToggleRecordCommand());  // stop + save
+        game.sim.send(command::PlayReplayCommand());
+        game.sim.tick(ticks);
+        expect(game.sim.worldHash() == recorded, "a replay sends the new worker to gather again");
+        expect(earned > 500 - rts::core::data::unitStaticDataFor(rts::UnitType::Worker).cost().gold,
+               "and the worker had earned something in it");
+
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
     }
 
     // Design doc 14, bug AB: a click counted only within 30px of an element's position, which is
@@ -2738,6 +2954,69 @@ namespace {
         expect(idleAre({ 2 }), "neither a worker on hold nor a dead one is idle");
     }
 
+    // Only a few units get their way per tick. The rest of a big group stands still until then,
+    // but has an order: the button and F1 must not offer those workers.
+    void testWorkersWaitingForAWayAreNotIdle() {
+        SimHarness sim(testMap("sim_big_group.json"));
+        constexpr int kCount = 12;
+        std::vector<std::shared_ptr<rts::core::model::Unit>> workers;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            for (int i = 0; i < kCount; ++i) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 300.0f + 70.0f * static_cast<float>(i % 4), 300.0f + 70.0f * static_cast<float>(i / 4) });
+                worker->setTeamId(TeamId::Player);
+                sim.world().addElement(worker);
+                workers.push_back(std::move(worker));
+            }
+        }
+        sim.tick();
+        sim.send(command::SelectCommand({ 250.0f, 250.0f }, { 600.0f, 500.0f }));
+        const auto idle = [&] {
+            const auto lock = sim.world().acquireReadLock();
+            return rts::core::manager::queries::idleWorkers(sim.world(), TeamId::Player).size();
+        };
+        expect(idle() == kCount, "all workers of the group are idle at first");
+        sim.send(command::MoveCommand({ 700.0f, 900.0f }));
+        expect(idle() == 0, "no worker is idle right after the order");
+        sim.tick();
+        const auto waiting = std::ranges::count_if(workers, [](const auto& worker) {
+            return worker->getAction() == rts::core::model::ActionType::Idle;
+        });
+        expect(waiting > 0, "some of the group still wait for their way");
+        expect(idle() == 0, "workers that wait for their way are not idle");
+        sim.send(command::StopCommand(-1));
+        expect(idle() == kCount, "workers told to stop are idle, whether they had set off or not");
+    }
+
+    // The same group saved at that moment: everyone still leaves after the load.
+    void testSaveKeepsWaitingOrders() {
+        const auto saveDir = tempSaveDir("waiting_orders");
+        SimHarness sim({ .mapPath = testMap("sim_big_group.json"), .enemyAiPassive = true, .recordReplay = false,
+                         .saveDirectory = saveDir });
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            for (int i = 0; i < 12; ++i) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 300.0f + 70.0f * static_cast<float>(i % 4), 300.0f + 70.0f * static_cast<float>(i / 4) });
+                worker->setTeamId(TeamId::Player);
+                sim.world().addElement(worker);
+            }
+        }
+        sim.tick();
+        sim.send(command::SelectCommand({ 250.0f, 250.0f }, { 600.0f, 500.0f }));
+        sim.send(command::MoveCommand({ 700.0f, 900.0f }));
+        sim.tick();
+        sim.send(command::SaveGameCommand());
+        sim.tick(60);
+        const auto uninterrupted = sim.worldHash();
+        sim.send(command::LoadGameCommand());
+        sim.tick(60);
+        expect(sim.worldHash() == uninterrupted, "units that waited for their way in a save still leave");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Save 10s into the fight (a dead unit lingers, arrows in flight), load,
     // and continue: the match must play out exactly like an uninterrupted run.
     void testSaveLoadContinuation() {
@@ -3122,6 +3401,9 @@ int main() {
     testCombatToVictory();
     testProducedUnitsSettleAtRally();
     testRightClickSetsRallyPoint();
+    testWorkersGatherAtRally();
+    testRallyWithoutRoomToGather();
+    testRallyGatherIsKept();
     testClicksCountOnThePicture();
     testTrainedUnitLeavesBuilding();
     testCrowdedMoveOrdersFinish();
@@ -3180,6 +3462,8 @@ int main() {
     testSelectArmyTakesAllOfIt();
     testReplayKeepsArmySelection();
     testIdleWorkers();
+    testWorkersWaitingForAWayAreNotIdle();
+    testSaveKeepsWaitingOrders();
     testFourPlayerFreeForAll();
     testAlliances();
     testOnlyTheOwnerGivesOrders();

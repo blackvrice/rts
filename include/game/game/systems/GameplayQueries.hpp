@@ -90,6 +90,13 @@ namespace rts::core::manager::queries {
         model::ResourceNode::ResourceType type,
         const model::Unit& requester);
 
+    // The one closest to `point` instead, which is where the player wants the worker.
+    std::shared_ptr<model::ResourceNode> findAvailableResourceNear(
+        const world::GameWorld& world,
+        model::ResourceNode::ResourceType type,
+        const model::Vector2D& point,
+        const model::Unit& requester);
+
     // Buildings are looked up by role (isMainBuilding / producesArmy, both derived
     // from data) rather than by BuildingType, so new buildings need no code here.
 

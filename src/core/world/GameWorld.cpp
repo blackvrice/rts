@@ -525,8 +525,12 @@ namespace rts::core::world {
                     mixTypeOf(type);
                 }
                 mixF(state.trainTimer);
-                mixVec(state.rallyPoint);
-                mixBool(state.hasRallyPoint);
+                mixVec(state.rally ? state.rally->point : model::Vector2D {});
+                mixBool(state.rally.has_value());
+                // Only when there is one: matches without it keep the hash they always had.
+                if (state.rally && state.rally->gather) {
+                    mixTypeOf(*state.rally->gather);
+                }
                 mixF(state.buildTime);
                 mixF(state.buildProgress);
             } else if (resource) {

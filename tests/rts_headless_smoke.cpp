@@ -1189,6 +1189,89 @@ namespace {
     }
 
     // F1 and the button take turns among the idle workers, F2 asks for the army.
+    // Selected buildings show where they send what they train, on the map and on the minimap.
+    void testRallyFlags() {
+        namespace command = rts::core::command;
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);
+
+        std::shared_ptr<model::Building> hall, enemyHall;
+        model::Vector2D worldSize {};
+        {
+            const auto lock = world.acquireReadLock();
+            for (const auto& element : world.getElements()) {
+                const auto building = std::dynamic_pointer_cast<model::Building>(element);
+                if (building && building->isMainBuilding()) {
+                    (building->getTeamId() == world.localPlayerId() ? hall : enemyHall) = building;
+                }
+            }
+            const float tile = world.gridTransform().tileSize;
+            worldSize = { tile * static_cast<float>(world.gridWidth()), tile * static_cast<float>(world.gridHeight()) };
+        }
+        struct Shown {
+            std::vector<render::DrawDashedLine> lines;
+            std::vector<render::DrawFlag> flags;
+            std::vector<render::MinimapFlag> onMinimap;
+            bool isEmpty() const { return lines.empty() && flags.empty() && onMinimap.empty(); }
+        };
+        const auto shown = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            Shown result;
+            for (const auto& item : renderQueue.commands()) {
+                if (const auto* line = std::get_if<render::DrawDashedLine>(&item.data)) result.lines.push_back(*line);
+                if (const auto* flag = std::get_if<render::DrawFlag>(&item.data)) result.flags.push_back(*flag);
+                if (const auto* map = std::get_if<render::UpdateMinimap>(&item.data)) result.onMinimap = map->flags;
+            }
+            return result;
+        };
+        const auto select = [&](const model::Building& building) {
+            const auto id = building.entityId();
+            logicRouter.dispatch(command::SelectEntityCommand(id.index, id.generation));
+        };
+
+        select(*hall);
+        expect(shown().isEmpty(), "a town hall without a rally point shows no flag");
+        const model::Vector2D rally { hall->getPosition().x + 300.0f, hall->getPosition().y + 200.0f };
+        logicRouter.dispatch(command::AttackCommand(rally));
+        const auto now = shown();
+        expect(now.lines.size() == 1 && now.lines[0].from.distanceTo(hall->getPosition()) < 1.0f &&
+               now.lines[0].to.distanceTo(rally) < 1.0f, "a line runs from the town hall to its rally point");
+        expect(now.flags.size() == 1 && now.flags[0].foot.distanceTo(rally) < 1.0f, "a flag stands on the rally point");
+        expect(now.onMinimap.size() == 1 && std::abs(now.onMinimap[0].u - rally.x / worldSize.x) < 0.001f &&
+               std::abs(now.onMinimap[0].v - rally.y / worldSize.y) < 0.001f, "and on the minimap");
+
+        {
+            const auto lock = world.acquireWriteLock();
+            enemyHall->setRally({ .point = rally });
+        }
+        select(*enemyHall);
+        expect(enemyHall->state().selected && shown().isEmpty(), "the rally points of others stay secret");
+        select(*hall);
+        expect(shown().flags.size() == 1, "the flag is back with the selection");
+        {
+            const auto lock = world.acquireWriteLock();
+            hall->takeDamage(99999.0f, nullptr);
+        }
+        expect(shown().isEmpty(), "a destroyed building has no flag");
+    }
+
     void testQuickSelection() {
         namespace command = rts::core::command;
         namespace model = rts::core::model;
@@ -1409,6 +1492,7 @@ int main() {
     testAttackAlertsCountPlacesAndTime();
     testAttackAlarmReachesTheScreen();
     testQuickSelection();
+    testRallyFlags();
     testBorderScrollsUnderTheHudToo();
     testLobbyShowsNothingOfTheMatch();
 

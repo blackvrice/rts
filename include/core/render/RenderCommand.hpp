@@ -63,6 +63,19 @@ namespace rts::core::render {
         uint32_t color;
     };
 
+    struct DrawDashedLine {
+        model::Vector2D from;
+        model::Vector2D to;
+        float width { 3.0f };
+        uint32_t color { 0xFFFFFFFFu };  // 0xRRGGBBAA
+    };
+
+    // A small flag whose pole stands on `foot`.
+    struct DrawFlag {
+        model::Vector2D foot;
+        uint32_t color { 0xFFFFFFFFu };  // 0xRRGGBBAA
+    };
+
     // Cells the map itself blocks (water, walls). They change only when a map is loaded, so
     // the commands of every frame share one immutable grid instead of copying it.
     struct TerrainGrid {
@@ -246,6 +259,12 @@ namespace rts::core::render {
         float age { 0.0f };  // 0 = new, 1 = over
     };
 
+    // Where a selected building sends what it trains.
+    struct MinimapFlag {
+        float u { 0.0f };
+        float v { 0.0f };
+    };
+
     // Snapshot the HUD needs to draw the minimap and translate clicks back to world
     // coordinates. Fog states (size fogW*fogH, row-major) mirror FogOfWar::State.
     struct UpdateMinimap {
@@ -261,6 +280,7 @@ namespace rts::core::render {
         std::vector<uint8_t> fog {};
         std::shared_ptr<const TerrainGrid> terrain {};  // same cells as the fog grid; may be null
         std::vector<MinimapDot> dots {};
+        std::vector<MinimapFlag> flags {};
         std::vector<MinimapPing> pings {};
     };
 
@@ -269,6 +289,8 @@ namespace rts::core::render {
         DrawText,
         DrawSprite,
         DrawCircle,
+        DrawDashedLine,
+        DrawFlag,
         DrawTerrain,
         DrawFog,
         UpdateHudResources,

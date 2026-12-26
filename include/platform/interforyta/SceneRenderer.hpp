@@ -15,6 +15,8 @@
 
 namespace rts::core::render {
     struct DrawCircle;
+    struct DrawDashedLine;
+    struct DrawFlag;
     struct DrawFog;
     struct DrawRect;
     struct DrawSprite;
@@ -40,6 +42,8 @@ namespace rts::platform::interforyta {
         void draw(const core::render::DrawTerrain& terrain);
         void draw(const core::render::DrawRect& rect);
         void draw(const core::render::DrawCircle& circle);
+        void draw(const core::render::DrawDashedLine& line);
+        void draw(const core::render::DrawFlag& flag);
         void draw(const core::render::DrawSprite& sprite);
         // Builds the fog mask only; the caller lays fogMask() over the world and its labels.
         // Returns false when the command holds no usable fog data.

@@ -194,15 +194,21 @@ namespace {
         for (const auto type : state.trainQueue) {
             queue.push_back(rts::core::data::typeIdJson(type));
         }
-        return nlohmann::json {
+        nlohmann::json out {
             { "queue", queue },
             { "trainTimer", state.trainTimer },
-            { "rallyPoint", vecJson(state.rallyPoint) },
-            { "hasRallyPoint", state.hasRallyPoint },
+            { "hasRallyPoint", state.rally.has_value() },
             { "completed", state.completed },
             { "buildTime", state.buildTime },
             { "buildProgress", state.buildProgress }
         };
+        if (state.rally) {
+            out["rallyPoint"] = vecJson(state.rally->point);
+            if (state.rally->gather) {
+                out["rallyGather"] = rts::core::data::typeIdJson(*state.rally->gather);
+            }
+        }
+        return out;
     }
 
     rts::core::model::Building::RuntimeState buildingRuntimeFromJson(const nlohmann::json& j) {
@@ -211,8 +217,12 @@ namespace {
             state.trainQueue.push_back(rts::core::data::unitTypeFromJson(type));
         }
         state.trainTimer = j.value("trainTimer", 0.0f);
-        state.rallyPoint = vecFromJson(j.value("rallyPoint", nlohmann::json::object()));
-        state.hasRallyPoint = j.value("hasRallyPoint", false);
+        if (j.value("hasRallyPoint", false)) {
+            state.rally.emplace().point = vecFromJson(j.value("rallyPoint", nlohmann::json::object()));
+            if (j.contains("rallyGather")) {
+                state.rally->gather = rts::core::data::resourceTypeFromJson(j["rallyGather"]);
+            }
+        }
         state.completed = j.value("completed", true);
         state.buildTime = j.value("buildTime", 0.0f);
         state.buildProgress = j.value("buildProgress", 0.0f);

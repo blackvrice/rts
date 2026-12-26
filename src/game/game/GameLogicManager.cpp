@@ -254,7 +254,7 @@ namespace rts::core::manager {
         m_orders.handleQueuedOrders(m_world);
         m_economy.applyReadyResourceDeliveries(m_world);
         m_economy.handleGatherRedirects(m_world);
-        m_production.flushPendingSpawns(m_world, m_movement);
+        m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
         m_world.updateFog();
         m_feedback.capture(m_world);

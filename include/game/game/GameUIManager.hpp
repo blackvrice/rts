@@ -107,6 +107,12 @@ namespace rts::core::manager {
         // Whether the player can see the place now, on the part of the screen above the console.
         bool isInView(const core::model::Vector2D& worldPos) const;
         void centerCameraOn(const core::model::Vector2D& worldPos);
+        struct ShownRally {
+            core::model::Vector2D from;
+            core::model::Vector2D to;
+        };
+        // Where the player's selected buildings send what they train. Needs a read lock.
+        std::vector<ShownRally> shownRallies() const;
         void renderMenu();
         void syncTerrain();
 
