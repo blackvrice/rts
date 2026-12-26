@@ -1,6 +1,9 @@
 ﻿#pragma once
 
 #include <memory>
+#include <optional>
+#include <string>
+#include <core/model/AttackSwing.hpp>
 #include <core/model/IViewModel.hpp>
 #include <core/model/Vector2D.hpp>
 
@@ -36,13 +39,21 @@ namespace rts::core::viewmodel {
         void buildRenderCommands(render::RenderQueue &out) const override;
 
     private:
+        // Keeps the blow on screen in step with the unit's, and the unit turned to its target.
+        void followSwing(const model::Unit& unit, const ViewSyncContext& ctx);
+
         std::weak_ptr<model::Unit> m_unit;
 
         TickInterpolator m_interp {};  // 틱 간 보간 (02-ARCHITECTURE 7.1)
 
         float m_hpRatio = 1.f;
         model::ActionType m_action = model::ActionType::Idle;
-        bool m_facingLeft = false;  // sprite mirrored to face left when moving left
+        bool m_facingLeft = false;  // sprite mirrored to face left
+
+        std::optional<model::AttackSwing> m_swing;  // empty while no blow is shown
+        std::string m_swingKey;                     // the unit's sprite key during that blow
+        sim::TickCount m_swingTick { 0 };           // tick m_swing was read at
+        float m_swingSeconds { 0.0f };              // elapsed, carried on to this frame
 
         bool m_visible = true;
     };

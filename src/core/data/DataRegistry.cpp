@@ -531,6 +531,13 @@ namespace rts::core::data {
                 c.anchorX     = e.value("anchorX", c.anchorX);
                 c.anchorY     = e.value("anchorY", c.anchorY);
                 c.trim        = e.value("trim", c.trim);
+                c.hitFrame    = e.value("hitFrame", c.hitFrame);
+                if (c.hitFrame >= c.frameCount) {
+                    std::cerr << "[DataRegistry] sprite '" << key << "' has no frame " << c.hitFrame
+                              << " for its hitFrame, ignored\n";
+                    c.hitFrame = -1;
+                    allOk = false;
+                }
                 if (c.texture.empty()) {
                     std::cerr << "[DataRegistry] sprite '" << key << "' has no texture, skipped\n";
                     allOk = false;

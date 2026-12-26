@@ -21,5 +21,8 @@ namespace rts::core::data {
         float anchorX { 48.0f };
         float anchorY { 96.0f };
         bool trim { false };        // trim transparent border, bottom-centered
+        // Frame in which a blow lands. The frames before it then fill the attack's wind-up and
+        // the rest its recovery, whatever `fps` says. -1 = plays on the shared animation clock.
+        int hitFrame { -1 };
     };
 }

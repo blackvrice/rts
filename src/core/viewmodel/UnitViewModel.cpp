@@ -4,6 +4,7 @@
 #include "core/sim/SimClock.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "core/model/PlayerSlot.hpp"
@@ -45,6 +46,19 @@ namespace {
         }
         return registry.sprite(base + "idle");
     }
+
+    // The frames up to hitFrame share the wind-up, the others the recovery, so the hit shows
+    // when the damage is dealt at any attack speed.
+    int swingFrame(const rts::core::data::SpriteClip& clip, const bool landed, const float progress) {
+        const auto pick = [progress](const int frames) {
+            return std::clamp(static_cast<int>(progress * static_cast<float>(frames)), 0, frames - 1);
+        };
+        if (landed) {
+            return clip.hitFrame + pick(clip.frameCount - clip.hitFrame);
+        }
+        // A sheet that opens with the hit has its wind-up at the end.
+        return clip.hitFrame > 0 ? pick(clip.hitFrame) : clip.frameCount - 1;
+    }
 }
 
 namespace rts::core::viewmodel {
@@ -78,6 +92,32 @@ namespace rts::core::viewmodel {
 
         m_action = unit->getAnimationAction();
         m_hpRatio = unit->getHp() / unit->getMaxHp();
+        followSwing(*unit, ctx);
+    }
+
+    void UnitViewModel::followSwing(const model::Unit& unit, const ViewSyncContext& ctx) {
+        if (const auto swing = unit.swing()) {
+            m_swing = swing;
+            m_swingKey = unit.spriteActionKey();
+            m_swingTick = ctx.tick;
+            // Straight above or below, the unit keeps the side it already faces.
+            if (const auto* target = unit.attackTarget()) {
+                const float side = target->getPosition().x - unit.getPosition().x;
+                if (std::abs(side) > 1.0f) m_facingLeft = side < 0.0f;
+            }
+        } else if (!m_swing || !m_swing->landed ||
+                   (m_action != model::ActionType::Idle && m_action != model::ActionType::Hold)) {
+            m_swing.reset();
+            return;
+        }
+
+        // Losing its target ends the attack at once, and a killing blow would vanish the moment
+        // it lands. So a unit that then stands still plays the rest of it by the view's own time.
+        const float ticks = static_cast<float>(ctx.tick - m_swingTick) + std::clamp(ctx.tickAlpha, 0.0f, 1.0f);
+        m_swingSeconds = m_swing->elapsed + ticks * sim::kFixedDeltaSeconds;
+        if (ctx.tick != m_swingTick && m_swingSeconds >= m_swing->length) {
+            m_swing.reset();
+        }
     }
 
     // ===== IViewModel =====
@@ -135,9 +175,13 @@ namespace rts::core::viewmodel {
         // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
         const std::string team = model::usesBlueSprites(unit->getTeamId()) ? "blue" : "red";
         const std::string base = "unit." + set + "." + team + ".";
-        const core::data::SpriteClip* clip = findClipWithFallback(
-            registry, base, unit->spriteActionKey(), m_action);
+        const core::data::SpriteClip* clip = m_swing
+            ? findClipWithFallback(registry, base, m_swingKey, model::ActionType::Attack)
+            : findClipWithFallback(registry, base, unit->spriteActionKey(), m_action);
         if (!clip) return;
+        const int frame = m_swing && clip->hitFrame >= 0 && m_swing->length > 0.0f
+            ? swingFrame(*clip, m_swing->landed, m_swingSeconds / m_swing->length)
+            : -1;
 
         // Trimmed unit sprites are bottom-centered so the model position stays at the feet.
         out.emplace(
@@ -155,6 +199,7 @@ namespace rts::core::viewmodel {
                 .sourceH = clip->sourceH,
                 .frameCount = clip->frameCount,
                 .framesPerSecond = clip->fps,
+                .frame = frame,
                 .trimTransparent = clip->trim,
                 .showInHud = unit->state().selected,
                 .flipX = m_facingLeft

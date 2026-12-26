@@ -149,6 +149,18 @@ namespace rts::core::model {
         return m_animationAction;
     }
 
+    std::optional<AttackSwing> Unit::swing() const {
+        // Gathering and building show ActionType::Attack too, but strike no blows.
+        const bool fights = m_action == ActionType::Attack || m_action == ActionType::Hold;
+        if (!fights || m_animationAction != ActionType::Attack) {
+            return std::nullopt;
+        }
+        const bool landed = m_attackPhase == AttackPhase::Cooldown;
+        const float length = attackCooldown * (landed ? 1.0f - kAttackWindupFraction : kAttackWindupFraction);
+        const float left = m_attackPhase == AttackPhase::Ready ? length : attackTimer;
+        return AttackSwing { .landed = landed, .elapsed = std::max(0.0f, length - left), .length = length };
+    }
+
     std::string Unit::spriteActionKey() const {
         // Every branch below is a carry/gather sprite variant, so the gather
         // capability is what decides it.

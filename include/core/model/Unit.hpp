@@ -15,6 +15,7 @@
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/model/AttackSwing.hpp"
 #include "core/model/WorkArea.hpp"
 #include "core/model/components/BuildComponent.hpp"
 #include "core/model/components/GatherComponent.hpp"
@@ -117,6 +118,8 @@ namespace rts::core::model {
 
         ActionType getAction() const override;
         ActionType getAnimationAction() const;
+        // The blow this unit is striking; empty while it does not fight. Only the view reads it.
+        std::optional<AttackSwing> swing() const;
         // Data-driven render key such as "move.wood" or "gather.pickaxe";
         // UnitViewModel prefixes this with unit.<set>.<team>. before lookup.
         std::string spriteActionKey() const;

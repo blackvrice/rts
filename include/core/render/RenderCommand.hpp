@@ -49,7 +49,9 @@ namespace rts::core::render {
         int sourceH { 0 };
         int frameCount { 1 };
         float framesPerSecond { 0.0f };
+        int frame { -1 };  // frame to show; -1 = the one the animation clock is at
         bool trimTransparent { false };
+        bool centered { false };  // trimmed art sits in the middle of the box, not at its bottom
         bool showInHud { false };
         float rotation { 0.0f };
         bool flipX { false };  // mirror horizontally (unit facing left)

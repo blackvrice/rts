@@ -424,9 +424,10 @@ float4 PS(VertexOutput input) : SV_Target0 {
             // Tiny Swords sheets are one horizontal row of equally sized frames.
             const int available = std::max(1, (texture.width - sprite.sourceX) / sprite.sourceW);
             const int frames = std::clamp(sprite.frameCount, 1, available);
-            const int frame = sprite.framesPerSecond > 0.0f
-                ? static_cast<int>(std::floor(m_animationSeconds * sprite.framesPerSecond)) % frames
-                : 0;
+            const int frame = sprite.frame >= 0 ? std::min(sprite.frame, frames - 1)
+                : sprite.framesPerSecond > 0.0f
+                    ? static_cast<int>(std::floor(m_animationSeconds * sprite.framesPerSecond)) % frames
+                    : 0;
             source = {sprite.sourceX + frame * sprite.sourceW, sprite.sourceY, sprite.sourceW, sprite.sourceH};
         }
         return sprite.trimTransparent ? TextureStore::trim(texture, source) : source;
@@ -459,13 +460,13 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
 
         float x = r.x, y = r.y, w = r.w, h = r.h;
-        if (r.trimTransparent && r.rotation == 0.0f) {
+        if (r.trimTransparent) {
             // Trimmed unit frames stay bottom-centered so the model position can remain at the feet.
             const float scale = std::min(r.w / static_cast<float>(source.w), r.h / static_cast<float>(source.h));
             w = static_cast<float>(source.w) * scale;
             h = static_cast<float>(source.h) * scale;
             x = r.x + (r.w - w) * 0.5f;
-            y = r.y + (r.h - h);
+            y = r.y + (r.h - h) * (r.centered ? 0.5f : 1.0f);
         }
 
         float u0 = static_cast<float>(source.x) / static_cast<float>(texture->width);

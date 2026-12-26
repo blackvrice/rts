@@ -63,7 +63,7 @@ CMakeLists.txt       빌드 정의
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
 | `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
-| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`, `WorkArea`(일꾼이 일할 수 있는 거리) | [02](02-ARCHITECTURE.md) 5.3 |
+| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`, `WorkArea`(일꾼이 일할 수 있는 거리), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
@@ -237,6 +237,7 @@ external/json/       nlohmann/json 단일 헤더
 | A* 경로 탐색 | `core/manager/PathManager.hpp`. 이동 명령의 목적지를 고르는 곳은 `systems/MovementSystem.cpp::resolvePathPlan` |
 | 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `bodyHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
+| 공격 동작이 피해와 맞는 곳 | `Unit::swing` → `UnitViewModel::followSwing` + `animations.json`의 `hitFrame`. 표적 쪽을 보는 것도 여기서 정한다 |
 | 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 일꾼이 돌아가는 곳 | `systems/MovementSystem.cpp::steerWorker` → `systems/WorkRoutePlanner.cpp`, 걷기는 `Unit::walkToWork` |
 | 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |

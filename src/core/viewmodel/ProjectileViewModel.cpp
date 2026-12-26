@@ -39,6 +39,7 @@ namespace rts::core::viewmodel {
                     .frameCount = 1,
                     .framesPerSecond = 0.0f,
                     .trimTransparent = true,
+                    .centered = true,
                     .rotation = m_proj->angleDeg()
                 });
             return;

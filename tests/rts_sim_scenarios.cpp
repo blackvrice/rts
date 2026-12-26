@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "core/command/LogicCommand.hpp"
@@ -28,7 +29,9 @@
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/path/GridLine.hpp"
+#include "core/render/RenderQueue.hpp"
 #include "core/replay/ReplayLog.hpp"
+#include "core/viewmodel/UnitViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/OrderNotice.hpp"
@@ -2247,6 +2250,141 @@ namespace {
         std::filesystem::remove_all(dir, ec);
     }
 
+    // A player unit next to, or within bowshot of, an enemy worker on its left, and what the
+    // screen shows of it. Neither ever walks, so only the fight can turn the unit around.
+    class WatchedFight {
+    public:
+        WatchedFight(const std::string& unitType, const int distance) : m_sim(makeMap(unitType, distance)) {
+            const auto lock = m_sim.world().acquireWriteLock();
+            unit = m_sim.all<rts::core::model::Unit>([](const auto& u) { return u.getTeamId() == TeamId::Player; }).front();
+            victim = m_sim.units(TeamId::Enemy, rts::UnitType::Worker).front();
+            victim->holdPosition();  // or it leaves for work
+            unit->attack(victim.get());  // workers do not start a fight themselves
+            m_view = std::make_unique<rts::core::viewmodel::UnitViewModel>(unit);
+        }
+
+        // One tick, and the unit's sprite halfway to the next one.
+        rts::core::render::DrawSprite next() {
+            m_sim.tick();
+            const auto lock = m_sim.world().acquireReadLock();
+            m_view->update({ .tick = ++m_tick, .tickAlpha = 0.5f });
+            rts::core::render::RenderQueue queue;
+            m_view->buildRenderCommands(queue);
+            for (const auto& command : queue.commands()) {
+                if (const auto* sprite = std::get_if<rts::core::render::DrawSprite>(&command.data)) return *sprite;
+            }
+            return {};
+        }
+
+        const rts::core::data::SpriteClip& clip(const char* action) const {
+            const auto& registry = rts::core::data::DataRegistry::global();
+            const auto set = registry.unitSpriteSet(std::string(unit->typeId().str()));
+            return *registry.sprite("unit." + set + ".blue." + action);
+        }
+
+        std::size_t arrows() { return m_sim.world().projectiles().size(); }
+
+        std::shared_ptr<rts::core::model::Unit> unit, victim;
+
+    private:
+        static std::string makeMap(const std::string& unitType, const int distance) {
+            const auto path = (std::filesystem::path(tempSaveDir("watch")) / "map.json").string();
+            std::ofstream(path) << R"({ "width": 64, "height": 64, "tileSize": 32, "resources": [], "buildings": [
+                { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
+                { "type": "town_hall", "team": "enemy", "x": 1792, "y": 1792 } ], "units": [
+                { "type": ")" << unitType << R"(", "team": "player", "x": 1000, "y": 1000 },
+                { "type": "worker", "team": "enemy", "x": )" << 1000 - distance << R"(, "y": 1000 } ] })";
+            return path;
+        }
+
+        SimHarness m_sim;
+        std::unique_ptr<rts::core::viewmodel::UnitViewModel> m_view;
+        rts::core::sim::TickCount m_tick { 0 };
+    };
+
+    // Attack sheets ran on a clock of their own, so units were hurt while the axe was still up.
+    void testBlowsShowWhenTheyLand() {
+        WatchedFight fight("warrior", 70);
+        const auto& attack = fight.clip("attack");
+        const int hitFrame = attack.hitFrame;
+        expect(hitFrame > 0, "the warrior's attack says in which frame it hits");
+        int blows = 0, shownBefore = -1;
+        bool inStep = true, facesTarget = true;
+        for (int t = 0; t < SimHarness::secondsToTicks(20.0f) && fight.victim->getHp() > 0.0f; ++t) {
+            const float hp = fight.victim->getHp();
+            const auto sprite = fight.next();
+            if (fight.victim->getHp() < hp) {
+                ++blows;
+                inStep = inStep && sprite.frame == hitFrame && shownBefore == hitFrame - 1;
+            }
+            facesTarget = facesTarget && (!fight.unit->swing() || sprite.flipX);
+            shownBefore = sprite.frame;
+        }
+        expect(blows >= 3 && fight.victim->getHp() <= 0.0f, "the warrior kills the worker with several blows");
+        expect(inStep, "the axe comes down in the tick that hurts the worker");
+        expect(facesTarget, "a unit that fights looks at its target");
+
+        // The last blow ends the attack, but not the picture of it.
+        int followThrough = 0;
+        auto sprite = fight.next();
+        for (; followThrough < 60 && sprite.texturePath == attack.texture; ++followThrough) {
+            expect(sprite.frame >= hitFrame, "after the killing blow the axe does not go up again");
+            sprite = fight.next();
+        }
+        const int recovery = SimHarness::secondsToTicks(0.75f * 0.65f);
+        expect(std::abs(followThrough - recovery) <= 2, "the killing blow plays to its end (" +
+               std::to_string(followThrough) + " ticks)");
+        expect(sprite.texturePath == fight.clip("idle").texture && sprite.frame == -1,
+               "and then the unit stands idle, on the shared clock");
+    }
+
+    void testArchersShootTheWayTheyLook() {
+        WatchedFight fight("archer", 250);
+        const int hitFrame = fight.clip("attack").hitFrame;
+        std::size_t arrows = 0;
+        int shots = 0;
+        bool inStep = true, facesTarget = true;
+        for (int t = 0; t < SimHarness::secondsToTicks(4.0f); ++t) {
+            const auto sprite = fight.next();
+            if (fight.arrows() > arrows) {
+                ++shots;
+                inStep = inStep && sprite.frame == hitFrame;
+            }
+            arrows = fight.arrows();
+            facesTarget = facesTarget && (!fight.unit->swing() || sprite.flipX);
+        }
+        expect(shots >= 2 && inStep, "the bow lets go in the tick the arrow starts (" + std::to_string(shots) + " shots)");
+        expect(facesTarget, "an archer that never walked looks at its target");
+    }
+
+    // A unit type whose attack sheet has no hitFrame would swing on the shared clock again.
+    void testEveryUnitShowsItsBlows() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        for (const auto id : registry.unitTypeIds()) {
+            const std::string type { id.str() };
+            WatchedFight fight(type, 60);
+            int shown = 0;
+            bool inStep = true;
+            for (int t = 0; t < SimHarness::secondsToTicks(1.5f); ++t) {
+                const auto sprite = fight.next();
+                if (!fight.unit->swing()) continue;
+                ++shown;
+                inStep = inStep && sprite.frame >= 0;
+            }
+            expect(shown > 20 && inStep, "the attack of a " + type + " follows its blows");
+        }
+    }
+
+    void testHitFrameOutsideTheSheetIsIgnored() {
+        const ChangedData changed(
+            "animations.json",
+            R"({ "sprites": { "a": { "texture": "a.png", "frameCount": 3, "hitFrame": 3 },
+                              "b": { "texture": "b.png", "frameCount": 3, "hitFrame": 2 } } })");
+        const auto& registry = rts::core::data::DataRegistry::global();
+        expect(registry.sprite("a")->hitFrame == -1, "a hitFrame past the last frame does not count");
+        expect(registry.sprite("b")->hitFrame == 2, "the last frame may be the hit");
+    }
+
     const rts::core::model::Vector2D kShotInTheOpen { 400.0f, 1000.0f };
 
     // Design doc 14, bug W: an idle unit shot from beyond its notice distance stood still
@@ -3709,6 +3847,10 @@ int main() {
     testUnitsOnHoldAttackLikeOnOrder();
     testUnitAtAWallReachesItsTarget();
     testUnitsNoticeEnemiesAtTheSameDistance();
+    testBlowsShowWhenTheyLand();
+    testArchersShootTheWayTheyLook();
+    testEveryUnitShowsItsBlows();
+    testHitFrameOutsideTheSheetIsIgnored();
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();

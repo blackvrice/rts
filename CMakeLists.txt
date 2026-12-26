@@ -250,6 +250,7 @@ add_executable(RTS
         include/core/model/IElement.hpp
         include/core/model/IGameElement.hpp
         include/core/model/IUIElement.hpp
+        include/core/model/AttackSwing.hpp
         include/core/model/Unit.hpp
         include/core/model/components/BuildComponent.hpp
         include/core/model/components/GatherComponent.hpp
