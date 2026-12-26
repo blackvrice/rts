@@ -197,6 +197,9 @@ namespace rts::core::model {
         // on its way to any of these.
         std::optional<WorkArea> workAhead() const;
         bool isReturningCargo() const noexcept;
+        // On its way to gather, drop off or build. Such a worker and the other units walk
+        // through each other. Not one that waits for its turn: those stand around in a crowd.
+        bool isWalkingToWork() const;
         bool hasWorkRoute() const noexcept;
         path::GridPos nextWorkRouteCell() const { return m_gridPath.front(); }
         // Walk `cells` first, then straight on to the job.

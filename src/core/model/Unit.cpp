@@ -1264,6 +1264,22 @@ namespace rts::core::model {
         return target ? std::optional(workAreaOf(*target, reach)) : std::nullopt;
     }
 
+    bool Unit::isWalkingToWork() const {
+        if (hasWorkRoute()) {
+            return true;
+        }
+        if (isWaitingToGather()) {
+            return false;
+        }
+        const auto job = workAhead();
+        if (!job || m_action == ActionType::Gather) {
+            return job.has_value();
+        }
+        // A builder at work still has the site ahead of it. It stops up to half a unit short.
+        const auto at = toFixed(m_position);
+        return (job->stopFrom(at) - at).length() > sim::Fixed::fromInt(1);
+    }
+
     bool Unit::isReturningCargo() const noexcept {
         return m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToDropOff;
     }

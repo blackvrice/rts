@@ -13,6 +13,7 @@
 #include <core/world/GameWorld.hpp>
 
 #include "game/game/systems/GiveWay.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 
 namespace {
     constexpr float kMapMinX = 0.f;
@@ -84,6 +85,37 @@ namespace {
             return kBuildingCollisionRadius;
         }
         return kUnitCollisionRadius;
+    }
+
+    // Whether `to` is nearer to the footprint of `structure` than `from`.
+    bool comesCloser(const rts::core::model::IGameElement& structure,
+                     const rts::core::model::Vector2D& from, const rts::core::model::Vector2D& to) {
+        namespace walk = rts::core::manager::walk;
+        const auto distanceFrom = [&](const rts::core::model::Vector2D& position) {
+            const auto p = walk::toFixed(position);
+            return walk::squaredDistance(p, rts::core::sim::clampToRect(
+                p, walk::toFixed(structure.getPosition()), structure.bodyHalfExtents()));
+        };
+        return distanceFrom(to) < distanceFrom(from);
+    }
+
+    // Both walk to the same place, and `other` is closer to it. Never true both ways, so the
+    // one in front always gets on and those behind it cannot be stuck for good.
+    bool followsWorker(const rts::core::model::Unit& worker, const rts::core::model::Unit& other) {
+        if (worker.hasWorkRoute() || other.hasWorkRoute() || !other.isWalkingToWork()) {
+            return false;
+        }
+        const auto job = worker.workAhead();
+        const auto otherJob = other.workAhead();
+        if (!job || !otherJob || job->center != otherJob->center) {
+            return false;
+        }
+        const auto distanceLeft = [&job](const rts::core::model::Unit& unit) {
+            return rts::core::manager::walk::squaredDistance(
+                rts::core::manager::walk::toFixed(unit.getPosition()), job->center);
+        };
+        const auto left = distanceLeft(worker), otherLeft = distanceLeft(other);
+        return otherLeft != left ? otherLeft < left : other.entityId().index < worker.entityId().index;
     }
 
     std::size_t elementOrdinal(
@@ -158,7 +190,7 @@ namespace rts::core::manager {
             const float minDistance = unit.getCollisionRadius() + collisionRadiusFor(*other);
 
             if ((dx * dx + dy * dy) < minDistance * minDistance &&
-                !(otherUnit && letsPass(world, unit, *otherUnit))) {
+                !(otherUnit && (otherUnit->isWalkingToWork() || letsPass(world, unit, *otherUnit)))) {
                 return CollisionHit {
                     otherPosition,
                     collisionRadiusFor(*other),
@@ -175,17 +207,11 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
-        // Workers go back and forth on the same route, so they meet head-on all the time.
-        // On a narrow bridge they would push each other to a standstill. A worker on a
-        // route walks through everybody instead, and other workers do not mind it.
-        if (unit.hasWorkRoute()) {
-            return std::nullopt;
-        }
-        const bool atWork = unit.getAction() == model::ActionType::Gather ||
-                            unit.getAction() == model::ActionType::Build;
-        // Those that wait for a slot stand all around the resource. They are pushed aside, and
-        // do not push back.
-        const bool hasTurn = atWork && !unit.isWaitingToGather();
+        // Workers go back and forth on the same way all the time. A push is stronger than their
+        // step, so whoever comes toward them or just stands there would hold them up for good.
+        // Instead, they walk through everybody and nobody minds. They only fall in behind those
+        // that go to the same place, to be seen and clicked one by one.
+        const bool walksToWork = unit.isWalkingToWork();
 
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
@@ -195,9 +221,7 @@ namespace rts::core::manager {
             const auto otherUnit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!otherUnit ||
                 otherUnit.get() == &unit ||
-                otherUnit->getAction() == model::ActionType::Dead ||
-                (atWork && otherUnit->hasWorkRoute()) ||
-                (hasTurn && otherUnit->isWaitingToGather())) {
+                otherUnit->getAction() == model::ActionType::Dead) {
                 ++otherOrdinal;
                 continue;
             }
@@ -207,7 +231,9 @@ namespace rts::core::manager {
             const float dy = pos.y - otherPosition.y;
             const float minDistance = unit.getCollisionRadius() + otherUnit->getCollisionRadius();
             const float distSq = dx * dx + dy * dy;
-            if (distSq >= minDistance * minDistance || letsPass(world, unit, *otherUnit)) {
+            if (distSq >= minDistance * minDistance ||
+                (walksToWork ? !followsWorker(unit, *otherUnit) : otherUnit->isWalkingToWork()) ||
+                letsPass(world, unit, *otherUnit)) {
                 ++otherOrdinal;
                 continue;
             }
@@ -251,6 +277,10 @@ namespace rts::core::manager {
             entersBlockedTerrain(world, unit.getPosition(), pos)) {
             return false;
         }
+        // Workers do their job right at the edge, inside the clearance. They can still be
+        // pushed along it, or all of them would stand in the same spot.
+        const bool atWork = unit.getAction() == model::ActionType::Gather ||
+                            unit.getAction() == model::ActionType::Build;
 
         for (const auto& element : world.getElements()) {
             const auto other = std::dynamic_pointer_cast<model::IGameElement>(element);
@@ -269,7 +299,8 @@ namespace rts::core::manager {
                         pos,
                         unit.getCollisionRadius() + kStructureClearancePadding,
                         box,
-                        nearest)) {
+                        nearest) &&
+                    !(atWork && !comesCloser(*other, unit.getPosition(), pos))) {
                     return false;
                 }
             }
