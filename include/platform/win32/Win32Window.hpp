@@ -1,7 +1,8 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
+#include <utility>
+#include <vector>
 
 #include "core/model/Key.hpp"
 #include "core/model/Rect.hpp"
@@ -45,8 +46,8 @@ namespace rts::platform::win32 {
 
         core::model::Vector2D mousePosition() const;
 
-        // Screen area owned by the HUD this frame; nullopt when no HUD is shown.
-        void setHudArea(std::optional<core::model::Rect> area) { m_hudArea = area; }
+        // Screen areas owned by the HUD this frame; none when no HUD is shown.
+        void setHudAreas(std::vector<core::model::Rect> areas) { m_hudAreas = std::move(areas); }
         // Returns the edges seen since the previous call and clears them.
         MouseFrame takeMouseFrame();
 
@@ -69,7 +70,7 @@ namespace rts::platform::win32 {
         bool m_closeRequested = false;
         int m_width = 0;
         int m_height = 0;
-        std::optional<core::model::Rect> m_hudArea;
+        std::vector<core::model::Rect> m_hudAreas;
         MouseFrame m_mouse;
         bool m_leftDown = false;
         bool m_rightDown = false;

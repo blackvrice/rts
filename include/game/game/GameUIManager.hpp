@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,8 @@ namespace rts::core::manager {
         void handleKeyPressed(const command::KeyPressedCommand& cmd);
         // Keys that only move the view. They work whenever the menu is closed.
         bool handleViewKey(core::model::Key key);
+        // Takes turns among the idle workers and shows the chosen one.
+        void selectNextIdleWorker();
         // Backs out of one thing at a time: the menu's page, an armed order, the build
         // submenu. With nothing left to back out of it opens the menu.
         void handleEscape();
@@ -125,8 +128,10 @@ namespace rts::core::manager {
         bool m_selectSameType { false };
         std::chrono::steady_clock::time_point m_lastClickTime {};
         core::model::Vector2D m_lastClickPos {};
-        core::model::Vector2D m_mousePos {};
+        std::optional<core::model::Vector2D> m_cursor;  // anywhere on the screen
+        core::model::Vector2D m_mousePos {};            // the last place in the world it was over
         bool m_hasMousePos { false };
+        std::optional<std::uint32_t> m_lastIdleWorker;  // entity index of selectNextIdleWorker's last choice
         bool m_isDragging { false };
         bool m_showDebugOverlay { false };  // F3 toggles tick/world-hash readout
         bool m_cameraCentered { false };    // one-time center on the player's base at match start

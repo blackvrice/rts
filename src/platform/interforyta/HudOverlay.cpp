@@ -26,6 +26,7 @@ namespace rts::platform::interforyta {
         constexpr const char* kAttackIcon = "UI Elements/UI Elements/Icons/Icon_04.png";
         constexpr const char* kArmorIcon = "UI Elements/UI Elements/Icons/Icon_05.png";
         constexpr const char* kDefaultCommandIcon = "command.default";
+        constexpr const char* kIdleWorkerSprite = "unit.pawn.blue.idle";
         constexpr float kMargin = 16.0f;
         constexpr float kNoticeTextSize = 24.0f;
 
@@ -78,22 +79,30 @@ namespace rts::platform::interforyta {
             }
         }
 
-        // The selected unit's current world frame, standing on the bottom of the portrait.
-        void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const TextureRegion& sprite) {
+        // A world frame as large as fits, standing on the bottom of the box.
+        void drawStanding(UiCanvas& canvas, const Box& box, const TextureRegion& sprite) {
             const auto& [texture, source] = sprite;
             if (!texture || source.w <= 0 || source.h <= 0) {
                 return;
             }
-            const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
-                            {portrait.max.x - 14.0f, portrait.max.y - 10.0f}};
-            const float scale = std::min(inner.width() / static_cast<float>(source.w),
-                                         inner.height() / static_cast<float>(source.h));
+            const float scale = std::min(box.width() / static_cast<float>(source.w),
+                                         box.height() / static_cast<float>(source.h));
             const float w = static_cast<float>(source.w) * scale, h = static_cast<float>(source.h) * scale;
-            const float x = inner.min.x + (inner.width() - w) * 0.5f;
-            canvas.fill(inner.min, inner.max, {5, 10, 15, 230});
+            const float x = box.min.x + (box.width() - w) * 0.5f;
             canvas.image(texture, static_cast<float>(source.x), static_cast<float>(source.y),
                          static_cast<float>(source.w), static_cast<float>(source.h),
-                         {x, inner.max.y - h}, {x + w, inner.max.y});
+                         {x, box.max.y - h}, {x + w, box.max.y});
+        }
+
+        // The selected unit's current world frame.
+        void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const TextureRegion& sprite) {
+            if (!sprite.texture || sprite.source.w <= 0 || sprite.source.h <= 0) {
+                return;
+            }
+            const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
+                            {portrait.max.x - 14.0f, portrait.max.y - 10.0f}};
+            canvas.fill(inner.min, inner.max, {5, 10, 15, 230});
+            drawStanding(canvas, inner, sprite);
         }
     }
 
@@ -115,12 +124,20 @@ namespace rts::platform::interforyta {
         result.minimap = {{kMargin, panelTop}, {kMargin + minimapWidth, panelBottom}};
         result.command = {{width - commandWidth - kMargin, panelTop}, {width - kMargin, panelBottom}};
         result.status = {{result.minimap.max.x + kMargin, panelTop}, {result.command.min.x - kMargin, panelBottom}};
+        // Above the minimap, clear of the strip along the border that scrolls the camera.
+        constexpr float kIdleButton = 64.0f;
+        const Vector2D idle{result.minimap.min.x + 8.0f, top - 12.0f - kIdleButton};
+        result.idleWorkers = {idle, {idle.x + kIdleButton, idle.y + kIdleButton}};
         return result;
     }
 
-    core::model::Rect HudOverlay::area(const Vector2D& screen) {
-        const Box console = layout(screen).console;
-        return {console.min, console.max};
+    std::vector<core::model::Rect> HudOverlay::areas(const Vector2D& screen, const int idleWorkers) {
+        const Layout panels = layout(screen);
+        std::vector<core::model::Rect> result{{panels.console.min, panels.console.max}};
+        if (idleWorkers > 0) {
+            result.emplace_back(panels.idleWorkers.min, panels.idleWorkers.max);
+        }
+        return result;
     }
 
     HudOverlay::Button HudOverlay::button(const std::string& id, const Box& box) {
@@ -140,7 +157,7 @@ namespace rts::platform::interforyta {
                           const core::model::PlayerResourceState& resources,
                           const core::render::UpdateHudSelection& selection,
                           const core::render::UpdateMinimap& minimap, const std::string& notice,
-                          const TextureRegion& liveSprite) {
+                          const TextureRegion& liveSprite, const int idleWorkers) {
         m_mouse = mouse;
         if (m_mouse.leftPressed) {
             m_heldId.clear();
@@ -167,6 +184,9 @@ namespace rts::platform::interforyta {
             drawSingleSelection(canvas, panels.status, selection, liveSprite);
         }
         drawCommandCard(canvas, panels.command, selection);
+        if (idleWorkers > 0) {
+            drawIdleWorkers(canvas, panels.idleWorkers, idleWorkers);
+        }
 
         if (m_mouse.leftReleased) {
             m_heldId.clear();
@@ -196,6 +216,33 @@ namespace rts::platform::interforyta {
         pill("Food", std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
              registry.sprite("resource.meat"), supplyCapped ? kDanger : kTextMain);
         pill("Army", formatNumber(resources.army), kPanelHigh, &sword);
+    }
+
+    void HudOverlay::drawIdleWorkers(UiCanvas& canvas, const Box& box, const int count) {
+        const Button state = button("idle_workers", box);
+        // HUD ADJUST: the button in the 128 px picture is 90 px wide and starts at (19, 17).
+        const float scale = box.width() / 90.0f;
+        const Vector2D artMin{box.min.x - 19.0f * scale, box.min.y - 17.0f * scale};
+        canvas.image(canvas.textures().load(state.held ? kButtonPressed : kButtonRegular), artMin,
+                     {artMin.x + 128.0f * scale, artMin.y + 128.0f * scale},
+                     state.hovered ? kWhite : UiColor{225, 235, 240, 245});
+        if (const auto* worker = core::data::DataRegistry::global().sprite(kIdleWorkerSprite)) {
+            if (auto* texture = canvas.textures().load(worker->texture)) {
+                const SourceRect frame{worker->sourceX, worker->sourceY, worker->sourceW, worker->sourceH};
+                drawStanding(canvas, box.inset(9.0f), {texture, TextureStore::trim(*texture, frame)});
+            }
+        }
+        // On the picture, so with a dark edge like the notice.
+        const auto label = [&](const Vector2D& at, const UiColor color, const std::string& text,
+                               const UiCanvas::Align align, const float size) {
+            canvas.hudText(at + Vector2D{1.0f, 1.0f}, {0, 0, 0, 220}, text, align, size);
+            canvas.hudText(at, color, text, align, size);
+        };
+        label({box.min.x + 6.0f, box.min.y + 3.0f}, kWarning, "F1", UiCanvas::Align::Left, UiCanvas::kHudTextSize);
+        label({box.max.x - 7.0f, box.max.y - 25.0f}, kTextMain, std::to_string(count), UiCanvas::Align::Right, 20.0f);
+        if (state.clicked) {
+            m_uiBus.push(std::make_unique<core::command::SelectIdleWorkerCommand>());
+        }
     }
 
     void HudOverlay::drawMinimapPanel(UiCanvas& canvas, const Box& panel, const core::render::UpdateMinimap& minimap) {
@@ -256,6 +303,12 @@ namespace rts::platform::interforyta {
                 m_uiBus.push(std::make_unique<core::command::SelectEntityUICommand>(
                     portrait.entityIndex, portrait.entityGeneration));
             }
+        }
+        // A whole army can be more than there are portraits.
+        if (selection.selectedCount > count) {
+            canvas.hudText({grid.min.x + static_cast<float>(columns) * (cell + kGap) + 6.0f,
+                            grid.min.y + static_cast<float>(rows) * (cell + kGap) - 24.0f},
+                           kTextMain, "+" + std::to_string(selection.selectedCount - count), UiCanvas::Align::Left, 18.0f);
         }
     }
 

@@ -198,6 +198,20 @@ namespace rts::core::manager {
         applySelection(matches, additive, /*toggle=*/false);
     }
 
+    void SelectionSystem::selectArmy(const world::GameWorld& world) {
+        SelectedList army;
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (unit && unit->countsAsArmy() && unit->getTeamId() == world.localPlayerId() &&
+                unit->getAction() != model::ActionType::Dead) {
+                army.push_back(unit);
+            }
+        }
+        if (!army.empty()) {
+            replaceSelected(std::move(army));
+        }
+    }
+
     void SelectionSystem::replaceSelected(SelectedList selected) {
         clear();
 

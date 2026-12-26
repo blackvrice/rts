@@ -128,6 +128,10 @@ namespace rts::core::command {
         std::uint32_t m_generation;
     };
 
+    // Selects the local player's whole army.
+    class SelectArmyCommand final : public LogicCommand {
+    };
+
     // =========================================================
     // Unit Orders
     // =========================================================
