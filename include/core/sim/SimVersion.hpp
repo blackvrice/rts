@@ -78,7 +78,9 @@ namespace rts::core::sim {
     //   v26 (2026-12-26) AI 의 쉬는 일꾼은 본진 640px 안에 금이 있는 동안 본진을 떠나지 않는다. 자리가
     //                    찼으면 차례를 기다린다. 전에는 맵 반대편의 빈 금까지 갔고, 나무가 없는 맵에서는
     //                    금을 두고 놀았다.
-    inline constexpr std::uint32_t kSimVersion = 26;
+    //   v27 (2026-12-26) 채집하는 일꾼은 오가는 동안에도 캐는 동안에도 다른 유닛과 부딪히지 않는다.
+    //                    자리가 나기를 기다리는 일꾼끼리만 서로 비켜 선다.
+    inline constexpr std::uint32_t kSimVersion = 27;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

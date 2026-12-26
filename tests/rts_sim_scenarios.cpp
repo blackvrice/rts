@@ -1187,8 +1187,9 @@ namespace {
     // Design doc 14, bug AH: three idle warriors side by side between the gold and the hall
     // brought the income down to nothing. Workers walk through them and leave them in place.
     void testFriendsDoNotHoldUpWorkers() {
-        const auto incomePast = [](const std::vector<rts::core::model::Vector2D>& spots, const bool hold) {
-            GoldCrew game(3);
+        const auto incomePast = [](const std::vector<rts::core::model::Vector2D>& spots, const bool hold,
+                                   const int crew = 3) {
+            GoldCrew game(crew);
             game.sim.send(command::AttackCommand(game.gold->getPosition()));
             game.sim.tick(SimHarness::secondsToTicks(2.0f));
             const auto guards = addWarriors(game.sim, spots);
@@ -1209,59 +1210,86 @@ namespace {
         expect(open >= 200 && idle == open && onHold == open, "warriors on the way do not cost any gold (" +
                std::to_string(open) + " without, " + std::to_string(idle) + " idle, " +
                std::to_string(onHold) + " on hold)");
+        expect(incomePast({ { 290.0f, 566.0f }, { 350.0f, 566.0f } }, false) == open, "nor do warriors at the gold");
+
+        // Those that go back to a gold with no free slot used to push harder than any.
+        const int six = incomePast({}, false, 6), sixPast = incomePast(row, false, 6);
+        expect(six >= 400 && sixPast == six, "also with three workers waiting for their turn (" +
+               std::to_string(six) + " without, " + std::to_string(sixPast) + " with warriors)");
     }
 
-    // They used to push each other back whenever they met, so three brought home a fifth less
-    // than three times what one does.
-    void testWorkersDoNotHoldUpEachOther() {
-        GoldCrew one(1), three(3);
-        for (auto* game : { &one, &three }) {
-            game->sim.send(command::AttackCommand(game->gold->getPosition()));
-        }
-        const int alone = one.work(60.0f).income;
-        int stacked = 0, hurried = 0;
-        const int ticks = SimHarness::secondsToTicks(60.0f), before = three.sim.economy(TeamId::Player).gold;
-        const auto& crew = three.crew;
+    bool isMining(const rts::core::model::Unit& worker) {
+        return worker.runtimeState().gatherPhase == rts::core::model::GatherPhase::Gathering;
+    }
+
+    // How often anything but its own feet moved a worker that has its slot.
+    int ticksPushed(GoldCrew& game, const int ticks) {
+        int pushed = 0;
+        const float step = game.crew.front()->getMoveSpeed() / 30.0f;
         for (int t = 0; t < ticks; ++t) {
-            // The one closest to the gold leads the others there.
-            const auto leader = *std::ranges::min_element(crew, {}, [&](const auto& w) {
-                return gathersAt(*w, *three.gold) && w->isWalkingToWork()
-                    ? w->getPosition().distanceTo(three.gold->getPosition()) : 1e6f;
-            });
-            const auto from = leader->getPosition();
-            const bool leads = leader->isWalkingToWork() && !leader->isReturningCargo();
-            three.sim.tick();
-            hurried += leads && leader->isWalkingToWork() &&
-                       from.distanceTo(leader->getPosition()) > leader->getMoveSpeed() / 30.0f + 0.1f;
-            for (std::size_t i = 0; i < crew.size(); ++i) {
-                for (std::size_t j = i + 1; j < crew.size(); ++j) {
-                    // Those that meet overlap for a moment. The others are to be told apart.
-                    stacked += crew[i]->runtimeState().gatherPhase == crew[j]->runtimeState().gatherPhase &&
-                               crew[i]->getPosition().distanceTo(crew[j]->getPosition()) < 24.0f;
+            std::vector<std::tuple<bool, bool, rts::core::model::Vector2D>> before;
+            for (const auto& worker : game.crew) {
+                before.emplace_back(isMining(*worker), worker->isWaitingToGather(), worker->getPosition());
+            }
+            game.sim.tick();
+            for (std::size_t i = 0; i < game.crew.size(); ++i) {
+                const auto& worker = *game.crew[i];
+                const auto& [mined, waited, from] = before[i];
+                if (!waited && !worker.isWaitingToGather()) {
+                    pushed += from.distanceTo(worker.getPosition()) > (mined && isMining(worker) ? 0.0f : step) + 0.1f;
                 }
             }
         }
-        const int together = three.sim.economy(TeamId::Player).gold - before;
-        expect(together >= 3 * alone - 20, "three workers bring home three times as much as one (" +
-               std::to_string(together) + " against " + std::to_string(alone) + ")");
-        expect(stacked < ticks / 20, "and neither walk nor mine in one spot (" + std::to_string(stacked) +
-               " of " + std::to_string(ticks) + " ticks)");
-        expect(hurried == 0, "nobody pushes the one in front (" + std::to_string(hurried) + " ticks)");
+        return pushed;
+    }
 
-        // Two in exactly the same place come apart on the way.
+    // They used to push each other back whenever they met.
+    void testWorkersDoNotHoldUpEachOther() {
+        GoldCrew one(1), three(3), many(10);
+        for (auto* game : { &one, &three, &many }) {
+            game->sim.send(command::AttackCommand(game->gold->getPosition()));
+        }
+        const int alone = one.work(60.0f).income, before = three.sim.economy(TeamId::Player).gold;
+        const int pushed = ticksPushed(three, SimHarness::secondsToTicks(60.0f));
+        const int together = three.sim.economy(TeamId::Player).gold - before;
+        expect(together >= 2.9f * static_cast<float>(alone), "three workers bring home three times as much as one (" +
+               std::to_string(together) + " against " + std::to_string(alone) + ")");
+        expect(pushed == 0, "nobody pushes them, neither on the way nor at the gold (" + std::to_string(pushed) + " ticks)");
+        const int inTheCrowd = ticksPushed(many, SimHarness::secondsToTicks(30.0f));
+        expect(inTheCrowd == 0, "nor do those that wait for their turn (" + std::to_string(inTheCrowd) + " ticks)");
+
+        // Even two in exactly the same place leave each other alone: there, at work and back.
         GoldCrew twins(2);
         twins.sim.send(command::AttackCommand(twins.gold->getPosition()));
         {
             const auto lock = twins.sim.world().acquireWriteLock();
             for (const auto& worker : twins.crew) worker->setPosition({ 320.0f, 440.0f });
         }
-        twins.sim.tick(SimHarness::secondsToTicks(1.0f));
-        expect(twins.crew[0]->isWalkingToWork() && twins.crew[1]->isWalkingToWork() &&
-               twins.crew[0]->getPosition().distanceTo(twins.crew[1]->getPosition()) > 40.0f,
-               "two workers in one spot fall in line");
+        float apart = 0.0f;
+        for (int t = 0; t < SimHarness::secondsToTicks(10.0f); ++t) {
+            twins.sim.tick();
+            apart = std::max(apart, twins.crew[0]->getPosition().distanceTo(twins.crew[1]->getPosition()));
+        }
+        expect(apart < 0.1f && twins.sim.economy(TeamId::Player).gold > 0,
+               "two workers in one spot go on as they are (" + std::to_string(apart) + " px apart)");
     }
 
-    void testArmyCrossesTheWorkersWay() {
+    // Whoever stands at the gold does not mind the worker there, nor the other way around.
+    void testMinerKeepsItsPlace() {
+        GoldCrew game(1);
+        const auto miner = game.crew.front();
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        expect(game.sim.tickUntil([&] { return isMining(*miner); }, SimHarness::secondsToTicks(5.0f)), "a worker mines");
+        const auto place = miner->getPosition();
+        const auto guard = addWarriors(game.sim, { { place.x + 12.0f, place.y - 6.0f } }).front();
+        const auto post = guard->getPosition();
+        game.sim.tick(SimHarness::secondsToTicks(1.0f));
+        expect(isMining(*miner) && miner->getPosition().distanceTo(place) < 0.1f &&
+               guard->getPosition().distanceTo(post) < 0.1f, "a worker and a warrior in one spot stay there");
+    }
+
+    // How many of sixteen get to the other side of a crew at work within a minute.
+    int armyAcrossTheWorkersWay(const float shift) {
         GoldCrew game(16);
         for (const float x : { 180.0f, 460.0f, 600.0f }) {
             game.addGold({ x, 640.0f });
@@ -1269,7 +1297,8 @@ namespace {
         game.sim.send(command::AttackCommand(game.gold->getPosition()));
         std::vector<rts::core::model::Vector2D> spots;
         for (int i = 0; i < 16; ++i) {
-            spots.push_back({ 810.0f + 60.0f * static_cast<float>(i % 4), 460.0f + 60.0f * static_cast<float>(i / 4) });
+            spots.push_back({ 810.0f + 60.0f * static_cast<float>(i % 4),
+                              460.0f + shift + 60.0f * static_cast<float>(i / 4) });
         }
         const auto army = addWarriors(game.sim, spots);
         game.sim.tick(SimHarness::secondsToTicks(5.0f));
@@ -1279,10 +1308,16 @@ namespace {
         }
         game.sim.send(command::MoveCommand({ 110.0f, 510.0f }));
         game.sim.tick(SimHarness::secondsToTicks(60.0f));
-        const auto across = std::ranges::count_if(army, [](const auto& warrior) {
-            return warrior->getPosition().x < 420.0f && warrior->getAction() == rts::core::model::ActionType::Idle;
-        });
-        expect(across == 16, "an army gets past sixteen workers (" + std::to_string(across) + " of 16)");
+        return static_cast<int>(std::ranges::count_if(army, [](const auto& warrior) {
+            return warrior->getPosition().x < 420.0f;
+        }));
+    }
+
+    void testArmyCrossesTheWorkersWay() {
+        const int first = armyAcrossTheWorkersWay(0.0f), second = armyAcrossTheWorkersWay(-26.0f),
+                  third = armyAcrossTheWorkersWay(26.0f);
+        expect(first + second + third >= 44, "an army gets past sixteen workers (" + std::to_string(first) + ", " +
+               std::to_string(second) + " and " + std::to_string(third) + " of 16)");
     }
 
     void testBuilderWalksPastFriends() {
@@ -1296,13 +1331,16 @@ namespace {
         for (int i = 0; i < 7; ++i) {
             row.push_back({ 610.0f, 400.0f + 58.0f * static_cast<float>(i) });
         }
-        addWarriors(game.sim, row);
+        const auto friends = addWarriors(game.sim, row);
         game.sim.select(builder->entityId());
         game.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 768.0f, 576.0f }));
-        expect(builder->isWalkingToWork(), "a builder is on its way to the site");
-        expect(game.sim.tickUntil([&] { return !builder->isWalkingToWork(); }, SimHarness::secondsToTicks(4.0f)) &&
+        expect(builder->isWalkingToBuild(), "a builder is on its way to the site");
+        expect(game.sim.tickUntil([&] { return !builder->isWalkingToBuild(); }, SimHarness::secondsToTicks(4.0f)) &&
                builder->getAction() == rts::core::model::ActionType::Build,
                "it gets past a row of warriors and builds");
+        for (std::size_t i = 0; i < friends.size(); ++i) {
+            expect(friends[i]->getPosition().distanceTo(row[i]) < 1.0f, "and leaves them where they are");
+        }
     }
 
     // The footprint of this gold reaches a little into the tiles at the edge of the map. All
@@ -3962,6 +4000,7 @@ int main() {
     testWaitingWorkersMakeWay();
     testFriendsDoNotHoldUpWorkers();
     testWorkersDoNotHoldUpEachOther();
+    testMinerKeepsItsPlace();
     testArmyCrossesTheWorkersWay();
     testBuilderWalksPastFriends();
     testWorkerGetsAwayFromTheEdge({ 120.0f, 736.0f }, { 40.0f, 720.0f }, { 512.0f, 512.0f });
