@@ -3579,3 +3579,33 @@ worldHash 구성은 그대로입니다.
 ### 남은 일
 
 - 8.2절의 나머지: 집결지 깃발과 자원 집결, 수리. 둘 다 게임 규칙이 바뀝니다.
+
+## 2026-12-26 - 집결지 깃발과 자원 집결 (★ simVersion 23)
+
+`docs/14-GAME-COMPLETION-DESIGN.md` 8.2절의 집결지입니다. PR 53 의 Codex 리뷰 지적도 함께 고쳤습니다.
+
+- **자원 집결**: 일꾼을 만드는 건물로 자원을 찍으면 `Building::Rally::gather` 에 자원의 **종류**를 적습니다. 자원의 번호가 아닌 이유는, 그 자원이 바닥나면
+  번호로는 더 찾을 수 없어(`GameWorld::pruneDeadEntities`) 무엇을 캐려던 것인지 알 수 없기 때문입니다. 일꾼이 나올 때 집결지에서 가장 가까운, 자리가 있는 같은 종류의 자원을 고릅니다
+  (`EconomySystem::gatherNear`, `queries::findAvailableResourceNear`). 찍은 자원은 집결지와 거리가 0이라 언제나 먼저입니다.
+- **병영은 그대로입니다.** 자원의 클릭 범위가 64px 라서, 병력의 집결지까지 자원에 맞추면 숲 옆에 세우려던 병력이 나무로 끌려갑니다.
+- **표시**: `DrawDashedLine` 과 `DrawFlag` 를 렌더 명령에 추가했습니다. 렌더러는 명령을 넣은 순서대로 그립니다(`zOrder` 정렬은 쓰이지 않음). 그래서 점선은
+  건물보다 먼저, 깃발은 모든 그림 뒤에 넣습니다. 안개보다는 아래라서 가 보지 않은 곳에서는 희미하므로 미니맵에도 깃발을 그립니다.
+- **경로를 기다리는 일꾼은 유휴가 아닙니다** (PR 53 의 지적). 길 찾기는 틱마다 여섯 기만 처리하므로, 여럿에게 명령하면 나머지는 몇 틱 동안 Idle 로 서 있고
+  `F1` 이 그 일꾼을 고를 수 있었습니다. 기다리는 요청의 번호를 `MovementSystem` 의 표에서 유닛으로 옮겨 `queries::idleWorkers` 가 보게 했습니다.
+- **세이브 v10**: 건물과, 나올 자리를 기다리는 유닛에 `rallyGather` 가 생겼습니다. 옛 세이브도 읽습니다.
+- **worldHash**: 캘 자원의 종류는 정했을 때만 넣습니다. AI 는 이 기능을 쓰지 않으므로 골든 해시는 값이 그대로이고 `simVersion` 만 올렸습니다.
+
+### 검증
+
+- `rts_sim_scenarios`: `testWorkersGatherAtRally`, `testRallyWithoutRoomToGather`, `testRallyGatherIsKept`(해시 · 세이브 · 리플레이),
+  `testWorkersWaitingForAWayAreNotIdle`, `testSaveKeepsWaitingOrders`. `rts_headless_smoke`: `testRallyFlags`.
+- 스물세 군데를 하나씩 망가뜨린 사본에서 스물두 군데를 테스트가 잡았습니다. 남은 하나는 새 명령을 기다리는 유닛에는 주기적인 길 다시 찾기를 넣지 않는
+  조건으로, 이번에 바꾼 규칙이 아닙니다.
+- 세 맵 AI 대전의 5400 · 9000틱 worldHash 가 앞 커밋과 같습니다.
+- CTest 7/7 (Debug, Release), `rts_sim_check` 5400틱 18가지 통과.
+- `RTS.exe`(Debug): 금과 나무, 땅, 미니맵에 찍은 집결지의 깃발과 점선, 새 일꾼이 바로 금으로 가는 것을 화면으로 확인.
+
+### 남은 일
+
+- 8.2절의 수리. 게임 규칙이 바뀝니다.
+- 새로 찾은 버그 AG: 일꾼 넷 이상을 자원 하나에 보내면 셋만 캐고 나머지는 놉니다. `gatherNear` 로 고칠 수 있습니다.

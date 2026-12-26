@@ -53,8 +53,8 @@ namespace rts::core::manager {
         void handleQueuedOrders(world::GameWorld& world);
 
     private:
-        // Sends what the selected buildings train from now on to `point`. True when
-        // that is all there is to do, because no unit is selected.
+        // Sends what the selected buildings train from now on to `point`, workers to gather
+        // the resource there. True when that is all to do, because no unit is selected.
         bool rallySelectedBuildings(world::GameWorld& world,
                                     const SelectionSystem::SelectedList& selected,
                                     const model::Vector2D& point);

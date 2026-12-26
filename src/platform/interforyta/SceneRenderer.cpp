@@ -373,6 +373,43 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
     }
 
+    void SceneRenderer::draw(const core::render::DrawDashedLine& line) {
+        constexpr float kDash = 12.0f, kGap = 8.0f;
+        const auto way = line.to - line.from;
+        const float length = std::hypot(way.x, way.y);
+        if (length <= 0.0f || line.width <= 0.0f) {
+            return;
+        }
+        const core::model::Vector2D along{way.x / length, way.y / length};
+        const core::model::Vector2D side{-along.y * line.width * 0.5f, along.x * line.width * 0.5f};
+        const Color color = fromRgba(line.color);
+        for (float start = 0.0f; start < length; start += kDash + kGap) {
+            const float end = std::min(start + kDash, length);
+            const float x0 = line.from.x + along.x * start, y0 = line.from.y + along.y * start;
+            const float x1 = line.from.x + along.x * end, y1 = line.from.y + along.y * end;
+            const auto a = vertex(x0 + side.x, y0 + side.y, color), b = vertex(x1 + side.x, y1 + side.y, color);
+            const auto c = vertex(x1 - side.x, y1 - side.y, color), d = vertex(x0 - side.x, y0 - side.y, color);
+            triangle(a, b, c);
+            triangle(a, c, d);
+        }
+    }
+
+    void SceneRenderer::draw(const core::render::DrawFlag& flag) {
+        constexpr float kPole = 46.0f, kClothWidth = 28.0f, kClothHeight = 20.0f;
+        constexpr Color kOutline = pack(28, 24, 32, 255), kWood = pack(196, 154, 98, 255);
+        const float x = flag.foot.x, y = flag.foot.y, top = y - kPole;
+        const auto pennant = [&](const float grow, const Color color) {
+            triangle(vertex(x + 1.0f, top + 2.0f - grow, color),
+                     vertex(x + 1.0f + kClothWidth + grow * 2.0f, top + 2.0f + kClothHeight * 0.5f, color),
+                     vertex(x + 1.0f, top + 2.0f + kClothHeight + grow, color));
+        };
+        ring(x, y, 0.0f, 7.0f, pack(0, 0, 0, 110), pack(0, 0, 0, 0), 16);  // shadow at its foot
+        pennant(2.0f, kOutline);
+        pennant(0.0f, fromRgba(flag.color));
+        solidRect(x - 3.0f, top - 2.0f, 6.0f, kPole + 3.0f, kOutline);
+        solidRect(x - 1.0f, top, 2.0f, kPole, kWood);
+    }
+
     void SceneRenderer::advanceAnimation(const bool running) {
         const auto now = std::chrono::steady_clock::now();
         if (running && m_lastFrameAt != std::chrono::steady_clock::time_point{}) {

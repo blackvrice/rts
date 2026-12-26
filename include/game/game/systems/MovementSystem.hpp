@@ -5,7 +5,6 @@
 #include <deque>
 #include <memory>
 #include <optional>
-#include <unordered_map>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -122,7 +121,6 @@ namespace rts::core::manager {
 
         std::deque<PathRequest> m_pathRequests;
         std::deque<PathRequest> m_repathRequests;
-        std::unordered_map<const model::Unit*, std::uint64_t> m_latestPathRequestByUnit;
         std::uint64_t m_nextPathRequestId { 1 };
         float m_repathTimer { 0.0f };
         axiontela::JobSystem m_pathPool;

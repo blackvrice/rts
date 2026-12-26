@@ -16,6 +16,7 @@ short reproduction steps.
 - Select one unit, box-select several units, and clear selection by clicking empty terrain.
 - Press F1 and click the button above the minimap; confirm they take turns among the idle workers and the button goes away when all work.
 - Press F2 and confirm it selects every army unit, but no workers.
+- Select the town hall and right-click gold; confirm a flag with a dashed line appears, also on the minimap, and that the next worker mines right away.
 - Right-click walkable terrain and confirm selected units move without obvious path stalls.
 - Right-click an enemy and confirm attack orders continue until the target dies.
 - Use attack-move, patrol, stop, and hold-position commands on combat units.

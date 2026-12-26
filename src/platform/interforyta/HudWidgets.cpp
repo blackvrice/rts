@@ -261,6 +261,17 @@ namespace rts::platform::interforyta::hud {
                          at(minimap.camU + minimap.camW, minimap.camV + minimap.camH), {220, 240, 232, 235});
         }
 
+        for (const auto& flag : minimap.flags) {
+            const Vector2D p{area.min.x + std::clamp(flag.u, 0.0f, 1.0f) * area.width(),
+                             area.min.y + std::clamp(flag.v, 0.0f, 1.0f) * area.height()};
+            constexpr UiColor kOutline{12, 14, 18, 255}, kFlag{255, 255, 255, 255};
+            const float top = std::max(p.y - 9.0f, area.min.y + 1.0f);
+            canvas.fill({p.x - 2.0f, top - 1.0f}, {p.x + 7.0f, top + 5.0f}, kOutline);
+            canvas.fill({p.x - 2.0f, top + 5.0f}, {p.x + 2.0f, p.y + 1.0f}, kOutline);
+            canvas.fill({p.x - 1.0f, top}, {p.x + 6.0f, top + 4.0f}, kFlag);
+            canvas.fill({p.x - 1.0f, top + 4.0f}, {p.x + 1.0f, p.y}, kFlag);
+        }
+
         // Each ping closes in on its place again and again, which draws the eye from far off.
         for (const auto& ping : minimap.pings) {
             constexpr float kRounds = 4.0f;

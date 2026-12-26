@@ -68,7 +68,9 @@ namespace rts::core::sim {
     //   v21 (2026-12-25) 명령은 로컬 플레이어의 유닛과 건물에만 적용된다. 적과 동맹은 고를 수만 있다.
     //   v22 (2026-12-25) 거절된 건설 명령은 일꾼이 하던 일을 지우지 않는다. 짓고 있는 건물에는 훈련을
     //                    예약할 수 없다. 인구가 상한을 넘어도 인구가 들지 않는 건물은 지을 수 있다.
-    inline constexpr std::uint32_t kSimVersion = 22;
+    //   v23 (2026-12-26) 본진의 집결지를 자원에 찍으면 새 일꾼이 그 자원을 바로 캔다. worldHash 에 캘
+    //                    자원의 종류가 들어간다(찍었을 때만이라 그 밖의 경기는 해시가 그대로다).
+    inline constexpr std::uint32_t kSimVersion = 23;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

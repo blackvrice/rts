@@ -49,6 +49,13 @@ namespace rts::core::model {
                            });
     }
 
+    bool Building::producesGatherers() const noexcept {
+        const auto& registry = ::rts::core::data::DataRegistry::global();
+        return std::ranges::any_of(registry.building(m_type).produces, [&registry](const UnitType ut) {
+            return registry.unit(ut).canGather;
+        });
+    }
+
     core::data::ArmorType Building::armorType() const {
         return ::rts::core::data::DataRegistry::global().building(m_type).armorType;
     }
@@ -110,11 +117,6 @@ namespace rts::core::model {
         m_spawnFn = std::move(fn);
     }
 
-    void Building::setRallyPoint(const Vector2D& point) {
-        m_rallyPoint = point;
-        m_hasRallyPoint = true;
-    }
-
     UnitType Building::trainQueueAt(int i) const noexcept {
         if (i < 0 || i >= static_cast<int>(m_trainQueue.size())) return UnitType::Warrior;
         return m_trainQueue[static_cast<std::size_t>(i)];
@@ -130,8 +132,7 @@ namespace rts::core::model {
         return RuntimeState {
             .trainQueue = std::vector<UnitType>(m_trainQueue.begin(), m_trainQueue.end()),
             .trainTimer = m_trainTimer,
-            .rallyPoint = m_rallyPoint,
-            .hasRallyPoint = m_hasRallyPoint,
+            .rally = m_rally,
             .completed = m_completed,
             .buildTime = m_buildTime,
             .buildProgress = m_buildProgress
@@ -141,8 +142,7 @@ namespace rts::core::model {
     void Building::restoreRuntimeState(const RuntimeState& state) {
         m_trainQueue = std::deque<UnitType>(state.trainQueue.begin(), state.trainQueue.end());
         m_trainTimer = std::max(0.0f, state.trainTimer);
-        m_rallyPoint = state.rallyPoint;
-        m_hasRallyPoint = state.hasRallyPoint;
+        m_rally = state.rally;
         m_completed = state.completed;
         m_buildTime = std::max(0.0f, state.buildTime);
         m_buildProgress = std::max(0.0f, state.buildProgress);
@@ -172,7 +172,7 @@ namespace rts::core::model {
                 // Anchor just below the building; the spawn callback resolves a free
                 // tile and routes the unit to the rally point when one is set.
                 const Vector2D anchor{ m_position.x, m_position.y + 88.f };
-                m_spawnFn(spawned, anchor, m_rallyPoint, m_hasRallyPoint, m_teamId);
+                m_spawnFn(spawned, anchor, m_rally, m_teamId);
             }
         }
     }

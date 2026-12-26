@@ -191,7 +191,10 @@ namespace rts::core::manager {
     bool UnitOrderSystem::rallySelectedBuildings(
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
         const model::Vector2D& point) {
+        const auto resource = std::dynamic_pointer_cast<model::ResourceNode>(
+            queries::findCommandTargetAt(world, point, selected));
         bool rallied = false;
+        bool gathers = false;
         bool unitsSelected = false;
         for (const auto& weak : selected) {
             const auto element = weak.lock();
@@ -203,7 +206,13 @@ namespace rts::core::manager {
                 unitsSelected |= std::dynamic_pointer_cast<model::Unit>(element) != nullptr;
                 continue;
             }
-            building->setRallyPoint(point);
+            // Soldiers have nothing to do at a resource: theirs stays where the click was.
+            if (resource && building->producesGatherers()) {
+                building->setRally({ .point = resource->getPosition(), .gather = resource->type() });
+                gathers = true;
+            } else {
+                building->setRally({ .point = point });
+            }
             rallied = true;
         }
         if (rallied) {
@@ -212,7 +221,8 @@ namespace rts::core::manager {
         if (!rallied || unitsSelected) {
             return false;
         }
-        world::emitSound(world, world::SoundCue::MoveOrder, point, 48.0f);
+        world::emitSound(world, gathers ? world::SoundCue::ResourceGather : world::SoundCue::MoveOrder,
+                         point, 48.0f);
         return true;
     }
 

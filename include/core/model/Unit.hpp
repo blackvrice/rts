@@ -4,6 +4,7 @@
 
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -314,6 +315,10 @@ namespace rts::core::model {
         void setPatrolTargetWithPath(const std::vector<path::GridPos>& gridPath,
                                      const Vector2D& finalWorldTarget);
         const Vector2D& finalTargetWorld() const noexcept;
+        // Id of the request MovementSystem still has to find a way for, 0 without one. Only a
+        // few get theirs per tick, so a unit with a new order may stand idle for a moment.
+        std::uint64_t pathRequest() const noexcept { return m_pathRequest; }
+        void setPathRequest(const std::uint64_t id) noexcept { m_pathRequest = id; }
         void enqueueOrder(const UnitOrder& order);
         void clearOrderQueue();
         bool hasQueuedOrders() const noexcept;
@@ -397,6 +402,7 @@ namespace rts::core::model {
         Vector2D m_finalTargetWorld{};
         path::Path m_path;
         size_t m_pathIndex{0};
+        std::uint64_t m_pathRequest { 0 };  // saved with MovementSystem's queue
 
         ActionType m_action = ActionType::Idle;
         ActionType m_animationAction = ActionType::Idle;

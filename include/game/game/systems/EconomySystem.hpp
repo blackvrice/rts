@@ -3,10 +3,11 @@
 #include <map>
 
 #include "core/model/PlayerResourceState.hpp"
+#include "core/model/ResourceNode.hpp"
 #include "game/game/systems/SelectionSystem.hpp"
 
 namespace rts::core::model {
-    class ResourceNode;
+    class Unit;
 }
 
 namespace rts::core::world {
@@ -24,6 +25,11 @@ namespace rts::core::manager {
         void issueGather(world::GameWorld& world,
                          const SelectionSystem::SelectedList& selected,
                          model::ResourceNode& resource) const;
+
+        // Sends one worker to the node of that kind nearest `point` that has room. False when
+        // there is none, or nowhere to bring the cargo.
+        bool gatherNear(world::GameWorld& world, model::Unit& worker,
+                        model::ResourceNode::ResourceType type, const model::Vector2D& point) const;
 
         // Credits resources that workers finished dropping off this tick.
         void applyReadyResourceDeliveries(world::GameWorld& world) const;

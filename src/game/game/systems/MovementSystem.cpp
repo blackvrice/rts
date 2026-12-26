@@ -9,6 +9,7 @@
 #include <limits>
 #include <optional>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -1210,7 +1211,7 @@ namespace rts::core::manager {
     }
 
     void MovementSystem::cancelQueuedPath(model::Unit& unit) {
-        m_latestPathRequestByUnit.erase(&unit);
+        unit.setPathRequest(0);
     }
 
     void MovementSystem::cancelQueuedPaths(const SelectionSystem::SelectedList& selected) {
@@ -1224,7 +1225,6 @@ namespace rts::core::manager {
     void MovementSystem::reset() {
         m_pathRequests.clear();
         m_repathRequests.clear();
-        m_latestPathRequestByUnit.clear();
         m_nextPathRequestId = 1;
         m_repathTimer = 0.0f;
     }
@@ -1263,9 +1263,10 @@ namespace rts::core::manager {
             return out;
         };
         json latest = json::array();
-        for (const auto& [unit, requestId] : m_latestPathRequestByUnit) {
-            if (const auto it = ids.find(unit); it != ids.end()) {
-                latest.push_back({ { "unit", idJson(it->second) }, { "request", requestId } });
+        for (const auto& element : world.getElements()) {
+            if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                unit && unit->pathRequest() != 0 && ids.contains(unit.get())) {
+                latest.push_back({ { "unit", idJson(unit->entityId()) }, { "request", unit->pathRequest() } });
             }
         }
         return json {
@@ -1310,7 +1311,7 @@ namespace rts::core::manager {
         readQueue(state.value("repaths", json::array()), m_repathRequests);
         for (const auto& entry : state.value("latest", json::array())) {
             if (auto unit = unitFrom(entry.value("unit", json::object()))) {
-                m_latestPathRequestByUnit[unit.get()] = entry.value<std::uint64_t>("request", 0);
+                unit->setPathRequest(entry.value<std::uint64_t>("request", 0));
             }
         }
         m_nextPathRequestId = state.value<std::uint64_t>("nextRequestId", 1);
@@ -1346,7 +1347,7 @@ namespace rts::core::manager {
         const model::Vector2D requestedTarget = target;
 
         const auto id = m_nextPathRequestId++;
-        m_latestPathRequestByUnit[unit.get()] = id;
+        unit->setPathRequest(id);
 
         // Cancel the current motion immediately; A* work itself is spread across ticks.
         if (kind != PathOrderKind::Patrol || patrolStart.has_value()) {
@@ -1374,8 +1375,8 @@ namespace rts::core::manager {
         const auto crowded = crowdedCells(
             world.gridTransform(),
             path::GridRegion::between({ 0, 0 }, { world.gridWidth() - 1, world.gridHeight() - 1 }),
-            standingUnits(world, [this](const model::Unit& unit) {
-                return m_latestPathRequestByUnit.contains(&unit);
+            standingUnits(world, [](const model::Unit& unit) {
+                return unit.pathRequest() != 0;
             }),
             kWidestUnitRadius,
             sim::Fixed {});
@@ -1399,15 +1400,13 @@ namespace rts::core::manager {
                     continue;
                 }
                 if (unit->getAction() == model::ActionType::Dead) {
-                    m_latestPathRequestByUnit.erase(unit.get());
+                    unit->setPathRequest(0);
                     continue;
                 }
-
-                auto latest = m_latestPathRequestByUnit.find(unit.get());
-                if (latest == m_latestPathRequestByUnit.end() || latest->second != request.id) {
-                    continue;  // superseded by a newer request
+                if (unit->pathRequest() != request.id) {
+                    continue;  // cancelled, or superseded by a newer request
                 }
-                m_latestPathRequestByUnit.erase(latest);
+                unit->setPathRequest(0);
 
                 if (requireTraveling) {
                     const auto action = unit->getAction();
@@ -1482,7 +1481,7 @@ namespace rts::core::manager {
 
             // Leave any unit that already has a pending order or replan alone, so a
             // replan never clobbers a freshly issued command.
-            if (m_latestPathRequestByUnit.contains(unit.get())) {
+            if (unit->pathRequest() != 0) {
                 continue;
             }
 
@@ -1494,7 +1493,7 @@ namespace rts::core::manager {
             }
 
             const auto id = m_nextPathRequestId++;
-            m_latestPathRequestByUnit[unit.get()] = id;
+            unit->setPathRequest(id);
             m_repathRequests.push_back(PathRequest {
                 .id = id,
                 .unit = unit,

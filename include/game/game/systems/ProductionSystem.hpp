@@ -5,19 +5,16 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/model/Building.hpp"
 #include "core/model/UnitType.hpp"
 #include "core/model/Vector2D.hpp"
-
-namespace rts::core::model {
-    class Building;
-    enum class BuildingType;
-}
 
 namespace rts::core::world {
     class GameWorld;
 }
 
 namespace rts::core::manager {
+    class EconomySystem;
     class MovementSystem;
 
     // Unit production: train/cancel orders on buildings and spawning finished
@@ -31,8 +28,10 @@ namespace rts::core::manager {
         void registerBuildingSpawn(model::Building& building);
 
         // Spawns buffered units next to their building, then sends them to the
-        // rally point (attack-move when an enemy is standing on it).
-        void flushPendingSpawns(world::GameWorld& world, MovementSystem& movement);
+        // rally point (attack-move when an enemy is standing on it), or workers to
+        // gather there.
+        void flushPendingSpawns(world::GameWorld& world, MovementSystem& movement,
+                                const EconomySystem& economy);
 
         // Player train order on a building. unitTypeId < 0 trains the building's
         // default unit. Checks tech, queue room and cost, then pays.
@@ -56,8 +55,7 @@ namespace rts::core::manager {
         struct PendingSpawn {
             ::rts::UnitType type;
             model::Vector2D anchor;
-            model::Vector2D rally;
-            bool hasRally;
+            std::optional<model::Building::Rally> rally;
             int team;
         };
 

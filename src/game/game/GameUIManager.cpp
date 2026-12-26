@@ -21,6 +21,7 @@
 #include "core/model/IElement.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/PlayerResourceState.hpp"
+#include "core/model/PlayerSlot.hpp"
 #include "core/model/Unit.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
@@ -773,6 +774,20 @@ namespace rts::core::manager {
         }
     }
 
+    std::vector<GameUIManager::ShownRally> GameUIManager::shownRallies() const {
+        std::vector<ShownRally> rallies;
+        for (const auto& element : m_world.getElements()) {
+            // Other players' buildings can be selected too, but their plans are not shown.
+            const auto building = std::dynamic_pointer_cast<core::model::Building>(element);
+            if (building && building->state().selected && building->rally() &&
+                building->getTeamId() == m_world.localPlayerId() &&
+                building->getAction() != core::model::ActionType::Dead) {
+                rallies.push_back({ .from = building->getPosition(), .to = building->rally()->point });
+            }
+        }
+        return rallies;
+    }
+
     bool GameUIManager::isInView(const core::model::Vector2D& worldPos) const {
         const auto screen = m_camera.worldToScreen(worldPos);
         const auto& vp = m_camera.viewportSize();
@@ -1262,11 +1277,25 @@ namespace rts::core::manager {
             }
         }
 
+        // The renderer draws in this order: the line lies on the ground, and the flag further down
+        // stands above whatever is there.
+        const auto rallies = shownRallies();
+        for (const auto& [from, to] : rallies) {
+            m_renderQueue.emplace(core::render::RenderLayer::World, 4, core::render::DrawDashedLine {
+                .from = from, .to = to, .width = 3.0f, .color = 0xFFF2C0D0u });
+        }
+
         for (auto &viewModel: m_viewModels) {
             if (hiddenByFog.count(viewModel->modelPtr())) {
                 continue;  // enemy out of sight
             }
             viewModel->buildRenderCommands(m_renderQueue);
+        }
+
+        for (const auto& [from, to] : rallies) {
+            m_renderQueue.emplace(core::render::RenderLayer::World, 90, core::render::DrawFlag {
+                .foot = to,
+                .color = core::model::usesBlueSprites(m_world.localPlayerId()) ? 0x3F8CFFFFu : 0xE84C3DFFu });
         }
 
         // Fog shroud (World layer, above sprites). The explored/unexplored memory is
@@ -1330,6 +1359,9 @@ namespace rts::core::manager {
                         : (m_world.areEnemies(local, team) ? 1 : 2);
                     const auto p = ge->getPosition();
                     mm.dots.push_back({ p.x / worldW, p.y / worldH, dotTeam });
+                }
+                for (const auto& rally : rallies) {
+                    mm.flags.push_back({ rally.to.x / worldW, rally.to.y / worldH });
                 }
                 for (const auto& ping : m_attackAlerts.pings(m_world.currentTick())) {
                     mm.pings.push_back({ ping.position.x / worldW, ping.position.y / worldH, ping.age });

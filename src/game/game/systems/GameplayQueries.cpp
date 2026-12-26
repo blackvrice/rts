@@ -148,36 +148,57 @@ namespace rts::core::manager::queries {
         return bestDropOff;
     }
 
+    namespace {
+        struct ResourceChoice {
+            std::vector<std::shared_ptr<model::ResourceNode>> nodes;  // the worker can go to any of these
+            std::vector<model::WorkArea> areas;                       // where to stand at each of them
+            std::size_t closest { 0 };                                // to the given point, in a straight line
+        };
+
+        ResourceChoice availableResources(const world::GameWorld& world,
+                                          const model::ResourceNode::ResourceType type,
+                                          const model::Unit& requester, const model::Vector2D& point) {
+            ResourceChoice choice;
+            float bestDistSq = std::numeric_limits<float>::max();
+            for (const auto& element : world.getElements()) {
+                auto node = std::dynamic_pointer_cast<model::ResourceNode>(element);
+                if (!node || node->isDepleted() || node->type() != type) {
+                    continue;
+                }
+                if (node->reservedGathererCount() >= node->maxGatherers()) {
+                    continue;
+                }
+                const model::WorkArea area { walk::toFixed(node->getPosition()), node->bodyHalfExtents(),
+                                             sim::Fixed::fromFloat(model::kGatherReach) };
+                if (!WorkRoutePlanner::canReach(world, requester.getPosition(), area)) {
+                    continue;
+                }
+                const float dSq = distanceSq(point, node->getPosition());
+                if (dSq < bestDistSq) {
+                    bestDistSq = dSq;
+                    choice.closest = choice.nodes.size();
+                }
+                choice.nodes.push_back(std::move(node));
+                choice.areas.push_back(area);
+            }
+            return choice;
+        }
+    }
+
+    std::shared_ptr<model::ResourceNode> findAvailableResourceNear(
+        const world::GameWorld& world,
+        const model::ResourceNode::ResourceType type,
+        const model::Vector2D& point,
+        const model::Unit& requester) {
+        const auto choice = availableResources(world, type, requester, point);
+        return choice.nodes.empty() ? nullptr : choice.nodes[choice.closest];
+    }
+
     std::shared_ptr<model::ResourceNode> findClosestAvailableResource(
         const world::GameWorld& world,
         const model::ResourceNode::ResourceType type,
         const model::Unit& requester) {
-        std::vector<std::shared_ptr<model::ResourceNode>> nodes;
-        std::vector<model::WorkArea> areas;
-        std::size_t closest = 0;
-        float bestDistSq = std::numeric_limits<float>::max();
-
-        for (const auto& element : world.getElements()) {
-            auto node = std::dynamic_pointer_cast<model::ResourceNode>(element);
-            if (!node || node->isDepleted() || node->type() != type) {
-                continue;
-            }
-            if (node->reservedGathererCount() >= node->maxGatherers()) {
-                continue;
-            }
-            const model::WorkArea area { walk::toFixed(node->getPosition()), node->bodyHalfExtents(),
-                                         sim::Fixed::fromFloat(model::kGatherReach) };
-            if (!WorkRoutePlanner::canReach(world, requester.getPosition(), area)) {
-                continue;
-            }
-            const float dSq = distanceSq(requester.getPosition(), node->getPosition());
-            if (dSq < bestDistSq) {
-                bestDistSq = dSq;
-                closest = nodes.size();
-            }
-            nodes.push_back(std::move(node));
-            areas.push_back(area);
-        }
+        const auto [nodes, areas, closest] = availableResources(world, type, requester, requester.getPosition());
         if (nodes.empty()) {
             return nullptr;
         }
@@ -341,10 +362,9 @@ namespace rts::core::manager::queries {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!unit || !unit->canGather() || unit->getTeamId() != teamId ||
-                unit->getAction() != model::ActionType::Idle) {
+                unit->getAction() != model::ActionType::Idle || unit->pathRequest() != 0) {
                 continue;
             }
-            // Whoever has more to do is on the way again by the end of the tick.
             idle.push_back(std::move(unit));
         }
         std::ranges::sort(idle, {}, [](const auto& unit) { return unit->entityId().index; });

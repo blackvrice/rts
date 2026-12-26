@@ -126,7 +126,7 @@ namespace rts::core::manager {
         auto site = std::make_shared<model::Building>(
             model::BuildingType::Barracks, *sitePos, m_playerId);
         site->beginConstruction(data.buildTimeSeconds, data.maxHp * 0.1f);
-        site->setRallyPoint(rallyPoint(world));
+        site->setRally({ .point = rallyPoint(world) });
         production.registerBuildingSpawn(*site);
         world.addElement(site);
         resources.pay(data.cost());
@@ -219,7 +219,7 @@ namespace rts::core::manager {
             if (!building->producesArmy()) {
                 if (workerCount >= kAiMaxWorkers) continue;
             } else {
-                building->setRallyPoint(rallyPoint(world));
+                building->setRally({ .point = rallyPoint(world) });
             }
             const auto unitType = ProductionSystem::defaultUnitFor(building->buildingType());
 
