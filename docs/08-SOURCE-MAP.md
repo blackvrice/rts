@@ -15,7 +15,7 @@ src/              구현.
 data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06-DATA-SCHEMA
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
-scripts/          오프라인 도구 (맵 생성 등).
+scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -198,6 +198,16 @@ scripts/gen_portfolio_map.py
     타일 공간에서 벽을 저작해 portfolio.json + portfolio.tmx를 생성.
     엔티티/footprint 배치를 blocked 타일과 대조해 검증한 뒤 쓴다.
     -> 이 검증 로직은 C++ 검증기로 옮길 예정 (04-MAP-FORMAT 6장)
+
+scripts/sprite_sheet.py
+    받은 도트 그림을 게임이 읽는 가로 한 줄 시트로 바꾸고 합격 기준을 잰다 (place · make · check).
+    파이썬 표준 라이브러리만 쓴다. 빌드와 게임은 이 파일을 쓰지 않는다. -> 16-ART-TEST-ORC-WARRIOR 6장
+
+scripts/sprite_palettes/*.hex
+    유닛별 팔레트. 한 줄에 RRGGBB 하나, 16색 이하. 팀 색 세 개를 꼭 넣는다.
+
+scripts/test_sprite_sheet.py
+    위 도구의 테스트. py scripts/test_sprite_sheet.py. CTest에는 연결하지 않았다.
 ```
 
 ---
