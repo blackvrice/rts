@@ -1,13 +1,13 @@
 # 16. 그림 시험: 오크 도끼 전사 (도트)
 
-> **상태: 준비됨, 아직 생성하지 않음.** [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 코드와 데이터는 바꾸지 않습니다.
+> **상태: 기준 그림 완료, 동작 세 개는 아직.** [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 코드와 데이터는 바꾸지 않습니다.
 
 작성: 2026-12-26 · 같은 날 카툰풍에서 **도트**로 바꿈
 
 **알아낼 것은 하나입니다: 생성 AI가 같은 캐릭터를 세 동작에서 똑같이 그려 주는가.** 되면 나머지 77개 동작도 같은 방법으로 만들고,
 안 되면 돈을 쓰기 전에 방법을 바꿉니다.
 
-도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 메뉴 이름과 한도는 2026-12-26에 PixelLab 문서에서 확인한 것이고, 직접 써 보지는 않았습니다.
+도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 기준 그림은 PixelLab MCP로 직접 뽑았습니다. 동작 만들기는 아직 써 보지 않았고, 문서에서 확인한 내용입니다.
 
 ---
 
@@ -40,7 +40,7 @@
 | 털 장화 | `#4A3024` | | |
 | 도끼 자루 | `#8A5A2B` | | |
 | 도끼날 | `#56544F` | `#878580` | `#C4C1BA` |
-| **팀 색**: 무릎까지 오는 허리천, 볼의 칠 | `#2A5685` | `#3F7FBF` | `#7FB2E0` |
+| **팀 색**: 무릎까지 오는 허리천, 팔 보호대, 볼의 칠 | `#2A5685` | `#3F7FBF` | `#7FB2E0` |
 | 눈, 반짝임 | | | `#FFF8E7` |
 
 팔레트 입력란에 붙여 넣을 목록입니다.
@@ -82,28 +82,26 @@ FFF8E7
 
 | 순서 | 할 일 | PixelLab 기능 | 드는 양 |
 |---|---|---|---|
-| 1 | 기준 그림을 4장쯤 뽑아 하나 고르기 | Create M-XL image (pixflux) | 4회쯤 |
-| 2 | 고른 그림을 96×96 캔버스에 놓기 | `sprite_sheet.py place` (6장) | 없음 |
+| 1 | ✅ 기준 그림을 뽑아 고르고 고치기 | Pixen 만들기 · 고치기 (`create_image_pixen`, `edit_image_pixen`) | 12회 썼다 |
+| 2 | ✅ 고른 그림을 96×96 캔버스에 놓기 | `sprite_sheet.py place` (6장) | 없음 |
 | 3 | 공격 | Animate with text (New) | 1~2회 |
 | 4 | 이동 | 같음 | 1~2회 |
 | 5 | 대기 | 같음 | 1~2회 |
 
 - **가장 어려운 공격을 먼저** 만듭니다. 여기서 캐릭터가 무너지면 나머지는 만들지 않습니다.
-- 두 기능 모두 무료 계정에서 쓸 수 있다고 적혀 있습니다. 무료로 몇 번 만들 수 있는지는 공식 문서에서 확인하지 못했습니다.
+- 무료 체험은 40회이고, 기준 그림을 만든 뒤 28회가 남았습니다. 만들기와 고치기는 한 장에 1회입니다.
 - 2번은 그림의 크기를 바꾸지 않고 **투명한 여백만 더하는 것**입니다. 스크립트가 두 발의 가운데를 가로 48, 발바닥을 세로 88에 맞춥니다.
 
 **설정값.** 표에 없는 항목은 기본값 그대로 둡니다.
 
 | 단계 | 항목 | 고를 값 |
 |---|---|---|
-| 기준 그림 | 캔버스 | 56×56 (고를 수 없으면 64×64) |
+| 기준 그림 | 캔버스 | 56×48. 그림이 캔버스를 거의 채우므로 높이가 곧 키가 된다 |
 | | Camera view · Direction | side · east |
 | | Outline | Single-color outline |
-| | Shading | Basic shading |
 | | Details | Medium Detail |
-| | Target Palette | 1.2절의 15색 |
 | | Remove background | 켬 |
-| 동작 | Reference Image | 2번에서 만든 96×96 그림 |
+| 동작 | Reference Image | `art/orc_warrior/orc_warrior_still_raw.png` (96×96) |
 | | Frame Count | 8 (짝수만 된다) |
 | | Remove Background | 켬 |
 
@@ -115,17 +113,38 @@ FFF8E7
 
 ### 3.1 기준 그림
 
-**Description**
+**1) 만들기** (Pixen)
 
 ```text
-chibi orc warrior, very big head, short body, full body, in profile facing right, standing ready. Broad shoulders, short thick legs, heavy jaw with two tusks, clay-brown skin. Bare arms, bone chest guard, dark fur boots. Holding one large single-edged iron axe with both hands, diagonal across the body, blade below head height. Wide blue waist cloth down to the knees, blue war paint on the cheek.
+super-deformed chibi orc warrior, 2.5 heads tall, huge head on a short stocky body, full body, side view facing right, standing ready. Bald, pointed ears, heavy jaw with two tusks, clay-brown skin. Broad shoulders, short legs in thick dark brown fur boots. Bone chest guard. Both hands hold one large single-edged gray iron axe across the body, blade in front on the right, below head height. Wide blue waist cloth covering the hips down to the knees, blue war paint on the cheek. No ground shadow.
 ```
 
-**Negative description**
+**2) 허리천 넓히기** (Edit image, Pixen)
 
 ```text
-green skin, front view, facing camera, double-headed axe, second weapon, shield, helmet, spiked shoulder armor, blue armor, blue boots, ground shadow, background, text, cropped feet
+Replace the small blue loincloth with a very wide bright blue skirt-like waist cloth that wraps all the way around the hips and hangs down to the knees, covering both thighs. Only the fur boots show below it. Keep the face, axe, arms, chest and pose exactly the same. No ground shadow.
 ```
+
+**3) 팔 보호대를 파란 천으로** (Edit image, Pixen)
+
+```text
+Change both dark fur bracers on the forearms into bright blue cloth arm wraps, the same blue as the waist cloth. Keep everything else exactly the same: face, axe, handle, waist cloth, boots and pose. No ground shadow.
+```
+
+팔레트는 여기서 강제하지 않습니다. `sprite_sheet.py make`가 나중에 바꿉니다.
+
+**결과** (2026-12-26, 12회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| PixFlux 56×56, 팔레트 강제, 2장 | 탈락. 둘 다 왼쪽을 보고 SD가 아니며 그림이 뭉개진다 |
+| Pixen 56×56, 2장 | 또렷하지만 키가 52, 54도트로 크다. 바닥 그림자와 맨발이 나왔다 |
+| Pixen 56×48, 고친 프롬프트, 4장 | 모두 오른쪽을 보고 키 44~46도트. 털 장화가 나온 시드 23을 골랐다 |
+| 수정 4장 | 얼굴과 자세가 그대로 유지됐다. 허리천은 시드 31, 팔 보호대는 시드 41을 골랐다 |
+
+- 허리천이 도끼 자루를 가려서, 수정 전 그림의 자루 도트 47개를 되살렸습니다. 두 그림의 위치가 똑같아 그대로 옮길 수 있었습니다.
+- 고른 그림은 `art/orc_warrior/`에 있습니다. `orc_warrior_still_raw.png`가 PixelLab의 색 그대로이고, `orc_warrior_still.png`가 15색으로 바꾼 것입니다.
+- **팀 색은 16.8%로 기준 20%에 못 미칩니다.** 이 크기에서는 1도트 외곽선이 전체 도트의 28%라서, 외곽선을 빼면 23.4%입니다. 기준을 바꿀지는 정하지 않았습니다.
 
 고르는 기준입니다. **하나라도 어기면 다시 뽑습니다.** 이 그림이 세 동작의 첫 프레임이 되므로, 결점이 모두에 따라갑니다.
 
@@ -134,7 +153,7 @@ green skin, front view, facing camera, double-headed axe, second weapon, shield,
 [ ] 두 손이 도끼 자루를 쥐고 있고, 도끼날이 하나다
 [ ] 두 발이 모두 보이고 바닥에 닿아 있다
 [ ] 키가 42~50도트다
-[ ] 피부가 갈색이고, 파랑이 허리천과 볼에만 있다
+[ ] 피부가 갈색이고, 파랑이 허리천과 팔 보호대, 볼에만 있다
 [ ] 확대하지 않고 봐도 도끼와 엄니가 보인다
 ```
 
@@ -155,8 +174,9 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 | 증상 | 고치는 법 |
 |---|---|
 | 정면을 본다 | 가장 흔한 문제다. PixelLab도 방향 설정이 약하다고 적었다. 오른쪽을 보는 막대 인형을 대충 그려 Init image로 넣는다 |
-| 피부가 초록이다 | Target Palette가 켜졌는지 본다. 팔레트에는 초록이 없다 |
-| 키가 50도트를 넘는다 | 줄이지 말고 캔버스를 48×48로 낮춰 다시 뽑는다 |
+| 피부가 초록이다 | 프롬프트의 `clay-brown skin`을 앞쪽으로 옮긴다. 팔레트는 강제하지 않는다. 그림이 뭉개진다 |
+| 키가 50도트를 넘는다 | 줄이지 말고 캔버스의 높이를 낮춰 다시 뽑는다 (4의 배수) |
+| 한 군데만 마음에 안 든다 | 다시 뽑지 말고 고치기(1회)로 그 부분만 바꾼다. 나머지는 거의 그대로 남는다 |
 | 얼굴이 뭉개진다 | Details를 Low Detail로 낮춘다. 이 크기에서는 단순할수록 잘 읽힌다 |
 | 도끼날의 모양이 프레임마다 바뀐다 | 짧은 말로 다시 만든다. 그래도 같으면 Frame Count를 4로 줄여 본다 |
 | 이동하면서 앞으로 나간다 | 받은 뒤 프레임마다 옆으로 옮겨 맞출 수 있다. 다시 뽑지 않아도 된다 |

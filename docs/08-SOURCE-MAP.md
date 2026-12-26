@@ -16,6 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
+art/              직접 만드는 그림의 원본. 게임은 아직 읽지 않는다. -> 16-ART-TEST-ORC-WARRIOR
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.

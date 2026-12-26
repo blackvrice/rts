@@ -8,6 +8,7 @@ must be confirmed from the original source before a public release (roadmap
 | Asset | Path in repo | Author / source | License status |
 |---|---|---|---|
 | Tiny Swords (Free Pack) — units, buildings, terrain, resources, UI elements, particle FX | `Tiny Swords (Free Pack)/Tiny Swords (Free Pack)/` | Pixel Frog — https://pixelfrog-assets.itch.io/tiny-swords | Not verified yet. The pack ships no license file; check the store page terms before release. |
+| Orc axe warrior still | `art/orc_warrior/` | Generated on 2026-12-26 with PixelLab (Pixen, free trial plan), then edited. Prompts: `docs/16-ART-TEST-ORC-WARRIOR.md` 3.1 | PixelLab terms allow commercial use and leave ownership with the user; outputs may not train other models. Not checked whether the free trial differs. Not loaded by the game yet. |
 | Gameplay sound cues | (none, synthesized at runtime by `SfmlAudioManager`) | Generated in code | Project code, no third-party license |
 
 Notes:

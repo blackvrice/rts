@@ -34,6 +34,7 @@ FOOT_MATCH = 0.7                 # share of their pixels that has to be found ag
 MAX_COLORS = 16
 TEAM_COLORS = ("2A5685", "3F7FBF", "7FB2E0")
 MIN_TEAM_SHARE = 0.20
+MIN_TEAM_CHROMA = 0.07           # OKLab: steel measured up to 0.058, blue cloth from 0.080
 MAX_FEET_SPREAD = 1
 MAX_HEAD_DRIFT = 2
 FAR_COLOR = 0.12                 # OKLab distance: farther than this is another color, not a shade
@@ -223,14 +224,21 @@ class Snapper:
 
     def __init__(self, palette):
         self.palette = [(c, oklab(c)) for c in palette]
+        team = {tuple(bytes.fromhex(c)) for c in TEAM_COLORS}
+        self.plain = [entry for entry in self.palette if entry[0] not in team] or self.palette
+        self.darkest = min(lab[0] for _, lab in self.palette)
         self.cache = {}
         self.pixels = self.changed = self.far = self.half_clear = 0
 
     def nearest(self, rgb):
         if rgb not in self.cache:
-            lab = oklab(rgb)
-            self.cache[rgb] = min((sum((a - b) ** 2 for a, b in zip(lab, other)) ** 0.5, color)
-                                  for color, other in self.palette)
+            light, a, b = oklab(rgb)
+            # A black outline is a deeper shade of the darkest color, not a color of its own.
+            lab = (max(light, self.darkest), a, b)
+            # Cold steel is closest to the light team blue, but must not change with the team.
+            choices = self.palette if (a * a + b * b) ** 0.5 >= MIN_TEAM_CHROMA else self.plain
+            self.cache[rgb] = min((sum((p - q) ** 2 for p, q in zip(lab, other)) ** 0.5, color)
+                                  for color, other in choices)
         return self.cache[rgb]
 
     def snap(self, image):

@@ -220,6 +220,21 @@ class SpriteSheetTest(unittest.TestCase):
         self.assertEqual(0, code, output)
         self.assertEqual(orc().pixels, tool.read_png(self.path("o.png")).pixels)
 
+    def test_steel_never_takes_a_team_color(self):
+        # Colors PixelLab drew: axe edges first, then waist cloths.
+        snapper = tool.Snapper(tool.load_palette("orc_warrior"))
+        team = {tuple(bytes.fromhex(c)) for c in tool.TEAM_COLORS}
+        for code in ("A3B7C9", "90A5B9", "9FACBA", "5A819A"):
+            self.assertNotIn(snapper.nearest(tuple(bytes.fromhex(code)))[1], team, code)
+        for code in ("1D3267", "264D8B", "3B80DC", "71C2EB"):
+            self.assertIn(snapper.nearest(tuple(bytes.fromhex(code)))[1], team, code)
+
+    def test_black_outline_is_a_shade_not_a_wrong_color(self):
+        frame = orc()
+        rect(frame, 36, 60, 60, 70, rgba("000000"))
+        source = self.save("a.png", frame)
+        self.assertNotIn("[실패] 원래 색", self.run_tool("make", "idle", source, self.path("o.png"))[1])
+
     def test_reports_a_wrong_skin_color(self):
         source = self.save("a.png", orc(skin="5FA843"))
         code, output = self.run_tool("make", "idle", source, self.path("o.png"))
