@@ -319,16 +319,25 @@ IProducer / IDropOff                                        (Building)
 ```text
 RenderCommand (variant)
   DrawSprite / DrawRect / DrawCircle / DrawText   월드 또는 UI
+  DrawShadow                                       그림자가 없는 시트의 유닛 발밑
   DrawTerrain                                      막힌 칸. 맵이 바뀔 때만 다시 만들어 매 프레임 공유
   DrawFog                                          타일 상태 + 월드 좌표 시야원
   UpdateHudResources / UpdateHudSelection / UpdateMinimap / UpdateHudCursor
   PlaySound
 ```
 
+렌더러는 큐에 있는 차례대로 그립니다. 그래서 `GameUIManager::render`가 끝날 때 레이어와 `zOrder`로 정렬합니다.
+번호가 같으면 넣은 차례를 지킵니다.
+
+```text
+-100 막힌 칸   -5 그을음   4 집결선   5 건물·자원   7 그림자   8·9 선택 원   10 유닛
+  11 투사체   12·13 건물의 막대   50 건설 위치   85 불꽃·먼지   90 깃발   100 안개
+```
+
 `InterforytaRenderManager`가 큐를 두 번 순회합니다.
 
 ```text
-World 레이어  카메라 뷰 적용, z-정렬, 스프라이트시트 프레임 애니메이션, flipX
+World 레이어  카메라 뷰 적용, 스프라이트시트 프레임 애니메이션, flipX
 UI 레이어     스크린 좌표, HUD 위에 커서
 ```
 

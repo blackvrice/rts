@@ -63,12 +63,12 @@ namespace rts::core::viewmodel {
                 });
         }
 
-        // HP bar background
+        // HP bar background. The bars lie above the units (10) and shots (11) in front of them.
         const float barW = 84.f;
         const float barH = 7.f;
         const float barX = pos.x - barW * 0.5f;
         const float barY = pos.y - 98.f;
-        out.emplace(render::RenderLayer::World, 9,
+        out.emplace(render::RenderLayer::World, 12,
             render::DrawRect{
                 .rect = model::Rect{
                     model::Vector2D{barX, barY},
@@ -85,7 +85,7 @@ namespace rts::core::viewmodel {
                                  : ratio > 0.25f ? 0xFFFFAA00u
                                  :                 0xFFEE2222u;
         if (ratio > 0.f) {
-            out.emplace(render::RenderLayer::World, 10,
+            out.emplace(render::RenderLayer::World, 13,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, barY},
@@ -99,7 +99,7 @@ namespace rts::core::viewmodel {
         // Construction progress bar (shown while the building is being built).
         if (!m_building->isComplete()) {
             const float progY = barY + barH + 2.f;
-            out.emplace(render::RenderLayer::World, 10,
+            out.emplace(render::RenderLayer::World, 12,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, progY},
@@ -110,7 +110,7 @@ namespace rts::core::viewmodel {
                 });
             const float buildW = barW * m_building->buildProgress01();
             if (buildW > 0.f) {
-                out.emplace(render::RenderLayer::World, 11,
+                out.emplace(render::RenderLayer::World, 13,
                     render::DrawRect{
                         .rect = model::Rect{
                             model::Vector2D{barX, progY},
@@ -126,7 +126,7 @@ namespace rts::core::viewmodel {
         if (m_building->trainQueueSize() > 0) {
             const float progW = barW * m_building->trainProgress();
             const float progY = barY + barH + 2.f;
-            out.emplace(render::RenderLayer::World, 10,
+            out.emplace(render::RenderLayer::World, 12,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, progY},
@@ -136,7 +136,7 @@ namespace rts::core::viewmodel {
                     .color        = 0xFF1A1A1Au
                 });
             if (progW > 0.f) {
-                out.emplace(render::RenderLayer::World, 11,
+                out.emplace(render::RenderLayer::World, 13,
                     render::DrawRect{
                         .rect = model::Rect{
                             model::Vector2D{barX, progY},

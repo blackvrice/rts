@@ -65,6 +65,12 @@ namespace rts::core::render {
         uint32_t color;
     };
 
+    // Shade on the ground under a unit whose sheet has none, centered on its feet.
+    struct DrawShadow {
+        model::Vector2D feet;
+        float width;
+    };
+
     struct DrawDashedLine {
         model::Vector2D from;
         model::Vector2D to;
@@ -291,6 +297,7 @@ namespace rts::core::render {
         DrawText,
         DrawSprite,
         DrawCircle,
+        DrawShadow,
         DrawDashedLine,
         DrawFlag,
         DrawTerrain,

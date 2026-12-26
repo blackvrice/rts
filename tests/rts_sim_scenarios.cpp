@@ -31,6 +31,7 @@
 #include "core/path/GridLine.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/replay/ReplayLog.hpp"
+#include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/viewmodel/UnitViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
@@ -2270,8 +2271,12 @@ namespace {
             m_view->update({ .tick = ++m_tick, .tickAlpha = 0.5f });
             rts::core::render::RenderQueue queue;
             m_view->buildRenderCommands(queue);
+            shadowsBelow.clear();
             for (const auto& command : queue.commands()) {
                 if (const auto* sprite = std::get_if<rts::core::render::DrawSprite>(&command.data)) return *sprite;
+                if (const auto* shadow = std::get_if<rts::core::render::DrawShadow>(&command.data)) {
+                    shadowsBelow.push_back(*shadow);
+                }
             }
             return {};
         }
@@ -2283,8 +2288,10 @@ namespace {
         }
 
         std::size_t arrows() { return m_sim.world().projectiles().size(); }
+        rts::core::model::Projectile& arrow() { return *m_sim.world().projectiles().front(); }
 
         std::shared_ptr<rts::core::model::Unit> unit, victim;
+        std::vector<rts::core::render::DrawShadow> shadowsBelow;  // drawn before the last sprite
 
     private:
         static std::string makeMap(const std::string& unitType, const int distance) {
@@ -2373,6 +2380,45 @@ namespace {
             }
             expect(shown > 20 && inStep, "the attack of a " + type + " follows its blows");
         }
+    }
+
+    // The orc's sheets have no shadow of their own, the old ones do.
+    void testShadowsLieUnderTheFeet() {
+        WatchedFight orc("warrior", 200);
+        bool underFeet = orc.clip("idle").shadowW > 0.0f;
+        for (int t = 0; t < SimHarness::secondsToTicks(4.0f); ++t) {  // runs there, then fights
+            const auto sprite = orc.next();
+            const auto& clip = orc.clip("idle");
+            underFeet = underFeet && orc.shadowsBelow.size() == 1 && orc.shadowsBelow[0].width == clip.shadowW &&
+                std::abs(orc.shadowsBelow[0].feet.x - (sprite.x + clip.anchorX)) < 0.01f &&
+                std::abs(orc.shadowsBelow[0].feet.y - (sprite.y + clip.anchorY)) < 0.01f;
+        }
+        expect(underFeet, "the same shadow stays under the feet of a unit in all it does");
+
+        WatchedFight archer("archer", 200);
+        archer.next();
+        expect(archer.shadowsBelow.empty(), "a sheet with a shadow of its own gets no second one");
+    }
+
+    // Arrows left the archer at its feet and hit those of its target.
+    void testArrowsFlyAtTheHeightOfTheBow() {
+        namespace render = rts::core::render;
+        using rts::core::viewmodel::ProjectileViewModel;
+        WatchedFight fight("archer", 250);
+        for (int t = 0; t < SimHarness::secondsToTicks(2.0f) && fight.arrows() == 0; ++t) fight.next();
+        expect(fight.arrows() == 1, "the archer shoots an arrow");
+        if (fight.arrows() != 1) return;
+        const auto& arrow = fight.arrow();
+        ProjectileViewModel view(std::shared_ptr<rts::core::model::Projectile>(&fight.arrow(), [](auto*) {}));
+        view.update({ .tick = 1, .tickAlpha = 1.0f });
+        render::RenderQueue queue;
+        view.buildRenderCommands(queue);
+        const auto* sprite = std::get_if<render::DrawSprite>(&queue.commands().front().data);
+        expect(sprite && sprite->centered &&
+               std::abs(sprite->x + sprite->w * 0.5f - arrow.position().x) < 0.01f &&
+               std::abs(sprite->y + sprite->h * 0.5f - (arrow.position().y - ProjectileViewModel::kFlightHeight)) < 0.01f &&
+               sprite->rotation == arrow.angleDeg(),
+               "an arrow is drawn above its place on the ground, and points where it flies");
     }
 
     void testHitFrameOutsideTheSheetIsIgnored() {
@@ -3850,6 +3896,8 @@ int main() {
     testBlowsShowWhenTheyLand();
     testArchersShootTheWayTheyLook();
     testEveryUnitShowsItsBlows();
+    testShadowsLieUnderTheFeet();
+    testArrowsFlyAtTheHeightOfTheBow();
     testHitFrameOutsideTheSheetIsIgnored();
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();

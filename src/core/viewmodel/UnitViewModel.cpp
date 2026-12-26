@@ -183,6 +183,11 @@ namespace rts::core::viewmodel {
             ? swingFrame(*clip, m_swing->landed, m_swingSeconds / m_swing->length)
             : -1;
 
+        if (clip->shadowW > 0.0f) {
+            // Below every unit and selection ring, so it never darkens a neighbor.
+            out.emplace(core::render::RenderLayer::World, 7, render::DrawShadow{ .feet = pos, .width = clip->shadowW });
+        }
+
         // Trimmed unit sprites are bottom-centered so the model position stays at the feet.
         out.emplace(
             core::render::RenderLayer::World,

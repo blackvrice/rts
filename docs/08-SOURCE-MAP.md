@@ -141,7 +141,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
 | `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
 | `interforyta/GpuContext` | D3D12 장치 · 스왑체인 · Interforyta 렌더러 소유 (Graphoryta) |
-| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다 |
+| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다 |
 | `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
 | `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
 | `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 상태와 입력 없음 |
@@ -238,6 +238,8 @@ external/json/       nlohmann/json 단일 헤더
 | 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `bodyHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
 | 공격 동작이 피해와 맞는 곳 | `Unit::swing` → `UnitViewModel::followSwing` + `animations.json`의 `hitFrame`. 표적 쪽을 보는 것도 여기서 정한다 |
+| 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다 |
+| 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |
 | 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 일꾼이 돌아가는 곳 | `systems/MovementSystem.cpp::steerWorker` → `systems/WorkRoutePlanner.cpp`, 걷기는 `Unit::walkToWork` |
 | 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |

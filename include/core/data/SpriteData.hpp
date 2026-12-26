@@ -24,5 +24,6 @@ namespace rts::core::data {
         // Frame in which a blow lands. The frames before it then fill the attack's wind-up and
         // the rest its recovery, whatever `fps` says. -1 = plays on the shared animation clock.
         int hitFrame { -1 };
+        float shadowW { 0.0f };     // width of the shadow the game draws; 0 = the sheet has its own
     };
 }

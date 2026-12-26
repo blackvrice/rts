@@ -34,8 +34,10 @@ namespace rts::core::render {
             });
         }
 
+        // By layer, then zOrder. Commands of one order keep their place, or units that overlap
+        // would swap from frame to frame.
         void sort() {
-            std::sort(
+            std::stable_sort(
                 m_commands.begin(),
                 m_commands.end(),
                 [](const RenderCommand& a, const RenderCommand& b) {

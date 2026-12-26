@@ -19,6 +19,7 @@ namespace rts::core::render {
     struct DrawFlag;
     struct DrawFog;
     struct DrawRect;
+    struct DrawShadow;
     struct DrawSprite;
     struct DrawTerrain;
 }
@@ -42,6 +43,7 @@ namespace rts::platform::interforyta {
         void draw(const core::render::DrawTerrain& terrain);
         void draw(const core::render::DrawRect& rect);
         void draw(const core::render::DrawCircle& circle);
+        void draw(const core::render::DrawShadow& shadow);
         void draw(const core::render::DrawDashedLine& line);
         void draw(const core::render::DrawFlag& flag);
         void draw(const core::render::DrawSprite& sprite);

@@ -531,6 +531,7 @@ namespace rts::core::data {
                 c.anchorX     = e.value("anchorX", c.anchorX);
                 c.anchorY     = e.value("anchorY", c.anchorY);
                 c.trim        = e.value("trim", c.trim);
+                c.shadowW     = e.value("shadowW", c.shadowW);
                 c.hitFrame    = e.value("hitFrame", c.hitFrame);
                 if (c.hitFrame >= c.frameCount) {
                     std::cerr << "[DataRegistry] sprite '" << key << "' has no frame " << c.hitFrame

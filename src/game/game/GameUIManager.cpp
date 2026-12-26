@@ -225,12 +225,17 @@ namespace rts::core::manager {
                 ? std::min(static_cast<int>(progress * es.frameCount), es.frameCount - 1)
                 : 0;
             const float size = effect.radius * (1.0f + (effect.age / duration) * 0.35f);
+            // Blows and shots are at the height of the chest; dust and blasts stay on the ground.
+            const bool raised = effect.type == core::world::EffectType::AttackFlash ||
+                effect.type == core::world::EffectType::HitSpark;
+            const float centerY = effect.position.y -
+                (raised ? core::viewmodel::ProjectileViewModel::kFlightHeight : 0.0f);
             queue.emplace(
                 core::render::RenderLayer::World,
                 85,
                 core::render::DrawSprite {
                     .x = effect.position.x - size,
-                    .y = effect.position.y - size,
+                    .y = centerY - size,
                     .w = size * 2.0f,
                     .h = size * 2.0f,
                     .texturePath = es.path,
@@ -964,7 +969,6 @@ namespace rts::core::manager {
     void GameUIManager::render() {
         m_renderQueue.clear();
 
-        // The renderer draws in emission order, so the ground comes before everything on it.
         if (m_terrain) {
             m_renderQueue.emplace(
                 core::render::RenderLayer::World, -100, core::render::DrawTerrain { m_terrain });
@@ -1277,8 +1281,7 @@ namespace rts::core::manager {
             }
         }
 
-        // The renderer draws in this order: the line lies on the ground, and the flag further down
-        // stands above whatever is there.
+        // The line lies on the ground, and the flag further down stands above whatever is there.
         const auto rallies = shownRallies();
         for (const auto& [from, to] : rallies) {
             m_renderQueue.emplace(core::render::RenderLayer::World, 4, core::render::DrawDashedLine {
@@ -1417,6 +1420,9 @@ namespace rts::core::manager {
                 }
             );
         }
+
+        // Shadows lie below every unit and flashes above, whoever emitted them first.
+        m_renderQueue.sort();
     }
 
     void GameUIManager::syncWithWorld() {

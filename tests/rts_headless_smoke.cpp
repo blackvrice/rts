@@ -31,7 +31,9 @@
 #include "core/sim/SimVersion.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/tech/TechTreeValidator.hpp"
+#include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/world/GameWorld.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/AttackAlerts.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameUIManager.hpp"
@@ -1064,6 +1066,80 @@ namespace {
     }
 
     // From a hit in the simulation to the sound, the words, the minimap and the Space key.
+    // Arrows fly at the height of the bow, so the flashes at both ends must be up there too.
+    void testFlashesAreAsHighAsTheShots() {
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        rts::core::command::LogicCommandBus logicBus;
+        rts::core::command::LogicCommandRouter logicRouter;
+        world_ns::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        rts::core::command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);  // the player's units look around
+
+        const auto lock = world.acquireWriteLock();
+        rts::core::model::Vector2D place {};
+        for (const auto& element : world.getElements()) {
+            const auto unit = std::dynamic_pointer_cast<rts::core::model::Unit>(element);
+            if (unit && unit->getTeamId() == world.localPlayerId()) place = unit->getPosition();
+        }
+        world_ns::emitEffect(world, world_ns::EffectType::AttackFlash, place, 28.0f, 0.2f);
+        world_ns::emitEffect(world, world_ns::EffectType::HitSpark, place, 40.0f, 0.3f);
+        world_ns::emitEffect(world, world_ns::EffectType::DeathBurst, place, 52.0f, 0.6f);
+        ui.syncWithWorld();
+        ui.render();
+        // How far above its place each effect is drawn, or a number no effect has.
+        const auto heightOf = [&](const std::string& texture) {
+            for (const auto& item : renderQueue.commands()) {
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (sprite && sprite->texturePath == texture) return place.y - (sprite->y + sprite->h * 0.5f);
+            }
+            return -1000.0f;
+        };
+        constexpr float kShots = rts::core::viewmodel::ProjectileViewModel::kFlightHeight;
+        expect(std::abs(heightOf("Particle FX/Fire_01.png") - kShots) < 0.01f, "a shot flashes at the bow");
+        expect(std::abs(heightOf("Particle FX/Explosion_01.png") - kShots) < 0.01f, "a hit flashes on the body");
+        expect(std::abs(heightOf("Particle FX/Dust_02.png")) < 0.01f, "dust stays on the ground");
+
+        // The renderer draws from first to last, so the queue has to leave in that order.
+        const auto& commands = renderQueue.commands();
+        const auto positions = [&](const auto& matches) {
+            std::vector<std::size_t> result;
+            for (std::size_t i = 0; i < commands.size(); ++i) {
+                if (matches(commands[i])) result.push_back(i);
+            }
+            return result;
+        };
+        const auto shadows = positions([](const auto& item) {
+            return std::holds_alternative<render::DrawShadow>(item.data);
+        });
+        const auto units = positions([](const auto& item) {
+            const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+            return sprite && (sprite->texturePath.find("Units/") != std::string::npos ||
+                              sprite->texturePath.find("orc_warrior") != std::string::npos);
+        });
+        const auto flashes = positions([](const auto& item) {
+            const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+            return sprite && sprite->texturePath.starts_with("Particle FX/");
+        });
+        const auto fog = positions([](const auto& item) {
+            return std::holds_alternative<render::DrawFog>(item.data);
+        });
+        expect(shadows.size() >= 2 && units.size() > shadows.size() && flashes.size() == 3 && fog.size() == 1,
+               "the frame has shadows, units, flashes and the fog");
+        expect(!shadows.empty() && !units.empty() && shadows.back() < units.front(),
+               "no shadow falls on another unit");
+        expect(!units.empty() && !flashes.empty() && !fog.empty() &&
+               units.back() < flashes.front() && flashes.back() < fog.front(),
+               "flashes are in front of the units, and the fog covers all of it");
+    }
+
     void testAttackAlarmReachesTheScreen() {
         namespace command = rts::core::command;
         namespace model = rts::core::model;
@@ -1490,6 +1566,7 @@ int main() {
     testRefusalsReachTheScreen();
     testMenuAndPause();
     testAttackAlertsCountPlacesAndTime();
+    testFlashesAreAsHighAsTheShots();
     testAttackAlarmReachesTheScreen();
     testQuickSelection();
     testRallyFlags();

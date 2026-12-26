@@ -394,6 +394,21 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
     }
 
+    void SceneRenderer::draw(const core::render::DrawShadow& shadow) {
+        // Color and flatness of the shadows in the Tiny Swords sheets, in steps as large as the
+        // doubled pixels of our own art. Rows do not overlap, so the shade is even.
+        constexpr Color kShade = pack(15, 18, 26, 79);
+        constexpr float kFlatness = 0.4f, kStep = 2.0f;
+        const float middle = shadow.width * 0.5f;
+        const int half = static_cast<int>(std::lround(middle * kFlatness / kStep));
+        for (int row = -half; row < half; ++row) {
+            const float height = (static_cast<float>(row) + 0.5f) / static_cast<float>(half);
+            const float reach = std::round(middle * std::sqrt(1.0f - height * height) / kStep) * kStep;
+            solidRect(shadow.feet.x - reach, shadow.feet.y + static_cast<float>(row) * kStep,
+                      reach * 2.0f, kStep, kShade);
+        }
+    }
+
     void SceneRenderer::draw(const core::render::DrawFlag& flag) {
         constexpr float kPole = 46.0f, kClothWidth = 28.0f, kClothHeight = 20.0f;
         constexpr Color kOutline = pack(28, 24, 32, 255), kWood = pack(196, 154, 98, 255);
