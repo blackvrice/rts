@@ -136,30 +136,31 @@ def unfilter(kind, line, above, step):
 
 
 def row_pixels(line, width, channels, depth, color, plte, trns):
+    top = (1 << depth) - 1
     if depth == 8:
-        values = line
+        samples = line
     elif depth == 16:
-        values = line[::2]
+        samples = struct.unpack(f">{len(line) // 2}H", line)
     else:
         # Packed samples: several pixels share a byte, the leftmost in the high bits.
-        per_byte, mask = 8 // depth, (1 << depth) - 1
-        values = [(line[i // per_byte] >> (8 - depth * (i % per_byte + 1))) & mask
-                  for i in range(width)]
-        if color == 0:
-            values = [v * 255 // mask for v in values]
+        per_byte = 8 // depth
+        samples = [(line[i // per_byte] >> (8 - depth * (i % per_byte + 1))) & top for i in range(width)]
     if color == 3:
-        return [(*plte[v * 3:v * 3 + 3], trns[v] if v < len(trns) else 255) for v in values]
+        return [(*plte[v * 3:v * 3 + 3], trns[v] if v < len(trns) else 255) for v in samples]
+    # Without an alpha channel tRNS names the one color that is clear. It is compared before the
+    # samples are cut to 8 bits: a 16-bit color next to it must stay visible.
+    clear = None
+    if color in (0, 2) and len(trns) == channels * 2:
+        clear = tuple(v & top for v in struct.unpack(f">{channels}H", trns))
     out = []
-    for i in range(width):
-        s = values[i * channels:i * channels + channels]
-        if color == 0:
-            out.append((s[0], s[0], s[0], 255))
-        elif color == 4:
-            out.append((s[0], s[0], s[0], s[1]))
-        elif color == 2:
-            out.append((s[0], s[1], s[2], 255))
-        else:
-            out.append(tuple(s))
+    for i in range(0, width * channels, channels):
+        sample = tuple(samples[i:i + channels])
+        values = [v * 255 // top for v in sample]
+        if color in (0, 4):
+            values[:1] = values[:1] * 3
+        if color in (0, 2):
+            values.append(0 if sample == clear else 255)
+        out.append(tuple(values))
     return out
 
 
@@ -257,8 +258,8 @@ def natural_key(path):
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", os.path.basename(path))]
 
 
-def load_frames(inputs, frame_size):
-    """Frames from a folder, separate files, a grid or a row. Returns (frames, notes)."""
+def png_paths(inputs):
+    """Every file the inputs stand for: folders are replaced by their PNG files, in frame order."""
     paths = []
     for item in inputs:
         if os.path.isdir(item):
@@ -268,6 +269,11 @@ def load_frames(inputs, frame_size):
             paths.append(item)
     if not paths:
         raise SpriteError("PNG 파일이 없습니다")
+    return paths
+
+
+def load_frames(paths, frame_size):
+    """Frames from separate files, a grid or a row. Returns (frames, notes)."""
     images, notes = [], []
     for path in paths:
         if not os.path.exists(path):
@@ -483,10 +489,10 @@ def place(args):
 
 def make(args):
     palette = load_palette(args.palette)
-    frames, notes = load_frames(args.inputs, args.frame)
-    for item in args.inputs:
-        if same_file(item, args.output):
-            raise SpriteError("원본을 덮어쓰지 않습니다. 다른 이름을 주십시오")
+    paths = png_paths(args.inputs)
+    if any(same_file(path, args.output) for path in paths):
+        raise SpriteError("원본을 덮어쓰지 않습니다. 다른 이름을 주십시오")
+    frames, notes = load_frames(paths, args.frame)
     if args.drop_last:
         frames = frames[:-args.drop_last]
     if not frames:

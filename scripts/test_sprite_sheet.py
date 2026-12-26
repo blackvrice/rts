@@ -125,6 +125,27 @@ class SpriteSheetTest(unittest.TestCase):
             f.write(png_bytes(3, 1, 2, 3, [b"\0" + bytes([0b00011000])], colors)[0])
         self.assertEqual([tool.CLEAR, rgba(SKIN), rgba(BLUE)], tool.read_png(self.path("p.png")).pixels)
 
+    def test_reads_the_clear_color_of_png_without_alpha(self):
+        chunk = png_bytes(1, 1, 8, 6, [b"\0" * 5])[1]
+        magenta, almost = (0xFF00, 0x0000, 0xFF00), (0xFF00, 0x0000, 0xFF01)
+        cases = [
+            # name, depth, color type, one row, tRNS, expected
+            ("rgb", 8, 2, bytes([255, 0, 255]) + bytes.fromhex(SKIN), struct.pack(">3H", 255, 0, 255),
+             [tool.CLEAR, rgba(SKIN)]),
+            ("rgb 16 bit", 16, 2, struct.pack(">6H", *magenta, *almost), struct.pack(">3H", *magenta),
+             [tool.CLEAR, (254, 0, 254, 255)]),
+            ("gray", 8, 0, bytes([7, 8]), struct.pack(">H", 7), [tool.CLEAR, (8, 8, 8, 255)]),
+            ("gray 2 bit", 2, 0, bytes([0b11010000]), struct.pack(">H", 3), [tool.CLEAR, (85, 85, 85, 255)]),
+            ("no clear color", 8, 2, bytes([255, 0, 255]) + bytes.fromhex(SKIN), None,
+             [(255, 0, 255, 255), rgba(SKIN)]),
+        ]
+        for name, depth, color, row, clear, expected in cases:
+            with self.subTest(name):
+                extra = chunk(b"tRNS", clear) if clear else b""
+                with open(self.path("k.png"), "wb") as f:
+                    f.write(png_bytes(2, 1, depth, color, [b"\0" + row], extra)[0])
+                self.assertEqual(expected, tool.read_png(self.path("k.png")).pixels)
+
     def test_rejects_other_files(self):
         with open(self.path("a.png"), "wb") as f:
             f.write(b"\xff\xd8\xff\xe0 a jpg with the wrong name")
@@ -159,6 +180,15 @@ class SpriteSheetTest(unittest.TestCase):
         still = self.save("s.png", orc())
         self.assertEqual(2, self.run_tool("place", still, still)[0])
         self.assertEqual(2, self.run_tool("make", "idle", still, still)[0])
+
+    def test_never_overwrites_a_frame_of_a_source_folder(self):
+        for i in range(2):
+            self.save(f"frames/frame_{i}.png", orc(axe=i))
+        first = self.path("frames/frame_0.png")
+        code, output = self.run_tool("make", "attack", self.path("frames"), first)
+        self.assertEqual(2, code)
+        self.assertIn("원본을 덮어쓰지 않습니다", output)
+        self.assertEqual(orc().pixels, tool.read_png(first).pixels)
 
     # ----- make ---------------------------------------------------------------------
 

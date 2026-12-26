@@ -3704,7 +3704,7 @@ Tiny Swords 그림을 직접 만든 SD 그림으로 바꾸고 휴먼 · 오크 �
 - `scripts/sprite_sheet.py`: `place`(기준 그림을 96×96에 놓기), `make`(한 줄로 잇기 · 팔레트로 바꾸기 · 재기), `check`(다시 재기).
   이 컴퓨터의 파이썬에는 Pillow와 numpy가 없어서 표준 라이브러리만 씁니다. PNG 읽기와 쓰기도 직접 합니다.
 - `scripts/sprite_palettes/orc_warrior.hex`: 16장의 15색.
-- `scripts/test_sprite_sheet.py`: 테스트 22개.
+- `scripts/test_sprite_sheet.py`: 테스트 24개.
 - `docs/16-ART-TEST-ORC-WARRIOR.md` 6장에 사용법, `docs/08-SOURCE-MAP.md`에 파일 설명.
 
 ### 왜 이렇게 했나
@@ -3717,7 +3717,9 @@ Tiny Swords 그림을 직접 만든 SD 그림으로 바꾸고 휴먼 · 오크 �
 
 ### 검증
 
-- `py scripts/test_sprite_sheet.py`: 22개 통과. 일부러 넣은 결함 11개를 모두 잡는 것을 확인했습니다.
+- `py scripts/test_sprite_sheet.py`: 24개 통과. 일부러 넣은 결함 11개를 모두 잡는 것을 확인했습니다.
+- PR 리뷰에서 찾은 두 가지를 재현하고 고쳤습니다. 폴더를 넣고 그 안의 프레임 이름으로 저장하면 원본을 덮어썼고, 알파 채널 없이 `tRNS`로 투명색을 정한 PNG를
+  불투명하게 읽었습니다. 테스트 두 개를 더했고, 고치기 전 스크립트에서는 실패합니다.
 - 지금 전사의 대기 · 이동 · 공격 그림(192px)을 실제로 읽고 바꿔 눈으로 확인했습니다. PixelLab이 만든 그림으로는 아직 확인하지 못했습니다.
 - 게임 코드는 바꾸지 않았습니다. 최신 master로 빌드해 `rts_headless_smoke`가 통과하고 게임이 20초 동안 오류 없이 켜져 있는 것을 확인했습니다. 시나리오와 결정론 테스트는 돌리지 않았습니다.
 
