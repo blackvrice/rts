@@ -43,20 +43,18 @@ namespace rts::core::model {
         return static_cast<int>(m_reservedGatherers.size());
     }
 
+    bool ResourceNode::hasRoomFor(const IGameElement& worker) const {
+        return !isDepleted() &&
+               (reservedGathererCount() < m_maxGatherers || hasGatherReservation(worker));
+    }
+
     bool ResourceNode::reserveGatherSlot(const IGameElement& worker) {
-        if (isDepleted()) {
+        if (!hasRoomFor(worker)) {
             return false;
         }
-
-        if (hasGatherReservation(worker)) {
-            return true;
+        if (!hasGatherReservation(worker)) {
+            m_reservedGatherers.push_back(&worker);
         }
-
-        if (reservedGathererCount() >= m_maxGatherers) {
-            return false;
-        }
-
-        m_reservedGatherers.push_back(&worker);
         return true;
     }
 

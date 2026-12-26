@@ -21,6 +21,7 @@ short reproduction steps.
 - Right-click an enemy and confirm attack orders continue until the target dies.
 - Use attack-move, patrol, stop, and hold-position commands on combat units.
 - Select workers and gather gold/wood; confirm carrying, drop-off, and HUD resource deltas.
+- Send all four starting workers to one gold mine: three mine it, the fourth takes the mine next to it, and nobody stands idle. On a map with a single mine the rest wait at it and take turns.
 - Place a valid building, try an invalid blocked placement, and confirm the feedback path is clear.
 - Train units from a building, cancel at least one queued item, and confirm resource/food changes.
 - Fight until at least one unit and one building die; confirm corpse/dead state does not keep blocking commands.

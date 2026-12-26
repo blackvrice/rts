@@ -11,8 +11,23 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
+    namespace {
+        // How far from its resource a worker without a slot goes for another one, in world units.
+        // Takes in the resources around one base. The next base over can be the enemy's.
+        constexpr auto kNearbyResource = sim::Fixed::fromInt(640);
+
+        sim::Fixed distance(const model::Vector2D& a, const model::Vector2D& b) {
+            return (walk::toFixed(a) - walk::toFixed(b)).length();
+        }
+
+        bool isNearby(const std::shared_ptr<model::ResourceNode>& resource, const model::Vector2D& point) {
+            return resource && distance(resource->getPosition(), point) <= kNearbyResource;
+        }
+    }
+
     void EconomySystem::issueGather(
         world::GameWorld& world,
         const SelectionSystem::SelectedList& selected,
@@ -30,28 +45,30 @@ namespace rts::core::manager {
                 continue;
             }
 
-            auto dropOff = queries::findClosestDropOffFor(world, *worker);
-            if (!dropOff) {
-                worker->clearOrderQueue();
-                worker->stop();
-                continue;
-            }
-
             worker->clearOrderQueue();
-            worker->gather(&resource, dropOff.get());
+            if (!gatherAt(world, *worker, resource)) {
+                worker->stop();
+            }
         }
+    }
+
+    bool EconomySystem::gatherAt(
+        world::GameWorld& world, model::Unit& worker, model::ResourceNode& resource) const {
+        const auto dropOff = queries::findClosestDropOffFor(world, worker);
+        if (!dropOff || resource.isDepleted()) {
+            return false;
+        }
+        const auto other = resource.hasRoomFor(worker) ? nullptr : queries::findAvailableResourceNear(
+            world, resource.type(), resource.getPosition(), worker);
+        worker.gather(isNearby(other, resource.getPosition()) ? other.get() : &resource, dropOff.get());
+        return true;
     }
 
     bool EconomySystem::gatherNear(
         world::GameWorld& world, model::Unit& worker,
         const model::ResourceNode::ResourceType type, const model::Vector2D& point) const {
-        const auto resource = queries::findAvailableResourceNear(world, type, point, worker);
-        const auto dropOff = queries::findClosestDropOffFor(world, worker);
-        if (!resource || !dropOff) {
-            return false;
-        }
-        worker.gather(resource.get(), dropOff.get());
-        return true;
+        const auto resource = queries::findResourceNear(world, type, point, worker);
+        return isNearby(resource, point) && gatherAt(world, worker, *resource);
     }
 
     void EconomySystem::applyReadyResourceDeliveries(world::GameWorld& world) const {
@@ -100,12 +117,17 @@ namespace rts::core::manager {
                     worker->stop();
                 }
             } else if (worker->isNeedingResourceRedirect()) {
-                auto newResource = queries::findClosestAvailableResource(
+                const auto last = std::dynamic_pointer_cast<model::ResourceNode>(
+                    world.resolve(worker->targetResourceId()));
+                const auto closest = queries::findClosestAvailableResource(
                     world, worker->targetGatherType(), *worker);
-                auto newDropOff = queries::findClosestDropOffFor(world, *worker);
-                if (newResource && newDropOff) {
-                    worker->gather(newResource.get(), newDropOff.get());
-                } else {
+                // Another one will do when it is close to the last one, or closer to home.
+                const auto at = worker->getPosition();
+                const bool takesTurns = last && !last->isDepleted() &&
+                    !isNearby(closest, last->getPosition()) &&
+                    !(closest && distance(closest->getPosition(), at) < distance(last->getPosition(), at));
+                const auto& next = takesTurns ? last : closest;
+                if (!next || !gatherAt(world, *worker, *next)) {
                     worker->stop();
                 }
             }

@@ -155,8 +155,10 @@ namespace rts::core::manager::queries {
             std::size_t closest { 0 };                                // to the given point, in a straight line
         };
 
-        ResourceChoice availableResources(const world::GameWorld& world,
-                                          const model::ResourceNode::ResourceType type,
+        enum class Slots { Free, Any };
+
+        ResourceChoice reachableResources(const world::GameWorld& world,
+                                          const model::ResourceNode::ResourceType type, const Slots slots,
                                           const model::Unit& requester, const model::Vector2D& point) {
             ResourceChoice choice;
             float bestDistSq = std::numeric_limits<float>::max();
@@ -165,7 +167,7 @@ namespace rts::core::manager::queries {
                 if (!node || node->isDepleted() || node->type() != type) {
                     continue;
                 }
-                if (node->reservedGathererCount() >= node->maxGatherers()) {
+                if (slots == Slots::Free && !node->hasRoomFor(requester)) {
                     continue;
                 }
                 const model::WorkArea area { walk::toFixed(node->getPosition()), node->bodyHalfExtents(),
@@ -183,6 +185,18 @@ namespace rts::core::manager::queries {
             }
             return choice;
         }
+
+        std::shared_ptr<model::ResourceNode> closestOf(const ResourceChoice& choice) {
+            return choice.nodes.empty() ? nullptr : choice.nodes[choice.closest];
+        }
+    }
+
+    std::shared_ptr<model::ResourceNode> findResourceNear(
+        const world::GameWorld& world,
+        const model::ResourceNode::ResourceType type,
+        const model::Vector2D& point,
+        const model::Unit& requester) {
+        return closestOf(reachableResources(world, type, Slots::Any, requester, point));
     }
 
     std::shared_ptr<model::ResourceNode> findAvailableResourceNear(
@@ -190,15 +204,15 @@ namespace rts::core::manager::queries {
         const model::ResourceNode::ResourceType type,
         const model::Vector2D& point,
         const model::Unit& requester) {
-        const auto choice = availableResources(world, type, requester, point);
-        return choice.nodes.empty() ? nullptr : choice.nodes[choice.closest];
+        return closestOf(reachableResources(world, type, Slots::Free, requester, point));
     }
 
     std::shared_ptr<model::ResourceNode> findClosestAvailableResource(
         const world::GameWorld& world,
         const model::ResourceNode::ResourceType type,
         const model::Unit& requester) {
-        const auto [nodes, areas, closest] = availableResources(world, type, requester, requester.getPosition());
+        const auto [nodes, areas, closest] =
+            reachableResources(world, type, Slots::Free, requester, requester.getPosition());
         if (nodes.empty()) {
             return nullptr;
         }

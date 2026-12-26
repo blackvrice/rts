@@ -24,7 +24,8 @@ namespace rts::core::model {
         MoveToDropOff,
         DropResource,
         NeedNewResource,
-        NeedNewDropOff
+        NeedNewDropOff,
+        WaitForSlot  // goes to the resource like MoveToResource, but others have its slots
     };
 
     // 자원 채집에 필요한 런타임 상태 전부.

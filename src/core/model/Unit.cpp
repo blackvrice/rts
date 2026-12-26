@@ -171,6 +171,8 @@ namespace rts::core::model {
                     return std::string("idle.") + carried;
                 case GatherPhase::NeedNewResource:
                     return std::string("idle.") + tool;
+                case GatherPhase::WaitForSlot:
+                    return std::string(m_animationAction == ActionType::Move ? "move." : "idle.") + tool;
                 case GatherPhase::None:
                     break;
             }
@@ -896,8 +898,10 @@ namespace rts::core::model {
             m_finalTargetWorld = m_moveTarget;
         } else {
             const auto savedType = gatherState().carryingType;
+            const auto savedResource = gatherState().targetResourceId;  // the next one should be close to it
             clearGatherState(false);
             mutableGather().carryingType = savedType;
+            mutableGather().targetResourceId = savedResource;
             mutableGather().phase = GatherPhase::NeedNewResource;
             m_animationAction = ActionType::Idle;
         }
@@ -1205,8 +1209,7 @@ namespace rts::core::model {
             !resource ||
             !dropOff ||
             resource->isDepleted() ||
-            dropOff->getAction() == ActionType::Dead ||
-            !resource->reserveGatherSlot(*this)) {
+            dropOff->getAction() == ActionType::Dead) {
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
             return;
@@ -1223,7 +1226,7 @@ namespace rts::core::model {
             .carryingAmount = 0,
             .maxCarryAmount = resource->gatherAmountPerTrip(),
             .gatherProgressSeconds = 0.0f,
-            .phase = GatherPhase::MoveToResource,
+            .phase = resource->reserveGatherSlot(*this) ? GatherPhase::MoveToResource : GatherPhase::WaitForSlot,
             .deliveryReady = false
         };
         m_moveTarget = resource->getPosition();
@@ -1250,7 +1253,8 @@ namespace rts::core::model {
         if (m_action == ActionType::Build) {
             target = resolveBuilding(buildState().targetSiteId);
             reach = kBuildReach;
-        } else if (m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToResource) {
+        } else if (isWaitingToGather() ||
+                   (m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToResource)) {
             target = resolveResource(gatherState().targetResourceId);
             reach = kGatherReach;
         } else if (isReturningCargo()) {
@@ -1310,7 +1314,8 @@ namespace rts::core::model {
         // worker already carrying ore keeps delivering even if the node depleted.
         const bool needsResource =
             gatherState().phase == GatherPhase::MoveToResource ||
-            gatherState().phase == GatherPhase::Gathering;
+            gatherState().phase == GatherPhase::Gathering ||
+            gatherState().phase == GatherPhase::WaitForSlot;
         if (!canGather() || (needsResource && !resource)) {
             endWork();
             return;
@@ -1326,14 +1331,20 @@ namespace rts::core::model {
             return;
         }
 
-        if ((gatherState().phase == GatherPhase::MoveToResource ||
-             gatherState().phase == GatherPhase::Gathering) &&
-            resource->isDepleted()) {
+        if (needsResource && resource->isDepleted()) {
             endWork();
             return;
         }
 
         switch (gatherState().phase) {
+            case GatherPhase::WaitForSlot:
+                if (resource->reserveGatherSlot(*this)) {
+                    mutableGather().phase = GatherPhase::MoveToResource;
+                }
+                m_animationAction = walkToWork(*resource, kGatherReach, dt, tf)
+                    ? ActionType::Idle : ActionType::Move;
+                break;
+
             case GatherPhase::MoveToResource:
                 if (!resource->hasGatherReservation(*this) &&
                     !resource->reserveGatherSlot(*this)) {
@@ -1512,6 +1523,11 @@ namespace rts::core::model {
                gatherState().phase == GatherPhase::NeedNewDropOff;
     }
 
+    bool Unit::isWaitingToGather() const noexcept {
+        return m_action == ActionType::Gather &&
+               gatherState().phase == GatherPhase::WaitForSlot;
+    }
+
     bool Unit::isAttackMoveActive() const noexcept {
         return m_attackMoveActive;
     }
@@ -1568,6 +1584,10 @@ namespace rts::core::model {
 
     ResourceNode::ResourceType Unit::targetGatherType() const noexcept {
         return gatherState().carryingType;
+    }
+
+    ecs::EntityId Unit::targetResourceId() const noexcept {
+        return gatherState().targetResourceId;
     }
 
     void Unit::redirectToDropOff(Building* newDropOff) {

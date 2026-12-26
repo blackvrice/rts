@@ -36,6 +36,8 @@ namespace rts::core::model {
         float gatherDurationSeconds() const noexcept { return m_gatherDurationSeconds; }
         int maxGatherers() const noexcept { return m_maxGatherers; }
         int reservedGathererCount() const noexcept;
+        // A free slot, or one this worker already has.
+        bool hasRoomFor(const IGameElement& worker) const;
         bool reserveGatherSlot(const IGameElement& worker);
         void releaseGatherSlot(const IGameElement& worker);
         bool hasGatherReservation(const IGameElement& worker) const;

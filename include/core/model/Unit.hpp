@@ -258,6 +258,8 @@ namespace rts::core::model {
         bool hasResourceDeliveryReady() const noexcept;
         bool isNeedingResourceRedirect() const noexcept;
         bool isNeedingDropOffRedirect() const noexcept;
+        // Sent to a resource whose slots are all taken; takes the first one that opens.
+        bool isWaitingToGather() const noexcept;
         // Has no order that fighting would interrupt; attack-move and patrol go on afterwards.
         bool isFreeToFight() const noexcept;
         bool isAttackMoveActive() const noexcept;
@@ -272,6 +274,7 @@ namespace rts::core::model {
         const Vector2D& attackMoveTarget() const noexcept;
         const Vector2D& patrolDestination() const noexcept;
         ResourceNode::ResourceType targetGatherType() const noexcept;
+        ecs::EntityId targetResourceId() const noexcept;
         // Brings the cargo to another building, on the way as well as when the old one is gone.
         void redirectToDropOff(Building* newDropOff);
         void attackMoveEngage(IGameElement* target);
@@ -290,6 +293,7 @@ namespace rts::core::model {
         void patrol(const Vector2D& a, const Vector2D& b) override;
         void attackMove(const Vector2D& target) override;
         void gather(IGameElement*) override;
+        // Waits at the resource for its turn when every slot there is taken.
         void gather(ResourceNode* resource, Building* dropOff);
         void build(int, const Vector2D&) override {}
         // Sends this worker to construct an existing (under-construction) building site.

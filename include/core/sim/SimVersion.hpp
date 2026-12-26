@@ -70,7 +70,10 @@ namespace rts::core::sim {
     //                    예약할 수 없다. 인구가 상한을 넘어도 인구가 들지 않는 건물은 지을 수 있다.
     //   v23 (2026-12-26) 본진의 집결지를 자원에 찍으면 새 일꾼이 그 자원을 바로 캔다. worldHash 에 캘
     //                    자원의 종류가 들어간다(찍었을 때만이라 그 밖의 경기는 해시가 그대로다).
-    inline constexpr std::uint32_t kSimVersion = 23;
+    //   v24 (2026-12-26) 자원의 자리가 다 찼으면 일꾼이 640px 안의 같은 자원으로 가고, 거기에도
+    //                    자리가 없으면 찍은 자원에서 차례를 기다린다. 전에는 놀거나, 짐을 부리고
+    //                    돌아가다가 적 기지의 자원까지 갔다.
+    inline constexpr std::uint32_t kSimVersion = 24;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

@@ -1012,6 +1012,271 @@ namespace {
                idler->getPosition().distanceTo(gold->getPosition()) < 120.0f, "but goes where the gold was");
     }
 
+    // sim_economy with a crew of player workers between the town hall (320, 320) and the only
+    // gold (320, 640), all selected.
+    class GoldCrew : public RallyEconomy {
+    public:
+        using Unit = rts::core::model::Unit;
+
+        explicit GoldCrew(const int size, rts::core::app::MatchConfig config = {})
+            : RallyEconomy(std::move(config)), gold(node(Type::Gold)) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                crew = sim.units(TeamId::Player, rts::UnitType::Worker);
+                while (static_cast<int>(crew.size()) < size) {
+                    const auto i = static_cast<float>(crew.size());
+                    auto worker = std::make_shared<Unit>(rts::UnitType::Worker);
+                    worker->setPosition({ 320.0f + 45.0f * i, 500.0f });
+                    worker->setTeamId(TeamId::Player);
+                    sim.world().addElement(worker);
+                    crew.push_back(std::move(worker));
+                }
+            }
+            sim.tick();
+            for (const auto& worker : crew) {
+                const auto at = worker->getPosition();
+                sim.send(command::SelectCommand(at, at, worker != crew.front()));
+            }
+        }
+        int countAt(const ResourceNode& node) const {
+            return static_cast<int>(std::ranges::count_if(crew, [&](const auto& w) { return gathersAt(*w, node); }));
+        }
+        int idle() const {
+            return static_cast<int>(std::ranges::count_if(crew, [](const auto& w) {
+                return w->getAction() == rts::core::model::ActionType::Idle;
+            }));
+        }
+        struct Shift {
+            int income { 0 };
+            int mostIdle { 0 };
+            float farthest { 0.0f };  // from the gold
+        };
+        Shift work(const float seconds) {
+            Shift shift;
+            const auto before = sim.economy(TeamId::Player).gold;
+            for (int i = 0; i < SimHarness::secondsToTicks(seconds); ++i) {
+                sim.tick();
+                shift.mostIdle = std::max(shift.mostIdle, idle());
+                for (const auto& worker : crew) {
+                    shift.farthest = std::max(shift.farthest, worker->getPosition().distanceTo(gold->getPosition()));
+                }
+            }
+            shift.income = sim.economy(TeamId::Player).gold - before;
+            return shift;
+        }
+
+        std::vector<std::shared_ptr<Unit>> crew;
+        std::shared_ptr<ResourceNode> gold;
+    };
+
+    // Design doc 14, bug AG: a resource has three places, and a fourth worker sent there stood idle.
+    void testCrewSpreadsOverNearbyResources() {
+        GoldCrew game(5);
+        const auto next = game.addGold({ 320.0f, 880.0f });
+        const auto across = game.addGold({ 640.0f, 640.0f });
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        expect(game.countAt(*game.gold) == 3 && game.countAt(*next) == 2 && game.countAt(*across) == 0,
+               "those without a place take the gold closest to the clicked one");
+
+        // Clicking again must not send the crew of the neighbor away from its own places.
+        const auto third = game.crew[2];
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            next->reserveGatherSlot(*game.sim.resources(ResourceNode::ResourceType::Wood).front());
+        }
+        game.sim.send(command::GatherCommand(game.gold->getPosition()));
+        expect(game.countAt(*game.gold) == 3 && game.countAt(*next) == 2, "ordered again, each keeps its place");
+        expect(gathersAt(*third, *game.gold), "the first three at the clicked one");
+        const auto shift = game.work(30.0f);
+        expect(shift.mostIdle == 0 && shift.income >= 200, "and the whole crew works (idle " +
+               std::to_string(shift.mostIdle) + ", income " + std::to_string(shift.income) + ")");
+    }
+
+    // The limit is exact: decided in fixed point, so that every build agrees on it. Rounded to a
+    // float, the second distance is 640 as well.
+    void testNearbyEndsAtTheSameDistanceEverywhere() {
+        const auto crewAt = [](const rts::core::model::Vector2D& position) {
+            GoldCrew game(4);
+            const auto other = game.addGold(position);
+            game.sim.send(command::AttackCommand(game.gold->getPosition()));
+            return game.countAt(*other);
+        };
+        expect(crewAt({ 320.0f + 384.0f, 640.0f + 512.0f }) == 1, "a gold 640 px away is close enough");
+        expect(crewAt({ 320.0f + 640.0f, 640.15f }) == 0, "one a hair farther is not");
+    }
+
+    // With nothing else around, the rest go there too and take turns. They do not walk to the next
+    // base over, which is the enemy's.
+    void testCrewWaitsForItsTurn() {
+        const auto threeAlone = [] {
+            GoldCrew three(3);
+            three.sim.send(command::AttackCommand(three.gold->getPosition()));
+            return three.work(60.0f).income;
+        }();
+
+        GoldCrew game(6);
+        const auto enemyGold = game.addGold({ 1500.0f, 1400.0f });
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        expect(game.idle() == 0 && game.countAt(*game.gold) == 6, "the whole crew goes to the clicked gold");
+        game.sim.tick(SimHarness::secondsToTicks(3.0f));
+        const auto near = std::ranges::count_if(game.crew, [&](const auto& w) {
+            return w->getPosition().distanceTo(game.gold->getPosition()) < 160.0f;
+        });
+        expect(near >= 3, "those that wait do it at the gold");
+        const auto shift = game.work(57.0f);
+        expect(shift.mostIdle == 0, "nobody is idle (most: " + std::to_string(shift.mostIdle) + ")");
+        expect(shift.farthest < 640.0f && enemyGold->remaining() == enemyGold->totalAmount(),
+               "nobody leaves for the enemy's gold (farthest: " + std::to_string(shift.farthest) + ")");
+        expect(game.gold->reservedGathererCount() <= game.gold->maxGatherers(), "three places stay three places");
+        expect(shift.income * 4 >= threeAlone * 5, "six bring home a quarter more than three (" +
+               std::to_string(shift.income) + " against " + std::to_string(threeAlone) + ")");
+
+        // Waiting is work. Any other order ends it, and an empty mine does.
+        game.sim.send(command::StopCommand(-1));
+        expect(game.idle() == 6 && game.gold->reservedGathererCount() == 0, "S stops the ones that wait as well");
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            game.gold->setRemaining(0);
+        }
+        game.sim.tick(SimHarness::secondsToTicks(1.0f));
+        expect(std::ranges::none_of(game.crew, [&](const auto& w) { return gathersAt(*w, *game.gold); }),
+               "nobody waits at an empty mine");
+    }
+
+    // The ones that wait stand all around the gold. The others get past them with their cargo.
+    void testWaitingWorkersMakeWay() {
+        GoldCrew game(12);
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            for (std::size_t i = 0; i < game.crew.size(); ++i) {
+                const auto column = static_cast<float>(i % 4), row = static_cast<float>(i / 4);
+                game.crew[i]->setPosition({ 240.0f + 50.0f * column, 450.0f + 50.0f * row });
+            }
+        }
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        const auto start = game.work(30.0f), later = game.work(30.0f);
+        expect(start.income >= 150 && later.income >= 150, "twelve workers at one gold keep it coming (" +
+               std::to_string(start.income) + ", then " + std::to_string(later.income) + ")");
+
+        // They keep apart from each other, so that the player can see and click each of them.
+        int stacked = 0;
+        for (std::size_t i = 0; i < game.crew.size(); ++i) {
+            for (std::size_t j = i + 1; j < game.crew.size(); ++j) {
+                const auto &a = *game.crew[i], &b = *game.crew[j];
+                stacked += a.isWaitingToGather() && b.isWaitingToGather() &&
+                           a.getPosition().distanceTo(b.getPosition()) < 24.0f;
+            }
+        }
+        expect(stacked == 0, "those that wait do not stand in one spot (" + std::to_string(stacked) + " pairs)");
+    }
+
+    // Home with the cargo, and the place at the gold is taken: which one next?
+    void testSlotTakenWhileAway() {
+        const auto someoneAt = [](const GoldCrew& game, const ResourceNode& node) {
+            return [&game, &node] { return game.countAt(node) > 0; };
+        };
+        {
+            // Both are close to the last one. Of those, the one on the way is better.
+            GoldCrew game(3);
+            game.sim.send(command::AttackCommand(game.gold->getPosition()));
+            const auto onTheWay = game.addGold({ 650.0f, 320.0f }), behind = game.addGold({ 320.0f, 880.0f });
+            // Whoever leaves with cargo finds somebody else in its place.
+            game.sim.tick(SimHarness::secondsToTicks(3.0f));
+            std::vector<std::shared_ptr<GoldCrew::Unit>> others;
+            {
+                const auto lock = game.sim.world().acquireWriteLock();
+                while (game.gold->reservedGathererCount() < game.gold->maxGatherers()) {
+                    others.push_back(std::make_shared<GoldCrew::Unit>(rts::UnitType::Worker));
+                    game.gold->reserveGatherSlot(*others.back());
+                }
+            }
+            expect(!others.empty() && game.sim.tickUntil(someoneAt(game, *onTheWay), 600),
+                   "a worker without a place takes the gold closest to where it is");
+            expect(game.countAt(*behind) == 0, "not the one behind the last");
+        }
+        {
+            // Too far from the last one to look for, but it is right at home.
+            GoldCrew game(6);
+            const auto last = game.addGold({ 320.0f, 1400.0f });
+            game.sim.send(command::MoveCommand({ 320.0f, 1250.0f }));  // nobody has seen it yet
+            game.sim.tick(SimHarness::secondsToTicks(10.0f));
+            game.sim.send(command::AttackCommand(last->getPosition()));
+            expect(game.countAt(*last) == 6, "the crew goes to a gold far from home");
+            expect(game.sim.tickUntil(someoneAt(game, *game.gold), 1800), "and moves to a free one closer to home");
+        }
+        {
+            // An empty mine sends its crew on, however far.
+            GoldCrew game(3);
+            const auto far = game.addGold({ 1500.0f, 1400.0f });
+            game.sim.send(command::AttackCommand(game.gold->getPosition()));
+            expect(game.sim.tickUntil([&] {
+                return std::ranges::any_of(game.crew, [](const auto& w) { return w->isReturningCargo(); });
+            }, 600), "a worker is on its way home");
+            {
+                const auto lock = game.sim.world().acquireWriteLock();
+                game.gold->setRemaining(0);
+            }
+            expect(game.sim.tickUntil(someoneAt(game, *far), 600), "with the mine empty, it goes to the next one");
+        }
+    }
+
+    // Orders behind others (Shift) and workers that come out of the town hall follow the same rule.
+    void testEveryWayToGatherSharesPlaces() {
+        using Type = RallyEconomy::Type;
+        GoldCrew queue(5);
+        const auto next = queue.addGold({ 320.0f, 880.0f });
+        queue.sim.send(command::MoveCommand({ 420.0f, 560.0f }));
+        queue.sim.tick(5);
+        queue.sim.send(command::AttackCommand(queue.gold->getPosition(), true));
+        queue.sim.send(command::MoveCommand({ 700.0f, 700.0f }, true));
+        expect(queue.sim.tickUntil([&] { return queue.countAt(*queue.gold) + queue.countAt(*next) == 5; }, 600),
+               "a queued order sends the whole crew to work, and the orders behind it wait");
+        expect(queue.countAt(*next) == 2, "it spreads the crew as well");
+
+        GoldCrew alone(5);
+        alone.sim.send(command::MoveCommand({ 420.0f, 560.0f }));
+        alone.sim.tick(5);
+        alone.sim.send(command::AttackCommand(alone.gold->getPosition(), true));
+        expect(alone.sim.tickUntil([&] { return alone.countAt(*alone.gold) == 5; }, 600),
+               "or has it take turns");
+
+        GoldCrew rally(3);
+        const auto far = rally.addGold({ 1500.0f, 1400.0f });
+        rally.sim.send(command::AttackCommand(rally.gold->getPosition()));
+        rally.findHall();
+        rally.sim.send(command::AttackCommand(rally.gold->getPosition()));
+        for (int i = 0; i < 2; ++i) {
+            expect(gathersAt(*rally.train(), *rally.gold), "a new worker takes turns at the rally point");
+        }
+        {
+            const auto lock = rally.sim.world().acquireWriteLock();
+            rally.gold->setRemaining(0);
+        }
+        const auto worker = rally.train();
+        expect(!gathersAt(*worker, *far), "and does not leave for the enemy's gold when there is none left");
+        rally.sim.tick(SimHarness::secondsToTicks(8.0f));
+        expect(worker->getPosition().distanceTo(rally.gold->getPosition()) < 120.0f, "but goes where the gold was");
+    }
+
+    // A worker that waits holds no place, before a save and after it.
+    void testSaveKeepsTurns() {
+        const auto saveDir = tempSaveDir("gather_turns");
+        GoldCrew game(6, { .saveDirectory = saveDir });
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        game.sim.tick(SimHarness::secondsToTicks(4.0f));
+        game.sim.send(command::SaveGameCommand());
+        const auto saved = game.sim.worldHash();
+        game.sim.tick(SimHarness::secondsToTicks(20.0f));
+        const auto uninterrupted = game.sim.worldHash();
+        game.sim.send(command::LoadGameCommand());
+        expect(game.sim.worldHash() == saved, "a save keeps who has a place and who waits");
+        game.sim.tick(SimHarness::secondsToTicks(20.0f));
+        expect(game.sim.worldHash() == uninterrupted, "and the match goes on as if there had been no save");
+        std::error_code ec;
+        std::filesystem::remove_all(saveDir, ec);
+    }
+
     // Saves, replays and the WorldHash know what a rally point is for.
     void testRallyGatherIsKept() {
         using Type = RallyEconomy::Type;
@@ -2465,6 +2730,14 @@ namespace {
             expect(gained >= 90, "three workers keep bringing gold over the bridge (" + std::to_string(gained) + ")");
         }
         {
+            // One more than there are places. The gold on the island is close, but out of reach.
+            SimHarness sim(testMap("sim_worker_river.json"));
+            orderGather(sim, kGoldAcrossRiver, 4);
+            expectClean(watchWorkers(sim, 60.0f), "the gold across the river, waiting for their turn");
+            const int gained = sim.economy(TeamId::Player).gold - 500;
+            expect(gained >= 120, "a fourth worker helps them (" + std::to_string(gained) + ")");
+        }
+        {
             SimHarness sim(testMap("sim_worker_river.json"));
             orderGather(sim, kWoodBehindBarracks, 3);
             expectClean(watchWorkers(sim, 40.0f), "the wood behind the barracks");
@@ -3404,6 +3677,13 @@ int main() {
     testWorkersGatherAtRally();
     testRallyWithoutRoomToGather();
     testRallyGatherIsKept();
+    testCrewSpreadsOverNearbyResources();
+    testNearbyEndsAtTheSameDistanceEverywhere();
+    testCrewWaitsForItsTurn();
+    testWaitingWorkersMakeWay();
+    testSlotTakenWhileAway();
+    testEveryWayToGatherSharesPlaces();
+    testSaveKeepsTurns();
     testClicksCountOnThePicture();
     testTrainedUnitLeavesBuilding();
     testCrowdedMoveOrdersFinish();
