@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Tests of sprite_sheet.py with a drawn stand-in for the orc.
+
+Run: py scripts/test_sprite_sheet.py
+"""
+import contextlib
+import io
+import os
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sprite_sheet as tool  # noqa: E402
+
+C = tool.CANVAS
+OUTLINE, SKIN, BLUE, IRON, BOOT = "2B1D16", "A06A48", "3F7FBF", "878580", "4A3024"
+
+
+def rgba(code, alpha=255):
+    return (*bytes.fromhex(code), alpha)
+
+
+def rect(image, x0, y0, x1, y1, color):
+    """Fills x0..x1-1, y0..y1-1."""
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            image.pixels[y * image.width + x] = color
+
+
+def orc(width=C, height=C, foot=(48, 88), axe=0, skin=SKIN, cloth=BLUE):
+    """A 46 pixel tall figure: head, body, waist cloth, two boots and an axe in front."""
+    image = tool.Image(width, height)
+    x, y = foot
+    rect(image, x - 9, y - 46, x + 9, y - 28, rgba(skin))
+    rect(image, x - 12, y - 28, x + 12, y - 18, rgba(skin))
+    rect(image, x - 11, y - 18, x + 11, y - 5, rgba(cloth))
+    rect(image, x - 9, y - 5, x - 2, y, rgba(BOOT))
+    rect(image, x + 2, y - 5, x + 9, y, rgba(BOOT))
+    rect(image, x + 12, y - 26 + axe, x + 20, y - 16 + axe, rgba(IRON))
+    return image
+
+
+def grid(frames, columns):
+    w, h = frames[0].width, frames[0].height
+    rows = -(-len(frames) // columns)
+    sheet = tool.Image(w * columns, h * rows)
+    for i, frame in enumerate(frames):
+        for x, y in frame.opaque():
+            sheet.pixels[(i // columns * h + y) * sheet.width + i % columns * w + x] = frame.at(x, y)
+    return sheet
+
+
+def enlarged(image, k):
+    return tool.Image(image.width * k, image.height * k,
+                      [image.at(x // k, y // k) for y in range(image.height * k) for x in range(image.width * k)])
+
+
+def png_bytes(width, height, depth, color, rows, extra=b""):
+    """A PNG written by hand, to cover the formats write_png does not produce."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, color, 0, 0, 0))
+            + extra + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b"")), chunk
+
+
+class SpriteSheetTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = folder.name
+
+    def path(self, name):
+        return os.path.join(self.dir, name)
+
+    def save(self, name, image):
+        os.makedirs(os.path.dirname(self.path(name)), exist_ok=True)
+        tool.write_png(self.path(name), image)
+        return self.path(name)
+
+    def run_tool(self, *args):
+        """(exit code, everything printed)"""
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
+            code = tool.main([str(a) for a in args])
+        return code, text.getvalue()
+
+    def assert_failed(self, output, *names):
+        failed = [line.split("] ")[1].split(":")[0] for line in output.splitlines() if "[실패]" in line]
+        self.assertEqual(sorted(names), sorted(failed), output)
+
+    # ----- reading ------------------------------------------------------------------
+
+    def test_png_round_trip(self):
+        image = orc()
+        image.pixels[5] = rgba(SKIN, 77)
+        self.assertEqual(image.pixels, tool.read_png(self.save("a.png", image)).pixels)
+
+    def test_reads_every_row_filter(self):
+        rows = [bytes((x * 40 + y * 23 + c * 9) % 256 if c < 3 else 255 for x in range(5) for c in range(4))
+                for y in range(5)]
+        encoded, above = [], bytes(20)
+        for kind, row in enumerate(rows):
+            out = bytearray()
+            for i, value in enumerate(row):
+                left = row[i - 4] if i >= 4 else 0
+                corner = above[i - 4] if i >= 4 else 0
+                guess = left + above[i] - corner
+                paeth = min((left, above[i], corner), key=lambda v: abs(guess - v))
+                out.append((value - (0, left, above[i], (left + above[i]) // 2, paeth)[kind]) % 256)
+            encoded.append(bytes([kind]) + bytes(out))
+            above = row
+        with open(self.path("f.png"), "wb") as f:
+            f.write(png_bytes(5, 5, 8, 6, encoded)[0])
+        self.assertEqual([tuple(r[i:i + 4]) for r in rows for i in range(0, 20, 4)],
+                         tool.read_png(self.path("f.png")).pixels)
+
+    def test_reads_packed_palette_png(self):
+        chunk = png_bytes(1, 1, 8, 6, [b"\0" * 5])[1]
+        colors = chunk(b"PLTE", bytes.fromhex("000000" + SKIN + BLUE)) + chunk(b"tRNS", b"\0")
+        # 2 bits per pixel, three pixels: 0, 1, 2
+        with open(self.path("p.png"), "wb") as f:
+            f.write(png_bytes(3, 1, 2, 3, [b"\0" + bytes([0b00011000])], colors)[0])
+        self.assertEqual([tool.CLEAR, rgba(SKIN), rgba(BLUE)], tool.read_png(self.path("p.png")).pixels)
+
+    def test_rejects_other_files(self):
+        with open(self.path("a.png"), "wb") as f:
+            f.write(b"\xff\xd8\xff\xe0 a jpg with the wrong name")
+        code, output = self.run_tool("make", "idle", self.path("a.png"), self.path("o.png"))
+        self.assertEqual(2, code)
+        self.assertIn("PNG가 아닙니다", output)
+
+    # ----- place --------------------------------------------------------------------
+
+    def test_place_moves_feet_to_the_anchor(self):
+        still = self.save("still.png", orc(56, 56, foot=(25, 53)))
+        code, output = self.run_tool("place", still, self.path("o.png"))
+        self.assertEqual(0, code, output)
+        self.assertEqual(orc().pixels, tool.read_png(self.path("o.png")).pixels)
+
+    def test_place_undoes_enlargement(self):
+        still = enlarged(orc(56, 56, foot=(25, 53)), 4)
+        # Some tools leave a color behind in invisible pixels.
+        still.pixels[0] = (255, 255, 255, 0)
+        code, output = self.run_tool("place", self.save("still.png", still), self.path("o.png"))
+        self.assertEqual(0, code, output)
+        self.assertEqual(orc().pixels, tool.read_png(self.path("o.png")).pixels)
+
+    def test_place_rejects_opaque_background(self):
+        still = orc()
+        still.pixels = [p if p[3] else (255, 255, 255, 255) for p in still.pixels]
+        code, output = self.run_tool("place", self.save("s.png", still), self.path("o.png"))
+        self.assertEqual(2, code)
+        self.assertIn("배경이 투명하지 않습니다", output)
+
+    def test_never_overwrites_the_source(self):
+        still = self.save("s.png", orc())
+        self.assertEqual(2, self.run_tool("place", still, still)[0])
+        self.assertEqual(2, self.run_tool("make", "idle", still, still)[0])
+
+    # ----- make ---------------------------------------------------------------------
+
+    def test_folder_grid_and_row_give_the_same_sheet(self):
+        frames = [orc(axe=i % 5) for i in range(12)]
+        for i, frame in enumerate(frames):
+            self.save(f"frames/frame_{i}.png", frame)  # frame_10 must come after frame_9
+        sources = [self.path("frames"), self.save("grid.png", grid(frames, 5)), self.save("row.png", grid(frames, 12))]
+        expected = grid(frames, 12).pixels
+        for source in sources:
+            code, output = self.run_tool("make", "attack", source, self.path("o.png"))
+            self.assertEqual(0, code, output)
+            self.assertEqual(expected, tool.read_png(self.path("o.png")).pixels, source)
+
+    def test_smaller_frames_need_their_size(self):
+        frames = [orc(64, 64, foot=(30, 60), axe=i) for i in range(8)]
+        source = self.save("grid.png", grid(frames, 4))
+        self.assertEqual(2, self.run_tool("make", "attack", source, self.path("o.png"), "--frame", "60x60")[0])
+        code, output = self.run_tool("make", "attack", source, self.path("o.png"), "--frame", "64x64")
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([orc(axe=i) for i in range(8)], 8).pixels, tool.read_png(self.path("o.png")).pixels)
+
+    def test_colors_snap_and_keep_their_meaning(self):
+        frame = orc(skin="A56E4A", cloth="4482C4")
+        # Cold iron must stay iron: team recoloring would tint it otherwise.
+        rect(frame, 60, 62, 68, 72, rgba("80868C"))
+        frame.pixels[0] = rgba(SKIN, 60)
+        code, output = self.run_tool("make", "idle", self.save("a.png", frame), self.path("o.png"))
+        self.assertEqual(0, code, output)
+        self.assertEqual(orc().pixels, tool.read_png(self.path("o.png")).pixels)
+
+    def test_reports_a_wrong_skin_color(self):
+        source = self.save("a.png", orc(skin="5FA843"))
+        code, output = self.run_tool("make", "idle", source, self.path("o.png"))
+        self.assertEqual(1, code)
+        self.assert_failed(output, "원래 색")
+
+    def test_move_is_pulled_back_in_place(self):
+        source = self.save("row.png", grid([orc(foot=(40 + i * 3, 88)) for i in range(8)], 8))
+        code, output = self.run_tool("make", "move", source, self.path("o.png"))
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([orc()] * 8, 8).pixels, tool.read_png(self.path("o.png")).pixels)
+        code, output = self.run_tool("make", "move", source, self.path("o.png"), "--keep-drift")
+        self.assertEqual(1, code)
+        self.assert_failed(output, "몸 흔들림")
+
+    def test_loop_helpers_change_the_frame_count(self):
+        source = self.save("row.png", grid([orc(axe=i) for i in range(8)], 8))
+        code, output = self.run_tool("make", "attack", source, self.path("o.png"), "--drop-last", 2, "--repeat-first")
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([orc(axe=i) for i in (0, 1, 2, 3, 4, 5, 0)], 7).pixels,
+                         tool.read_png(self.path("o.png")).pixels)
+        self.assertIn('"frameCount": 7, "fps": 8.75', output)
+
+    def test_art_outside_the_canvas_is_an_error(self):
+        frame = orc(200, 200, foot=(100, 150))
+        rect(frame, 100, 20, 104, 60, rgba(IRON))
+        code, output = self.run_tool("make", "attack", self.save("a.png", frame), self.path("o.png"),
+                                     "--frame", "200x200")
+        self.assertEqual(2, code)
+        self.assertIn("밖으로 나갑니다", output)
+        self.assertFalse(os.path.exists(self.path("o.png")))
+
+    # ----- check --------------------------------------------------------------------
+
+    def check(self, action, frames):
+        return self.run_tool("check", self.save(f"orc_{action}.png", grid(frames, len(frames))))
+
+    def test_check_passes_good_sheets(self):
+        for action in tool.LOOP_SECONDS:
+            code, output = self.check(action, [orc(axe=i % 3) for i in range(8)])
+            self.assertEqual(0, code, output)
+
+    def test_check_finds_each_fault(self):
+        half = orc()
+        half.pixels[C * 50 + 48] = rgba(SKIN, 128)
+        edge = orc()
+        rect(edge, 90, 60, 96, 62, rgba(IRON))
+        tall = orc()
+        rect(tall, 44, 34, 52, 42, rgba(SKIN))
+        off_palette = orc()
+        off_palette.pixels[C * 50 + 48] = rgba("00FF00")
+        cases = [("발바닥 높이", [orc(), orc(foot=(48, 85))]), ("투명도", [half]), ("가장자리", [orc(), edge]),
+                 ("키", [tall]), ("팔레트", [off_palette]), ("팀 색", [orc(cloth=SKIN)]),
+                 ("빈 프레임", [orc(), tool.Image(C, C)])]
+        for name, frames in cases:
+            with self.subTest(name):
+                code, output = self.check("idle", frames)
+                self.assertEqual(1, code)
+                self.assert_failed(output, name)
+
+    def test_feet_check_ignores_a_swing_below_the_feet(self):
+        frames = [orc(), orc(), orc(foot=(48, 91))]
+        for frame in frames[1:]:
+            rect(frame, 30, 91, 78, 94, rgba(IRON))
+        self.assertEqual(0, self.check("attack", frames[:2])[0])
+        # A real step down is still found behind the same trail.
+        code, output = self.check("attack", frames)
+        self.assert_failed(output, "발바닥 높이")
+        self.assertIn("88 88 91", output)
+
+    def test_feet_check_asks_a_person_when_it_cannot_tell(self):
+        covered = orc()
+        rect(covered, 30, 80, 70, 94, rgba(IRON))
+        code, output = self.check("attack", [orc(), covered])
+        self.assertEqual(0, code, output)
+        self.assertIn("[직접 확인] 발바닥 높이: 88 ?", output)
+
+    def test_feet_check_follows_long_boots(self):
+        # Boots of one color look the same a little higher up, so their lower end has to count.
+        frames = [orc(), orc(foot=(48, 91))]
+        for frame, y in zip(frames, (88, 91)):
+            rect(frame, 39, y - 16, 46, y, rgba(BOOT))
+            rect(frame, 50, y - 16, 57, y, rgba(BOOT))
+        self.assertIn("88 91", self.check("attack", frames)[1])
+
+    def test_feet_check_accepts_redrawn_boots(self):
+        frame = orc()
+        for x in range(39, 57, 3):  # every third column of the boots in another shade
+            rect(frame, x, 84, x + 1, 88, rgba(OUTLINE))
+        self.assertIn("88 88", self.check("attack", [orc(), frame])[1])
+
+    def test_shipped_palettes_are_valid(self):
+        for name in os.listdir(tool.PALETTE_DIR):
+            with self.subTest(name):
+                colors = tool.load_palette(os.path.join(tool.PALETTE_DIR, name))
+                self.assertTrue({tuple(bytes.fromhex(c)) for c in tool.TEAM_COLORS} <= set(colors))
+
+
+if __name__ == "__main__":
+    unittest.main()
