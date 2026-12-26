@@ -5,10 +5,10 @@
 #include <vector>
 
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
     class IGameElement;
-    enum class BuildingType;
 }
 
 namespace rts::core::world {
@@ -69,7 +69,7 @@ namespace rts::core::world {
         RefusalReason reason { RefusalReason::None };
         int missingGold { 0 };  // both only for NotEnoughResources
         int missingWood { 0 };
-        model::BuildingType missingBuilding {};  // only for MissingBuilding
+        type::TypeId missingBuilding {};  // only for MissingBuilding
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
     };

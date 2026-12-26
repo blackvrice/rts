@@ -2,8 +2,7 @@
 
 #include <vector>
 
-#include "core/model/Building.hpp"
-#include "core/model/UnitType.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::data {
     // Tech upgrades that can be researched. There is no upgrade content yet, so the
@@ -17,7 +16,7 @@ namespace rts::core::data {
     // A gate that must be satisfied before a unit/building/upgrade is available:
     // every listed building must be completed and every listed upgrade researched.
     struct Requirement {
-        std::vector<::rts::core::model::BuildingType> requiredBuildings {};
+        std::vector<::rts::core::type::TypeId> requiredBuildings {};
         std::vector<UpgradeType> requiredUpgrades {};
 
         bool empty() const noexcept {

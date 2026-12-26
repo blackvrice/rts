@@ -21,13 +21,14 @@ namespace rts::core::tech {
     }
 
     TechResult TechTreeValidator::canBuild(
-        const TechState& state, const ::rts::core::model::BuildingType type) {
-        const auto& data = ::rts::core::data::DataRegistry::global().building(type);
+        const TechState& state, const ::rts::core::type::TypeId building) {
+        const auto* data = ::rts::core::data::DataRegistry::global().building(building);
+        if (!data) return { false, LockReason::UnknownBuilding, {} };
         // BuildingStaticData stores building prereqs and upgrade prereqs separately;
         // fold them into a Requirement for the shared check.
         ::rts::core::data::Requirement req;
-        req.requiredBuildings = data.requirements;
-        req.requiredUpgrades = data.requiredUpgrades;
+        req.requiredBuildings = data->requirements;
+        req.requiredUpgrades = data->requiredUpgrades;
         return checkRequirement(state, req);
     }
 

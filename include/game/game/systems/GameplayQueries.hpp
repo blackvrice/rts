@@ -106,7 +106,7 @@ namespace rts::core::manager::queries {
         const model::Unit& requester);
 
     // Buildings are looked up by role (isMainBuilding / producesArmy, both derived
-    // from data) rather than by BuildingType, so new buildings need no code here.
+    // from data) rather than by their id, so new buildings need no code here.
 
     // First live main building of the team. Unfinished ones count: a hall under
     // construction still keeps its owner in the match.
@@ -135,7 +135,7 @@ namespace rts::core::manager::queries {
     world::OrderRefusal trainRefusal(const world::GameWorld& world, const model::Building& building,
                                      type::TypeId unit);
     // The same for putting up a building, before a site is chosen.
-    world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, model::BuildingType type);
+    world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, type::TypeId building);
 
     std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected);
     std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected);

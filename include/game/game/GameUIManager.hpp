@@ -5,7 +5,7 @@
 #pragma once
 
 #include <core/manager/IUIManager.hpp>
-#include "core/model/Building.hpp"  // BuildingType (member by value)
+#include "core/type/TypeId.hpp"
 #include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/sim/SimClock.hpp"
@@ -98,7 +98,7 @@ namespace rts::core::manager {
         // The player's first selected worker, which takes the build orders. Needs a read lock.
         std::shared_ptr<core::model::Unit> selectedBuilder() const;
         // Arms placement of the building, or says why it cannot be built now and returns false.
-        bool armBuildPlacement(core::model::BuildingType type);
+        bool armBuildPlacement(core::type::TypeId building);
         // Shows a line of text for a while. A problem also makes a sound.
         void showNotice(std::string text, bool problem);
         void renderNotice();
@@ -125,9 +125,9 @@ namespace rts::core::manager {
         core::world::GameWorld& m_world;
         CameraManager& m_camera;
         WorldOrderMode m_worldOrderMode { WorldOrderMode::Attack };
-        // Building type armed for placement (chosen from the worker build submenu);
-        // defaulted in the constructor (header only forward-declares BuildingType).
-        core::model::BuildingType m_pendingBuildType {};
+        // Building armed for placement (chosen from the worker build submenu). The build hotkey
+        // arms it again; before the first choice that is the barracks.
+        core::type::TypeId m_pendingBuilding { core::type::TypeId::intern("barracks") };
         bool m_shift { false };
         bool m_ctrl { false };
         // Select-all-of-type request for the next release (ctrl held or double-click).

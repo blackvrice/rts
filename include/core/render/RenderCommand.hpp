@@ -148,7 +148,7 @@ namespace rts::core::render {
         HudSelectionKind kind { HudSelectionKind::None };
         float hp01 { 1.0f };  // current/max health, 0..1 (drives the portrait HP tint/bar)
         type::TypeId unit {};       // unit avatar (units only; invalid otherwise)
-        int buildingTypeId { -1 };  // building art (buildings only; -1 otherwise)
+        type::TypeId building {};   // building art (buildings only; invalid otherwise)
         int team { 0 };             // owning team (selects the building art's colour)
         std::string iconPath {};    // data-driven portrait path (from JSON); preferred when set
         // EntityId of the represented element, so clicking the portrait re-selects it.
@@ -158,7 +158,7 @@ namespace rts::core::render {
 
     // One constructible building shown in a worker's build submenu.
     struct HudBuildOption {
-        int buildingTypeId { -1 };
+        type::TypeId building {};
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD

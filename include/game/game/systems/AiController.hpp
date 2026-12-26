@@ -64,8 +64,8 @@ namespace rts::core::manager {
         void updateWaves(world::GameWorld& world, MovementSystem& movement, float dt);
         void emitStateFeedback(world::GameWorld& world);
 
-        // Places a barracks near this player's town hall with an idle worker when
-        // affordable and none exists. Returns true when construction started.
+        // Places a barracks (the first building in the data that trains an army) near this
+        // player's town hall with an idle worker when affordable and none exists. Returns true when construction started.
         bool tryStartBarracks(world::GameWorld& world, ProductionSystem& production) const;
         // Staging point 35% of the way from our hall toward the first enemy hall.
         model::Vector2D rallyPoint(const world::GameWorld& world) const;

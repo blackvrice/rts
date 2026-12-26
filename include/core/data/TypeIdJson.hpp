@@ -31,7 +31,7 @@ namespace rts::core::data {
         return std::string { id.str() };
     }
 
-    // 문자열 id 또는 숫자 인덱스를 enum 으로. resolve 는 TypeId -> enum 변환기다.
+    // 문자열 id 또는 숫자 인덱스를 enum 으로(자원만 쓴다). resolve 는 TypeId -> enum 변환기다.
     template <typename EnumT, typename ResolveFn>
     EnumT typeFromJson(const nlohmann::json& node, const EnumT fallback, ResolveFn resolve) {
         if (node.is_string()) {
@@ -66,10 +66,20 @@ namespace rts::core::data {
         return d->typeId;
     }
 
-    inline model::BuildingType buildingTypeFromJson(const nlohmann::json& node) {
-        return typeFromJson(node, model::BuildingType::Barracks, [](const type::TypeId t) {
-            return DataRegistry::global().buildingEnumFor(t);
-        });
+    // 건물도 같다.
+    inline type::TypeId buildingIdFromJson(const nlohmann::json& node) {
+        const auto& registry = DataRegistry::global();
+        const BuildingStaticData* d = nullptr;
+        if (node.is_string()) {
+            d = registry.buildingById(node.get<std::string>());
+        } else if (node.is_number_integer()) {
+            d = registry.building(registry.typeIdFor(static_cast<model::BuildingType>(node.get<int>())));
+        }
+        if (!d) {
+            std::cerr << "[TypeIdJson] unknown building " << node.dump() << ", skipped\n";
+            return {};
+        }
+        return d->typeId;
     }
 
     inline model::ResourceNode::ResourceType resourceTypeFromJson(const nlohmann::json& node) {

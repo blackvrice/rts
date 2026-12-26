@@ -540,7 +540,8 @@ int validateData(const std::string& dir) {
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
          r <= static_cast<int>(RefusalReason::NothingToGather); ++r) {
-        refusals.push_back({ .reason = static_cast<RefusalReason>(r) });
+        refusals.push_back({ .reason = static_cast<RefusalReason>(r),
+                             .missingBuilding = registry.buildingOrder().front() });
     }
     for (const auto& refusal : refusals) {
         const auto text = rts::core::manager::refusalText(refusal);

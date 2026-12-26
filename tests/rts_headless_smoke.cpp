@@ -124,25 +124,28 @@ namespace {
     }
 
     void testTechTree() {
-        using rts::core::model::BuildingType;
         using rts::core::tech::LockReason;
         using rts::core::tech::TechState;
         using rts::core::tech::TechTreeValidator;
+        const auto townHall = rts::core::type::TypeId::intern("town_hall");
+        const auto barracks = rts::core::type::TypeId::intern("barracks");
 
         const TechState empty {};
-        expect(TechTreeValidator::canBuild(empty, BuildingType::TownHall).ok,
+        expect(TechTreeValidator::canBuild(empty, townHall).ok,
                "Town Hall can be built without prerequisites");
 
         const auto barracksWithoutTownHall =
-            TechTreeValidator::canBuild(empty, BuildingType::Barracks);
+            TechTreeValidator::canBuild(empty, barracks);
         expect(!barracksWithoutTownHall.ok, "Barracks is locked without Town Hall");
         expect(barracksWithoutTownHall.reason == LockReason::MissingBuilding,
                "Barracks lock reason is MissingBuilding");
 
         TechState withTownHall {};
-        withTownHall.completedBuildings.insert(BuildingType::TownHall);
-        expect(TechTreeValidator::canBuild(withTownHall, BuildingType::Barracks).ok,
+        withTownHall.completedBuildings.insert(townHall);
+        expect(TechTreeValidator::canBuild(withTownHall, barracks).ok,
                "Barracks unlocks after Town Hall");
+        expect(TechTreeValidator::canBuild(withTownHall, rts::core::type::TypeId::intern("no_such_building")).reason
+               == LockReason::UnknownBuilding, "A building nobody defined cannot be built");
         expect(TechTreeValidator::canProduce(withTownHall, rts::core::type::TypeId::intern("worker")).ok,
                "Worker production has no extra tech prerequisite");
         expect(TechTreeValidator::canResearch(withTownHall, rts::core::data::UpgradeType::None).reason
@@ -355,13 +358,23 @@ namespace {
 
         // 건설 명령도 같은 계약.
         const command::BuildCommand build(
-            static_cast<int>(rts::core::model::BuildingType::TownHall), { 10.f, 20.f });
+            rts::core::type::TypeId::intern("town_hall"), { 10.f, 20.f });
         const auto encodedBuild = replay::serializeLogicCommand(build);
         expect(encodedBuild.has_value(), "BuildCommand serializes");
         if (encodedBuild) {
             expect((*encodedBuild)["bt"].get<std::string>() == "town_hall",
                    "The built building type uses its canonical id");
+            const auto back = replay::deserializeLogicCommand(*encodedBuild);
+            const auto* b = dynamic_cast<const command::BuildCommand*>(back.get());
+            expect(b && b->building() == TypeId::intern("town_hall"), "and comes back as the same building");
         }
+        const json legacyBuild { { "t", "build" }, { "bt", 1 }, { "x", 5.f }, { "y", 6.f } };
+        const auto legacyBuildBack = replay::deserializeLogicCommand(legacyBuild);
+        const auto* lb = dynamic_cast<const command::BuildCommand*>(legacyBuildBack.get());
+        expect(lb && lb->building() == TypeId::intern("barracks"),
+               "A pre-1.6 replay with a numeric building type still builds it");
+        const json unknownBuild { { "t", "build" }, { "bt", "no_such_building" }, { "x", 5.f }, { "y", 6.f } };
+        expect(!replay::deserializeLogicCommand(unknownBuild), "An order for an unknown building builds nothing");
     }
 
     void testModelTypeIds() {
@@ -496,6 +509,9 @@ namespace {
             expect(tower->maxHp == 400.0f, "The new building keeps its authored maxHp");
             expect(tower->footprintWidth == 2, "The new building keeps its authored footprint");
             expect(!tower->isMainBuilding, "The new building is not a main building");
+            // It used to start as a copy of the barracks.
+            expect(tower->produces.empty() && tower->requirements.empty(),
+                   "What the new building leaves out is not that of the barracks");
             expect(tower->typeId.str() == "watchtower_smoke_test", "The new building carries its id");
         }
 
@@ -709,7 +725,6 @@ namespace {
     // A refused order shows its reason and sounds once, whether the UI or the simulation refused it.
     void testRefusalsReachTheScreen() {
         namespace render = rts::core::render;
-        using rts::core::model::BuildingType;
         rts::core::command::LogicCommandBus logicBus;
         rts::core::command::LogicCommandRouter logicRouter;
         rts::core::world::GameWorld world;
@@ -743,7 +758,7 @@ namespace {
                     frame.sounds += sound->cue == "shortage" ? 1 : 0;
                 } else if (const auto* selection = std::get_if<render::UpdateHudSelection>(&command.data)) {
                     for (const auto& option : selection->buildOptions) {
-                        if (option.buildingTypeId == static_cast<int>(BuildingType::Barracks)) {
+                        if (option.building == rts::core::type::TypeId::intern("barracks")) {
                             frame.barracksLocked = option.locked;
                         }
                     }
@@ -770,7 +785,7 @@ namespace {
                 }
             }
         }
-        const rts::core::command::BuildMenuSelectCommand pickBarracks(static_cast<int>(BuildingType::Barracks));
+        const rts::core::command::BuildMenuSelectCommand pickBarracks(rts::core::type::TypeId::intern("barracks"));
         const rts::core::command::GameplayInputCommand buildKey(rts::core::command::GameplayInputAction::Build);
 
         setGold(100);
@@ -788,7 +803,7 @@ namespace {
         expect(!rightClickBuilds(), "a refused building is not armed");
 
         logicRouter.dispatch(rts::core::command::BuildCommand(
-            static_cast<int>(BuildingType::TownHall), { 3000.0f, 3000.0f }));
+            rts::core::type::TypeId::intern("town_hall"), { 3000.0f, 3000.0f }));
         const auto fromSimulation = renderFrame();
         expect(fromSimulation.notice == "금이 300 부족합니다" && fromSimulation.sounds == 1,
                "an order refused by the simulation is shown too");

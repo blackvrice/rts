@@ -11,6 +11,8 @@
 
 namespace rts::core::model {
 
+    // The built-in buildings by their old names. Only the seeds of the DataRegistry and the tests
+    // use it: what a building is, is its typeId().
     enum class BuildingType {
         TownHall,
         Barracks
@@ -40,6 +42,9 @@ namespace rts::core::model {
             float buildProgress { 0.0f };
         };
 
+        // An id nobody registered gets the numbers of the barracks, since a constructor cannot
+        // refuse. Check it with DataRegistry::building(TypeId) first.
+        Building(type::TypeId typeId, Vector2D pos, int teamId);
         Building(BuildingType type, Vector2D pos, int teamId);
 
         // ===== IGameElement / IElement interface =====
@@ -67,9 +72,8 @@ namespace rts::core::model {
         ActionType getAction() const override;
 
         // ===== Custom members =====
-        BuildingType buildingType() const { return m_type; }
         // 이 건물의 타입 id. 해시·저장·전송에 쓸 수 있는 유일한 타입 표현이다.
-        type::TypeId typeId() const noexcept;
+        type::TypeId typeId() const noexcept { return m_typeId; }
         bool isDropOff() const noexcept;
         // 본진 건물인가. 완공 여부와 무관한 순수 데이터 질의다 — 짓는 중인 본진도
         // 본진이다 (패배 판정이 그렇게 동작한다).
@@ -114,7 +118,7 @@ namespace rts::core::model {
         // Training time for the front-of-queue unit, from its static data; 0 without one.
         float currentTrainTime() const;
 
-        BuildingType m_type;
+        type::TypeId m_typeId;
         Vector2D m_position;
         float m_maxHp;
         float m_hp;

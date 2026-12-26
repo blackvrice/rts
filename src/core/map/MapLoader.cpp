@@ -148,7 +148,7 @@ namespace rts::core::map {
                     const model::Vector2D pos { obj.getPosition().x, obj.getPosition().y };
                     if (cls == "building") {
                         if (const auto* d = registry.buildingById(kind)) {
-                            m.buildings.push_back({ d->buildingType, teamFromString(team), pos });
+                            m.buildings.push_back({ d->typeId, teamFromString(team), pos });
                         } else {
                             std::cerr << "[MapLoader] TMX unknown building kind '" << kind << "'\n";
                         }
@@ -182,11 +182,13 @@ namespace rts::core::map {
         m.height = 32;
         m.tileSize = 64.0f;
 
+        const auto townHall = type::TypeId::intern("town_hall");
+        const auto barracks = type::TypeId::intern("barracks");
         m.buildings = {
-            { model::BuildingType::TownHall, model::TeamId::Player, { 220.f, 220.f } },
-            { model::BuildingType::Barracks, model::TeamId::Player, { 500.f, 220.f } },
-            { model::BuildingType::TownHall, model::TeamId::Enemy,  { 1200.f, 760.f } },
-            { model::BuildingType::Barracks, model::TeamId::Enemy,  { 1480.f, 760.f } },
+            { townHall, model::TeamId::Player, { 220.f, 220.f } },
+            { barracks, model::TeamId::Player, { 500.f, 220.f } },
+            { townHall, model::TeamId::Enemy,  { 1200.f, 760.f } },
+            { barracks, model::TeamId::Enemy,  { 1480.f, 760.f } },
         };
 
         // One of each unit per team in a spaced row (110px columns).
@@ -254,7 +256,7 @@ namespace rts::core::map {
                 std::cerr << "[MapLoader] unknown building '" << e.value("type", std::string{}) << "'\n";
                 continue;
             }
-            m.buildings.push_back({ data->buildingType, teamFromJson(e), readPos(e) });
+            m.buildings.push_back({ data->typeId, teamFromJson(e), readPos(e) });
         }
 
         for (const auto& e : doc.value("units", json::array())) {

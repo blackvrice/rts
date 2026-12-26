@@ -16,47 +16,8 @@ namespace rts::core::replay {
     namespace cmd = ::rts::core::command;
     using json = nlohmann::json;
 
-    namespace {
-        // ── 명령 안의 타입 식별자 (Phase 1.6c-2) ──────────────────────────
-        //
-        // 건설 명령은 건물을 int 로 나릅니다 (UI 가 enum 을 캐스팅해 넣습니다).
-        // 그 int 를 리플레이 파일에 그대로 쓰면, enum 선언 순서를 바꿨을 때
-        // 옛 리플레이가 **조용히 다른 건물을 짓습니다.** 그래서 파일에는 문자열
-        // id 를 씁니다. 생산 명령은 유닛의 TypeId 를 그대로 나릅니다.
-        //
-        // 음수는 센티널입니다 ("지정 안 됨"). 타입이 아니므로
-        // 변환하지 않고 그대로 보냅니다.
-        template <typename EnumT>
-        json typeIdJson(const int raw) {
-            if (raw < 0) {
-                return raw;
-            }
-            const auto tid = data::DataRegistry::global().typeIdFor(static_cast<EnumT>(raw));
-            return tid.valid() ? json(std::string { tid.str() }) : json(raw);
-        }
-
-        // 문자열이면 새 포맷, 숫자면 옛 포맷. 모르는 id 는 -1 로 떨어뜨려
-        // 핸들러가 "지정 안 됨" 으로 처리하게 한다 — 엉뚱한 유닛을 만드는 것보다
-        // 아무것도 안 만드는 쪽이 낫다.
-        template <typename ResolveFn>
-        int typeIdFromJson(const json& node, ResolveFn resolve) {
-            if (node.is_string()) {
-                if (const auto tid = type::TypeId::find(node.get<std::string>())) {
-                    if (const auto e = resolve(*tid)) {
-                        return static_cast<int>(*e);
-                    }
-                }
-                return -1;
-            }
-            return node.is_number_integer() ? node.get<int>() : -1;
-        }
-
-        int buildingTypeIdFromJson(const json& node) {
-            return typeIdFromJson(node, [](const type::TypeId t) {
-                return data::DataRegistry::global().buildingEnumFor(t);
-            });
-        }
-    }
+    // 명령의 유닛과 건물은 파일에 **문자열 id** 로 쓴다. enum 의 숫자를 쓰던 옛 리플레이도 읽는다.
+    // 모르는 id 의 명령은 버린다 (core/data/TypeIdJson.hpp).
 
     void ReplayLog::clear() {
         m_entries.clear();
@@ -215,7 +176,7 @@ namespace rts::core::replay {
         }
         if (const auto* b = dynamic_cast<const cmd::BuildCommand*>(&c)) {
             return json{ { "t", "build" },
-                         { "bt", typeIdJson<model::BuildingType>(b->buildingTypeId()) },
+                         { "bt", data::typeIdJson(b->building()) },
                          { "x", b->position().x }, { "y", b->position().y } };
         }
         if (const auto* t = dynamic_cast<const cmd::TrainUnitCommand*>(&c)) {
@@ -280,8 +241,9 @@ namespace rts::core::replay {
             return std::make_unique<cmd::GatherCommand>(vec("x", "y"));
         }
         if (t == "build") {
-            return std::make_unique<cmd::BuildCommand>(
-                buildingTypeIdFromJson(j.value("bt", json(-1))), vec("x", "y"));
+            const auto building = data::buildingIdFromJson(j.value("bt", json(-1)));
+            if (!building.valid()) return nullptr;
+            return std::make_unique<cmd::BuildCommand>(building, vec("x", "y"));
         }
         if (t == "train") {
             const json ordered = j.value("ut", json(-1));

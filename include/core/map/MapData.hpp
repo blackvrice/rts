@@ -31,7 +31,7 @@ namespace rts::core::map {
         std::vector<int> playerIds() const;
 
         struct BuildingSpawn {
-            ::rts::core::model::BuildingType type;
+            ::rts::core::type::TypeId type;
             int teamId;  // owner player id (0 = neutral)
             model::Vector2D position;
         };

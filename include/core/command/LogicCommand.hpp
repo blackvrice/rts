@@ -255,15 +255,15 @@ namespace rts::core::command {
 
     class BuildCommand final : public LogicCommand {
     public:
-        BuildCommand(int buildingTypeId, core::model::Vector2D position)
-            : m_buildingTypeId(buildingTypeId), m_position(position) {
+        BuildCommand(core::type::TypeId building, core::model::Vector2D position)
+            : m_building(building), m_position(position) {
         }
 
-        int buildingTypeId() const noexcept { return m_buildingTypeId; }
+        core::type::TypeId building() const noexcept { return m_building; }
         core::model::Vector2D position() const noexcept { return m_position; }
 
     private:
-        int m_buildingTypeId;
+        core::type::TypeId m_building;
         core::model::Vector2D m_position;
     };
 

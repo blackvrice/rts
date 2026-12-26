@@ -14,14 +14,6 @@ namespace rts::core::data {
     using json = nlohmann::json;
 
     namespace {
-        // String id -> internal enum id. The enum is a code concept; JSON refers
-        // to it by a stable string. Unknown ids return nullopt (logged by caller).
-        std::optional<model::BuildingType> buildingTypeFromId(const std::string& id) {
-            if (id == "town_hall") return model::BuildingType::TownHall;
-            if (id == "barracks")  return model::BuildingType::Barracks;
-            return std::nullopt;
-        }
-
         WeaponType weaponTypeFromString(const std::string& s, const WeaponType fallback) {
             if (s == "normal") return WeaponType::Normal;
             if (s == "pierce") return WeaponType::Pierce;
@@ -89,10 +81,6 @@ namespace rts::core::data {
             { "archer", ::rts::UnitType::Archer },
             { "worker", ::rts::UnitType::Worker },
         };
-        m_buildingIds = {
-            { "town_hall", model::BuildingType::TownHall },
-            { "barracks", model::BuildingType::Barracks },
-        };
         m_resourceIds = {
             { "gold", ResourceType::Gold },
             { "wood", ResourceType::Wood },
@@ -121,10 +109,10 @@ namespace rts::core::data {
         const auto bindBuilding = [this](const model::BuildingType type, const char* id) {
             const auto tid = type::TypeId::intern(id);
             m_buildingTypeIds[type] = tid;
-            m_buildingByTypeId[tid.index()] = type;
             auto d = defaultBuildingStaticDataFor(type);
             d.typeId = tid;
             m_buildings[tid.index()] = d;
+            m_buildingOrder.push_back(tid);
         };
         bindBuilding(model::BuildingType::TownHall, "town_hall");
         bindBuilding(model::BuildingType::Barracks, "barracks");
@@ -353,18 +341,11 @@ namespace rts::core::data {
                 d.autoAcquiresTargets = e.value("autoAcquiresTargets", d.autoAcquiresTargets);
                 d.countsAsArmy        = e.value("countsAsArmy", d.countsAsArmy);
                 // requirements: building string ids that must be completed to train
-                // this unit (unknown ids skipped). Upgrades have no ids defined yet.
+                // this unit (checked below). Upgrades have no ids defined yet.
                 if (e.contains("requirements")) {
                     d.requirement.requiredBuildings.clear();
                     for (const auto& bid : e["requirements"]) {
-                        const auto bt = buildingTypeFromId(bid.get<std::string>());
-                        if (bt) {
-                            d.requirement.requiredBuildings.push_back(*bt);
-                        } else {
-                            std::cerr << "[DataRegistry] unit '" << id << "' requires unknown building '"
-                                      << bid << "', skipped\n";
-                            allOk = false;
-                        }
+                        d.requirement.requiredBuildings.push_back(type::TypeId::intern(bid.get<std::string>()));
                     }
                 }
                 d.goldCost      = e.value("goldCost", d.goldCost);
@@ -392,12 +373,12 @@ namespace rts::core::data {
                 }
                 const auto tid = type::TypeId::intern(id);
                 BuildingStaticData d;
-                if (const auto it = m_buildings.find(tid.index()); it != m_buildings.end()) {
-                    d = it->second;
+                const bool isNew = !m_buildings.contains(tid.index());
+                if (!isNew) {
+                    d = m_buildings[tid.index()];
                 } else {
-                    // enum 대응이 없는 새 건물. buildingType 은 Barracks 로 남으며,
-                    // enum 에 기대는 경로(스프라이트 키 등)는 1.6d 에서 사라진다.
-                    d = defaultBuildingStaticDataFor(model::BuildingType::Barracks);
+                    // 유닛과 같다. 안 적은 필드는 BuildingStaticData 의 기본값이다. 병영에서
+                    // 가져오면 생산 목록과 선행 건물이 말없이 따라온다.
                     d.displayName = id;
                     std::cout << "[DataRegistry] new building id '" << id << "' registered\n";
                 }
@@ -428,18 +409,11 @@ namespace rts::core::data {
                         }
                     }
                 }
-                // requirements: list of building string ids -> BuildingType.
+                // requirements: list of building string ids (checked below).
                 if (e.contains("requirements")) {
                     d.requirements.clear();
                     for (const auto& bid : e["requirements"]) {
-                        const auto bt = buildingTypeFromId(bid.get<std::string>());
-                        if (bt) {
-                            d.requirements.push_back(*bt);
-                        } else {
-                            std::cerr << "[DataRegistry] building '" << id << "' requires unknown building '"
-                                      << bid << "', skipped\n";
-                            allOk = false;
-                        }
+                        d.requirements.push_back(type::TypeId::intern(bid.get<std::string>()));
                     }
                 }
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
@@ -450,11 +424,26 @@ namespace rts::core::data {
                     continue;
                 }
                 m_buildings[tid.index()] = d;
+                if (isNew) m_buildingOrder.push_back(tid);
                 ++buildingCount;
             }
         } else {
             allOk = false;
         }
+
+        // A prerequisite may come later in the file, and units.json is read before any building.
+        // So the names are looked up only now. Unknown ones are dropped, or nothing could meet them.
+        const auto dropUnknown = [&](const char* kind, const type::TypeId owner, std::vector<type::TypeId>& required) {
+            std::erase_if(required, [&](const type::TypeId needed) {
+                if (building(needed)) return false;
+                std::cerr << "[DataRegistry] " << kind << " '" << owner.str() << "' requires unknown building '"
+                          << needed.str() << "', skipped\n";
+                allOk = false;
+                return true;
+            });
+        };
+        for (const auto id : unitTypeIds()) dropUnknown("unit", id, m_units[id.index()].requirement.requiredBuildings);
+        for (const auto id : buildingTypeIds()) dropUnknown("building", id, m_buildings[id.index()].requirements);
 
         // ----- Resources -----
         if (json doc; readJsonFile(base + "resources.json", doc)) {
@@ -605,6 +594,17 @@ namespace rts::core::data {
         return it == m_buildings.end() ? nullptr : &it->second;
     }
 
+    const BuildingStaticData& DataRegistry::buildingOrDefault(const type::TypeId id) const {
+        const auto* d = building(id);
+        return d ? *d : building(model::BuildingType::Barracks);
+    }
+
+    bool DataRegistry::producesArmy(const BuildingStaticData& building) const {
+        return std::ranges::any_of(building.produces, [this](const type::TypeId unit) {
+            return unitOrDefault(unit).countsAsArmy;
+        });
+    }
+
     const ResourceStaticData* DataRegistry::resource(const type::TypeId id) const {
         if (!id.valid()) return nullptr;
         const auto it = m_resources.find(id.index());
@@ -632,12 +632,6 @@ namespace rts::core::data {
         return it->second;
     }
 
-    std::optional<model::BuildingType> DataRegistry::buildingEnumFor(const type::TypeId id) const {
-        const auto it = m_buildingByTypeId.find(id.index());
-        if (it == m_buildingByTypeId.end()) return std::nullopt;
-        return it->second;
-    }
-
     std::optional<ResourceType> DataRegistry::resourceEnumFor(const type::TypeId id) const {
         const auto it = m_resourceByTypeId.find(id.index());
         if (it == m_resourceByTypeId.end()) return std::nullopt;
@@ -657,11 +651,8 @@ namespace rts::core::data {
     }
 
     const BuildingStaticData* DataRegistry::buildingById(const std::string& id) const {
-        if (const auto tid = type::TypeId::find(id)) {
-            if (const auto* d = building(*tid)) return d;
-        }
-        const auto it = m_buildingIds.find(id);
-        return it == m_buildingIds.end() ? nullptr : &building(it->second);
+        const auto tid = type::TypeId::find(id);
+        return tid ? building(*tid) : nullptr;
     }
 
     const ResourceStaticData* DataRegistry::resourceById(const std::string& id) const {

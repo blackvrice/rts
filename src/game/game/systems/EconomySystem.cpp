@@ -157,7 +157,7 @@ namespace rts::core::manager {
                 const auto it = tally.find(building->getTeamId());
                 if (it == tally.end()) continue;
                 if (building->isComplete()) {
-                    it->second.capacity += registry.building(building->buildingType()).providesSupply;
+                    it->second.capacity += registry.buildingOrDefault(building->typeId()).providesSupply;
                 }
                 // Units still in production reserve their food before they spawn.
                 for (int i = 0; i < building->trainQueueSize(); ++i) {

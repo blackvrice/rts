@@ -49,7 +49,7 @@ namespace rts::core::manager {
         void restoreState(const nlohmann::json& state);
 
         // First entry of the building's data-driven produces list; invalid when it is empty.
-        static type::TypeId defaultUnitFor(model::BuildingType type);
+        static type::TypeId defaultUnitFor(type::TypeId building);
 
     private:
         struct PendingSpawn {

@@ -44,7 +44,7 @@ namespace {
         int fw = 0;
         int fh = 0;
         if (const auto* b = dynamic_cast<const rts::core::model::Building*>(&element)) {
-            const auto& d = rts::core::data::DataRegistry::global().building(b->buildingType());
+            const auto& d = rts::core::data::DataRegistry::global().buildingOrDefault(b->typeId());
             fw = d.footprintWidth;
             fh = d.footprintHeight;
         } else if (const auto* r = dynamic_cast<const rts::core::model::ResourceNode*>(&element)) {

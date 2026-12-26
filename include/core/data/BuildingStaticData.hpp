@@ -11,7 +11,6 @@
 
 namespace rts::core::data {
     struct BuildingStaticData {
-        ::rts::core::model::BuildingType buildingType { ::rts::core::model::BuildingType::Barracks };
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
         std::string portrait {};
@@ -36,14 +35,14 @@ namespace rts::core::data {
         // docs/13-ROLE-SURVEY.md
         bool isMainBuilding { false };
         // Building types that must exist (completed) before this can be built.
-        std::vector<::rts::core::model::BuildingType> requirements {};
+        std::vector<::rts::core::type::TypeId> requirements {};
         // Upgrades that must be researched before this can be built (none yet).
         std::vector<UpgradeType> requiredUpgrades {};
         // Defensive class for weapon/armor effectiveness (buildings are fortified).
         ArmorType armorType { ArmorType::Fortified };
 
         // 이 데이터의 문자열 id 핸들. DataRegistry 가 시드·로드 시에 채운다.
-        // 모델이 enum 대신 이것을 들게 되는 것이 Phase 1.6c 다.
+        // 건물의 종류를 말하는 유일한 값이다 — 데이터에만 있는 건물도 여기로 구별된다.
         ::rts::core::type::TypeId typeId {};
 
         ::rts::core::model::Cost cost() const {
@@ -53,7 +52,6 @@ namespace rts::core::data {
 
     inline BuildingStaticData townHallStaticData() {
         return BuildingStaticData {
-            .buildingType = ::rts::core::model::BuildingType::TownHall,
             .displayName = "Town Hall",
             .portrait = "Buildings/Blue Buildings/Castle.png",
             .maxHp = 1500.0f,
@@ -72,7 +70,6 @@ namespace rts::core::data {
 
     inline BuildingStaticData barracksStaticData() {
         return BuildingStaticData {
-            .buildingType = ::rts::core::model::BuildingType::Barracks,
             .displayName = "Barracks",
             .portrait = "Buildings/Blue Buildings/House1.png",
             .maxHp = 800.0f,
@@ -86,7 +83,7 @@ namespace rts::core::data {
                           ::rts::core::type::TypeId::intern("marine") },
             .providesSupply = 0,
             .isDropOff = false,
-            .requirements = { ::rts::core::model::BuildingType::TownHall }
+            .requirements = { ::rts::core::type::TypeId::intern("town_hall") }
         };
     }
 

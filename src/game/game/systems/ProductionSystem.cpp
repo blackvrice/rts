@@ -18,8 +18,8 @@
 #include "game/game/systems/MovementSystem.hpp"
 
 namespace rts::core::manager {
-    type::TypeId ProductionSystem::defaultUnitFor(const model::BuildingType type) {
-        const auto& produces = data::DataRegistry::global().building(type).produces;
+    type::TypeId ProductionSystem::defaultUnitFor(const type::TypeId building) {
+        const auto& produces = data::DataRegistry::global().buildingOrDefault(building).produces;
         return produces.empty() ? type::TypeId {} : produces.front();
     }
 
@@ -183,7 +183,7 @@ namespace rts::core::manager {
 
     void ProductionSystem::train(
         world::GameWorld& world, model::Building& building, const type::TypeId ordered) const {
-        const auto unit = ordered.valid() ? ordered : defaultUnitFor(building.buildingType());
+        const auto unit = ordered.valid() ? ordered : defaultUnitFor(building.typeId());
 
         if (const auto refusal = queries::trainRefusal(world, building, unit); refusal.refused()) {
             world::emitRefusal(world, building.getTeamId(), refusal);

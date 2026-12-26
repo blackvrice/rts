@@ -457,7 +457,7 @@ LoginScene -> LobbyScene -> GameScene
 
 | # | 문제 | 근거 | 영향 |
 |---|---|---|---|
-| A1 | 건물과 자원의 타입이 C++ enum | `enum class BuildingType { TownHall, Barracks }`. 유닛은 2026-12-26에 문자열 id로 바꿨다 | 맵/데이터가 새 건물을 추가할 수 없음 |
+| A1 | 자원의 타입이 C++ enum | `ResourceNode::ResourceType { Gold, Wood }`. 유닛과 건물은 2026-12-26에 문자열 id로 바꿨다 | 맵/데이터가 새 자원을 추가할 수 없음 |
 | A2 | 맵이 팀 · 색 · 조작 주체를 정의하지 못함 | 슬롯(`PlayerSlot`)과 동맹은 있으나 `MatchConfig`에서만 정한다. 맵은 번호와 시작 자원만 준다 | 맵별 팀 구성 불가 |
 | A3 | 지형 레이어 미배선 | `TileMapSoA`는 선언만, 로더가 안 채움. `TileStaticData`는 죽은 스텁 | 맵이 지형을 정의 못 함 |
 | A4 | 승패·AI 하드코딩 | `MatchRules`, `AiController`의 빌드오더 상태 | 맵별 목표 불가 |
@@ -526,7 +526,7 @@ platform/
 | 월드 체크섬으로 desync 검출 | AoE | ✅ `worldHash`, 30틱 체크포인트 |
 | 시뮬레이션 단일 스레드 | 결정론 권고 | ✅ `LogicThread` |
 | 시뮬레이션 / 렌더 완전 분리, headless 실행 | OpenRA (`NullRenderer`) | ✅ `RenderQueue` + smoke 타깃 |
-| 데이터 주도 룰셋으로 모드 지원 | OpenRA mods | 🔶 부분 — 유닛은 된다. 건물은 enum이 막고 있음 |
+| 데이터 주도 룰셋으로 모드 지원 | OpenRA mods | 🔶 부분 — 유닛과 건물은 된다. 자원은 enum이 막고 있음 |
 | 컴포지션(액터 + 트레이트) 모델 | OpenRA `TraitInfo` | 🔶 계획 (ADR-0003) |
 | 난수 없음 / 시드 동기화 | AoE | ✅ RNG 미사용 |
 

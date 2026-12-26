@@ -186,9 +186,8 @@ namespace rts::core::manager {
             return "command.train." + std::string { unit.str() };
         }
 
-        std::string buildCommandIconKey(const core::model::BuildingType type) {
-            const auto id = core::data::DataRegistry::global().typeIdFor(type).str();
-            return "command.build." + std::string { id.empty() ? std::string_view { "barracks" } : id };
+        std::string buildCommandIconKey(const core::type::TypeId building) {
+            return "command.build." + std::string { building.str() };
         }
 
         void emitRuntimeEffect(core::render::RenderQueue& queue,
@@ -256,7 +255,6 @@ namespace rts::core::manager {
                                  core::render::RenderQueue &render_queue, world::GameWorld& world,
                                  CameraManager& camera) : m_world(world), m_camera(camera), IUIManager(
         router, logicBus, render_queue) {
-        m_pendingBuildType = core::model::BuildingType::Barracks;
 
         router.on<command::MouseLeftPressedCommand>(
             [this](const command::MouseLeftPressedCommand &cmd) {
@@ -333,8 +331,7 @@ namespace rts::core::manager {
             [this](const command::BuildMenuSelectCommand &cmd) {
                 if (!canOrder()) return;
                 // After a refusal the submenu stays open to choose something else.
-                m_buildMenuOpen = !armBuildPlacement(
-                    static_cast<core::model::BuildingType>(cmd.buildingTypeId()));
+                m_buildMenuOpen = !armBuildPlacement(cmd.building());
             }
         );
 
@@ -668,8 +665,7 @@ namespace rts::core::manager {
                 break;
             case WorldOrderMode::Build:
                 // Place the building the player armed from the build submenu.
-                m_logicBus.push(std::make_unique<command::BuildCommand>(
-                    static_cast<int>(m_pendingBuildType), worldPos));
+                m_logicBus.push(std::make_unique<command::BuildCommand>(m_pendingBuilding, worldPos));
                 break;
         }
 
@@ -688,21 +684,21 @@ namespace rts::core::manager {
         return nullptr;
     }
 
-    bool GameUIManager::armBuildPlacement(const core::model::BuildingType type) {
+    bool GameUIManager::armBuildPlacement(const core::type::TypeId building) {
         core::world::OrderRefusal refusal;
         {
             const auto lock = m_world.acquireReadLock();
             if (!selectedBuilder()) {
                 return false;  // the hotkey without a worker
             }
-            refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), type);
+            refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), building);
         }
         if (refusal.refused()) {
             showNotice(refusalText(refusal), true);
             return false;
         }
         // The next right-click chooses the site.
-        m_pendingBuildType = type;
+        m_pendingBuilding = building;
         m_worldOrderMode = WorldOrderMode::Build;
         return true;
     }
@@ -858,7 +854,7 @@ namespace rts::core::manager {
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1));
                 break;
             case command::GameplayInputAction::Build:
-                armBuildPlacement(m_pendingBuildType);
+                armBuildPlacement(m_pendingBuilding);
                 break;
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
@@ -1030,8 +1026,8 @@ namespace rts::core::manager {
                 portrait.hp01 = maxHp > 0.0f ? unit->getHp() / maxHp : 0.0f;
             } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
                 portrait.kind = core::render::HudSelectionKind::Building;
-                portrait.buildingTypeId = static_cast<int>(building->buildingType());
-                portrait.iconPath = core::data::buildingStaticDataFor(building->buildingType()).portrait;
+                portrait.building = building->typeId();
+                portrait.iconPath = core::data::DataRegistry::global().buildingOrDefault(building->typeId()).portrait;
                 const float maxHp = building->getMaxHp();
                 portrait.hp01 = maxHp > 0.0f ? building->getHp() / maxHp : 0.0f;
             } else if (std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
@@ -1061,13 +1057,13 @@ namespace rts::core::manager {
                     selection.hp = building->getHp();
                     selection.maxHp = building->getMaxHp();
                     selection.kind = core::render::HudSelectionKind::Building;
-                    const auto& bdata = core::data::buildingStaticDataFor(building->buildingType());
+                    const auto& registry = core::data::DataRegistry::global();
+                    const auto& bdata = registry.buildingOrDefault(building->typeId());
                     selection.producesUnits = !bdata.produces.empty();
                     selection.underConstruction = !building->isComplete();
                     selection.buildProgress01 = building->buildProgress01();
                     selection.trainProgress01 = building->trainProgress();
                     selection.trainQueueCount = building->trainQueueSize();
-                    const auto& registry = core::data::DataRegistry::global();
                     for (int i = 0; i < building->trainQueueSize(); ++i) {
                         const auto queued = building->trainQueueAt(i);
                         selection.trainQueue.push_back(
@@ -1093,15 +1089,12 @@ namespace rts::core::manager {
 
         // Worker build submenu: every building type, locked while an order for it is refused.
         if (selection.kind == core::render::HudSelectionKind::Worker) {
-            const core::model::BuildingType buildable[] = {
-                core::model::BuildingType::TownHall,
-                core::model::BuildingType::Barracks
-            };
-            for (const auto bt : buildable) {
+            const auto& registry = core::data::DataRegistry::global();
+            for (const auto building : registry.buildingOrder()) {
                 selection.buildOptions.push_back(
-                    { static_cast<int>(bt), core::data::buildingStaticDataFor(bt).displayName,
-                      queries::buildRefusal(m_world, m_world.localPlayerId(), bt).refused(),
-                      buildCommandIconKey(bt) });
+                    { building, registry.buildingOrDefault(building).displayName,
+                      queries::buildRefusal(m_world, m_world.localPlayerId(), building).refused(),
+                      buildCommandIconKey(building) });
             }
         }
         // The submenu goes away with the worker it belongs to.
@@ -1126,7 +1119,7 @@ namespace rts::core::manager {
         // Build placement preview: a green (placeable) / red (blocked) footprint
         // ghost tracks the cursor while build mode is armed (Epic 0.5.2).
         if (m_worldOrderMode == WorldOrderMode::Build && m_hasMousePos) {
-            const auto data = core::data::buildingStaticDataFor(m_pendingBuildType);
+            const auto& data = core::data::DataRegistry::global().buildingOrDefault(m_pendingBuilding);
             const auto& tf = m_world.gridTransform();
             const core::model::Vector2D worldPos = m_camera.screenToWorld(m_mousePos);
             const auto centerCell = tf.worldToGrid(worldPos);

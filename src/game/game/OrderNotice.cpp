@@ -3,7 +3,6 @@
 #include <string_view>
 
 #include "core/data/DataRegistry.hpp"
-#include "core/model/Building.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -42,8 +41,12 @@ namespace rts::core::manager {
         std::string text = registry.text(textKey(refusal));
         fill(text, "{gold}", std::to_string(refusal.missingGold));
         fill(text, "{wood}", std::to_string(refusal.missingWood));
-        const auto building = registry.typeIdFor(refusal.missingBuilding);
-        fill(text, "{building}", registry.text("building." + std::string(building.str())));
+        if (const auto* building = registry.building(refusal.missingBuilding)) {
+            // A building without a Korean name goes by the name in its data.
+            const std::string key = "building." + std::string(building->typeId.str());
+            const auto name = registry.text(key);
+            fill(text, "{building}", name == key ? building->displayName : name);
+        }
         return text;
     }
 

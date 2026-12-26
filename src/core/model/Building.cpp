@@ -11,12 +11,15 @@ namespace rts::core::model {
             .unitOrDefault(m_trainQueue.front()).buildTimeSeconds;
     }
 
-    Building::Building(BuildingType type, Vector2D pos, int teamId)
-        : m_type(type)
+    Building::Building(const type::TypeId typeId, Vector2D pos, int teamId)
+        : m_typeId(typeId)
         , m_position(pos)
-        , m_maxHp(::rts::core::data::DataRegistry::global().building(type).maxHp)
+        , m_maxHp(::rts::core::data::DataRegistry::global().buildingOrDefault(typeId).maxHp)
         , m_hp(m_maxHp)
         , m_teamId(teamId) {}
+
+    Building::Building(BuildingType type, Vector2D pos, int teamId)
+        : Building(::rts::core::data::DataRegistry::global().typeIdFor(type), pos, teamId) {}
 
     ActionType Building::getAction() const {
         if (m_hp <= 0.f) return ActionType::Dead;
@@ -25,39 +28,31 @@ namespace rts::core::model {
     }
 
     std::string Building::displayName() const {
-        return ::rts::core::data::DataRegistry::global().building(m_type).displayName;
+        return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).displayName;
     }
 
     bool Building::isDropOff() const noexcept {
-        return m_completed && ::rts::core::data::DataRegistry::global().building(m_type).isDropOff;
-    }
-
-    type::TypeId Building::typeId() const noexcept {
-        return ::rts::core::data::DataRegistry::global().building(m_type).typeId;
+        return m_completed && ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).isDropOff;
     }
 
     bool Building::isMainBuilding() const noexcept {
-        return ::rts::core::data::DataRegistry::global().building(m_type).isMainBuilding;
+        return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).isMainBuilding;
     }
 
     bool Building::producesArmy() const noexcept {
         const auto& registry = ::rts::core::data::DataRegistry::global();
-        const auto& produces = registry.building(m_type).produces;
-        return std::any_of(produces.begin(), produces.end(),
-                           [&registry](const type::TypeId unit) {
-                               return registry.unitOrDefault(unit).countsAsArmy;
-                           });
+        return registry.producesArmy(registry.buildingOrDefault(m_typeId));
     }
 
     bool Building::producesGatherers() const noexcept {
         const auto& registry = ::rts::core::data::DataRegistry::global();
-        return std::ranges::any_of(registry.building(m_type).produces, [&registry](const type::TypeId unit) {
+        return std::ranges::any_of(registry.buildingOrDefault(m_typeId).produces, [&registry](const type::TypeId unit) {
             return registry.unitOrDefault(unit).canGather;
         });
     }
 
     core::data::ArmorType Building::armorType() const {
-        return ::rts::core::data::DataRegistry::global().building(m_type).armorType;
+        return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).armorType;
     }
 
     void Building::beginConstruction(float buildTimeSeconds, float startHp) {

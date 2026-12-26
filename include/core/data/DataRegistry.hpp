@@ -44,6 +44,8 @@ namespace rts::core::data {
         // 그래도 모르는 id 면 워리어의 데이터다. 밖에서 온 id 는 unit() 으로 확인하십시오.
         const UnitStaticData& unitOrDefault(type::TypeId id) const;
         const BuildingStaticData* building(type::TypeId id) const;
+        // unitOrDefault 와 같다. 모르는 id 면 병영의 데이터다.
+        const BuildingStaticData& buildingOrDefault(type::TypeId id) const;
         const ResourceStaticData* resource(type::TypeId id) const;
 
         // enum <-> TypeId 다리. enum 이 사라질 때까지만 존재한다 (Phase 1.6d).
@@ -51,13 +53,18 @@ namespace rts::core::data {
         type::TypeId typeIdFor(::rts::core::model::BuildingType type) const;
         type::TypeId typeIdFor(ResourceType type) const;
         std::optional<::rts::UnitType> unitEnumFor(type::TypeId id) const;
-        std::optional<::rts::core::model::BuildingType> buildingEnumFor(type::TypeId id) const;
         std::optional<ResourceType> resourceEnumFor(type::TypeId id) const;
 
         // String id -> typed data; nullptr when the id is unknown.
         const UnitStaticData* unitById(const std::string& id) const;
         const BuildingStaticData* buildingById(const std::string& id) const;
         const ResourceStaticData* resourceById(const std::string& id) const;
+
+        // Every building in the order the data brought it in: the built-in ones, then new ones
+        // as buildings.json lists them. The build menu and the computer go by this order.
+        const std::vector<type::TypeId>& buildingOrder() const noexcept { return m_buildingOrder; }
+        // Whether a building of this kind trains a unit that counts as army.
+        bool producesArmy(const BuildingStaticData& building) const;
 
         // ── 열거 (검증 도구용) ──────────────────────────────────────────
         // 등록된 모든 타입을 **id 문자열 오름차순**으로 돌려준다.
@@ -88,17 +95,16 @@ namespace rts::core::data {
         std::unordered_map<std::uint32_t, UnitStaticData> m_units;
         std::unordered_map<std::uint32_t, BuildingStaticData> m_buildings;
         std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
+        std::vector<type::TypeId> m_buildingOrder;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;
-        std::unordered_map<std::uint32_t, ::rts::core::model::BuildingType> m_buildingByTypeId;
         std::unordered_map<std::uint32_t, ResourceType> m_resourceByTypeId;
         std::unordered_map<::rts::UnitType, type::TypeId> m_unitTypeIds;
         std::unordered_map<::rts::core::model::BuildingType, type::TypeId> m_buildingTypeIds;
         std::unordered_map<ResourceType, type::TypeId> m_resourceTypeIds;
 
         std::unordered_map<std::string, ::rts::UnitType> m_unitIds;
-        std::unordered_map<std::string, ::rts::core::model::BuildingType> m_buildingIds;
         std::unordered_map<std::string, ResourceType> m_resourceIds;
 
         std::unordered_map<std::string, SpriteClip> m_sprites;

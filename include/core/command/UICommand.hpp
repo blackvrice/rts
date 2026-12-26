@@ -216,13 +216,13 @@ namespace rts::core::command {
     // Chosen from a worker's build submenu: arm placement of this building type.
     class BuildMenuSelectCommand final : public UICommand {
     public:
-        explicit BuildMenuSelectCommand(int buildingTypeId)
-            : m_buildingTypeId(buildingTypeId) {}
+        explicit BuildMenuSelectCommand(core::type::TypeId building)
+            : m_building(building) {}
 
-        int buildingTypeId() const noexcept { return m_buildingTypeId; }
+        core::type::TypeId building() const noexcept { return m_building; }
 
     private:
-        int m_buildingTypeId;
+        core::type::TypeId m_building;
     };
 
     // Clicking a portrait in the multi-selection list selects that single entity.

@@ -4,6 +4,7 @@
 
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
     class Unit;
@@ -56,7 +57,7 @@ namespace rts::core::manager {
                                        ProductionSystem& production,
                                        MovementSystem& movement,
                                        model::Unit& worker,
-                                       int buildingTypeId,
+                                       type::TypeId building,
                                        const model::Vector2D& position);
     };
 }

@@ -290,7 +290,7 @@ namespace rts::core::manager::queries {
             if (building && building->getTeamId() == teamId &&
                 building->isComplete() &&
                 building->getAction() != model::ActionType::Dead) {
-                state.completedBuildings.insert(building->buildingType());
+                state.completedBuildings.insert(building->typeId());
             }
         }
         // researchedUpgrades stays empty: no upgrade/research content exists yet.
@@ -300,7 +300,7 @@ namespace rts::core::manager::queries {
     bool hasBuildingRequirements(
         const world::GameWorld& world, const int teamId, const data::BuildingStaticData& data) {
         return tech::TechTreeValidator::canBuild(
-            buildTechState(world, teamId), data.buildingType).ok;
+            buildTechState(world, teamId), data.typeId).ok;
     }
 
     namespace {
@@ -327,7 +327,7 @@ namespace rts::core::manager::queries {
         const world::GameWorld& world, const model::Building& building, const type::TypeId unit) {
         const auto& registry = data::DataRegistry::global();
         if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
-        const auto& produces = registry.building(building.buildingType()).produces;
+        const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
         const auto* data = registry.unit(unit);
         if (!data || std::find(produces.begin(), produces.end(), unit) == produces.end()) {
             return { .reason = world::RefusalReason::NotTrainedHere };
@@ -344,12 +344,12 @@ namespace rts::core::manager::queries {
     }
 
     world::OrderRefusal buildRefusal(
-        const world::GameWorld& world, const int teamId, const model::BuildingType type) {
+        const world::GameWorld& world, const int teamId, const type::TypeId building) {
         if (const auto tech = techRefusal(tech::TechTreeValidator::canBuild(
-                buildTechState(world, teamId), type)); tech.refused()) {
+                buildTechState(world, teamId), building)); tech.refused()) {
             return tech;
         }
-        return costRefusal(world.playerResources(teamId), data::DataRegistry::global().building(type).cost());
+        return costRefusal(world.playerResources(teamId), data::DataRegistry::global().buildingOrDefault(building).cost());
     }
 
     std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected) {

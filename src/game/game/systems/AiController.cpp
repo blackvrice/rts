@@ -108,10 +108,21 @@ namespace rts::core::manager {
             return false;
         }
 
-        const auto data = core::data::buildingStaticDataFor(model::BuildingType::Barracks);
-        if (!queries::hasBuildingRequirements(world, m_playerId, data)) {
+        // The first building in the data that trains an army and can go up now.
+        const auto& registry = data::DataRegistry::global();
+        const data::BuildingStaticData* chosen = nullptr;
+        for (const auto id : registry.buildingOrder()) {
+            const auto* candidate = registry.building(id);
+            if (candidate && registry.producesArmy(*candidate) &&
+                queries::hasBuildingRequirements(world, m_playerId, *candidate)) {
+                chosen = candidate;
+                break;
+            }
+        }
+        if (!chosen) {
             return false;
         }
+        const auto& data = *chosen;
 
         auto resources = world.playerResources(m_playerId);
         if (!resources.canAfford(data.cost())) {
@@ -125,7 +136,7 @@ namespace rts::core::manager {
         }
 
         auto site = std::make_shared<model::Building>(
-            model::BuildingType::Barracks, *sitePos, m_playerId);
+            data.typeId, *sitePos, m_playerId);
         site->beginConstruction(data.buildTimeSeconds, data.maxHp * 0.1f);
         site->setRally({ .point = rallyPoint(world) });
         production.registerBuildingSpawn(*site);
@@ -222,7 +233,7 @@ namespace rts::core::manager {
             } else {
                 building->setRally({ .point = rallyPoint(world) });
             }
-            const auto unit = ProductionSystem::defaultUnitFor(building->buildingType());
+            const auto unit = ProductionSystem::defaultUnitFor(building->typeId());
             const auto* unitData = core::data::DataRegistry::global().unit(unit);
             if (!unitData) continue;  // the building trains nothing
 

@@ -55,13 +55,14 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
 
 추가됨 (2026-12-26):
        tests/rts_data_units.cpp     데이터에만 있는 유닛이 맵 · 생산 · 세이브 · 리플레이 · 화면에 자기 모습으로 나오는가
-       CTest: rts_data_units
+       tests/rts_data_buildings.cpp 데이터에만 있는 건물이 맵 · 건설 · 선행 조건 · 세이브 · 리플레이 · 화면에서 그런가
+       CTest: rts_data_units / rts_data_buildings
 
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선
 ```
 
-CTest 는 모두 8개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
+CTest 는 모두 9개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지

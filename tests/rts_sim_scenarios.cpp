@@ -199,7 +199,7 @@ namespace {
             workerId = workers.front()->entityId();
         }
         sim.select(workerId);
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 640.0f, 640.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 640.0f, 640.0f }));
 
         // Construction starts once the worker reaches the site.
         const bool placed = sim.tickUntil([&] {
@@ -241,7 +241,7 @@ namespace {
         sim.select(workerId);
         sim.send(command::MoveCommand({ 520.0f, 680.0f }));
         sim.send(command::MoveCommand(goal, true));
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), hall));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), hall));
         sim.tick(SimHarness::secondsToTicks(12.0f));
         const auto lock = sim.world().acquireReadLock();
         const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
@@ -260,7 +260,7 @@ namespace {
             workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
         }
         sim.select(workerId);
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 640.0f, 640.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 640.0f, 640.0f }));
         rts::core::ecs::EntityId barracksId {};
         int gold = 0;
         {
@@ -294,7 +294,7 @@ namespace {
         sim.select(hallId);
         sim.send(command::TrainUnitCommand(-1));
         sim.select(workerId);
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::TownHall), { 640.0f, 640.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("town_hall"), { 640.0f, 640.0f }));
         const auto lock = sim.world().acquireReadLock();
         const auto halls = sim.buildings(TeamId::Player, BuildingType::TownHall);
         expect(halls.size() == 2, "a player over the supply cap can build a town hall");
@@ -375,7 +375,7 @@ namespace {
         }
     };
 
-    const int kBarracks = static_cast<int>(BuildingType::Barracks);
+    const auto kBarracks = rts::test::buildingId("barracks");
     const rts::core::model::Vector2D kFreeSite { 640.0f, 640.0f };
 
     void testRefusalsForCost() {
@@ -452,7 +452,7 @@ namespace {
             R"({ "buildings": [ { "id": "town_hall", "requirements": [ "barracks" ] } ] })");
         RefusalScene scene;
         scene.expectRefusal("no barracks yet", scene.worker,
-                            command::BuildCommand(static_cast<int>(BuildingType::TownHall), kFreeSite),
+                            command::BuildCommand(rts::test::buildingId("town_hall"), kFreeSite),
                             RefusalReason::MissingBuilding, "병영부터 지어야 합니다");
     }
 
@@ -2569,7 +2569,7 @@ namespace {
         {
             HitInMelee scene(kWorkerRow);
             scene.sim.select(scene.victim->entityId());
-            scene.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 850.0f, 1200.0f }));
+            scene.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 850.0f, 1200.0f }));
             scene.victim->takeDamage(1.0f, scene.foe.get());
             expect(scene.victim->getAction() == rts::core::model::ActionType::Build,
                    "a worker goes on building when hit");
@@ -3016,7 +3016,7 @@ namespace {
             const auto lock = sim.world().acquireReadLock();
             workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
         }
-        const int barracks = static_cast<int>(BuildingType::Barracks);
+        const auto barracks = rts::test::buildingId("barracks");
         const auto finished = [&] {
             const auto all = sim.buildings(TeamId::Player, BuildingType::Barracks);
             return std::count_if(all.begin(), all.end(), [](const auto& b) { return b->isComplete(); });
@@ -3063,7 +3063,7 @@ namespace {
         expect(sim.tickUntil([&] { return sim.economy(TeamId::Player).gold >= 170; },
                              SimHarness::secondsToTicks(30.0f)),
                "a worker delivers gold on a map with 64 px tiles");
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 736.0f, 992.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 736.0f, 992.0f }));
         expect(sim.tickUntil([&] {
             const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
             return !barracks.empty() && barracks.back()->isComplete();
@@ -3712,7 +3712,7 @@ namespace {
     void testOnlyTheOwnerGivesOrders() {
         const rts::core::model::Vector2D spot { 1200.0f, 800.0f };
         const rts::core::model::Vector2D playersHall { 200.0f, 200.0f };
-        const int barracks = static_cast<int>(BuildingType::Barracks);
+        const auto barracks = rts::test::buildingId("barracks");
         const auto workerType = rts::test::unitId("worker");
 
         for (const int alliance : { 1, 2 }) {
@@ -3768,7 +3768,7 @@ namespace {
         {
             NeighborBase base(2);
             base.selectBoth(*base.worker, *base.ownWorker);
-            base.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 700.0f, 600.0f }));
+            base.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 700.0f, 600.0f }));
             const auto lock = base.sim.world().acquireReadLock();
             expect(base.sim.buildings(1, BuildingType::Barracks).size() == 1 &&
                    base.sim.buildings(2, BuildingType::Barracks).empty(), "the player's worker builds");

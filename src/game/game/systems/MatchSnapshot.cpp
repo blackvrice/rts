@@ -293,7 +293,7 @@ namespace rts::core::manager::snapshot {
                 entity["runtime"] = unitRuntimeJson(u->runtimeState());
             } else if (auto b = std::dynamic_pointer_cast<model::Building>(el)) {
                 entity["kind"] = "building";
-                entity["type"] = data::typeIdJson(b->buildingType());
+                entity["type"] = data::typeIdJson(b->typeId());
                 entity["hp"] = b->getHp();
                 entity["runtime"] = buildingRuntimeJson(b->runtimeState());
             } else if (auto rn = std::dynamic_pointer_cast<model::ResourceNode>(el)) {
@@ -412,7 +412,8 @@ namespace rts::core::manager::snapshot {
 
                 std::shared_ptr<model::IGameElement> created;
                 if (kind == "building") {
-                    const auto type = data::buildingTypeFromJson(e.value("type", json(0)));
+                    const auto type = data::buildingIdFromJson(e.value("type", json(0)));
+                    if (!type.valid()) continue;
                     auto building = std::make_shared<model::Building>(type, pos, team);
                     onBuilding(*building);
                     building->setHp(e.value("hp", building->getMaxHp()));
@@ -492,14 +493,15 @@ namespace rts::core::manager::snapshot {
 
         // Pre-v2 saves: flat lists with visible state only.
         for (const auto& b : doc.value("buildings", json::array())) {
-            const auto type = static_cast<model::BuildingType>(b.value("type", 0));
+            const auto type = data::buildingIdFromJson(b.value("type", json(0)));
+            if (!type.valid()) continue;
             const model::Vector2D pos { b.value("x", 0.0f), b.value("y", 0.0f) };
             const int team = b.value("team", model::TeamId::Neutral);
             auto building = std::make_shared<model::Building>(type, pos, team);
             onBuilding(*building);
             building->setHp(b.value("hp", building->getMaxHp()));
             if (!b.value("completed", true)) {
-                const auto data = core::data::buildingStaticDataFor(type);
+                const auto& data = data::DataRegistry::global().buildingOrDefault(type);
                 building->beginConstruction(data.buildTimeSeconds, building->getHp());
             }
             world.addElement(building);

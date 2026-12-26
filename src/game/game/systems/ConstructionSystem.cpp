@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iostream>
 #include <memory>
 
-#include "core/data/BuildingStaticData.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
@@ -99,17 +100,18 @@ namespace rts::core::manager {
         ProductionSystem& production,
         MovementSystem& movement,
         model::Unit& worker,
-        const int buildingTypeId,
+        const type::TypeId building,
         const model::Vector2D& position) {
-        // Resolve the requested building type; reject ids outside the known range.
-        if (buildingTypeId < 0) {
+        const auto* known = data::DataRegistry::global().building(building);
+        if (!known) {
+            // Neither the menu nor a replay sends one, so there is no text for the player.
+            std::cerr << "[ConstructionSystem] unknown building '" << building.str() << "', order ignored\n";
             return;
         }
-        const auto buildingType = static_cast<model::BuildingType>(buildingTypeId);
-        const auto data = core::data::buildingStaticDataFor(buildingType);
+        const auto& data = *known;
 
         const int team = worker.getTeamId();
-        if (const auto refusal = queries::buildRefusal(world, team, buildingType); refusal.refused()) {
+        if (const auto refusal = queries::buildRefusal(world, team, building); refusal.refused()) {
             world::emitRefusal(world, team, refusal);
             return;
         }
@@ -130,7 +132,7 @@ namespace rts::core::manager {
             return;
         }
 
-        auto site = std::make_shared<model::Building>(buildingType, buildingPos, team);
+        auto site = std::make_shared<model::Building>(building, buildingPos, team);
         // Start as a fragile shell; workers raise HP/progress toward completion.
         site->beginConstruction(data.buildTimeSeconds, data.maxHp * 0.1f);
         production.registerBuildingSpawn(*site);

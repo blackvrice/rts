@@ -206,12 +206,36 @@ data/
 
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
+| `id` | string | — | 필수. 소문자 + 언더스코어. 전역 고유 |
+| `displayName` | string | 건물의 `id` | HUD 표시명 |
+| `portrait` | string | `""` | 비면 맵에 서 있는 그림을 쓴다 |
+| `maxHp` | number | 800 | |
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
+| `sightRange` | number | 없음 | 64px 기준 타일 수. 0보다 커야 한다. 안 적으면 `footprint`의 큰 쪽 + 3칸인데, 이때는 맵의 타일 크기로 센다 |
+| `buildTimeSeconds` | number | 20 | |
+| `goldCost` / `woodCost` | int | 0 | |
 | `produces` | string[] | `[]` | 유닛 id. 데이터에만 있는 유닛도 된다. 비면 생산 건물이 아님 |
 | `providesSupply` | int | 0 | |
 | `isDropOff` | bool | false | 자원 반납 지점 |
-| `requirements` | string[] | `[]` | 완성된 선행 건물 |
+| `isMainBuilding` | bool | false | 이걸 모두 잃으면 패배한다 |
+| `requirements` | string[] | `[]` | 완성된 선행 건물의 id. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
+
+이미 있는 건물의 항목은 부분만 적어도 됩니다. **새 id의 건물이 안 적은 필드는 위 표의 기본값입니다.**
+
+### 새 건물 넣기
+
+유닛과 같이 데이터만으로 됩니다.
+
+1. `buildings.json`에 새 `id`로 항목을 넣는다. 일꾼의 건설 메뉴에 바로 나온다.
+2. `animations.json`에 `building.<id>.blue`와 `building.<id>.red`를 넣는다. 버튼 그림은 `command.build.<id>`이고, 없으면 기본 아이콘이 나온다.
+3. `strings/ko.json`에 `building.<id>`로 이름을 넣는다("병영부터 지어야 합니다"에 쓴다). 없으면 `displayName`이 나온다.
+4. 처음부터 서 있게 하려면 맵의 `buildings`(`"type"`, Tiled 맵은 `kind`)에 그 id를 적는다.
+
+- **건설 메뉴의 차례**는 본진, 병영, 그다음 새 건물을 `buildings.json`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다.
+- **AI**는 병력을 뽑는 건물이 없을 때 이 차례에서 병력을 뽑고 지금 지을 수 있는 첫 건물을 짓습니다. 다른 건물은 아직 짓지 않습니다.
+- 그림이 없는 건물은 차지하는 땅만큼 팀 색의 사각형으로 그려집니다. 그림이나 `ko.json`의 이름이 없으면 `data_validate` 테스트가 실패합니다.
+- 맵, `requirements`, 세이브, 리플레이에 있는 **모르는 건물 id는 로그를 남기고 건너뜁니다.**
 
 **`isDropOff`가 좋은 선례입니다.** "타운홀인가"가 아니라 "반납 지점인가"를 묻습니다.
 Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-ROADMAP.md)).
@@ -342,7 +366,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 ```
 
 - `{gold}`, `{wood}`, `{building}`은 화면에 나올 때 채워집니다 `[code: refusalText]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
-- 없는 키는 키 그대로 화면에 나옵니다. 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
+- 없는 키는 키 그대로 화면에 나옵니다(건물의 이름만 `displayName`이 대신합니다). 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
 
 ---

@@ -32,6 +32,10 @@ namespace rts::test {
     inline core::type::TypeId unitId(const std::string_view id) {
         return core::type::TypeId::intern(id);
     }
+    // The same for a building in data/buildings.json.
+    inline core::type::TypeId buildingId(const std::string_view id) {
+        return core::type::TypeId::intern(id);
+    }
 
     class SimHarness {
     public:
@@ -128,10 +132,14 @@ namespace rts::test {
         }
 
         std::vector<std::shared_ptr<core::model::Building>> buildings(
-            const int team, const core::model::BuildingType type) const {
+            const int team, const core::type::TypeId type) const {
             return all<core::model::Building>([&](const core::model::Building& building) {
-                return building.getTeamId() == team && building.buildingType() == type;
+                return building.getTeamId() == team && building.typeId() == type;
             });
+        }
+        std::vector<std::shared_ptr<core::model::Building>> buildings(
+            const int team, const core::model::BuildingType type) const {
+            return buildings(team, core::data::DataRegistry::global().typeIdFor(type));
         }
 
         std::vector<std::shared_ptr<core::model::ResourceNode>> resources(

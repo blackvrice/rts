@@ -205,7 +205,7 @@ namespace rts::core::manager {
             if (auto worker = queries::firstSelectedBuilder(own)) {
                 ConstructionSystem::orderWorkerToBuild(
                     m_world, m_production, m_movement, *worker,
-                    cmd.buildingTypeId(), cmd.position());
+                    cmd.building(), cmd.position());
             }
         });
 

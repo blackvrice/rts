@@ -396,14 +396,15 @@
 ## 10. 코드에 미치는 영향
 
 `units.json`에 새 id를 넣고 맵이나 건물의 `produces`에 적으면 그 유닛이 게임에 나옵니다(B단계, 2026-12-26. 넣는 방법은 [06](06-DATA-SCHEMA.md) 3장).
-**건물은 아직 enum을 거칩니다.** 새 건물 id는 등록까지만 되고 병영으로 취급되므로, 종족별 건물을 넣기 전에 같은 방법으로 바꿔야 합니다([ADR-0004](adr/0004-typeid-over-enum.md)).
+건물도 같습니다. `buildings.json`에 새 id를 넣으면 맵에 놓을 수 있고, 일꾼의 건설 메뉴에 나오고, 다른 건물과 유닛의 선행 조건이 됩니다(06의 4장).
+**메뉴는 아직 종족을 가리지 않습니다.** 데이터에 있는 건물이 모두 나오므로, 두 종족의 건물을 넣을 때 종족의 건설 목록이 함께 필요합니다.
 
 | 변경 | 위치 | 세이브 · 해시 |
 |---|---|---|
 | ✅ 유닛의 맵 배치, 생산, 세이브, 리플레이를 `TypeId`로 | `MapLoader.cpp`, `TrainUnitCommand`, `ProductionSystem`, `MatchSnapshot`, `ReplayLog` | 형식과 해시 그대로 |
-| 건물의 맵 배치, 건설 명령, 선행 건물을 `TypeId`로 | `Building`, `BuildCommand`, `ConstructionSystem`, `Requirement`, `TechState` | 형식과 해시 그대로 |
-| 건설 메뉴의 고정 목록 제거 | `GameUIManager.cpp`의 `buildable[]` | 없음 |
-| AI의 고정 병영 제거 | `AiController::tryStartBarracks` | 없음 |
+| ✅ 건물의 맵 배치, 건설 명령, 선행 건물을 `TypeId`로 | `Building`, `BuildCommand`, `ConstructionSystem`, `Requirement`, `TechState` | 형식과 해시 그대로 |
+| ✅ 건설 메뉴의 고정 목록 제거 | `DataRegistry::buildingOrder()`의 차례로 모두 보여 준다 | 없음 |
+| ✅ AI의 고정 병영 제거 | `AiController::tryStartBarracks`. 병력을 뽑고 지금 지을 수 있는 첫 건물을 짓는다 | 없음 |
 | 종족 데이터 | 새 파일 `data/races.json`: 일꾼, 본진, 건설 목록 | 없음 |
 | 플레이어의 종족 | `PlayerSlot`, `MatchConfig`, 맵의 `faction`(`kingdom`은 `human`으로 읽는다) | 종족 추가 |
 | 유닛마다 다른 인구 | 이미 된다(`units.json`의 `foodCost`). 휴먼을 2로 바꾸면 시작 인구와 AI를 함께 고친다 | 골든 해시 |

@@ -137,7 +137,7 @@ namespace rts::core::world {
         };
         const auto& registry = data::DataRegistry::global();
         if (const auto building = std::dynamic_pointer_cast<model::Building>(gameElement)) {
-            const auto& d = registry.building(building->buildingType());
+            const auto& d = registry.buildingOrDefault(building->typeId());
             setFootprint(d.footprintWidth, d.footprintHeight);
         } else if (const auto node = std::dynamic_pointer_cast<model::ResourceNode>(gameElement)) {
             const auto& d = registry.resource(node->type());
@@ -346,7 +346,7 @@ namespace rts::core::world {
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 worldRange = std::max(0.0f, unit->getSightRange()) * kVisualTilePixels;
             } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
-                const auto& d = data::DataRegistry::global().building(building->buildingType());
+                const auto& d = data::DataRegistry::global().buildingOrDefault(building->typeId());
                 worldRange = d.sightRange > 0.f
                     ? d.sightRange * kVisualTilePixels
                     : static_cast<float>(std::max(d.footprintWidth, d.footprintHeight) + 3) * tileSize;
@@ -753,7 +753,7 @@ namespace rts::core::world {
                 continue;
             }
             if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
-                const auto& data = data::DataRegistry::global().building(building->buildingType());
+                const auto& data = data::DataRegistry::global().buildingOrDefault(building->typeId());
                 mark(building->getPosition(), data.footprintWidth, data.footprintHeight);
             } else if (const auto resource = std::dynamic_pointer_cast<model::ResourceNode>(element)) {
                 const auto& data = data::DataRegistry::global().resource(resource->type());

@@ -10,12 +10,11 @@
 #include "core/model/PlayerSlot.hpp"
 
 namespace {
-    // 건물의 문자열 id 로 스프라이트 키를 만든다. enum 비교가 있던 자리다.
+    // 건물의 문자열 id 로 스프라이트 키를 만든다.
     std::string buildingSpriteKey(const std::string_view buildingId, int teamId) {
         // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
         const std::string team = rts::core::model::usesBlueSprites(teamId) ? "blue" : "red";
-        const std::string id { buildingId.empty() ? std::string_view { "barracks" } : buildingId };
-        return "building." + id + "." + team;
+        return "building." + std::string { buildingId } + "." + team;
     }
 }
 
@@ -60,6 +59,20 @@ namespace rts::core::viewmodel {
                     .frameCount   = clip->frameCount,
                     .framesPerSecond = clip->fps,
                     .trimTransparent = clip->trim
+                });
+        } else {
+            // A building of the data without art yet: the ground it takes up, in the team's colour.
+            // Unseen, it would only be a place where nobody can walk.
+            const auto half = m_building->bodyHalfExtents();
+            const model::Vector2D corner { half.x.toFloat(), half.y.toFloat() };
+            out.emplace(render::RenderLayer::World, 5,
+                render::DrawRect{
+                    .rect = model::Rect{
+                        model::Vector2D{pos.x - corner.x, pos.y - corner.y},
+                        model::Vector2D{pos.x + corner.x, pos.y + corner.y}
+                    },
+                    .border_color = 0x1A1A1AFFu,  // 0xRRGGBBAA, unlike the disc of a unit
+                    .color = model::usesBlueSprites(m_building->getTeamId()) ? 0x4A7FD0FFu : 0xD04A4AFFu
                 });
         }
 

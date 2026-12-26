@@ -59,12 +59,14 @@ namespace rts::platform::interforyta {
                 return textures.load("UI Elements/UI Elements/Human Avatars/Avatars_" +
                                      std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
             }
-            if (portrait.buildingTypeId >= 0) {
+            if (portrait.building.valid()) {
+                // The building as it stands on the map, or some house when it has no picture at all.
                 // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
-                const std::string color = core::model::usesBlueSprites(portrait.team) ? "Blue" : "Red";
-                // BuildingType 0 is the town hall; the others share a house.
-                const char* file = portrait.buildingTypeId == 0 ? "Castle.png" : "House1.png";
-                return textures.load("Buildings/" + color + " Buildings/" + file);
+                const bool blue = core::model::usesBlueSprites(portrait.team);
+                const auto* clip = core::data::DataRegistry::global().sprite(
+                    "building." + std::string(portrait.building.str()) + (blue ? ".blue" : ".red"));
+                return textures.load(clip ? clip->texture
+                    : std::string("Buildings/") + (blue ? "Blue" : "Red") + " Buildings/House1.png");
             }
             return nullptr;
         }
@@ -391,7 +393,7 @@ namespace rts::platform::interforyta {
                 drawCell(box, option.iconKey, option.locked, state.hovered && !option.locked, 0.0f);
                 if (state.clicked) {
                     activate({option.label, option.iconKey, "", CommandButton::Kind::SelectTrain, {},
-                              -1, option.locked, option.unit});
+                              option.unit, option.locked});
                 }
             }
         }
@@ -435,7 +437,7 @@ namespace rts::platform::interforyta {
                 if (selection.producesUnits) {
                     for (const auto& option : selection.trainOptions) {
                         commands.push_back({option.label, option.iconKey, "", Kind::SelectTrain, {},
-                                            -1, option.locked, option.unit});
+                                            option.unit, option.locked});
                     }
                 }
                 commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
@@ -444,7 +446,7 @@ namespace rts::platform::interforyta {
                 if (selection.buildMenuOpen) {
                     for (const auto& option : selection.buildOptions) {
                         commands.push_back({option.label, option.iconKey, "", Kind::SelectBuild, {},
-                                            option.buildingTypeId, option.locked});
+                                            option.building, option.locked});
                     }
                     commands.push_back({"Cancel", "command.cancel", "Esc", Kind::CloseBuildMenu});
                 } else {
@@ -516,10 +518,10 @@ namespace rts::platform::interforyta {
                     command.kind == CommandButton::Kind::OpenBuildMenu));
                 break;
             case CommandButton::Kind::SelectBuild:
-                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.buildingTypeId));
+                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.target));
                 break;
             case CommandButton::Kind::SelectTrain:
-                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.unit));
+                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.target));
                 break;
         }
     }

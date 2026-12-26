@@ -309,7 +309,7 @@ divergence 를 냅니다 — 구현을 건드리면 그 단언이 먼저 깨집�
 ### 완료 기준
 
 ```text
-[x] 새 유닛을 units.json에 추가하는 것만으로 게임에 등장한다 (재컴파일 없음)   -> 2026-12-26. 건물은 아직이다
+[x] 새 유닛을 units.json에 추가하는 것만으로 게임에 등장한다 (재컴파일 없음)   -> 2026-12-26. 건물도 같다
 [ ] grep으로 UnitType:: / BuildingType:: 가 0건
 [ ] Warrior 인스턴스가 채집 상태를 들고 다니지 않는다
 [ ] 전 구간에서 90틱 worldHash가 골든값과 동일하다
@@ -535,7 +535,7 @@ Phase 1.3에서 구현 파일을 기계적으로 쪼개 두었고 1.5에서 컴�
 21. [Phase 1.6d-2] produces 를 TypeId 벡터로                            -> 2026-12-26 완료
 22. [Phase 1.6d-3] 유닛의 맵 배치·생산 명령·세이브·리플레이를 id 기반으로  -> 2026-12-26 완료
                    ★ 새 유닛이 실제로 화면에 선다
-23. [Phase 1.6d-4] 건물도 같게: 맵 배치·건설 명령·requirements             <- 다음 (docs/15 의 C단계 전에)
+23. [Phase 1.6d-4] 건물도 같게: 맵 배치·건설 명령·requirements·메뉴·AI   -> 2026-12-26 완료 (자원은 아직 enum)
 16. [Phase 1.6d] seedDefaults 하드코딩을 JSON 으로 · enum 제거
 17. [Phase 1.5d] Combat / Movement / Order 묶기 (그룹형, 값)            Phase 3 직전으로 미룸
 

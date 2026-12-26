@@ -45,6 +45,8 @@ namespace rts::core::model {
         ecs::EntityId targetEntityId { ecs::InvalidEntityId };
         Vector2D targetPosition {};
         int abilityId { -1 };
+        // Nothing sets this: a build order names its site by targetEntityId. It is part of
+        // worldHash and of saved games, so it goes only when those change anyway.
         int buildingTypeId { -1 };
     };
 
