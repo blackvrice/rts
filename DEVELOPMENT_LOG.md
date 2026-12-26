@@ -3622,6 +3622,8 @@ worldHash 구성은 그대로입니다.
   번갈아 캘 수 있습니다. 세이브에는 단계의 번호가 그대로 들어가서 형식은 바뀌지 않았습니다(v10).
 - **기다리는 일꾼이 비켜 줍니다**: 자원 둘레에 서서 서로 밀면 짐을 든 일꾼이 빠져나오지 못했습니다(금 하나에 여덟 명, 2분 수입 20). 일하는 일꾼은 기다리는
   일꾼에게 밀리지 않고, 기다리는 일꾼만 밀립니다(`CollisionSystem::localAvoidancePush`). 기다리는 일꾼끼리는 서로 밀어서 한곳에 겹치지 않습니다.
+- **거리는 고정소수점으로 비교합니다**: 640px 제한과, 돌아온 일꾼이 지금 자원과 다른 자원의 거리를 견주는 곳입니다. 처음에는 `float` 로 썼다가 PR 55 의 Codex 리뷰
+  지적(`docs/03-DETERMINISM.md` 4.6절)을 받고 바꿨습니다. 가장 가까운 자원을 고르는 거리(`reachableResources`)는 전부터 있던 `float` 코드라 그대로 두었습니다.
 - **집결지의 거리 제한**: 전에는 집결지의 자원이 바닥나면 새 일꾼이 거리와 상관없이 다음 자원으로 갔습니다. 이제 640px 안에 없으면 집결지에 섭니다.
 
 ### 측정
@@ -3633,10 +3635,11 @@ worldHash 구성은 그대로입니다.
 
 ### 검증
 
-- `rts_sim_scenarios`: `testCrewSpreadsOverNearbyResources`, `testCrewWaitsForItsTurn`, `testWaitingWorkersMakeWay`, `testSlotTakenWhileAway`,
+- `rts_sim_scenarios`: `testCrewSpreadsOverNearbyResources`, `testNearbyEndsAtTheSameDistanceEverywhere`(정확히 640px 와, `float` 로는 640px 로 보이는
+  조금 더 먼 거리), `testCrewWaitsForItsTurn`, `testWaitingWorkersMakeWay`, `testSlotTakenWhileAway`,
   `testEveryWayToGatherSharesPlaces`(예약과 집결지), `testSaveKeepsTurns`, `testWorkersWalkAroundObstacles`(강 건너에서 기다리는 네 번째 일꾼).
 - 스물한 군데를 하나씩 망가뜨린 사본에서 열아홉 군데를 테스트가 잡았습니다. 남은 둘은 바닥난 자원을 거르는 조건인데, 바닥난 자원은 번호가 무효가 되고
-  `Unit::gather` 도 거르므로 없어도 결과가 같습니다.
+  `Unit::gather` 도 거르므로 없어도 결과가 같습니다. 거리 비교를 바꾼 뒤 그 두 곳을 여섯 가지로 망가뜨린 것(`float` 로 되돌리기 포함)은 모두 잡았습니다.
 - 골든 해시의 값은 그대로이고 `simVersion` 만 올렸습니다. CTest 7/7 (Debug, Release), `rts_sim_check` 5400틱 18가지 통과.
 - `RTS.exe`(Debug): portfolio 의 시작 일꾼 넷이 금 둘에 셋과 하나로 나뉘는 것, 금이 하나뿐인 맵에서 일곱 명이 번갈아 캐는 것을 화면으로 확인.
 

@@ -1092,6 +1092,19 @@ namespace {
                std::to_string(shift.mostIdle) + ", income " + std::to_string(shift.income) + ")");
     }
 
+    // The limit is exact: decided in fixed point, so that every build agrees on it. Rounded to a
+    // float, the second distance is 640 as well.
+    void testNearbyEndsAtTheSameDistanceEverywhere() {
+        const auto crewAt = [](const rts::core::model::Vector2D& position) {
+            GoldCrew game(4);
+            const auto other = game.addGold(position);
+            game.sim.send(command::AttackCommand(game.gold->getPosition()));
+            return game.countAt(*other);
+        };
+        expect(crewAt({ 320.0f + 384.0f, 640.0f + 512.0f }) == 1, "a gold 640 px away is close enough");
+        expect(crewAt({ 320.0f + 640.0f, 640.15f }) == 0, "one a hair farther is not");
+    }
+
     // With nothing else around, the rest go there too and take turns. They do not walk to the next
     // base over, which is the enemy's.
     void testCrewWaitsForItsTurn() {
@@ -3665,6 +3678,7 @@ int main() {
     testRallyWithoutRoomToGather();
     testRallyGatherIsKept();
     testCrewSpreadsOverNearbyResources();
+    testNearbyEndsAtTheSameDistanceEverywhere();
     testCrewWaitsForItsTurn();
     testWaitingWorkersMakeWay();
     testSlotTakenWhileAway();

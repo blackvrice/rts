@@ -11,15 +11,20 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
     namespace {
         // How far from its resource a worker without a slot goes for another one, in world units.
         // Takes in the resources around one base. The next base over can be the enemy's.
-        constexpr float kNearbyResource = 640.0f;
+        constexpr auto kNearbyResource = sim::Fixed::fromInt(640);
+
+        sim::Fixed distance(const model::Vector2D& a, const model::Vector2D& b) {
+            return (walk::toFixed(a) - walk::toFixed(b)).length();
+        }
 
         bool isNearby(const std::shared_ptr<model::ResourceNode>& resource, const model::Vector2D& point) {
-            return resource && resource->getPosition().distanceTo(point) <= kNearbyResource;
+            return resource && distance(resource->getPosition(), point) <= kNearbyResource;
         }
     }
 
@@ -120,7 +125,7 @@ namespace rts::core::manager {
                 const auto at = worker->getPosition();
                 const bool takesTurns = last && !last->isDepleted() &&
                     !isNearby(closest, last->getPosition()) &&
-                    !(closest && closest->getPosition().distanceTo(at) < last->getPosition().distanceTo(at));
+                    !(closest && distance(closest->getPosition(), at) < distance(last->getPosition(), at));
                 const auto& next = takesTurns ? last : closest;
                 if (!next || !gatherAt(world, *worker, *next)) {
                     worker->stop();
