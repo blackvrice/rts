@@ -154,7 +154,7 @@ namespace rts::core::map {
                         }
                     } else if (cls == "unit") {
                         if (const auto* d = registry.unitById(kind)) {
-                            m.units.push_back({ d->unitType, teamFromString(team), pos });
+                            m.units.push_back({ d->typeId, teamFromString(team), pos });
                         } else {
                             std::cerr << "[MapLoader] TMX unknown unit kind '" << kind << "'\n";
                         }
@@ -190,9 +190,9 @@ namespace rts::core::map {
         };
 
         // One of each unit per team in a spaced row (110px columns).
-        const ::rts::UnitType row[] = {
-            ::rts::UnitType::Worker, ::rts::UnitType::Warrior,
-            ::rts::UnitType::Archer, ::rts::UnitType::Marine
+        const type::TypeId row[] = {
+            type::TypeId::intern("worker"), type::TypeId::intern("warrior"),
+            type::TypeId::intern("archer"), type::TypeId::intern("marine")
         };
         float x = 240.f;
         for (const auto type : row) { m.units.push_back({ type, model::TeamId::Player, { x, 460.f } }); x += 110.f; }
@@ -263,7 +263,7 @@ namespace rts::core::map {
                 std::cerr << "[MapLoader] unknown unit '" << e.value("type", std::string{}) << "'\n";
                 continue;
             }
-            m.units.push_back({ data->unitType, teamFromJson(e), readPos(e) });
+            m.units.push_back({ data->typeId, teamFromJson(e), readPos(e) });
         }
 
         for (const auto& e : doc.value("resources", json::array())) {

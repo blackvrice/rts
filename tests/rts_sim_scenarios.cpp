@@ -160,7 +160,7 @@ namespace {
             hallId = halls.front()->entityId();
         }
         sim.select(hallId);
-        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
 
         {
             const auto lock = sim.world().acquireReadLock();
@@ -269,7 +269,7 @@ namespace {
             gold = sim.economy(TeamId::Player).gold;
         }
         sim.select(barracksId);
-        sim.send(command::TrainUnitCommand(-1, -1));
+        sim.send(command::TrainUnitCommand(-1));
         const auto lock = sim.world().acquireReadLock();
         expect(sim.buildings(TeamId::Player, BuildingType::Barracks).front()->trainQueueSize() == 0 &&
                sim.economy(TeamId::Player).gold == gold,
@@ -292,7 +292,7 @@ namespace {
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
         sim.select(hallId);
-        sim.send(command::TrainUnitCommand(-1, -1));
+        sim.send(command::TrainUnitCommand(-1));
         sim.select(workerId);
         sim.send(command::BuildCommand(static_cast<int>(BuildingType::TownHall), { 640.0f, 640.0f }));
         const auto lock = sim.world().acquireReadLock();
@@ -392,7 +392,7 @@ namespace {
         scene.expectRefusal("both", scene.worker, build, RefusalReason::NotEnoughResources,
                             "금이 150, 목재가 80 부족합니다");
         scene.setResources(49, 0);
-        scene.expectRefusal("training", scene.hall, command::TrainUnitCommand(-1, -1),
+        scene.expectRefusal("training", scene.hall, command::TrainUnitCommand(-1),
                             RefusalReason::NotEnoughResources, "금이 1 부족합니다");
         scene.setResources(150, 80);
         scene.expectRefusal("just enough", scene.worker, build, RefusalReason::None);
@@ -400,12 +400,12 @@ namespace {
 
     void testRefusalsForTraining() {
         RefusalScene scene;
-        const command::TrainUnitCommand train(-1, -1);
+        const command::TrainUnitCommand train(-1);
         scene.setResources(5000, 5000, 20);
         scene.expectRefusal("supply", scene.hall, train, RefusalReason::SupplyFull,
                             "인구가 가득 찼습니다. 본진이 더 필요합니다");
         scene.expectRefusal("a unit of the barracks in the town hall", scene.hall,
-                            command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)),
+                            command::TrainUnitCommand(-1, rts::test::unitId("warrior")),
                             RefusalReason::NotTrainedHere, "이 건물에서는 훈련할 수 없습니다");
         scene.setResources(5000, 5000);
         for (int i = 0; i < rts::core::model::Building::kMaxTrainQueue; ++i) {
@@ -797,7 +797,7 @@ namespace {
         sim.send(command::MoveCommand(rally));  // on a building this sets the rally point
         constexpr std::size_t kCount = 5;
         for (std::size_t i = 0; i < kCount; ++i) {
-            sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+            sim.send(command::TrainUnitCommand(-1, rts::test::unitId("warrior")));
         }
 
         const float buildSeconds =
@@ -823,7 +823,7 @@ namespace {
         const auto barracks = firstBuilding(sim, TeamId::Player, BuildingType::Barracks);
         sim.select(barracks->entityId());
         sim.send(command::AttackCommand(rally));
-        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        sim.send(command::TrainUnitCommand(-1, rts::test::unitId("warrior")));
         const float buildSeconds =
             rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds;
         sim.tick(SimHarness::secondsToTicks(buildSeconds + 10.0f));
@@ -896,7 +896,7 @@ namespace {
                 const auto lock = sim.world().acquireReadLock();
                 before = workers().size();
             }
-            sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
             const bool appeared = sim.tickUntil([&] { return workers().size() > before; }, 1200);
             expect(appeared, "the town hall trains a worker");
             const auto lock = sim.world().acquireReadLock();
@@ -971,7 +971,7 @@ namespace {
         army.send(command::AttackCommand(click));
         expect(barracks->rally() && barracks->rally()->point.distanceTo(click) < 1.0f && !barracks->rally()->gather,
                "a barracks rallies to the clicked spot beside a resource");
-        army.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        army.send(command::TrainUnitCommand(-1, rts::test::unitId("warrior")));
         army.tick(SimHarness::secondsToTicks(
             rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds + 10.0f));
         expectSettledAround(army, click, 1, "soldiers rallied to a resource");
@@ -1310,7 +1310,7 @@ namespace {
         rts::core::model::Building hall(BuildingType::TownHall, { 320.0f, 320.0f }, TeamId::Player);
         production.registerBuildingSpawn(hall);
         const auto finishOne = [&hall] {
-            hall.trainUnit(rts::UnitType::Worker);
+            hall.trainUnit(rts::test::unitId("worker"));
             for (int i = 0; i < 3000 && hall.trainQueueSize() > 0; ++i) hall.tick(rts::core::sim::kFixedDeltaSeconds);
         };
         finishOne();
@@ -1326,7 +1326,7 @@ namespace {
         game.sim.send(command::ToggleRecordCommand());  // restarts the match and records
         game.findHall();
         game.sim.send(command::AttackCommand(gold));
-        game.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        game.sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
         const int ticks = SimHarness::secondsToTicks(25.0f);
         game.sim.tick(ticks);
         const auto recorded = game.sim.worldHash();
@@ -1407,7 +1407,7 @@ namespace {
         }
         sim.select(hallId);
         sim.send(command::MoveCommand(rally));
-        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
         const float buildSeconds =
             rts::core::data::unitStaticDataFor(rts::UnitType::Worker).buildTimeSeconds;
         sim.tick(SimHarness::secondsToTicks(buildSeconds + 12.0f));
@@ -3309,7 +3309,7 @@ namespace {
         };
         const auto isArmy = [](const auto& units, const std::size_t count) {
             return units.size() == count && std::ranges::all_of(units, [](const auto& unit) {
-                return unit->getTeamId() == TeamId::Player && unit->unitType() != rts::UnitType::Worker;
+                return unit->getTeamId() == TeamId::Player && unit->typeId() != rts::test::unitId("worker");
             });
         };
         sim.send(command::SelectArmyCommand());
@@ -3672,7 +3672,7 @@ namespace {
                 }
                 ownHall = sim.buildings(1, BuildingType::TownHall).front();
                 hall = sim.buildings(2, BuildingType::TownHall).front();
-                hall->trainUnit(rts::UnitType::Worker);
+                hall->trainUnit(rts::test::unitId("worker"));
                 worker = sim.units(2, rts::UnitType::Worker).front();
                 worker->moveTo({ 1500.0f, 1500.0f });
             }
@@ -3713,7 +3713,7 @@ namespace {
         const rts::core::model::Vector2D spot { 1200.0f, 800.0f };
         const rts::core::model::Vector2D playersHall { 200.0f, 200.0f };
         const int barracks = static_cast<int>(BuildingType::Barracks);
-        const int workerType = static_cast<int>(rts::UnitType::Worker);
+        const auto workerType = rts::test::unitId("worker");
 
         for (const int alliance : { 1, 2 }) {
             const auto hashAfter = [&](const std::function<void(NeighborBase&)>& input) {
@@ -3776,7 +3776,7 @@ namespace {
         {
             NeighborBase base(2);
             base.selectBoth(*base.hall, *base.ownHall);
-            base.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            base.sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
             const auto lock = base.sim.world().acquireReadLock();
             expect(base.ownHall->trainQueueSize() == 1 && base.hall->trainQueueSize() == 1,
                    "the player's Town Hall trains");

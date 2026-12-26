@@ -384,7 +384,7 @@
 | 단계 | 내용 | 끝났다는 증거 |
 |---|---|---|
 | **A. 그림 시험** ✅ | 오크 전사의 동작 3개 ([16장](16-ART-TEST-ORC-WARRIOR.md)) | 게임에서 전사 대신 움직인다 |
-| **B. 새 유닛이 나오는 길** | 맵 배치, 생산, 저장을 문자열 id로 바꾼다(10장). 게임 규칙은 그대로 | 골든 해시가 같다. `units.json`에만 넣은 유닛이 게임에 나온다 |
+| **B. 새 유닛이 나오는 길** ✅ | 맵 배치, 생산, 저장을 문자열 id로 바꾼다(10장). 게임 규칙은 그대로 | 골든 해시가 같다. `units.json`에만 넣은 유닛이 게임에 나온다 |
 | **C. 휴먼 대 오크** | 두 종족의 유닛, 건물, 인구를 넣는다. 그림이 없는 유닛은 지금 그림을 빌려 쓴다 | 두 종족으로 한 판이 끝까지 된다. 4장의 표를 테스트로 고정 |
 | **D. 네 종족** | 리자드맨, 엘프 순서 | 모든 종족 조합에서 AI 승률 40~60% |
 
@@ -395,12 +395,13 @@
 
 ## 10. 코드에 미치는 영향
 
-지금은 `units.json`에 새 id를 넣으면 등록까지만 됩니다. 맵에 놓거나 생산하는 경로가 아직 enum을 거쳐서, 새 유닛은 전사로 취급됩니다.
-B단계에서 이 경로를 문자열 id로 바꿉니다([ADR-0004](adr/0004-typeid-over-enum.md)).
+`units.json`에 새 id를 넣고 맵이나 건물의 `produces`에 적으면 그 유닛이 게임에 나옵니다(B단계, 2026-12-26. 넣는 방법은 [06](06-DATA-SCHEMA.md) 3장).
+**건물은 아직 enum을 거칩니다.** 새 건물 id는 등록까지만 되고 병영으로 취급되므로, 종족별 건물을 넣기 전에 같은 방법으로 바꿔야 합니다([ADR-0004](adr/0004-typeid-over-enum.md)).
 
 | 변경 | 위치 | 세이브 · 해시 |
 |---|---|---|
-| 맵 배치, 생산, 건설 명령을 `TypeId`로 | `MapLoader.cpp`, `TrainUnitCommand`, `ProductionSystem`, 건설 명령 | 리플레이 형식 |
+| ✅ 유닛의 맵 배치, 생산, 세이브, 리플레이를 `TypeId`로 | `MapLoader.cpp`, `TrainUnitCommand`, `ProductionSystem`, `MatchSnapshot`, `ReplayLog` | 형식과 해시 그대로 |
+| 건물의 맵 배치, 건설 명령, 선행 건물을 `TypeId`로 | `Building`, `BuildCommand`, `ConstructionSystem`, `Requirement`, `TechState` | 형식과 해시 그대로 |
 | 건설 메뉴의 고정 목록 제거 | `GameUIManager.cpp`의 `buildable[]` | 없음 |
 | AI의 고정 병영 제거 | `AiController::tryStartBarracks` | 없음 |
 | 종족 데이터 | 새 파일 `data/races.json`: 일꾼, 본진, 건설 목록 | 없음 |

@@ -6,7 +6,7 @@
 
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
-#include "core/model/UnitType.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/path/GridTypes.hpp"
 
@@ -36,7 +36,7 @@ namespace rts::core::map {
             model::Vector2D position;
         };
         struct UnitSpawn {
-            ::rts::UnitType type;
+            ::rts::core::type::TypeId type;
             int teamId;  // owner player id (0 = neutral)
             model::Vector2D position;
         };

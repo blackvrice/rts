@@ -420,6 +420,12 @@ if(BUILD_TESTING)
         target_link_libraries(rts_sim_scenarios PRIVATE rts_sim)
         add_test(NAME rts_sim_scenarios COMMAND rts_sim_scenarios)
 
+        # Units that only the data knows, from the map to the screen.
+        add_executable(rts_data_units tests/rts_data_units.cpp)
+        target_include_directories(rts_data_units PRIVATE tests)
+        target_link_libraries(rts_data_units PRIVATE rts_sim)
+        add_test(NAME rts_data_units COMMAND rts_data_units)
+
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)
         target_link_libraries(rts_sim_check PRIVATE rts_sim)
@@ -474,7 +480,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

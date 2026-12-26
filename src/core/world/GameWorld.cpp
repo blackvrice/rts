@@ -405,8 +405,8 @@ namespace rts::core::world {
         // 타입 식별자는 enum 인덱스가 아니라 **문자열 id 의 안정 해시**를 먹인다.
         // enum 순서를 바꾸면 해시가 바뀌던 것을 없앤다. docs/03-DETERMINISM.md H2
         //
-        // 엔티티는 자기 TypeId 를 직접 말한다. 큐에 담긴 enum 값처럼 엔티티가
-        // 아닌 것만 레지스트리를 거친다.
+        // 엔티티와 생산 대기열은 TypeId 를 직접 말한다. 집결지의 자원처럼 아직 enum 인
+        // 값만 레지스트리를 거친다.
         const auto& typeRegistry = ::rts::core::data::DataRegistry::global();
         const auto mixTypeId = [&mix](const ::rts::core::type::TypeId id) {
             mix(id.stableHash());
@@ -521,8 +521,8 @@ namespace rts::core::world {
                 mixTypeId(building->typeId());
                 mixBool(state.completed);
                 mix(static_cast<std::uint64_t>(state.trainQueue.size()));
-                for (const auto type : state.trainQueue) {
-                    mixTypeOf(type);
+                for (const auto unitId : state.trainQueue) {
+                    mixTypeId(unitId);
                 }
                 mixF(state.trainTimer);
                 mixVec(state.rally ? state.rally->point : model::Vector2D {});

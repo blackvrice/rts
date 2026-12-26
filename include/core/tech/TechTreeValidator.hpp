@@ -4,7 +4,7 @@
 
 #include "core/data/TechTree.hpp"
 #include "core/model/Building.hpp"
-#include "core/model/UnitType.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::tech {
     // Why an action is unavailable (None == available).
@@ -48,7 +48,7 @@ namespace rts::core::tech {
                                    ::rts::core::model::BuildingType type);
         // Can the team train this unit? The producing building is enforced by the
         // caller's selection; this checks the unit's own tech requirement.
-        static TechResult canProduce(const TechState& state, ::rts::UnitType type);
+        static TechResult canProduce(const TechState& state, ::rts::core::type::TypeId unit);
         // Can the team research this upgrade? No upgrade content exists yet, so this
         // reports UnknownUpgrade until upgrades are defined.
         static TechResult canResearch(const TechState& state,

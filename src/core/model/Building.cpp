@@ -8,7 +8,7 @@ namespace rts::core::model {
     float Building::currentTrainTime() const {
         if (m_trainQueue.empty()) return 0.f;
         return ::rts::core::data::DataRegistry::global()
-            .unit(m_trainQueue.front()).buildTimeSeconds;
+            .unitOrDefault(m_trainQueue.front()).buildTimeSeconds;
     }
 
     Building::Building(BuildingType type, Vector2D pos, int teamId)
@@ -44,15 +44,15 @@ namespace rts::core::model {
         const auto& registry = ::rts::core::data::DataRegistry::global();
         const auto& produces = registry.building(m_type).produces;
         return std::any_of(produces.begin(), produces.end(),
-                           [&registry](const UnitType ut) {
-                               return registry.unit(ut).countsAsArmy;
+                           [&registry](const type::TypeId unit) {
+                               return registry.unitOrDefault(unit).countsAsArmy;
                            });
     }
 
     bool Building::producesGatherers() const noexcept {
         const auto& registry = ::rts::core::data::DataRegistry::global();
-        return std::ranges::any_of(registry.building(m_type).produces, [&registry](const UnitType ut) {
-            return registry.unit(ut).canGather;
+        return std::ranges::any_of(registry.building(m_type).produces, [&registry](const type::TypeId unit) {
+            return registry.unitOrDefault(unit).canGather;
         });
     }
 
@@ -97,15 +97,15 @@ namespace rts::core::model {
         m_hp = std::max(0.f, m_hp - amount);
     }
 
-    bool Building::trainUnit(UnitType type) {
+    bool Building::trainUnit(const type::TypeId unit) {
         if (static_cast<int>(m_trainQueue.size()) >= kMaxTrainQueue) return false;
-        m_trainQueue.push_back(type);
+        m_trainQueue.push_back(unit);
         return true;
     }
 
-    std::optional<UnitType> Building::cancelLastTrain() {
+    std::optional<type::TypeId> Building::cancelLastTrain() {
         if (m_trainQueue.empty()) return std::nullopt;
-        const UnitType cancelled = m_trainQueue.back();
+        const type::TypeId cancelled = m_trainQueue.back();
         m_trainQueue.pop_back();
         // Resetting the timer when the in-progress item was cancelled keeps the next
         // queued unit from inheriting partial progress.
@@ -117,8 +117,8 @@ namespace rts::core::model {
         m_spawnFn = std::move(fn);
     }
 
-    UnitType Building::trainQueueAt(int i) const noexcept {
-        if (i < 0 || i >= static_cast<int>(m_trainQueue.size())) return UnitType::Warrior;
+    type::TypeId Building::trainQueueAt(int i) const noexcept {
+        if (i < 0 || i >= static_cast<int>(m_trainQueue.size())) return {};
         return m_trainQueue[static_cast<std::size_t>(i)];
     }
 
@@ -130,7 +130,7 @@ namespace rts::core::model {
 
     Building::RuntimeState Building::runtimeState() const {
         return RuntimeState {
-            .trainQueue = std::vector<UnitType>(m_trainQueue.begin(), m_trainQueue.end()),
+            .trainQueue = std::vector<type::TypeId>(m_trainQueue.begin(), m_trainQueue.end()),
             .trainTimer = m_trainTimer,
             .rally = m_rally,
             .completed = m_completed,
@@ -140,7 +140,7 @@ namespace rts::core::model {
     }
 
     void Building::restoreRuntimeState(const RuntimeState& state) {
-        m_trainQueue = std::deque<UnitType>(state.trainQueue.begin(), state.trainQueue.end());
+        m_trainQueue = std::deque<type::TypeId>(state.trainQueue.begin(), state.trainQueue.end());
         m_trainTimer = std::max(0.0f, state.trainTimer);
         m_rally = state.rally;
         m_completed = state.completed;
@@ -166,7 +166,7 @@ namespace rts::core::model {
         m_trainTimer += dt;
         if (m_trainTimer >= currentTrainTime()) {
             m_trainTimer = 0.f;
-            const UnitType spawned = m_trainQueue.front();
+            const type::TypeId spawned = m_trainQueue.front();
             m_trainQueue.pop_front();
             if (m_spawnFn) {
                 // Anchor just below the building; the spawn callback resolves a free

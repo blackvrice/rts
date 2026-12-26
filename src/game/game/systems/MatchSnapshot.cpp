@@ -214,7 +214,9 @@ namespace {
     rts::core::model::Building::RuntimeState buildingRuntimeFromJson(const nlohmann::json& j) {
         rts::core::model::Building::RuntimeState state {};
         for (const auto& type : j.value("queue", nlohmann::json::array())) {
-            state.trainQueue.push_back(rts::core::data::unitTypeFromJson(type));
+            if (const auto unit = rts::core::data::unitIdFromJson(type); unit.valid()) {
+                state.trainQueue.push_back(unit);
+            }
         }
         state.trainTimer = j.value("trainTimer", 0.0f);
         if (j.value("hasRallyPoint", false)) {
@@ -286,7 +288,7 @@ namespace rts::core::manager::snapshot {
             };
             if (auto u = std::dynamic_pointer_cast<model::Unit>(el)) {
                 entity["kind"] = "unit";
-                entity["type"] = data::typeIdJson(u->unitType());
+                entity["type"] = data::typeIdJson(u->typeId());
                 entity["hp"] = u->getHp();
                 entity["runtime"] = unitRuntimeJson(u->runtimeState());
             } else if (auto b = std::dynamic_pointer_cast<model::Building>(el)) {
@@ -417,8 +419,9 @@ namespace rts::core::manager::snapshot {
                     created = building;
                     pendingBuildingRuntime.emplace_back(building, e.value("runtime", json::object()));
                 } else if (kind == "unit") {
-                    auto unit = std::make_shared<model::Unit>(
-                        data::unitTypeFromJson(e.value("type", json(0))));
+                    const auto unitId = data::unitIdFromJson(e.value("type", json(0)));
+                    if (!unitId.valid()) continue;
+                    auto unit = std::make_shared<model::Unit>(unitId);
                     unit->setPosition(pos);
                     unit->setTeamId(team);
                     unit->setHp(e.value("hp", unit->getMaxHp()));
@@ -501,13 +504,16 @@ namespace rts::core::manager::snapshot {
             }
             world.addElement(building);
             for (const auto& q : b.value("queue", json::array())) {
-                building->trainUnit(static_cast<::rts::UnitType>(q.get<int>()));
+                if (const auto unit = data::unitIdFromJson(q); unit.valid()) {
+                    building->trainUnit(unit);
+                }
             }
         }
 
         for (const auto& u : doc.value("units", json::array())) {
-            auto unit = std::make_shared<model::Unit>(
-                static_cast<::rts::UnitType>(u.value("type", 0)));
+            const auto unitId = data::unitIdFromJson(u.value("type", json(0)));
+            if (!unitId.valid()) continue;
+            auto unit = std::make_shared<model::Unit>(unitId);
             unit->setPosition({ u.value("x", 0.0f), u.value("y", 0.0f) });
             unit->setTeamId(u.value("team", model::TeamId::Neutral));
             unit->setHp(u.value("hp", unit->getMaxHp()));

@@ -185,13 +185,13 @@ namespace rts::core::manager {
             return;
         }
 
-        const auto type = anchor->unitType();
+        const auto type = anchor->typeId();
         const int team = anchor->getTeamId();
         std::vector<std::shared_ptr<model::IGameElement>> matches;
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit && unit->getAction() != model::ActionType::Dead &&
-                unit->unitType() == type && unit->getTeamId() == team) {
+                unit->typeId() == type && unit->getTeamId() == team) {
                 matches.push_back(unit);
             }
         }

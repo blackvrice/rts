@@ -182,9 +182,8 @@ namespace rts::core::manager {
 
         // 명령 아이콘 키도 문자열 id 에서 나온다. enum switch 두 개가 있던 자리다.
         // 아이콘이 없는 타입은 렌더러가 기본 아이콘으로 떨어뜨린다.
-        std::string trainCommandIconKey(const ::rts::UnitType type) {
-            const auto id = core::data::DataRegistry::global().typeIdFor(type).str();
-            return "command.train." + std::string { id.empty() ? std::string_view { "warrior" } : id };
+        std::string trainCommandIconKey(const core::type::TypeId unit) {
+            return "command.train." + std::string { unit.str() };
         }
 
         std::string buildCommandIconKey(const core::model::BuildingType type) {
@@ -350,7 +349,7 @@ namespace rts::core::manager {
                 if (!canOrder()) return;
                 // Train the unit chosen from the production building's list (current
                 // selection resolves the building; the logic validates cost/tech).
-                m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1, cmd.unitTypeId()));
+                m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1, cmd.unit()));
             }
         );
 
@@ -854,9 +853,9 @@ namespace rts::core::manager {
                 m_logicBus.push(std::make_unique<command::CancelProductionCommand>(-1));
                 break;
             case command::GameplayInputAction::TrainUnit:
-                // buildingId -1 = use current selection, unitTypeId -1 = the building's
+                // buildingId -1 = use current selection, no unit = the building's
                 // default unit. The logic layer resolves both against the selection.
-                m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1, -1));
+                m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1));
                 break;
             case command::GameplayInputAction::Build:
                 armBuildPlacement(m_pendingBuildType);
@@ -1025,8 +1024,8 @@ namespace rts::core::manager {
                 portrait.kind = (unit->canBuild() || unit->canGather())
                     ? core::render::HudSelectionKind::Worker
                     : core::render::HudSelectionKind::CombatUnit;
-                portrait.unitTypeId = static_cast<int>(unit->unitType());
-                portrait.iconPath = core::data::unitStaticDataFor(unit->unitType()).portrait;
+                portrait.unit = unit->typeId();
+                portrait.iconPath = core::data::DataRegistry::global().unitOrDefault(unit->typeId()).portrait;
                 const float maxHp = unit->getMaxHp();
                 portrait.hp01 = maxHp > 0.0f ? unit->getHp() / maxHp : 0.0f;
             } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
@@ -1068,20 +1067,19 @@ namespace rts::core::manager {
                     selection.buildProgress01 = building->buildProgress01();
                     selection.trainProgress01 = building->trainProgress();
                     selection.trainQueueCount = building->trainQueueSize();
+                    const auto& registry = core::data::DataRegistry::global();
                     for (int i = 0; i < building->trainQueueSize(); ++i) {
-                        const auto queuedType = building->trainQueueAt(i);
-                        const auto& queuedData = core::data::unitStaticDataFor(queuedType);
+                        const auto queued = building->trainQueueAt(i);
                         selection.trainQueue.push_back(
-                            { static_cast<int>(queuedType), queuedData.displayName,
-                              trainCommandIconKey(queuedType),
+                            { registry.unitOrDefault(queued).displayName, trainCommandIconKey(queued),
                               i == 0 ? building->trainProgress() : 0.0f });
                     }
                     // Production list: one entry per unit, locked while an order for it is refused.
-                    for (const auto ut : bdata.produces) {
+                    for (const auto offered : bdata.produces) {
                         selection.trainOptions.push_back(
-                            { static_cast<int>(ut), core::data::unitStaticDataFor(ut).displayName,
-                              queries::trainRefusal(m_world, *building, ut).refused(),
-                              trainCommandIconKey(ut) });
+                            { offered, registry.unitOrDefault(offered).displayName,
+                              queries::trainRefusal(m_world, *building, offered).refused(),
+                              trainCommandIconKey(offered) });
                     }
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
                     selection.hp = resource->remaining();

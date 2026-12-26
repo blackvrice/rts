@@ -133,7 +133,7 @@ namespace rts::core::manager::queries {
     // Why the building's owner cannot train the unit there now, if anything stops them.
     // The HUD locks its buttons by the same answer the order gets.
     world::OrderRefusal trainRefusal(const world::GameWorld& world, const model::Building& building,
-                                     ::rts::UnitType unitType);
+                                     type::TypeId unit);
     // The same for putting up a building, before a site is chosen.
     world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, model::BuildingType type);
 

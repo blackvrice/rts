@@ -161,13 +161,13 @@ namespace rts::core::manager {
                 }
                 // Units still in production reserve their food before they spawn.
                 for (int i = 0; i < building->trainQueueSize(); ++i) {
-                    it->second.used += registry.unit(building->trainQueueAt(i)).foodCost;
+                    it->second.used += registry.unitOrDefault(building->trainQueueAt(i)).foodCost;
                 }
             } else if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 if (unit->getAction() == model::ActionType::Dead) continue;
                 const auto it = tally.find(unit->getTeamId());
                 if (it == tally.end()) continue;
-                it->second.used += registry.unit(unit->unitType()).foodCost;
+                it->second.used += registry.unitOrDefault(unit->typeId()).foodCost;
                 if (unit->countsAsArmy()) ++it->second.army;
             }
         }

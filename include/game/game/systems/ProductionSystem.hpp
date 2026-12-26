@@ -6,8 +6,8 @@
 #include <nlohmann/json.hpp>
 
 #include "core/model/Building.hpp"
-#include "core/model/UnitType.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::world {
     class GameWorld;
@@ -33,9 +33,9 @@ namespace rts::core::manager {
         void flushPendingSpawns(world::GameWorld& world, MovementSystem& movement,
                                 const EconomySystem& economy);
 
-        // Player train order on a building. unitTypeId < 0 trains the building's
+        // Player train order on a building. An invalid unit trains the building's
         // default unit. Checks tech, queue room and cost, then pays.
-        void train(world::GameWorld& world, model::Building& building, int unitTypeId) const;
+        void train(world::GameWorld& world, model::Building& building, type::TypeId ordered) const;
 
         // Removes the last queued unit and refunds its cost to the owner.
         void cancelLast(world::GameWorld& world, model::Building& building) const;
@@ -48,12 +48,12 @@ namespace rts::core::manager {
         nlohmann::json saveState() const;
         void restoreState(const nlohmann::json& state);
 
-        // First entry of the building's data-driven produces list.
-        static ::rts::UnitType defaultUnitFor(model::BuildingType type);
+        // First entry of the building's data-driven produces list; invalid when it is empty.
+        static type::TypeId defaultUnitFor(model::BuildingType type);
 
     private:
         struct PendingSpawn {
-            ::rts::UnitType type;
+            type::TypeId unit;
             model::Vector2D anchor;
             std::optional<model::Building::Rally> rally;
             int team;

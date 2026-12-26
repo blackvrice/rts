@@ -16,15 +16,6 @@ namespace rts::core::data {
     namespace {
         // String id -> internal enum id. The enum is a code concept; JSON refers
         // to it by a stable string. Unknown ids return nullopt (logged by caller).
-        std::optional<::rts::UnitType> unitTypeFromId(const std::string& id) {
-            if (id == "lancer")  return ::rts::UnitType::Marine;
-            if (id == "marine")  return ::rts::UnitType::Marine;
-            if (id == "warrior") return ::rts::UnitType::Warrior;
-            if (id == "archer")  return ::rts::UnitType::Archer;
-            if (id == "worker")  return ::rts::UnitType::Worker;
-            return std::nullopt;
-        }
-
         std::optional<model::BuildingType> buildingTypeFromId(const std::string& id) {
             if (id == "town_hall") return model::BuildingType::TownHall;
             if (id == "barracks")  return model::BuildingType::Barracks;
@@ -333,10 +324,8 @@ namespace rts::core::data {
                 if (const auto it = m_units.find(tid.index()); it != m_units.end()) {
                     d = it->second;
                 } else {
-                    // 스탯 기본값은 워리어에서 가져온다. unitType(enum)은 새 유닛에
-                    // 대응하는 값이 없으므로 워리어로 남는다 — enum 에 의존하는
-                    // 옛 경로(스프라이트 키 등)는 1.6d 에서 사라진다.
-                    d = defaultUnitStaticDataFor(::rts::UnitType::Warrior);
+                    // 안 적은 필드는 UnitStaticData 의 기본값이다(docs/06-DATA-SCHEMA.md 3장).
+                    // 워리어에서 가져오면 방어력과 초상화가 말없이 따라온다.
                     d.displayName = id;
                     std::cout << "[DataRegistry] new unit id '" << id << "' registered\n";
                 }
@@ -425,13 +414,13 @@ namespace rts::core::data {
                 d.providesSupply  = e.value("providesSupply", d.providesSupply);
                 d.isDropOff       = e.value("isDropOff", d.isDropOff);
                 d.isMainBuilding  = e.value("isMainBuilding", d.isMainBuilding);
-                // produces: list of unit string ids -> UnitType (unknown ids skipped).
+                // produces: list of unit string ids. units.json is read first, so a unit that
+                // only the data knows is found too. Unknown ids are skipped.
                 if (e.contains("produces")) {
                     d.produces.clear();
                     for (const auto& uid : e["produces"]) {
-                        const auto ut = unitTypeFromId(uid.get<std::string>());
-                        if (ut) {
-                            d.produces.push_back(*ut);
+                        if (const auto* produced = unitById(uid.get<std::string>())) {
+                            d.produces.push_back(produced->typeId);
                         } else {
                             std::cerr << "[DataRegistry] building '" << id << "' produces unknown unit '"
                                       << uid << "', skipped\n";
@@ -603,6 +592,11 @@ namespace rts::core::data {
         if (!id.valid()) return nullptr;
         const auto it = m_units.find(id.index());
         return it == m_units.end() ? nullptr : &it->second;
+    }
+
+    const UnitStaticData& DataRegistry::unitOrDefault(const type::TypeId id) const {
+        const auto* d = unit(id);
+        return d ? *d : unit(::rts::UnitType::Warrior);
     }
 
     const BuildingStaticData* DataRegistry::building(const type::TypeId id) const {

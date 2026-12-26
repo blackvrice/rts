@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "core/data/BuildingStaticData.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/data/UnitStaticData.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
@@ -221,12 +222,14 @@ namespace rts::core::manager {
             } else {
                 building->setRally({ .point = rallyPoint(world) });
             }
-            const auto unitType = ProductionSystem::defaultUnitFor(building->buildingType());
+            const auto unit = ProductionSystem::defaultUnitFor(building->buildingType());
+            const auto* unitData = core::data::DataRegistry::global().unit(unit);
+            if (!unitData) continue;  // the building trains nothing
 
-            const auto cost = core::data::unitStaticDataFor(unitType).cost();
-            if (resources.canAfford(cost) && building->trainUnit(unitType)) {
+            const auto cost = unitData->cost();
+            if (resources.canAfford(cost) && building->trainUnit(unit)) {
                 resources.pay(cost);
-                if (unitType == ::rts::UnitType::Worker) {
+                if (unitData->canGather) {
                     ++workerCount;
                 }
             }

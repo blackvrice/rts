@@ -13,6 +13,7 @@
 #include "core/font/FontTypes.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/Rect.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::render {
 
@@ -146,7 +147,7 @@ namespace rts::core::render {
     struct HudPortrait {
         HudSelectionKind kind { HudSelectionKind::None };
         float hp01 { 1.0f };  // current/max health, 0..1 (drives the portrait HP tint/bar)
-        int unitTypeId { -1 };      // unit avatar (units only; -1 otherwise)
+        type::TypeId unit {};       // unit avatar (units only; invalid otherwise)
         int buildingTypeId { -1 };  // building art (buildings only; -1 otherwise)
         int team { 0 };             // owning team (selects the building art's colour)
         std::string iconPath {};    // data-driven portrait path (from JSON); preferred when set
@@ -165,7 +166,7 @@ namespace rts::core::render {
 
     // One trainable unit shown in a production building's command card.
     struct HudTrainOption {
-        int unitTypeId { -1 };
+        type::TypeId unit {};
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
@@ -173,7 +174,6 @@ namespace rts::core::render {
 
     // One unit currently queued inside a selected production building.
     struct HudProductionQueueItem {
-        int unitTypeId { -1 };
         std::string label;
         std::string iconKey {};
         float progress01 { 0.0f };  // front item uses train progress; queued items stay 0

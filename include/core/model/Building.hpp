@@ -7,7 +7,6 @@
 #include <vector>
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
-#include "UnitType.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
@@ -28,12 +27,12 @@ namespace rts::core::model {
 
         // Spawn callback supplies the trained unit type, the building anchor (caller
         // resolves a free tile around it), the rally if one was set, and the owning team.
-        using UnitSpawnFn = std::function<void(UnitType, const Vector2D& anchor,
+        using UnitSpawnFn = std::function<void(type::TypeId, const Vector2D& anchor,
                                                const std::optional<Rally>& rally, int team)>;
         static constexpr int kMaxTrainQueue = 5;
 
         struct RuntimeState {
-            std::vector<UnitType> trainQueue;
+            std::vector<type::TypeId> trainQueue;
             float trainTimer { 0.0f };
             std::optional<Rally> rally {};
             bool completed { true };
@@ -96,13 +95,14 @@ namespace rts::core::model {
         bool advanceConstruction(float dt);
         bool isComplete() const noexcept { return m_completed; }
         float buildProgress01() const noexcept;
-        bool trainUnit(UnitType type);
-        // Returns the cancelled unit type so callers can refund its cost, or nullopt
+        bool trainUnit(type::TypeId unit);
+        // Returns the cancelled unit so callers can refund its cost, or nullopt
         // when the queue was empty.
-        std::optional<UnitType> cancelLastTrain();
+        std::optional<type::TypeId> cancelLastTrain();
         void setUnitSpawnFn(UnitSpawnFn fn);
         int trainQueueSize() const { return static_cast<int>(m_trainQueue.size()); }
-        UnitType trainQueueAt(int i) const noexcept;
+        // Invalid when there is no such entry.
+        type::TypeId trainQueueAt(int i) const noexcept;
         float trainProgress() const noexcept;
 
         void setRally(const Rally& rally) { m_rally = rally; }
@@ -120,7 +120,7 @@ namespace rts::core::model {
         float m_hp;
         int m_teamId;
         float m_trainTimer = 0.f;
-        std::deque<UnitType> m_trainQueue;
+        std::deque<type::TypeId> m_trainQueue;
         UnitSpawnFn m_spawnFn;
         std::optional<Rally> m_rally {};
         bool m_completed = true;

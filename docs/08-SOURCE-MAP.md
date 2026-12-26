@@ -44,6 +44,7 @@ CMakeLists.txt       빌드 정의
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
+| `tests/rts_data_units.cpp` | 데이터에만 있는 유닛의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -63,7 +64,7 @@ CMakeLists.txt       빌드 정의
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
 | `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
-| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`, `WorkArea`(일꾼이 일할 수 있는 거리), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
+| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`), `WorkArea`(일꾼이 일할 수 있는 거리), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
@@ -184,6 +185,10 @@ tests/rts_sim_check.cpp
 tests/rts_sim_scenarios.cpp
     게임 규칙 시나리오: 채집 · 생산 · 건설 · 공격 이동으로 승리 · 전투 중 세이브/로드 ·
     리플레이 재생 · 4인 개인전 · 2대2 동맹. 근접 유닛의 건물 공격 버그는 보고만 한다.
+
+tests/rts_data_units.cpp
+    units.json 에만 있는 유닛: 맵 배치 · 생산과 취소 · 세이브/로드 · 리플레이 · 더블클릭 선택 ·
+    AI · 생산 버튼 · 그림 없는 유닛의 표시. 레지스트리는 한 번 읽은 유닛을 잊지 않으므로 실행 파일이 따로다.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

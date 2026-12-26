@@ -60,8 +60,9 @@ namespace rts::platform::interforyta {
             const char* hotkey = "";   // matches starCraftHotkeyAction
             Kind kind = Kind::Action;
             core::command::GameplayInputAction action{};
-            int payloadId = -1;        // buildingTypeId (SelectBuild) or unitTypeId (SelectTrain)
+            int buildingTypeId = -1;   // SelectBuild
             bool locked = false;       // greyed out; a click only asks why
+            core::type::TypeId unit{};  // SelectTrain
         };
 
         static Layout layout(const Vector2D& screen);

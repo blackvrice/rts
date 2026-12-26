@@ -10,6 +10,7 @@
 #include "core/ecs/EntityId.hpp"
 #include "core/model/Rect.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::manager {
     class ILogicManager;
@@ -239,16 +240,17 @@ namespace rts::core::command {
     // =========================================================
     class TrainUnitCommand final : public LogicCommand {
     public:
-        TrainUnitCommand(int buildingId, int unitTypeId)
-            : m_buildingId(buildingId), m_unitTypeId(unitTypeId) {
+        // An invalid unit stands for the building's default unit.
+        explicit TrainUnitCommand(int buildingId, core::type::TypeId unit = {})
+            : m_buildingId(buildingId), m_unit(unit) {
         }
 
         int buildingId() const noexcept { return m_buildingId; }
-        int unitTypeId() const noexcept { return m_unitTypeId; }
+        core::type::TypeId unit() const noexcept { return m_unit; }
 
     private:
         int m_buildingId;
-        int m_unitTypeId;
+        core::type::TypeId m_unit;
     };
 
     class BuildCommand final : public LogicCommand {

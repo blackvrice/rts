@@ -32,9 +32,10 @@ namespace rts::core::tech {
     }
 
     TechResult TechTreeValidator::canProduce(
-        const TechState& state, const ::rts::UnitType type) {
-        const auto& data = ::rts::core::data::DataRegistry::global().unit(type);
-        return checkRequirement(state, data.requirement);
+        const TechState& state, const ::rts::core::type::TypeId unit) {
+        const auto* data = ::rts::core::data::DataRegistry::global().unit(unit);
+        if (!data) return { false, LockReason::CannotProduceHere, {} };
+        return checkRequirement(state, data->requirement);
     }
 
     TechResult TechTreeValidator::canResearch(

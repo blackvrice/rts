@@ -10,7 +10,6 @@
 
 namespace rts::core::data {
     struct UnitStaticData {
-        ::rts::UnitType unitType { ::rts::UnitType::Warrior };
         std::string displayName { "Unit" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
         std::string portrait {};
@@ -44,7 +43,7 @@ namespace rts::core::data {
         bool countsAsArmy { true };         // 병력 수(army) 집계에 포함된다
 
         // 이 데이터의 문자열 id 핸들. DataRegistry 가 시드·로드 시에 채운다.
-        // 모델이 enum 대신 이것을 들게 되는 것이 Phase 1.6c 다.
+        // 유닛의 종류를 말하는 값은 이것뿐이다. 데이터에만 있는 유닛에는 enum 이 없다.
         ::rts::core::type::TypeId typeId {};
         Requirement requirement {};    // tech gate to produce this unit
         int goldCost { 0 };
@@ -58,7 +57,6 @@ namespace rts::core::data {
 
     inline UnitStaticData warriorUnitStaticData() {
         return UnitStaticData {
-            .unitType = ::rts::UnitType::Warrior,
             .displayName = "Warrior",
             .portrait = "UI Elements/UI Elements/Human Avatars/Avatars_02.png",
             .maxHp = 120.0f,
@@ -80,7 +78,6 @@ namespace rts::core::data {
 
     inline UnitStaticData archerUnitStaticData() {
         return UnitStaticData {
-            .unitType = ::rts::UnitType::Archer,
             .displayName = "Archer",
             .portrait = "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
             .maxHp = 80.0f,
@@ -102,7 +99,6 @@ namespace rts::core::data {
 
     inline UnitStaticData workerUnitStaticData() {
         return UnitStaticData {
-            .unitType = ::rts::UnitType::Worker,
             .displayName = "Worker",
             .portrait = "UI Elements/UI Elements/Human Avatars/Avatars_01.png",
             .maxHp = 70.0f,
@@ -128,7 +124,6 @@ namespace rts::core::data {
 
     inline UnitStaticData marineUnitStaticData() {
         auto data = archerUnitStaticData();
-        data.unitType = ::rts::UnitType::Marine;
         data.displayName = "Marine";
         data.portrait = "UI Elements/UI Elements/Human Avatars/Avatars_04.png";
         data.attackDamage = 8.0f;

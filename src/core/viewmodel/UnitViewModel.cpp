@@ -170,15 +170,27 @@ namespace rts::core::viewmodel {
         auto& registry = core::data::DataRegistry::global();
         // 스프라이트셋은 유닛의 문자열 id 에서 나온다. enum switch 가 있던 자리다.
         // id -> 셋 매핑은 data/animations.json 의 unitSpriteSets 가 정한다.
-        const std::string unitId { unit->typeId().str() };
-        const std::string set = registry.unitSpriteSet(unitId.empty() ? "warrior" : unitId);
+        const std::string set = registry.unitSpriteSet(std::string { unit->typeId().str() });
         // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
         const std::string team = model::usesBlueSprites(unit->getTeamId()) ? "blue" : "red";
         const std::string base = "unit." + set + "." + team + ".";
         const core::data::SpriteClip* clip = m_swing
             ? findClipWithFallback(registry, base, m_swingKey, model::ActionType::Attack)
             : findClipWithFallback(registry, base, unit->spriteActionKey(), m_action);
-        if (!clip) return;
+        if (!clip) {
+            // A unit of the data without art yet. Unseen it could not even be found to select it.
+            out.emplace(
+                core::render::RenderLayer::World,
+                10,
+                render::DrawCircle{
+                    .cx = pos.x,
+                    .cy = pos.y - unit->getCollisionRadius(),
+                    .radius = unit->getCollisionRadius(),
+                    .border_color = 0xFF1A1A1Au,
+                    .color = model::usesBlueSprites(unit->getTeamId()) ? 0xFF4A7FD0u : 0xFFD04A4Au
+                });
+            return;
+        }
         const int frame = m_swing && clip->hitFrame >= 0 && m_swing->length > 0.0f
             ? swingFrame(*clip, m_swing->landed, m_swingSeconds / m_swing->length)
             : -1;

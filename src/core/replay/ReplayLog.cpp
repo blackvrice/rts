@@ -1,6 +1,7 @@
 #include "core/replay/ReplayLog.hpp"
 
 #include "core/data/DataRegistry.hpp"
+#include "core/data/TypeIdJson.hpp"
 #include "core/type/TypeId.hpp"
 
 #include <algorithm>
@@ -18,14 +19,12 @@ namespace rts::core::replay {
     namespace {
         // ── 명령 안의 타입 식별자 (Phase 1.6c-2) ──────────────────────────
         //
-        // 명령은 타입을 int 로 나릅니다 (UI 가 enum 을 캐스팅해 넣습니다).
+        // 건설 명령은 건물을 int 로 나릅니다 (UI 가 enum 을 캐스팅해 넣습니다).
         // 그 int 를 리플레이 파일에 그대로 쓰면, enum 선언 순서를 바꿨을 때
-        // 옛 리플레이가 **조용히 다른 유닛을 생산합니다.**
+        // 옛 리플레이가 **조용히 다른 건물을 짓습니다.** 그래서 파일에는 문자열
+        // id 를 씁니다. 생산 명령은 유닛의 TypeId 를 그대로 나릅니다.
         //
-        // 그래서 파일에는 문자열 id 를 씁니다. 명령 클래스의 API 는 그대로
-        // 두었습니다 — 그건 1.6c-3 에서 모델과 함께 바꿉니다.
-        //
-        // 음수는 센티널입니다 ("기본 유닛", "지정 안 됨"). 타입이 아니므로
+        // 음수는 센티널입니다 ("지정 안 됨"). 타입이 아니므로
         // 변환하지 않고 그대로 보냅니다.
         template <typename EnumT>
         json typeIdJson(const int raw) {
@@ -50,12 +49,6 @@ namespace rts::core::replay {
                 return -1;
             }
             return node.is_number_integer() ? node.get<int>() : -1;
-        }
-
-        int unitTypeIdFromJson(const json& node) {
-            return typeIdFromJson(node, [](const type::TypeId t) {
-                return data::DataRegistry::global().unitEnumFor(t);
-            });
         }
 
         int buildingTypeIdFromJson(const json& node) {
@@ -227,7 +220,7 @@ namespace rts::core::replay {
         }
         if (const auto* t = dynamic_cast<const cmd::TrainUnitCommand*>(&c)) {
             return json{ { "t", "train" }, { "bid", t->buildingId() },
-                         { "ut", typeIdJson<::rts::UnitType>(t->unitTypeId()) } };
+                         { "ut", t->unit().valid() ? data::typeIdJson(t->unit()) : json(-1) } };
         }
         if (dynamic_cast<const cmd::CancelProductionCommand*>(&c)) {
             return json{ { "t", "cancel" } };
@@ -291,8 +284,15 @@ namespace rts::core::replay {
                 buildingTypeIdFromJson(j.value("bt", json(-1))), vec("x", "y"));
         }
         if (t == "train") {
-            return std::make_unique<cmd::TrainUnitCommand>(
-                j.value("bid", -1), unitTypeIdFromJson(j.value("ut", json(-1))));
+            const json ordered = j.value("ut", json(-1));
+            type::TypeId unit {};
+            // 음수는 "그 건물의 기본 유닛" 이다. 모르는 유닛까지 그리로 떨어뜨리면 기록에 없는
+            // 유닛을 생산하므로, 그 명령은 버린다.
+            if (!ordered.is_number_integer() || ordered.get<int>() >= 0) {
+                unit = data::unitIdFromJson(ordered);
+                if (!unit.valid()) return nullptr;
+            }
+            return std::make_unique<cmd::TrainUnitCommand>(j.value("bid", -1), unit);
         }
         if (t == "cancel") {
             return std::make_unique<cmd::CancelProductionCommand>(-1);

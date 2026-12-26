@@ -92,11 +92,11 @@ data/
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
 | `id` | string | — | 필수. 소문자 + 언더스코어. 전역 고유. |
-| `displayName` | string | `"Unit"` | HUD 표시명. `@` 접두사로 locale 참조 가능(목표). |
+| `displayName` | string | 유닛의 `id` | HUD 표시명. `@` 접두사로 locale 참조 가능(목표). |
 | `portrait` | string | `""` | 비면 제네릭 폴백 |
 | `maxHp` | number | 100 | |
 | `attackDamage` | number | 10 | |
-| `attackRange` | number | 64 | 대상 몸의 가장자리까지. 건물 벽에는 `collisionRadius` + 16까지만 다가갈 수 있으므로, 건물을 공격하려면 `collisionRadius` + 18 이상이어야 한다 |
+| `attackRange` | number | 80 | 대상 몸의 가장자리까지. 건물 벽에는 `collisionRadius` + 16까지만 다가갈 수 있으므로, 건물을 공격하려면 `collisionRadius` + 18 이상이어야 한다 |
 | `attackCooldown` | number | 0.8 | 초 |
 | `moveSpeed` | number | 120 | |
 | `armor` | number | 0 | 데미지에서 차감 |
@@ -111,6 +111,21 @@ data/
 | `countsAsArmy` | bool | `true` | 병력 수 집계와 AI 전투 판단에 포함된다 |
 | `armorType` | enum str | `light` | |
 | `goldCost` / `woodCost` / `foodCost` | int | 0 | |
+
+이미 있는 유닛의 항목은 부분만 적어도 됩니다. **새 id의 유닛이 안 적은 필드는 위 표의 기본값입니다.**
+
+### 새 유닛 넣기
+
+코드를 고치지 않고 데이터만으로 됩니다.
+
+1. `units.json`에 새 `id`로 항목을 넣는다.
+2. 맵의 `units`(`"type"`, Tiled 맵은 `kind`)나 `buildings.json`의 `produces`에 그 id를 적는다. `produces`의 첫 유닛이 T 키와 AI가 뽑는 유닛이다.
+3. `animations.json`에 그림을 넣는다. 다른 유닛의 그림을 빌리려면 `unitSpriteSets`에 `"새 id": "그림 셋"` 한 줄이면 된다.
+   버튼 그림은 `command.train.<id>`이고, 없으면 기본 아이콘이 나온다.
+
+그림이 없는 유닛은 팀 색의 원판으로 그려지고, `data_validate` 테스트가 실패합니다.
+맵, `produces`, 세이브, 리플레이에 있는 **모르는 유닛 id는 로그를 남기고 건너뜁니다.** 다른 유닛으로 바뀌지 않습니다.
+원거리 유닛의 투사체는 아직 `archer`만 화살이고, 나머지는 노란 점입니다. `splash`는 JSON에서 읽지 않습니다.
 
 ### 목표 스키마 `[목표]`
 
@@ -192,7 +207,7 @@ data/
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
-| `produces` | string[] | `[]` | 유닛 id. 비면 생산 건물이 아님 |
+| `produces` | string[] | `[]` | 유닛 id. 데이터에만 있는 유닛도 된다. 비면 생산 건물이 아님 |
 | `providesSupply` | int | 0 | |
 | `isDropOff` | bool | false | 자원 반납 지점 |
 | `requirements` | string[] | `[]` | 완성된 선행 건물 |

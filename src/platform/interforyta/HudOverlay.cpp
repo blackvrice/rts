@@ -53,9 +53,9 @@ namespace rts::platform::interforyta {
             if (TextureAsset* icon = textures.load(portrait.iconPath)) {
                 return icon;
             }
-            if (portrait.unitTypeId >= 0) {
+            if (portrait.unit.valid()) {
                 // One of the 25 Human Avatars, picked deterministically per unit type.
-                const int index = (portrait.unitTypeId % 25) + 1;
+                const int index = static_cast<int>(portrait.unit.stableHash() % 25) + 1;
                 return textures.load("UI Elements/UI Elements/Human Avatars/Avatars_" +
                                      std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
             }
@@ -391,7 +391,7 @@ namespace rts::platform::interforyta {
                 drawCell(box, option.iconKey, option.locked, state.hovered && !option.locked, 0.0f);
                 if (state.clicked) {
                     activate({option.label, option.iconKey, "", CommandButton::Kind::SelectTrain, {},
-                              option.unitTypeId, option.locked});
+                              -1, option.locked, option.unit});
                 }
             }
         }
@@ -435,7 +435,7 @@ namespace rts::platform::interforyta {
                 if (selection.producesUnits) {
                     for (const auto& option : selection.trainOptions) {
                         commands.push_back({option.label, option.iconKey, "", Kind::SelectTrain, {},
-                                            option.unitTypeId, option.locked});
+                                            -1, option.locked, option.unit});
                     }
                 }
                 commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
@@ -516,10 +516,10 @@ namespace rts::platform::interforyta {
                     command.kind == CommandButton::Kind::OpenBuildMenu));
                 break;
             case CommandButton::Kind::SelectBuild:
-                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.payloadId));
+                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.buildingTypeId));
                 break;
             case CommandButton::Kind::SelectTrain:
-                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.payloadId));
+                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.unit));
                 break;
         }
     }

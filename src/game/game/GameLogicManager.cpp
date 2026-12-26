@@ -193,7 +193,7 @@ namespace rts::core::manager {
         // Production and construction act on the first selected building/worker.
         onOrder<command::TrainUnitCommand>([this](const auto& own, const auto& cmd) {
             if (auto building = queries::firstSelectedBuilding(own)) {
-                m_production.train(m_world, *building, cmd.unitTypeId());
+                m_production.train(m_world, *building, cmd.unit());
             }
         });
         onOrder<command::CancelProductionCommand>([this](const auto& own, const auto&) {

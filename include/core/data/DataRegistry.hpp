@@ -40,6 +40,9 @@ namespace rts::core::data {
         // 만들 수 있으므로 "모르는 타입"이 정상적인 결과이고, 폴백으로 뭉개면
         // 맵의 오타가 워리어로 조용히 둔갑한다.
         const UnitStaticData* unit(type::TypeId id) const;
+        // 이미 게임에 있는 유닛이나 생산 대기열처럼 등록된 id 만 들어오는 자리에서 쓴다.
+        // 그래도 모르는 id 면 워리어의 데이터다. 밖에서 온 id 는 unit() 으로 확인하십시오.
+        const UnitStaticData& unitOrDefault(type::TypeId id) const;
         const BuildingStaticData* building(type::TypeId id) const;
         const ResourceStaticData* resource(type::TypeId id) const;
 

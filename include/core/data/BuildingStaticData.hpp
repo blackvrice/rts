@@ -8,7 +8,6 @@
 #include "core/data/TechTree.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerResourceState.hpp"
-#include "core/model/UnitType.hpp"
 
 namespace rts::core::data {
     struct BuildingStaticData {
@@ -27,7 +26,7 @@ namespace rts::core::data {
         int goldCost { 0 };
         int woodCost { 0 };
         // Unit types this building can train; produces.front() is the default.
-        std::vector<::rts::UnitType> produces {};
+        std::vector<::rts::core::type::TypeId> produces {};
         // Population capacity contributed while completed.
         int providesSupply { 0 };
         // Whether workers can return gathered resources here.
@@ -63,7 +62,7 @@ namespace rts::core::data {
             .buildTimeSeconds = 30.0f,
             .goldCost = 400,
             .woodCost = 0,
-            .produces = { ::rts::UnitType::Worker },
+            .produces = { ::rts::core::type::TypeId::intern("worker") },
             .providesSupply = 20,
             .isDropOff = true,
             .isMainBuilding = true,
@@ -82,7 +81,9 @@ namespace rts::core::data {
             .buildTimeSeconds = 20.0f,
             .goldCost = 150,
             .woodCost = 0,
-            .produces = { ::rts::UnitType::Warrior, ::rts::UnitType::Archer, ::rts::UnitType::Marine },
+            .produces = { ::rts::core::type::TypeId::intern("warrior"),
+                          ::rts::core::type::TypeId::intern("archer"),
+                          ::rts::core::type::TypeId::intern("marine") },
             .providesSupply = 0,
             .isDropOff = false,
             .requirements = { ::rts::core::model::BuildingType::TownHall }

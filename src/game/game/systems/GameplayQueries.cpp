@@ -324,22 +324,23 @@ namespace rts::core::manager::queries {
     }
 
     world::OrderRefusal trainRefusal(
-        const world::GameWorld& world, const model::Building& building, const ::rts::UnitType unitType) {
+        const world::GameWorld& world, const model::Building& building, const type::TypeId unit) {
         const auto& registry = data::DataRegistry::global();
         if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
         const auto& produces = registry.building(building.buildingType()).produces;
-        if (std::find(produces.begin(), produces.end(), unitType) == produces.end()) {
+        const auto* data = registry.unit(unit);
+        if (!data || std::find(produces.begin(), produces.end(), unit) == produces.end()) {
             return { .reason = world::RefusalReason::NotTrainedHere };
         }
         const int team = building.getTeamId();
         if (const auto tech = techRefusal(tech::TechTreeValidator::canProduce(
-                buildTechState(world, team), unitType)); tech.refused()) {
+                buildTechState(world, team), unit)); tech.refused()) {
             return tech;
         }
         if (building.trainQueueSize() >= model::Building::kMaxTrainQueue) {
             return { .reason = world::RefusalReason::QueueFull };
         }
-        return costRefusal(world.playerResources(team), registry.unit(unitType).cost());
+        return costRefusal(world.playerResources(team), data->cost());
     }
 
     world::OrderRefusal buildRefusal(

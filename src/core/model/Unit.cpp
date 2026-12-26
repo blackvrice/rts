@@ -77,19 +77,8 @@ namespace rts::core::model {
     {
     }
 
-    namespace {
-        // 모르는 id 는 워리어 기본값으로. 생성자에서는 실패를 돌려줄 수 없으므로
-        // 호출 전에 DataRegistry::unit(TypeId) 로 확인하는 것이 맞다.
-        const core::data::UnitStaticData& staticDataForId(const type::TypeId id) {
-            if (const auto* d = core::data::DataRegistry::global().unit(id)) {
-                return *d;
-            }
-            return core::data::DataRegistry::global().unit(::rts::UnitType::Warrior);
-        }
-    }
-
     Unit::Unit(const type::TypeId typeId)
-        : Unit(staticDataForId(typeId))
+        : Unit(core::data::DataRegistry::global().unitOrDefault(typeId))
     {
     }
 
@@ -106,7 +95,6 @@ namespace rts::core::model {
     }
 
     void Unit::applyStaticData(const core::data::UnitStaticData& staticData) {
-        m_unitType = staticData.unitType;
         m_typeId = staticData.typeId;
         m_displayName = staticData.displayName;
         m_maxHp = staticData.maxHp;
@@ -258,7 +246,7 @@ namespace rts::core::model {
     }
 
     std::string Unit::projectileTexturePath() const {
-        if (m_unitType != ::rts::UnitType::Archer) {
+        if (m_typeId != core::data::DataRegistry::global().typeIdFor(::rts::UnitType::Archer)) {
             return {};
         }
         // Placeholder until per-color sprite sets exist (roadmap M2-E6).
@@ -870,10 +858,6 @@ namespace rts::core::model {
 
     core::data::ArmorType Unit::getArmorType() const noexcept {
         return m_armorType;
-    }
-
-    ::rts::UnitType Unit::unitType() const noexcept {
-        return m_unitType;
     }
 
     bool Unit::hasResourceDeliveryReady() const noexcept {

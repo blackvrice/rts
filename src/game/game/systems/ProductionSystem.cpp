@@ -18,19 +18,18 @@
 #include "game/game/systems/MovementSystem.hpp"
 
 namespace rts::core::manager {
-    ::rts::UnitType ProductionSystem::defaultUnitFor(const model::BuildingType type) {
-        // The first entry of the building's produces list is its default unit.
+    type::TypeId ProductionSystem::defaultUnitFor(const model::BuildingType type) {
         const auto& produces = data::DataRegistry::global().building(type).produces;
-        return produces.empty() ? ::rts::UnitType::Warrior : produces.front();
+        return produces.empty() ? type::TypeId {} : produces.front();
     }
 
     void ProductionSystem::registerBuildingSpawn(model::Building& building) {
         // Buffer the spawn request; the actual element insertion happens in
         // flushPendingSpawns() after the per-tick element sweep completes.
         building.setUnitSpawnFn(
-            [this](::rts::UnitType type, const model::Vector2D& anchor,
+            [this](const type::TypeId unit, const model::Vector2D& anchor,
                    const std::optional<model::Building::Rally>& rally, int team) {
-                m_pendingSpawns.push_back(PendingSpawn{ type, anchor, rally, team });
+                m_pendingSpawns.push_back(PendingSpawn{ unit, anchor, rally, team });
             });
     }
 
@@ -116,7 +115,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            auto unit = std::make_shared<model::Unit>(spawn.type);
+            auto unit = std::make_shared<model::Unit>(spawn.unit);
             unit->setPosition(*position);
             unit->setTeamId(spawn.team);
             world.addElement(unit);
@@ -141,7 +140,7 @@ namespace rts::core::manager {
         nlohmann::json spawns = nlohmann::json::array();
         for (const auto& spawn : m_pendingSpawns) {
             nlohmann::json entry {
-                { "type", data::typeIdJson(spawn.type) },
+                { "type", data::typeIdJson(spawn.unit) },
                 { "anchor", { { "x", spawn.anchor.x }, { "y", spawn.anchor.y } } },
                 { "hasRally", spawn.rally.has_value() },
                 { "team", spawn.team }
@@ -164,6 +163,8 @@ namespace rts::core::manager {
             return model::Vector2D { j.value("x", 0.0f), j.value("y", 0.0f) };
         };
         for (const auto& s : state) {
+            const auto unit = data::unitIdFromJson(s.value("type", nlohmann::json(0)));
+            if (!unit.valid()) continue;
             std::optional<model::Building::Rally> rally;
             if (s.value("hasRally", false)) {
                 rally.emplace().point = vecFrom(s.value("rally", nlohmann::json::object()));
@@ -172,7 +173,7 @@ namespace rts::core::manager {
                 }
             }
             m_pendingSpawns.push_back(PendingSpawn {
-                data::unitTypeFromJson(s.value("type", nlohmann::json(0))),
+                unit,
                 vecFrom(s.value("anchor", nlohmann::json::object())),
                 rally,
                 s.value("team", 0)
@@ -181,19 +182,17 @@ namespace rts::core::manager {
     }
 
     void ProductionSystem::train(
-        world::GameWorld& world, model::Building& building, const int unitTypeId) const {
-        const ::rts::UnitType unitType = unitTypeId < 0
-            ? defaultUnitFor(building.buildingType())
-            : static_cast<::rts::UnitType>(unitTypeId);
+        world::GameWorld& world, model::Building& building, const type::TypeId ordered) const {
+        const auto unit = ordered.valid() ? ordered : defaultUnitFor(building.buildingType());
 
-        if (const auto refusal = queries::trainRefusal(world, building, unitType); refusal.refused()) {
+        if (const auto refusal = queries::trainRefusal(world, building, unit); refusal.refused()) {
             world::emitRefusal(world, building.getTeamId(), refusal);
             return;
         }
 
-        building.trainUnit(unitType);
+        building.trainUnit(unit);
         auto resources = world.playerResources(building.getTeamId());
-        resources.pay(data::unitStaticDataFor(unitType).cost());
+        resources.pay(data::DataRegistry::global().unitOrDefault(unit).cost());
         world.setPlayerResources(building.getTeamId(), resources);
     }
 
@@ -204,9 +203,8 @@ namespace rts::core::manager {
         }
 
         // Refund the cancelled unit's cost to the owning player.
-        const auto staticData = data::unitStaticDataFor(*cancelled);
         auto resources = world.playerResources(building.getTeamId());
-        resources.refund(staticData.cost());
+        resources.refund(data::DataRegistry::global().unitOrDefault(*cancelled).cost());
         world.setPlayerResources(building.getTeamId(), resources);
     }
 }

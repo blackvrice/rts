@@ -9,22 +9,30 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/app/MatchConfig.hpp"
 #include "core/command/CommandRouterBase.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/SimClock.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
 
 namespace rts::test {
+    // The id of a unit in data/units.json, as orders and building queues carry it.
+    inline core::type::TypeId unitId(const std::string_view id) {
+        return core::type::TypeId::intern(id);
+    }
+
     class SimHarness {
     public:
         // Passive enemy AI by default so scenarios only measure what the test
@@ -109,10 +117,14 @@ namespace rts::test {
         }
 
         std::vector<std::shared_ptr<core::model::Unit>> units(
-            const int team, const ::rts::UnitType type) const {
+            const int team, const core::type::TypeId type) const {
             return all<core::model::Unit>([&](const core::model::Unit& unit) {
-                return unit.getTeamId() == team && unit.unitType() == type;
+                return unit.getTeamId() == team && unit.typeId() == type;
             });
+        }
+        std::vector<std::shared_ptr<core::model::Unit>> units(
+            const int team, const ::rts::UnitType type) const {
+            return units(team, core::data::DataRegistry::global().typeIdFor(type));
         }
 
         std::vector<std::shared_ptr<core::model::Building>> buildings(

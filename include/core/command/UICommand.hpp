@@ -9,6 +9,7 @@
 #include "core/model/Event.hpp"
 #include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::manager {
     class ILogicManager;
@@ -241,13 +242,13 @@ namespace rts::core::command {
     // Chosen from a production building's command card: train this unit type.
     class TrainMenuSelectCommand final : public UICommand {
     public:
-        explicit TrainMenuSelectCommand(int unitTypeId)
-            : m_unitTypeId(unitTypeId) {}
+        explicit TrainMenuSelectCommand(core::type::TypeId unit)
+            : m_unit(unit) {}
 
-        int unitTypeId() const noexcept { return m_unitTypeId; }
+        core::type::TypeId unit() const noexcept { return m_unit; }
 
     private:
-        int m_unitTypeId;
+        core::type::TypeId m_unit;
     };
 
     class ChangeUILogicSourceCommand final : public UICommand {

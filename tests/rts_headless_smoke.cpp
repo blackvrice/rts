@@ -143,7 +143,7 @@ namespace {
         withTownHall.completedBuildings.insert(BuildingType::TownHall);
         expect(TechTreeValidator::canBuild(withTownHall, BuildingType::Barracks).ok,
                "Barracks unlocks after Town Hall");
-        expect(TechTreeValidator::canProduce(withTownHall, rts::UnitType::Worker).ok,
+        expect(TechTreeValidator::canProduce(withTownHall, rts::core::type::TypeId::intern("worker")).ok,
                "Worker production has no extra tech prerequisite");
         expect(TechTreeValidator::canResearch(withTownHall, rts::core::data::UpgradeType::None).reason
                == LockReason::UnknownUpgrade,
@@ -303,12 +303,13 @@ namespace {
     void testReplayCommandTypeIds() {
         namespace replay = rts::core::replay;
         namespace command = rts::core::command;
+        using rts::core::type::TypeId;
         using json = nlohmann::json;
 
         // 생산 명령의 유닛 타입은 파일에 **문자열 id** 로 나가야 한다.
         // 숫자로 나가면 enum 선언 순서를 바꿨을 때 옛 리플레이가 조용히
         // 다른 유닛을 생산한다.
-        const command::TrainUnitCommand train(7, static_cast<int>(::rts::UnitType::Archer));
+        const command::TrainUnitCommand train(7, TypeId::intern("archer"));
         const auto encoded = replay::serializeLogicCommand(train);
         expect(encoded.has_value(), "TrainUnitCommand serializes");
         if (encoded) {
@@ -319,14 +320,14 @@ namespace {
             const auto* t = dynamic_cast<const command::TrainUnitCommand*>(back.get());
             expect(t != nullptr, "TrainUnitCommand deserializes");
             if (t) {
-                expect(t->unitTypeId() == static_cast<int>(::rts::UnitType::Archer),
+                expect(t->unit() == TypeId::intern("archer"),
                        "The trained unit type survives the round trip");
                 expect(t->buildingId() == 7, "The building id survives the round trip");
             }
         }
 
         // 음수는 타입이 아니라 센티널("기본 유닛")이다. 변환하면 안 된다.
-        const command::TrainUnitCommand fallback(-1, -1);
+        const command::TrainUnitCommand fallback(-1);
         const auto encodedFallback = replay::serializeLogicCommand(fallback);
         expect(encodedFallback.has_value(), "The default-unit train command serializes");
         if (encodedFallback) {
@@ -334,7 +335,7 @@ namespace {
                    "A sentinel unit type stays a number");
             auto back = replay::deserializeLogicCommand(*encodedFallback);
             const auto* t = dynamic_cast<const command::TrainUnitCommand*>(back.get());
-            expect(t && t->unitTypeId() == -1, "The sentinel survives the round trip");
+            expect(t && !t->unit().valid(), "The sentinel survives the round trip");
         }
 
         // 옛 리플레이(숫자 타입)도 계속 읽혀야 한다.
@@ -342,15 +343,15 @@ namespace {
                             { "ut", static_cast<int>(::rts::UnitType::Worker) } };
         auto legacyBack = replay::deserializeLogicCommand(legacy);
         const auto* lt = dynamic_cast<const command::TrainUnitCommand*>(legacyBack.get());
-        expect(lt && lt->unitTypeId() == static_cast<int>(::rts::UnitType::Worker),
+        expect(lt && lt->unit() == TypeId::intern("worker"),
                "A pre-1.6 replay with a numeric unit type still replays");
 
-        // 모르는 id 는 센티널로 떨어져야 한다 — 엉뚱한 유닛을 만드는 것보다
-        // 아무것도 안 만드는 쪽이 낫다.
+        // 모르는 유닛의 생산은 통째로 버린다. 센티널로 떨어뜨리면 그 건물의 기본 유닛이
+        // 나와서, 기록에 없는 유닛을 생산하게 된다.
         const json unknown { { "t", "train" }, { "bid", 3 }, { "ut", "no_such_unit" } };
-        auto unknownBack = replay::deserializeLogicCommand(unknown);
-        const auto* ut = dynamic_cast<const command::TrainUnitCommand*>(unknownBack.get());
-        expect(ut && ut->unitTypeId() == -1, "An unknown unit id falls back to the sentinel");
+        expect(!replay::deserializeLogicCommand(unknown), "An order for an unknown unit id trains nothing");
+        const json unknownNumber { { "t", "train" }, { "bid", 3 }, { "ut", 99 } };
+        expect(!replay::deserializeLogicCommand(unknownNumber), "Nor does one for an unknown unit number");
 
         // 건설 명령도 같은 계약.
         const command::BuildCommand build(
@@ -373,8 +374,6 @@ namespace {
         rts::core::model::Unit fromId(workerId);
         expect(fromId.typeId() == workerId, "A unit built from a TypeId keeps that id");
         expect(fromId.canGather(), "A unit built from \"worker\" can gather");
-        expect(fromId.unitType() == ::rts::UnitType::Worker,
-               "The enum still agrees while it exists");
 
         // enum 으로 만든 유닛도 같은 id 를 말한다. 두 경로가 갈리면 해시가
         // 무엇을 가리키는지 알 수 없게 된다.
@@ -1185,7 +1184,7 @@ namespace {
                 const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
                 if (candidate && (candidate->getTeamId() == world.localPlayerId()) == own &&
                     (building ? hall && hall->isMainBuilding()
-                              : unit && unit->unitType() == rts::UnitType::Warrior)) {
+                              : unit && unit->typeId() == rts::core::type::TypeId::intern("warrior"))) {
                     return candidate;
                 }
             }

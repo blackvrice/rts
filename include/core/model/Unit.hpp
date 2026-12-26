@@ -247,9 +247,8 @@ namespace rts::core::model {
         // 공격 가능 대상 판정: 살아있는 적(다른 팀, 중립 자원 제외)이며
         // 이 유닛의 지상/공중 공격 능력이 대상 레이어를 커버할 때만 true.
         bool canAttackTarget(const IGameElement* target) const;
-        ::rts::UnitType unitType() const noexcept;
-        // 이 유닛의 타입 id. 해시·저장·전송에 쓸 수 있는 유일한 타입 표현이다
-        // (docs/03-DETERMINISM.md H2). enum 은 1.6d 에서 사라진다.
+        // 이 유닛의 타입 id. 유닛의 종류를 말하는 유일한 값이며, 해시·저장·전송에 그대로
+        // 쓴다 (docs/03-DETERMINISM.md H2). 데이터에만 있는 유닛에는 enum 값이 없다.
         type::TypeId typeId() const noexcept { return m_typeId; }
         // 능력 질의 — 타입이 아니라 데이터가 정한다. docs/13-ROLE-SURVEY.md
         // 채집 능력은 이제 플래그가 아니라 컴포넌트의 존재 여부다.
@@ -441,7 +440,6 @@ namespace rts::core::model {
         int m_lingerTicks { 0 };
         std::optional<SteppedAside> m_aside;
 
-        ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
         type::TypeId m_typeId {};
         // 채집할 수 있는 유닛만 이 묶음을 들고 다닌다. applyStaticData 가
         // units.json 의 canGather 를 보고 만들거나 버린다.

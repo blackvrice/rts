@@ -1,5 +1,6 @@
 #pragma once
 
+#include <iostream>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -26,6 +27,10 @@ namespace rts::core::data {
         return static_cast<int>(value);  // 레지스트리에 없는 값 — 옛 방식으로 남긴다
     }
 
+    inline nlohmann::json typeIdJson(const type::TypeId id) {
+        return std::string { id.str() };
+    }
+
     // 문자열 id 또는 숫자 인덱스를 enum 으로. resolve 는 TypeId -> enum 변환기다.
     template <typename EnumT, typename ResolveFn>
     EnumT typeFromJson(const nlohmann::json& node, const EnumT fallback, ResolveFn resolve) {
@@ -43,10 +48,22 @@ namespace rts::core::data {
         return fallback;
     }
 
-    inline ::rts::UnitType unitTypeFromJson(const nlohmann::json& node) {
-        return typeFromJson(node, ::rts::UnitType::Warrior, [](const type::TypeId t) {
-            return DataRegistry::global().unitEnumFor(t);
-        });
+    // 유닛은 데이터에만 있을 수도 있으므로 enum 을 거치지 않는다. 숫자는 옛 파일의 enum
+    // 인덱스다. 모르는 유닛이면 로그를 남기고 무효한 id 를 돌려준다 — 부르는 쪽이 그 항목을
+    // 건너뛴다. 다른 유닛으로 바꿔 넣으면 게임이 조용히 달라진다.
+    inline type::TypeId unitIdFromJson(const nlohmann::json& node) {
+        const auto& registry = DataRegistry::global();
+        const UnitStaticData* d = nullptr;
+        if (node.is_string()) {
+            d = registry.unitById(node.get<std::string>());
+        } else if (node.is_number_integer()) {
+            d = registry.unit(registry.typeIdFor(static_cast<::rts::UnitType>(node.get<int>())));
+        }
+        if (!d) {
+            std::cerr << "[TypeIdJson] unknown unit " << node.dump() << ", skipped\n";
+            return {};
+        }
+        return d->typeId;
     }
 
     inline model::BuildingType buildingTypeFromJson(const nlohmann::json& node) {

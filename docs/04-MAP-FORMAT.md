@@ -174,8 +174,9 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 `mode: "replace"`면 기본 룰셋을 무시하고 맵이 전체 목록을 정의합니다.
 이 경우 맵은 스프라이트까지 제공해야 하므로 `assets/`와 애니메이션 정의가 필요합니다.
 
-> **전제 조건:** `UnitType`/`BuildingType`/`ResourceType`이 C++ enum인 한 `replace` 모드도,
-> 맵이 새 유닛을 추가하는 것도 불가능합니다. [12. 로드맵](12-ROADMAP.md) Phase 1이 선행되어야 합니다.
+> **전제 조건:** 유닛은 문자열 id로만 다루므로 새 유닛을 추가할 수 있습니다(2026-12-26).
+> `BuildingType`/`ResourceType`은 아직 C++ enum이라 새 건물과 자원, 그리고 `replace` 모드는 안 됩니다.
+> [12. 로드맵](12-ROADMAP.md) Phase 1의 나머지가 선행되어야 합니다.
 
 스키마 상세는 [06. 데이터 스키마](06-DATA-SCHEMA.md).
 
