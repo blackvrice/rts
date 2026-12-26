@@ -58,6 +58,9 @@ namespace rts::platform::interforyta {
         void advanceAnimation(bool running);
         // Current animation frame of a sprite sheet, trimmed when the sprite asks for it.
         SourceRect currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) const;
+        // The current frame without the margin that every frame of an untrimmed sheet leaves free.
+        // For the HUD portrait: the crop is the same in all frames, so the figure keeps its size.
+        SourceRect currentFigure(TextureAsset& texture, const core::render::DrawSprite& sprite) const;
 
     private:
         using Color = std::uint32_t;  // bytes R, G, B, A in memory order

@@ -182,7 +182,7 @@ namespace rts::platform::interforyta {
             if (hud.liveSprite) {
                 portrait.texture = m_textures.load(hud.liveSprite->texturePath);
                 if (portrait.texture) {
-                    portrait.source = m_scene.currentFrame(*portrait.texture, *hud.liveSprite);
+                    portrait.source = m_scene.currentFigure(*portrait.texture, *hud.liveSprite);
                 }
             }
             m_hud.draw(m_canvas, mouse,

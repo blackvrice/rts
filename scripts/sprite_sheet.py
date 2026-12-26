@@ -33,6 +33,8 @@ FOOT_SEARCH = 8                  # how far up and down they are followed
 FOOT_MATCH = 0.7                 # share of their pixels that has to be found again
 MAX_COLORS = 16
 TEAM_COLORS = ("2A5685", "3F7FBF", "7FB2E0")
+# Same three steps for the other teams. Red is kept away from the orange of the skin colors.
+OTHER_TEAMS = {"red": ("8E2436", "D23C48", "F28A86")}
 MIN_TEAM_SHARE = 0.20
 MIN_TEAM_CHROMA = 0.07           # OKLab: steel measured up to 0.058, blue cloth from 0.080
 MAX_FEET_SPREAD = 1
@@ -552,6 +554,21 @@ def make(args):
     return passed
 
 
+def team(args):
+    """The finished sheet in another team's colors: exactly three colors change."""
+    if same_file(args.input, args.output):
+        raise SpriteError("원본을 덮어쓰지 않습니다. 다른 이름을 주십시오")
+    sheet = read_png(args.input)
+    colors = {tuple(bytes.fromhex(a)): tuple(bytes.fromhex(b)) for a, b in zip(TEAM_COLORS, OTHER_TEAMS[args.team])}
+    changed = sum(p[3] > 0 and p[:3] in colors for p in sheet.pixels)
+    if not changed:
+        raise SpriteError(f"{args.input}: 바꿀 팀 색이 없습니다. make로 만든 시트를 주십시오")
+    write_png(args.output, Image(sheet.width, sheet.height,
+                                 [(*colors.get(p[:3], p[:3]), p[3]) if p[3] else p for p in sheet.pixels]))
+    print(f"{args.output}: 팀 색 도트 {changed}개를 {args.team}으로 바꿨습니다")
+    return True
+
+
 def print_clip(action, count, path):
     shown = CANVAS * DISPLAY_SCALE
     fps = round(count / LOOP_SECONDS[action], 2)
@@ -603,6 +620,12 @@ def main(argv=None):
     p.add_argument("--still", metavar="PNG", help="이동이 걸음 중간에서 시작할 때, 자리를 맞출 기준 그림")
     p.add_argument("--keep-drift", action="store_true", help="이동 동작의 가로 위치를 맞추지 않는다")
     p.set_defaults(run=make)
+
+    p = commands.add_parser("team", help="완성된 시트의 파란 팀 색을 다른 팀의 색으로 바꾼다")
+    p.add_argument("team", choices=OTHER_TEAMS)
+    p.add_argument("input")
+    p.add_argument("output")
+    p.set_defaults(run=team)
 
     p = commands.add_parser("check", help="완성된 시트의 합격 기준을 잰다")
     p.add_argument("sheets", nargs="+")

@@ -103,6 +103,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 RTS.exe
 data/                       DataRegistry가 읽는 JSON + 맵
 Tiny Swords (Free Pack)/    아트 에셋
+art/                        직접 만든 그림. Tiny Swords 폴더에서 ../../art로 찾으므로 두 폴더의 위치를 함께 지킨다
 assets/audio/               사운드 (SonorytaAudioManager의 AudioRoot, WAV)
 *.dll                       tmxlite, MinGW 런타임
 ```

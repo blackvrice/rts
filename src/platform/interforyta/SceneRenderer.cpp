@@ -432,6 +432,22 @@ float4 PS(VertexOutput input) : SV_Target0 {
         return sprite.trimTransparent ? TextureStore::trim(texture, source) : source;
     }
 
+    SourceRect SceneRenderer::currentFigure(TextureAsset& texture, const core::render::DrawSprite& sprite) const {
+        const SourceRect cell = currentFrame(texture, sprite);
+        if (sprite.trimTransparent || sprite.sourceW <= 0 || sprite.sourceH <= 0) {
+            return cell;
+        }
+        int left = cell.w, top = cell.h, right = 0, bottom = 0;
+        for (int x = sprite.sourceX, i = 0; i < sprite.frameCount && x + cell.w <= texture.width; ++i, x += cell.w) {
+            const SourceRect drawn = TextureStore::trim(texture, {x, cell.y, cell.w, cell.h});
+            left = std::min(left, drawn.x - x);
+            top = std::min(top, drawn.y - cell.y);
+            right = std::max(right, drawn.x - x + drawn.w);
+            bottom = std::max(bottom, drawn.y - cell.y + drawn.h);
+        }
+        return right > left && bottom > top ? SourceRect{cell.x + left, cell.y + top, right - left, bottom - top} : cell;
+    }
+
     void SceneRenderer::draw(const core::render::DrawSprite& r) {
         TextureAsset* texture = m_textures.load(r.texturePath);
         if (!texture || r.w <= 0.0f || r.h <= 0.0f) {

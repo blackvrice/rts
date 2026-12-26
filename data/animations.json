@@ -1,8 +1,8 @@
 {
-  "_comment": "Sprite/animation clips. Add, remove, or edit entries here (plus the PNG) to change visuals without recompiling. Keys: unit.<set>.<team>.<action>, building.<type>.<team>, resource.gold.<stage 1-6>, resource.wood, resource.meat, command.<action/type>, cursor.<state>, world.tileset (grass), world.water (blocked tiles). texture paths are relative to the Tiny Swords asset root.",
+  "_comment": "Sprite/animation clips. Add, remove, or edit entries here (plus the PNG) to change visuals without recompiling. Keys: unit.<set>.<team>.<action>, building.<type>.<team>, resource.gold.<stage 1-6>, resource.wood, resource.meat, command.<action/type>, cursor.<state>, world.tileset (grass), world.water (blocked tiles). texture paths are relative to the Tiny Swords asset root; our own art is in ../../art. To get the old warrior back, set unitSpriteSets.warrior to \"warrior\".",
 
   "unitSpriteSets": {
-    "warrior": "warrior",
+    "warrior": "orc_warrior",
     "marine": "lancer",
     "archer": "archer",
     "lancer": "lancer",
@@ -18,6 +18,15 @@
     "unit.warrior.red.move":    { "texture": "Units/Red Units/Warrior/Warrior_Run.png",       "frameCount": 6, "fps": 10, "sourceW": 192, "sourceH": 192, "displayW": 96, "displayH": 96, "anchorX": 48, "anchorY": 96, "trim": true },
     "unit.warrior.red.attack":  { "texture": "Units/Red Units/Warrior/Warrior_Attack1.png",   "frameCount": 4, "fps": 8,  "sourceW": 192, "sourceH": 192, "displayW": 96, "displayH": 96, "anchorX": 48, "anchorY": 96, "trim": true },
     "unit.warrior.red.hold":    { "texture": "Units/Red Units/Warrior/Warrior_Guard.png",     "frameCount": 6, "fps": 6,  "sourceW": 192, "sourceH": 192, "displayW": 96, "displayH": 96, "anchorX": 48, "anchorY": 96, "trim": true },
+
+    "unit.orc_warrior.blue.idle":      { "texture": "../../art/orc_warrior/orc_warrior_idle.png",          "frameCount": 8, "fps": 6,  "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.blue.move":      { "texture": "../../art/orc_warrior/orc_warrior_move.png",          "frameCount": 8, "fps": 12, "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.blue.attack":    { "texture": "../../art/orc_warrior/orc_warrior_attack.png",        "frameCount": 8, "fps": 10, "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.blue.hold":      { "texture": "../../art/orc_warrior/orc_warrior_idle.png",          "frameCount": 8, "fps": 6,  "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.red.idle":       { "texture": "../../art/orc_warrior/orc_warrior_idle_red.png",      "frameCount": 8, "fps": 6,  "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.red.move":       { "texture": "../../art/orc_warrior/orc_warrior_move_red.png",      "frameCount": 8, "fps": 12, "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.red.attack":     { "texture": "../../art/orc_warrior/orc_warrior_attack_red.png",    "frameCount": 8, "fps": 10, "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
+    "unit.orc_warrior.red.hold":       { "texture": "../../art/orc_warrior/orc_warrior_idle_red.png",      "frameCount": 8, "fps": 6,  "sourceW": 96, "sourceH": 96, "displayW": 192, "displayH": 192, "anchorX": 96, "anchorY": 176, "trim": false },
 
     "unit.archer.blue.idle":    { "texture": "Units/Blue Units/Archer/Archer_Idle.png",       "frameCount": 6, "fps": 6,  "sourceW": 192, "sourceH": 192, "displayW": 96,  "displayH": 96,  "anchorX": 48, "anchorY": 96,  "trim": true },
     "unit.archer.blue.move":    { "texture": "Units/Blue Units/Archer/Archer_Run.png",        "frameCount": 4, "fps": 10, "sourceW": 192, "sourceH": 192, "displayW": 96,  "displayH": 96,  "anchorX": 48, "anchorY": 96,  "trim": true },

@@ -293,6 +293,10 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 `Unit::spriteActionKey()`가 `move.wood` 같은 접미 키를 만들고,
 `UnitViewModel`이 `unit.<set>.<team>.` 접두사를 붙여 조회합니다.
 
+그림 경로(`texture`)는 Tiny Swords 폴더가 기준입니다. 직접 만든 그림은 `../../art/...`로 적습니다.
+`trim: true`는 프레임마다 투명한 여백을 잘라 `displayW/H`에 맞춥니다. 프레임마다 배율이 달라지므로,
+도트 그림은 `trim: false`에 `displayW/H`를 `sourceW/H`의 정수배로 둡니다.
+
 **`animations.json`은 시드를 대체합니다** (오버레이가 아님).
 파일이 있으면 그것이 전부이고, 없으면 코드 시드를 씁니다.
 다른 데이터 파일과 규칙이 다르므로 주의하십시오. `[현재]`

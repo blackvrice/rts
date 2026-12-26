@@ -235,6 +235,16 @@ class SpriteSheetTest(unittest.TestCase):
         source = self.save("a.png", frame)
         self.assertNotIn("[실패] 원래 색", self.run_tool("make", "idle", source, self.path("o.png"))[1])
 
+    def test_team_changes_only_the_team_colors(self):
+        source = self.save("blue.png", grid([orc(axe=i) for i in range(8)], 8))
+        code, output = self.run_tool("team", "red", source, self.path("red.png"))
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([orc(axe=i, cloth=tool.OTHER_TEAMS["red"][1]) for i in range(8)], 8).pixels,
+                         tool.read_png(self.path("red.png")).pixels)
+        code, output = self.run_tool("team", "red", self.path("red.png"), self.path("again.png"))
+        self.assertEqual(2, code, output)
+        self.assertEqual(2, self.run_tool("team", "red", source, source)[0])
+
     def test_reports_a_wrong_skin_color(self):
         source = self.save("a.png", orc(skin="5FA843"))
         code, output = self.run_tool("make", "idle", source, self.path("o.png"))
