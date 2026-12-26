@@ -1,13 +1,13 @@
 # 16. 그림 시험: 오크 도끼 전사 (도트)
 
-> **상태: 기준 그림 완료, 동작 세 개는 아직.** [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 코드와 데이터는 바꾸지 않습니다.
+> **상태: 기준 그림과 공격 완료, 이동과 대기는 아직.** [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 코드와 데이터는 바꾸지 않습니다.
 
 작성: 2026-12-26 · 같은 날 카툰풍에서 **도트**로 바꿈
 
 **알아낼 것은 하나입니다: 생성 AI가 같은 캐릭터를 세 동작에서 똑같이 그려 주는가.** 되면 나머지 77개 동작도 같은 방법으로 만들고,
 안 되면 돈을 쓰기 전에 방법을 바꿉니다.
 
-도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 기준 그림은 PixelLab MCP로 직접 뽑았습니다. 동작 만들기는 아직 써 보지 않았고, 문서에서 확인한 내용입니다.
+도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 기준 그림과 공격은 PixelLab MCP로 직접 뽑았습니다.
 
 ---
 
@@ -84,12 +84,12 @@ FFF8E7
 |---|---|---|---|
 | 1 | ✅ 기준 그림을 뽑아 고르고 고치기 | Pixen 만들기 · 고치기 (`create_image_pixen`, `edit_image_pixen`) | 12회 썼다 |
 | 2 | ✅ 고른 그림을 96×96 캔버스에 놓기 | `sprite_sheet.py place` (6장) | 없음 |
-| 3 | 공격 | Animate with text (New) | 1~2회 |
+| 3 | ✅ 공격 | PixMiniMax (`animate_image_pixminimax`) | 5회 썼다 |
 | 4 | 이동 | 같음 | 1~2회 |
 | 5 | 대기 | 같음 | 1~2회 |
 
 - **가장 어려운 공격을 먼저** 만듭니다. 여기서 캐릭터가 무너지면 나머지는 만들지 않습니다.
-- 무료 체험은 40회이고, 기준 그림을 만든 뒤 28회가 남았습니다. 만들기와 고치기는 한 장에 1회입니다.
+- 무료 체험은 40회이고, 공격까지 만든 뒤 23회가 남았습니다. 만들기와 고치기는 한 장에 1회, 8프레임 동작은 PixMiniMax로 1회입니다.
 - 2번은 그림의 크기를 바꾸지 않고 **투명한 여백만 더하는 것**입니다. 스크립트가 두 발의 가운데를 가로 48, 발바닥을 세로 88에 맞춥니다.
 
 **설정값.** 표에 없는 항목은 기본값 그대로 둡니다.
@@ -102,7 +102,9 @@ FFF8E7
 | | Details | Medium Detail |
 | | Remove background | 켬 |
 | 동작 | Reference Image | `art/orc_warrior/orc_warrior_still_raw.png` (96×96) |
-| | Frame Count | 8 (짝수만 된다) |
+| | Last frame | **첫 프레임과 같은 그림.** 끝이 처음으로 돌아와 반복이 끊기지 않는다 |
+| | Frame Count | 8. 기준 그림까지 9장이 나오고, 마지막 장은 첫 장과 겹치므로 뺀다 (`--drop-last 1`) |
+| | View · Direction | side · east |
 | | Remove Background | 켬 |
 
 ---
@@ -163,9 +165,23 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 
 | 동작 | 먼저 넣을 문장 | 짧은 말 |
 |---|---|---|
-| 공격 | `swings the axe down in front with both hands, then returns to the ready stance, feet planted` | `attack with axe` |
+| 공격 ✅ | `raises the axe back over the shoulder with both hands, then chops it down hard in front, then returns to the ready stance, feet planted` | `attack with axe` |
 | 이동 | `runs in place facing right with short heavy steps, holding the axe across the body` | `run` |
 | 대기 | `stands still and breathes slowly, feet planted, holding the axe` | `idle` |
+
+**공격의 결과** (2026-12-26, 5회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| PixMiniMax, 시드 51 | **골랐다.** 얼굴이 계속 보이고, 도끼를 어깨 뒤로 넘겼다가 내리찍는다 |
+| `animate_image`, 시드 51 (2회) | 탈락. 든 팔이 네 프레임 동안 얼굴을 가린다 |
+| PixMiniMax, 외날 도끼 설명 추가, 시드 52 · 53 | 탈락. 도끼 모양은 나아지지 않았고 든 팔이 얼굴을 가린다 |
+
+- **같은 캐릭터가 유지됩니다.** 얼굴, 엄니, 볼의 칠, 허리천, 도끼의 모양이 8프레임 모두 같습니다. 뼈 가슴받이는 팔에 가려 두 프레임에서 거의 안 보입니다.
+- 발바닥은 8프레임 모두 세로 88입니다. 가장자리에 닿은 프레임도, 반투명한 도트도 없습니다.
+- 휘두르기 궤적이 적갈색으로 나와 쇠 색(`#C4C1BA`)으로 바꿨습니다. 몸과 떨어진 도트 141개뿐이라 몸은 바뀌지 않았습니다.
+- 팀 색은 18.1%로 기준 20%에 못 미칩니다. 외곽선을 빼면 25.8%입니다.
+- 도끼가 맞는 것은 여섯째 프레임입니다. 게임은 공격 순간에 맞춰 재생하지 않으므로 실제 피해와는 어긋납니다(1.3절).
 
 ---
 
