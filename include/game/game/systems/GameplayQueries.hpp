@@ -90,7 +90,15 @@ namespace rts::core::manager::queries {
         model::ResourceNode::ResourceType type,
         const model::Unit& requester);
 
-    // The one closest to `point` instead, which is where the player wants the worker.
+    // The node of the type closest to `point`, which is where the player wants the worker. It may
+    // have no free slot.
+    std::shared_ptr<model::ResourceNode> findResourceNear(
+        const world::GameWorld& world,
+        model::ResourceNode::ResourceType type,
+        const model::Vector2D& point,
+        const model::Unit& requester);
+
+    // The closest one with a free slot.
     std::shared_ptr<model::ResourceNode> findAvailableResourceNear(
         const world::GameWorld& world,
         model::ResourceNode::ResourceType type,

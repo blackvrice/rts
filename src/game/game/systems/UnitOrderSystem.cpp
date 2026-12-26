@@ -302,11 +302,8 @@ namespace rts::core::manager {
                 case model::OrderType::Gather: {
                     auto resource = std::dynamic_pointer_cast<model::ResourceNode>(
                         world.resolve(order->targetEntityId));
-                    if (unit.canGather() && resource && !resource->isDepleted()) {
-                        if (auto dropOff = queries::findClosestDropOffFor(world, unit)) {
-                            unit.gather(resource.get(), dropOff.get());
-                            return;
-                        }
+                    if (unit.canGather() && resource && m_economy.gatherAt(world, unit, *resource)) {
+                        return;
                     }
                     break;
                 }
