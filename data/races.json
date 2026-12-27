@@ -23,6 +23,7 @@
         "archer": "orc_shaman",
         "knight": "orc_wolf",
         "mage": "orc_shaman",
+        "priest": "orc_banner",
         "pikeman": "orc_slinger",
         "cavalry": "orc_wolf",
         "ballista": "orc_ram",

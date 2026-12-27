@@ -90,6 +90,27 @@ namespace rts::core::manager {
             return reachable ? shooter : nullptr;
         }
 
+        // The smaller share of its HP left; the older unit when it is the same.
+        bool needsHealingMore(const model::Unit& a, const model::Unit& b) {
+            const auto raw = [](const float hp) { return static_cast<std::int64_t>(sim::Fixed::fromFloat(hp).raw()); };
+            // a.hp / a.max against b.hp / b.max without the division
+            const auto shareA = raw(a.getHp()) * raw(b.getMaxHp());
+            const auto shareB = raw(b.getHp()) * raw(a.getMaxHp());
+            return shareA != shareB ? shareA < shareB : a.entityId().index < b.entityId().index;
+        }
+
+        bool isCloser(const model::Unit& from, const model::Unit& a, const model::Unit& b) {
+            const auto distanceA = from.distanceToBody(a);
+            const auto distanceB = from.distanceToBody(b);
+            return distanceA != distanceB ? distanceA < distanceB : a.entityId().index < b.entityId().index;
+        }
+
+        // Someone on the way elsewhere would lead the healer away from its place.
+        bool isWorthWalkingTo(const model::Unit& healer, const model::Unit& ally) {
+            return !ally.isTraveling() &&
+                   healer.distanceToBody(ally) <= sim::Fixed::fromFloat(healer.getAcquisitionRange());
+        }
+
         void forgetShots(const world::GameWorld& world) {
             for (const auto& element : world.getElements()) {
                 if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
@@ -102,6 +123,7 @@ namespace rts::core::manager {
     void CombatSystem::update(
         world::GameWorld& world, MovementSystem& movement, const CollisionSystem& collision,
         const bool enemyAiPassive) const {
+        handleHealers(world);
         handleAttackRetargets(world, collision);
         handleAttackMoveOrders(world, movement, collision);
         handlePatrolOrders(world, movement, collision);
@@ -114,6 +136,62 @@ namespace rts::core::manager {
         const world::GameWorld& world, const model::Unit& unit, const CollisionSystem& collision) {
         auto target = findClosestNoticed(world, unit, collision);
         return target ? target : findShooter(world, unit, collision);
+    }
+
+    std::shared_ptr<model::IGameElement> CombatSystem::findHealTarget(
+        const world::GameWorld& world, const model::Unit& healer, const bool mayWalk) {
+        std::shared_ptr<model::Unit> weakest;   // of those in reach
+        std::shared_ptr<model::Unit> closest;   // of the others
+        const float noticed = std::max(healer.getAcquisitionRange(), healer.getAttackRange() + kMaxTargetBodyRadius);
+        for (const auto& candidate : world::queryRadius(world, healer.getPosition(), noticed)) {
+            const auto ally = std::dynamic_pointer_cast<model::Unit>(candidate);
+            if (!ally || !healer.canHealTarget(ally.get())) {
+                continue;
+            }
+            if (healer.isInWeaponRange(*ally)) {
+                if (!weakest || needsHealingMore(*ally, *weakest)) {
+                    weakest = ally;
+                }
+            } else if (mayWalk && isWorthWalkingTo(healer, *ally) &&
+                       (!closest || isCloser(healer, *ally, *closest)) &&
+                       !isChaseObstructed(world, healer, *ally)) {
+                closest = ally;
+            }
+        }
+        return weakest ? weakest : closest;
+    }
+
+    void CombatSystem::handleHealers(world::GameWorld& world) {
+        for (const auto& element : world.getElements()) {
+            const auto healer = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!healer || !healer->canHeal()) {
+                continue;
+            }
+            // On hold it goes by handleHoldPositionOrders. A swing is always finished first.
+            const bool swings = healer->getAction() == model::ActionType::Attack;
+            if (swings ? !healer->isBetweenSwings() : !healer->isFreeToFight()) {
+                continue;
+            }
+
+            const bool heals = swings && healer->isHealing();
+            const auto* current = dynamic_cast<const model::Unit*>(healer->attackTarget());
+            std::shared_ptr<model::IGameElement> ally;
+            if (heals && healer->hasQueuedOrders()) {
+                // Orders are waiting: it goes on once this one friend is well.
+                if (healer->canHealTarget(current) &&
+                    (healer->isInWeaponRange(*current) || isWorthWalkingTo(*healer, *current))) {
+                    continue;
+                }
+            } else {
+                ally = findHealTarget(world, *healer, true);
+            }
+
+            if (ally && !(swings && ally.get() == current)) {
+                healer->healEngage(ally.get());
+            } else if (!ally && heals) {
+                healer->endAttack();
+            }
+        }
     }
 
     void CombatSystem::handleAttackMoveOrders(
@@ -225,7 +303,11 @@ namespace rts::core::manager {
                 continue;
             }
 
-            if (auto target = findClosestHoldTarget(world, *unit)) {
+            auto target = unit->canHeal() ? findHealTarget(world, *unit, false) : nullptr;
+            if (!target) {
+                target = findClosestHoldTarget(world, *unit);
+            }
+            if (target) {
                 unit->holdEngage(target.get());
             }
         }

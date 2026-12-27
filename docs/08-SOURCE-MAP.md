@@ -47,6 +47,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_data_units.cpp` | 데이터에만 있는 유닛의 검사 |
 | `tests/rts_data_buildings.cpp` | 데이터에만 있는 건물의 검사 |
 | `tests/rts_races.cpp` | 휴먼과 오크의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
+| `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -110,13 +111,14 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼, 훈련 · 건설이 거절될 이유 |
 | `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
-| `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
+| `AuraSystem` | 오라가 닿는 유닛의 공격 보너스. 틱이 시작할 때 모두 새로 정하므로 저장하지 않는다 |
+| `CombatSystem` | 치유(싸움보다 먼저)와 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
 | `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 가장 적은 유닛) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
-| `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
+| `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v10). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 · 건물과 서 있는 유닛 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형이나 건물 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
@@ -200,6 +202,10 @@ tests/rts_races.cpp
     실제 데이터의 휴먼과 오크: 겹치지 않는 목록 · 맵의 유닛과 건물이 종족의 것으로 바뀌는지 · 남의 건물 명령 ·
     종족마다의 AI · 세이브/로드, 다시 하기, 리플레이 · 건설 메뉴와 B 키 · 로비의 종족 버튼 ·
     전사가 몇 대에 죽는지 · 후반 군대의 비김 · 공성 무기와 건물 · AI가 일꾼을 옮기는지.
+
+tests/rts_abilities.cpp
+    성직자와 깃발지기: 누구를 먼저, 얼마나 치유하는지 · 치유하지 못하는 것 · 명령을 이어 가는지 · 홀드 ·
+    오라의 거리와 겹침, 공격에 더해지는 값 · 싸우는 도중의 세이브/로드와 리플레이 · 잘못된 데이터.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

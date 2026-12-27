@@ -78,6 +78,7 @@ namespace {
             { "type": "cavalry", "team": "player", "x": 860, "y": 700 },
             { "type": "ballista", "team": "player", "x": 920, "y": 700 },
             { "type": "catapult", "team": "player", "x": 980, "y": 700 },
+            { "type": "priest", "team": "player", "x": 1040, "y": 700 },
             { "type": "worker", "team": "enemy", "x": 1500, "y": 1700 } ],
         "resources": [ { "type": "gold", "x": 256, "y": 520 }, { "type": "gold", "x": 1700, "y": 1450 } ] })";
     const Vector2D kSite { 640.0f, 900.0f };
@@ -152,10 +153,10 @@ namespace {
 
     void testMapsBringTheRaceItsOwn() {
         const std::string humans = "town_hall barracks house archery monastery workshop house house "
-                                   "worker warrior archer knight mage pikeman cavalry ballista catapult ";
+                                   "worker warrior archer knight mage pikeman cavalry ballista catapult priest ";
         const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery orc_workshop "
                                  "orc_house orc_house orc_worker orc_warrior orc_shaman orc_wolf orc_shaman "
-                                 "orc_slinger orc_wolf orc_ram orc_ram ";
+                                 "orc_slinger orc_wolf orc_ram orc_ram orc_banner ";
         SimHarness plain(matchConfig());
         expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "town_hall worker ",
                "without a choice everybody is human: " + belongings(plain, TeamId::Player));
@@ -219,8 +220,8 @@ namespace {
                 }
                 longest = std::max(longest, seconds);
             }
-            // docs/17 chapter 3, without the flyers and those that need an ability.
-            expect(ordered.size() == (race.typeId == orc() ? 8u : 9u), race.displayName + " have " +
+            // docs/17 chapter 3, without the flyers.
+            expect(ordered.size() == (race.typeId == orc() ? 9u : 10u), race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + 1.0f));
             for (std::size_t i = 0; i < ordered.size(); ++i) {
@@ -355,13 +356,13 @@ namespace {
     void testLateArmiesAreEven() {
         const std::pair<Army, Army> battles[] = {
             { { { "warrior", 7 }, { "pikeman", 3 }, { "archer", 7 }, { "cavalry", 2 }, { "knight", 4 }, { "mage", 3 },
-                { "ballista", 1 }, { "catapult", 1 } },
+                { "priest", 1 }, { "ballista", 1 }, { "catapult", 1 } },
               { { "orc_warrior", 4 }, { "orc_slinger", 3 }, { "orc_shaman", 4 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
-                { "orc_champion", 2 }, { "orc_ram", 1 } } },
+                { "orc_banner", 1 }, { "orc_champion", 2 }, { "orc_ram", 1 } } },
             { { { "warrior", 10 }, { "pikeman", 5 }, { "archer", 10 }, { "cavalry", 2 }, { "knight", 5 }, { "mage", 4 },
-                { "ballista", 1 }, { "catapult", 1 } },
+                { "priest", 2 }, { "ballista", 1 }, { "catapult", 1 } },
               { { "orc_warrior", 5 }, { "orc_slinger", 5 }, { "orc_shaman", 6 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
-                { "orc_champion", 3 }, { "orc_ram", 1 } } }
+                { "orc_banner", 1 }, { "orc_champion", 3 }, { "orc_ram", 1 } } }
         };
         const auto costOf = [](const Army& army) {
             float cost = 0.0f;

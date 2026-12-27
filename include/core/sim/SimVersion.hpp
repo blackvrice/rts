@@ -82,7 +82,9 @@ namespace rts::core::sim {
     //   v27 (2026-12-27) 휴먼과 오크에 땅의 유닛 7종과 기계 건물이 생겼다(docs/17). 공성 무기는
     //                    건물과 기계에 2.0배, 나머지에 0.7배다(전에는 1.5와 1.0, 쓰는 유닛이 없었다). AI 가
     //                    모자란 자원으로 일꾼을 옮긴다.
-    inline constexpr std::uint32_t kSimVersion = 27;
+    //   v28 (2026-12-27) 치유하는 유닛(성직자)과 오라를 가진 유닛(깃발지기)이 생겼다. 치유는 다친 아군을
+    //                    대상으로 하는 공격이고, 오라는 틱이 시작할 때 다시 계산한다.
+    inline constexpr std::uint32_t kSimVersion = 28;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

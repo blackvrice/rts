@@ -114,6 +114,8 @@ namespace rts::core::model {
         m_domain = staticData.domain;
         m_attacksGround = staticData.attacksGround;
         m_attacksAir = staticData.attacksAir;
+        m_healAmount = staticData.healAmount;
+        m_aura = staticData.aura;
         // 컴포넌트의 유무 = 능력의 유무. 데이터가 능력을 정하는 지점이다.
         if (staticData.canGather) {
             if (!m_gather) m_gather.emplace();
@@ -275,9 +277,34 @@ namespace rts::core::model {
         return false;
     }
 
+    bool Unit::isFriend(const Unit& other) const {
+        return m_teamId != TeamId::Neutral && other.m_teamId != TeamId::Neutral && !isEnemyOwner(other.m_teamId);
+    }
+
+    bool Unit::canHealTarget(const IGameElement* target) const {
+        const auto* unit = canHeal() ? dynamic_cast<const Unit*>(target) : nullptr;
+        return unit && unit != this && unit->m_action != ActionType::Dead && isFriend(*unit) &&
+               unit->m_hp < unit->m_maxHp &&
+               unit->m_armorType != core::data::ArmorType::Fortified;  // a machine (ADR-0015)
+    }
+
+    bool Unit::isHealing() const {
+        const auto* unit = canHeal() ? dynamic_cast<const Unit*>(attackTarget()) : nullptr;
+        return unit && isFriend(*unit);
+    }
+
+    void Unit::healEngage(IGameElement* target) {
+        const IGameElement* enemy = attackTarget();
+        // Neither attack-move nor patrol would bring it back to this one.
+        if (m_action == ActionType::Attack && !m_attackMoveActive && !m_patrolActive && canAttackTarget(enemy)) {
+            m_orderQueue.push_front({ .type = OrderType::Attack, .targetEntityId = enemy->entityId() });
+        }
+        beginAttack(target, m_attackMoveActive, m_patrolActive);
+    }
+
     void Unit::beginAttack(IGameElement* target, bool preserveAttackMove, bool preservePatrol) {
         if (m_action == ActionType::Dead) return;
-        if (!canAttackTarget(target)) return;
+        if (!canEngage(target)) return;
 
         m_attackRetargetRequested = false;
         const bool keepAttackMove = preserveAttackMove && m_attackMoveActive;
@@ -337,7 +364,7 @@ namespace rts::core::model {
 
     void Unit::holdEngage(IGameElement* target) {
         if (m_action == ActionType::Dead) return;
-        if (!canAttackTarget(target)) return;
+        if (!canEngage(target)) return;
 
         if (!isInWeaponRange(*target)) {
             return;
@@ -390,9 +417,11 @@ namespace rts::core::model {
             return;
         }
 
-        // Hold position never chases; targets outside weapon range are released.
+        // Hold position never chases; targets outside weapon range are released, and so are
+        // friends that are well again.
         IGameElement* target = attackTarget();
-        if (!target || target->getAction() == ActionType::Dead || !isInWeaponRange(*target)) {
+        const bool healed = isHealing() && isBetweenSwings() && !canHealTarget(target);
+        if (!target || target->getAction() == ActionType::Dead || healed || !isInWeaponRange(*target)) {
             m_attackTargetId = ecs::InvalidEntityId;
             m_animationAction = ActionType::Hold;
             // Losing the target cancels a wind-up, but not the recovery from the last hit.
@@ -742,13 +771,15 @@ namespace rts::core::model {
                 if (attackTimer <= 0.f) {
                     // FirePoint: ranged units launch a projectile (damage applied on
                     // arrival); melee units land the hit immediately.
-                    if (isRanged() && m_fireProjectile) {
+                    if (auto* ally = isHealing() ? dynamic_cast<Unit*>(&target) : nullptr) {
+                        ally->setHp(ally->m_hp + m_healAmount);
+                    } else if (isRanged() && m_fireProjectile) {
                         m_fireProjectile(
-                            m_position, &target, attackDamage, m_weaponType, m_teamId, m_splash,
+                            m_position, &target, attackDamage + m_attackBonus, m_weaponType, m_teamId, m_splash,
                             projectileTexturePath());
                     } else {
                         target.takeDamage(
-                            attackDamage * core::data::damageMultiplier(m_weaponType, target.armorType()),
+                            (attackDamage + m_attackBonus) * core::data::damageMultiplier(m_weaponType, target.armorType()),
                             this);
                     }
                     m_attackPhase = AttackPhase::Cooldown;
@@ -789,7 +820,8 @@ namespace rts::core::model {
             return;
         }
 
-        if (!attacker || !isEnemyOwner(attacker->getTeamId())) {
+        // A healer stays with its friend.
+        if (!attacker || !isEnemyOwner(attacker->getTeamId()) || isHealing()) {
             return;
         }
         if (m_action == ActionType::Hold) {

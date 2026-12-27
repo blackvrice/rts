@@ -113,6 +113,8 @@ data/
 | `armorType` | enum str | `light` | |
 | `goldCost` / `woodCost` / `foodCost` | int | 0 | |
 | `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
+| `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
+| `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
 
 이미 있는 유닛의 항목은 부분만 적어도 됩니다. **새 id의 유닛이 안 적은 필드는 위 표의 기본값입니다.**
 

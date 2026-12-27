@@ -248,6 +248,7 @@ namespace rts::core::manager {
         // hashes), so treat any reordering as a gameplay change.
         m_world.advanceTick();
         world::updateRuntimeServices(m_world, dt);
+        m_auras.update(m_world);
         m_movement.update(m_world, dt, m_collision);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);

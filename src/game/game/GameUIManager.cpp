@@ -173,6 +173,7 @@ namespace rts::core::manager {
                 case EffectType::Explosion:        return { "Particle FX/Explosion_02.png", 192, 10 };
                 case EffectType::ConstructionDust: return { "Particle FX/Dust_01.png", 64, 8 };
                 case EffectType::ResourceGather:   return { "Particle FX/Dust_02.png", 64, 10 };
+                case EffectType::Heal:             return { "Units/Blue Units/Monk/Heal_Effect.png", 192, 11 };
                 case EffectType::ScorchDecal:
                 case EffectType::BloodDecal:
                     return {};
@@ -225,7 +226,8 @@ namespace rts::core::manager {
             const float size = effect.radius * (1.0f + (effect.age / duration) * 0.35f);
             // Blows and shots are at the height of the chest; dust and blasts stay on the ground.
             const bool raised = effect.type == core::world::EffectType::AttackFlash ||
-                effect.type == core::world::EffectType::HitSpark;
+                effect.type == core::world::EffectType::HitSpark ||
+                effect.type == core::world::EffectType::Heal;
             const float centerY = effect.position.y -
                 (raised ? core::viewmodel::ProjectileViewModel::kFlightHeight : 0.0f);
             queue.emplace(
@@ -1062,6 +1064,8 @@ namespace rts::core::manager {
                     selection.maxHp = unit->getMaxHp();
                     selection.hasCombatStats = true;
                     selection.attackDamage = unit->getAttackDamage();
+                    selection.attackBonus = unit->attackBonus();
+                    if (unit->isHealing()) selection.action = "Healing";
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
                     selection.kind = (unit->canBuild() || unit->canGather())

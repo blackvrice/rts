@@ -93,18 +93,20 @@
 | `cavalry` | 160 | 14 | 80 | 0.8s | 170 | 0 | 8 | normal | light | 75 | 20 | 3 | 11s |
 | `knight` | 200 | 18 | 80 | 0.9s | 120 | 2 | 8 | normal | heavy | 110 | 40 | 3 | 15s |
 | `mage` | 55 | 25 | 210 | 1.3s | 112 | 0 | 9 | magic, 폭발 48 | light | 50 | 60 | 3 | 14s |
+| `priest` | 70 | 10 | 180 | 1.5s | 112 | 0 | 9 | magic, 치유 10 | unarmored | 45 | 45 | 2 | 13s |
 | `ballista` | 95 | 40 | 330 | 2.0s | 80 | 0 | 9 | pierce | fortified | 80 | 80 | 4 | 18s |
 | `catapult` | 95 | 56 | 360 | 3.0s | 75 | 0 | 9 | siege, 폭발 90 | fortified | 100 | 100 | 4 | 22s |
 | `orc_worker` | 70 | 4 | 48 | 1.0s | 110 | 0 | 8 | normal | light | 50 | 0 | 1 | 12s |
 | `orc_warrior` | 150 | 12 | 80 | 0.8s | 112 | 1 | 8 | normal | heavy | 100 | 0 | 2 | 11s |
 | `orc_slinger` | 120 | 19 | 150 | 1.0s | 112 | 0 | 9 | normal | light | 65 | 15 | 2 | 11s |
 | `orc_shaman` | 105 | 23 | 190 | 1.2s | 112 | 0 | 9 | magic | light | 80 | 80 | 3 | 14s |
+| `orc_banner` | 230 | 14 | 80 | 1.0s | 112 | 1 | 8 | normal, 오라 +2 | heavy | 110 | 40 | 3 | 14s |
 | `orc_wolf` | 230 | 17 | 80 | 0.8s | 165 | 1 | 8 | normal | light | 120 | 40 | 5 | 14s |
 | `orc_berserker` | 155 | 25 | 80 | 0.7s | 130 | 0 | 8 | normal | unarmored | 120 | 20 | 3 | 13s |
 | `orc_champion` | 380 | 28 | 80 | 1.0s | 108 | 2 | 8 | normal | heavy | 170 | 60 | 8 | 18s |
 | `orc_ram` | 170 | 60 | 80 | 2.2s | 95 | 0 | 8 | siege | fortified | 130 | 90 | 5 | 18s |
 
-수치를 정한 까닭과 측정값은 [15장](15-RACE-DESIGN.md) 3~4장에, 창병 · 경기병 · 기계 · 돌팔매꾼 · 광전사는 [17장](17-UNIT-ROSTER.md) 3장과 5장에 있습니다.
+수치를 정한 까닭과 측정값은 [15장](15-RACE-DESIGN.md) 3~4장에, 창병 · 경기병 · 성직자 · 기계 · 돌팔매꾼 · 깃발지기 · 광전사는 [17장](17-UNIT-ROSTER.md) 3장과 5장에 있습니다.
 
 사거리와 이동속도는 **월드 단위**(픽셀), 시야는 64px 기준 **타일 수**입니다. 단위가 섞여 있는 것은
 알려진 문제이며 정리 대상입니다(9장).
@@ -122,11 +124,13 @@ archer        뒷줄. light 장갑을 잡는다. pierce에 취약.
 cavalry       빠르다. 일꾼과 뒷줄을 습격한다.
 knight        단단한 앞줄.
 mage          뒷줄. heavy 장갑을 잡는다.
+priest        다친 아군을 돌본다. 아무도 다치지 않았을 때만 싸운다.
 ballista      기계. 멀리서 한 발씩 세게 쏜다. 달라붙으면 약하다.
 catapult      기계. 탑보다 먼 거리에서 건물과 기계를 부수고, 뭉친 적에게 폭발 피해를 준다. 폭발은 적만 맞는다.
 orc_warrior   비싸고 단단한 앞줄. 1기로는 warrior를 이긴다.
 orc_slinger   짧은 사거리의 보조. 1단계의 유일한 원거리.
 orc_shaman    뒷줄. heavy 장갑을 잡는다. 오크에게는 활이 없다.
+orc_banner    둘레의 아군이 더 세게 때린다. 싸움의 가운데에 세운다.
 orc_wolf      가장 빠르다. 뒷줄의 마법 유닛을 잡는다. light 장갑이라 archer에 약하다.
 orc_berserker 갑옷 없이 빠르게 때린다. 건물도 잘 부순다.
 orc_champion  가장 크고 비싼 정예. 인구를 8 쓴다.
@@ -149,8 +153,8 @@ Gather · Build · Cast · Dead` `[code]`
 | 본진 `town_hall` | 1500 | 4×4 | 10 | 30s | 400 | 0 | worker | orc_worker | +20 | ✅ | 없음 |
 | 집 `house` | 400 | 2×2 | 10 | 15s | 0 | 80 | — | — | +16 | ❌ | 없음 |
 | 1단계 `barracks` | 900 | 3×3 | 10 | 25s | 120 | 80 | warrior, pikeman | orc_warrior, orc_slinger | 0 | ❌ | 본진 |
-| 2단계 `archery` | 800 | 3×3 | 10 | 25s | 100 | 120 | archer, cavalry | orc_shaman | 0 | ❌ | 1단계 |
-| 3단계 `monastery` | 800 | 3×3 | 10 | 35s | 150 | 150 | knight, mage | orc_wolf, orc_champion, orc_berserker | 0 | ❌ | 1단계 |
+| 2단계 `archery` | 800 | 3×3 | 10 | 25s | 100 | 120 | archer, cavalry | orc_shaman, orc_banner | 0 | ❌ | 1단계 |
+| 3단계 `monastery` | 800 | 3×3 | 10 | 35s | 150 | 150 | knight, mage, priest | orc_wolf, orc_champion, orc_berserker | 0 | ❌ | 1단계 |
 | 기계 `workshop` | 800 | 3×3 | 10 | 35s | 150 | 120 | ballista, catapult | orc_ram | 0 | ❌ | 2단계 |
 
 오크의 id는 앞에 `orc_`가 붙고 수치는 같습니다. 2단계를 건너뛰고 3단계부터 지을 수도 있습니다. 기계 건물은 2단계가 있어야 합니다.
@@ -207,7 +211,7 @@ Gather · Build · Cast · Dead` `[code]`
 normal은 무난하되 건물에 약하고, magic이 heavy를 잡습니다.
 
 `Fortified`는 건물과 땅의 기계(`ballista`, `catapult`, `orc_ram`)입니다. 기계는 활에 잘 버티고 공성 무기에 약합니다([ADR-0015](adr/0015-siege-and-machines.md)).
-공성 무기는 병사에게 약합니다. `Unarmored`는 `orc_berserker`뿐이고, 무엇에도 특별히 약하지 않은 대신 방어가 없습니다.
+공성 무기는 병사에게 약합니다. `Unarmored`는 `orc_berserker`와 `priest`이고, 무엇에도 특별히 약하지 않은 대신 방어가 없습니다.
 
 ### 공격 상태 기계 `[code]`
 
@@ -256,6 +260,23 @@ outer 밖      0%
 거리는 맞은 유닛의 중심에서 다른 유닛의 중심까지 잽니다. `outer == 0`이면 단일 대상입니다. 값은 `units.json`의 `splash`입니다.
 
 **마법사(`mage`)의 48은 지금 아무 일도 하지 않습니다.** 유닛의 지름이 52~56px이라, 붙어 서 있어도 중심 사이가 48px보다 멉니다(10장).
+
+### 치유와 오라 `[code: CombatSystem::handleHealers, AuraSystem]`
+
+둘 다 저절로 쓰입니다. 누르는 버튼은 없습니다([ADR-0016](adr/0016-healing-and-auras.md)). 값은 `units.json`의 `heal`과 `aura`입니다.
+
+**치유** (`priest`): 공격과 같은 순서로 휘두르고, 맞는 순간에 아군의 체력을 10 채웁니다. 최대 체력을 넘지 않습니다.
+
+- 사거리 안에서 **남은 체력의 비율이 가장 낮은** 아군을 고릅니다. 비율이 같으면 EntityId가 작은 쪽입니다.
+- 사거리 안에 없으면 감지 거리(320px) 안에서 가장 가까운 다친 아군에게 걸어갑니다. 이동 중이거나 순찰 중인 아군은 쫓아가지 않습니다.
+- **싸움보다 먼저입니다.** 공격 이동과 순찰, 공격 명령 중에도 다친 아군이 있으면 치유하고, 끝나면 하던 일을 이어 갑니다. 이미 시작한 휘두르기는 끝냅니다.
+- 이동 명령은 그대로 따릅니다. 홀드 중에는 자리를 지키며 사거리 안의 아군만 치유합니다.
+- 건물, 기계(`Fortified`), 자기 자신은 치유하지 못합니다. 동맹의 유닛은 치유합니다.
+
+**오라** (`orc_banner`): 중심에서 160px 안에 있는 아군의 공격력이 2 늘어납니다. 자기 자신과 동맹도 받습니다.
+
+- 여럿이 겹쳐도 한 번만 받습니다(가장 큰 값). 상성 배율을 곱하기 전에 더합니다. 화살과 마법은 쏘는 순간의 값입니다.
+- 깃발지기 둘레에 주황색 고리가 보이고, 선택한 유닛의 공격력 옆에 `+2`가 나옵니다.
 
 ### 자동 교전 규칙
 
@@ -482,7 +503,7 @@ Opening -> Gather -> BuildBarracks -> ProduceArmy -> Attack -> Rebuild
    엘프 마법사의 계획(60)도 같다.
 
 2. 컴퓨터의 기계가 늦게 나온다 (2026-12-27 확인).
-   컴퓨터끼리 24판에서 기계 건물은 20판에 섰지만, 노포는 5판, 투석기는 2판, 공성추는 5판에만 나왔다.
+   컴퓨터끼리 24판에서 기계 건물은 22판에 섰지만, 노포는 8판, 투석기는 1판, 공성추는 2판에만 나왔다.
    4분쯤 짓는데 한 판이 3~8분이라 그 전에 승부가 난다. 6번과 같은 문제다.
 
 3. 본진의 값은 아직 처음 값(금 400, 체력 1500, 30초)이다.

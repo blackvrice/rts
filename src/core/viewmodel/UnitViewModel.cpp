@@ -165,6 +165,20 @@ namespace rts::core::viewmodel {
                 });
         }
 
+        if (unit->aura().any()) {
+            // How far it reaches, under every unit so that a crowd does not hide who stands in it.
+            out.emplace(
+                core::render::RenderLayer::World,
+                6,
+                render::DrawCircle{
+                    .cx = pos.x,
+                    .cy = pos.y,
+                    .radius = unit->aura().radius,
+                    .border_color = 0xE0FF7A2A,
+                    .color = 0x24FF7A2A
+                });
+        }
+
         // Resolve the sprite clip from data (data/animations.json), falling back
         // to the unit's idle clip when the action-specific one is missing.
         auto& registry = core::data::DataRegistry::global();

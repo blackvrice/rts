@@ -9,6 +9,14 @@
 #include "core/model/UnitType.hpp"
 
 namespace rts::core::data {
+    // Makes the friends around a unit stronger, itself included.
+    struct AuraData {
+        float radius { 0.0f };       // world units, from center to center
+        float attackBonus { 0.0f };  // damage added to every hit, before the armor type counts
+
+        constexpr bool any() const noexcept { return radius > 0.0f; }
+    };
+
     struct UnitStaticData {
         std::string displayName { "Unit" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -32,6 +40,10 @@ namespace rts::core::data {
         MovementDomain domain { MovementDomain::Ground };  // layer this unit occupies
         bool attacksGround { true };   // can target Ground-domain enemies
         bool attacksAir { true };      // can target Air-domain enemies
+        // HP given back to a wounded friend with each swing, at the range and the speed of an
+        // attack. 0: the unit cannot heal.
+        float healAmount { 0.0f };
+        AuraData aura {};
 
         // ── 능력 (capability) ──────────────────────────────────────────────
         // "일꾼인가"가 아니라 "무엇을 할 수 있는가"를 묻기 위한 플래그.

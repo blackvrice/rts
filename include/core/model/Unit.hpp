@@ -220,6 +220,26 @@ namespace rts::core::model {
         // on, or no unit could ever retreat. One that gets nowhere fights first and moves on
         // afterwards.
         void takeDamage(float amount, IGameElement *attacker) override;
+
+        // Healing is an attack on a wounded friend that gives HP back: it chases, swings and
+        // recovers in the same way, so the target is the attack target too.
+        bool canHeal() const noexcept { return m_healAmount > 0.f; }
+        // A living friend that lost HP. Machines are not flesh, and nobody heals itself.
+        bool canHealTarget(const IGameElement* target) const;
+        // The attack target is a friend.
+        bool isHealing() const;
+        // May turn to someone else now: not in the middle of a swing, nor while it recovers.
+        bool isBetweenSwings() const noexcept { return m_attackPhase == AttackPhase::Ready; }
+        // Turns to a wounded friend. An attack-move, a patrol or the attack it leaves goes on afterwards.
+        void healEngage(IGameElement* target);
+        // Own and allied units.
+        bool isFriend(const Unit& other) const;
+
+        const core::data::AuraData& aura() const noexcept { return m_aura; }
+        // What the auras around it add to each hit. AuraSystem sets it anew in every tick, so it
+        // is no part of a save or of the WorldHash.
+        void setAttackBonus(const float bonus) noexcept { m_attackBonus = bonus; }
+        float attackBonus() const noexcept { return m_attackBonus; }
         // Who shot this unit in the current tick. CombatSystem reads it and forgets it in the
         // same tick, so it is never part of a save or the WorldHash.
         void noticeShot(const ecs::EntityId shooter) override { m_shotBy = shooter; }
@@ -375,6 +395,10 @@ namespace rts::core::model {
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
         void updateHold(float dt);
+        // An enemy to attack or a friend to heal.
+        bool canEngage(const IGameElement* target) const {
+            return canAttackTarget(target) || canHealTarget(target);
+        }
         // One tick of the attack cycle on a target in weapon range.
         void swingAt(IGameElement& target, float dt);
         void recoverFromSwing(float dt);
@@ -472,6 +496,9 @@ namespace rts::core::model {
         core::data::MovementDomain m_domain = core::data::MovementDomain::Ground;
         bool m_attacksGround = true;
         bool m_attacksAir = true;
+        float m_healAmount = 0.f;
+        core::data::AuraData m_aura {};
+        float m_attackBonus = 0.f;
         bool m_autoAcquiresTargets = true;
         bool m_countsAsArmy = true;
 

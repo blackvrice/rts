@@ -340,7 +340,8 @@ namespace rts::platform::interforyta {
         const float statsY = info.y + 84.0f;
         if (selection.hasCombatStats) {
             drawStatIcon(canvas, {info.x, statsY}, textures.load(kAttackIcon), kWarning);
-            canvas.hudText({info.x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage));
+            canvas.hudText({info.x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage) +
+                           (selection.attackBonus > 0.0f ? " +" + formatRounded(selection.attackBonus) : ""));
             drawStatIcon(canvas, {info.x + 78.0f, statsY}, textures.load(kArmorIcon), kMineral);
             canvas.hudText({info.x + 102.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
             canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim, "Rng " + formatRounded(selection.attackRange));

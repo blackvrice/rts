@@ -179,6 +179,8 @@ add_executable(RTS
         src/game/game/systems/ProductionSystem.cpp
         include/game/game/systems/ConstructionSystem.hpp
         src/game/game/systems/ConstructionSystem.cpp
+        include/game/game/systems/AuraSystem.hpp
+        src/game/game/systems/AuraSystem.cpp
         include/game/game/systems/CombatSystem.hpp
         src/game/game/systems/CombatSystem.cpp
         include/game/game/systems/UnitOrderSystem.hpp
@@ -384,6 +386,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/EconomySystem.cpp
                 src/game/game/systems/ProductionSystem.cpp
                 src/game/game/systems/ConstructionSystem.cpp
+                src/game/game/systems/AuraSystem.cpp
                 src/game/game/systems/CombatSystem.cpp
                 src/game/game/systems/UnitOrderSystem.cpp
                 src/game/game/systems/AiController.cpp
@@ -439,6 +442,12 @@ if(BUILD_TESTING)
         target_link_libraries(rts_races PRIVATE rts_sim)
         add_test(NAME rts_races COMMAND rts_races)
 
+        # Healing and auras of the shipped data, alone, in a fight, and through saves and replays.
+        add_executable(rts_abilities tests/rts_abilities.cpp)
+        target_include_directories(rts_abilities PRIVATE tests)
+        target_link_libraries(rts_abilities PRIVATE rts_sim)
+        add_test(NAME rts_abilities COMMAND rts_abilities)
+
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)
         target_link_libraries(rts_sim_check PRIVATE rts_sim)
@@ -493,7 +502,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

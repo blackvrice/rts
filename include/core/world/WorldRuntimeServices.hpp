@@ -39,7 +39,8 @@ namespace rts::core::world {
         ConstructionDust,
         ResourceGather,
         ScorchDecal,
-        BloodDecal
+        BloodDecal,
+        Heal
     };
 
     struct FeedbackEvent {

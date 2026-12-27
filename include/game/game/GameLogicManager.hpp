@@ -13,6 +13,7 @@
 #include "core/replay/ReplayLog.hpp"
 #include "game/game/systems/AiController.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
+#include "game/game/systems/AuraSystem.hpp"
 #include "game/game/systems/CombatSystem.hpp"
 #include "game/game/systems/ControlGroupSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
@@ -130,6 +131,7 @@ namespace rts::core::manager {
         MovementSystem m_movement;
         EconomySystem m_economy;
         ProductionSystem m_production;
+        AuraSystem m_auras;
         CombatSystem m_combat;
         UnitOrderSystem m_orders { m_movement, m_economy };
         std::vector<AiController> m_ais;  // one per AI slot, slot-id order

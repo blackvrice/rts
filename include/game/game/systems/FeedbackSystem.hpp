@@ -11,7 +11,7 @@ namespace rts::core::world {
 
 namespace rts::core::manager {
     // Turns per-tick state changes into transient events (sounds, effects, attacks on a
-    // player): hits (HP dropped), deaths, and completed construction. Purely presentational;
+    // player): hits (HP dropped), healing, deaths, and completed construction. Purely presentational;
     // it never changes simulation state.
     class FeedbackSystem {
     public:

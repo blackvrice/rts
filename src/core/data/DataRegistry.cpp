@@ -350,6 +350,15 @@ namespace rts::core::data {
                         continue;
                     }
                 }
+                if (e.contains("heal")) {
+                    d.healAmount = e["heal"].value("amount", 0.0f);
+                    if (!requirePositive("heal.amount", id, d.healAmount)) { allOk = false; continue; }
+                }
+                if (e.contains("aura")) {
+                    d.aura = { e["aura"].value("radius", 0.0f), e["aura"].value("attack", 0.0f) };
+                    if (!requirePositive("aura.radius", id, d.aura.radius)) { allOk = false; continue; }
+                    if (!requirePositive("aura.attack", id, d.aura.attackBonus)) { allOk = false; continue; }
+                }
                 // 능력 플래그 — 씨드 기본값 위에 덮어쓴다 (docs/06-DATA-SCHEMA.md)
                 d.canGather           = e.value("canGather", d.canGather);
                 d.canBuild            = e.value("canBuild", d.canBuild);

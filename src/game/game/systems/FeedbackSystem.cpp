@@ -46,6 +46,11 @@ namespace rts::core::manager {
                     world::emitEffect(world, world::EffectType::HitSpark,
                                       gameElement->getPosition(), 34.0f, 0.28f);
                 }
+                // Buildings gain HP while they are built.
+                if (hp > prev.hp && !isBuilding && !isResource) {
+                    world::emitEffect(world, world::EffectType::Heal,
+                                      gameElement->getPosition(), 72.0f, 0.7f);
+                }
                 if (prev.action != model::ActionType::Dead &&
                     action == model::ActionType::Dead) {
                     const auto pos = gameElement->getPosition();

@@ -59,7 +59,9 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        tests/rts_races.cpp          휴먼과 오크가 자기 것만 짓고 뽑는가, 종족이 세이브 · 리플레이 · 다시 하기 · 로비를 지나도 그대로인가,
                                    전사가 몇 대에 죽는가, 같은 값의 후반 군대가 비슷한가, AI가 상위 유닛까지 가는가,
                                    공성 무기가 사거리 끝에서 건물을 부수는가, AI가 모자란 자원으로 일꾼을 옮기는가
-       CTest: rts_data_units / rts_data_buildings / rts_races
+       tests/rts_abilities.cpp      치유가 싸움보다 먼저이고 명령을 이어 가는가, 오라가 거리 안에서만 한 번 더해지는가,
+                                   싸우는 도중에 저장하거나 리플레이해도 같은가
+       CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities
 
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선

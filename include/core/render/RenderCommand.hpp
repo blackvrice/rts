@@ -188,6 +188,7 @@ namespace rts::core::render {
         float maxHp {};
         bool hasCombatStats {};
         float attackDamage {};
+        float attackBonus {};  // on top of it, from auras
         float armor {};
         float attackRange {};
         model::Vector2D position {};
