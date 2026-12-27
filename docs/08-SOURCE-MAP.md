@@ -16,7 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/는 기준 그림뿐이고 게임이 아직 안 읽는다. -> 16-ART-TEST-ORC-WARRIOR, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/는 기준 그림과 날갯짓이고 게임이 아직 안 읽는다. -> 16-ART-TEST-ORC-WARRIOR, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -233,7 +233,7 @@ scripts/sprite_sheet.py
     파이썬 표준 라이브러리만 쓴다. 빌드와 게임은 이 파일을 쓰지 않는다. -> 16-ART-TEST-ORC-WARRIOR 6장
 
 scripts/sprite_palettes/*.hex
-    유닛별 팔레트. 한 줄에 RRGGBB 하나, 16색 이하. 팀 색 세 개를 꼭 넣는다.
+    유닛별 팔레트. 한 줄에 RRGGBB 하나, 16색 이하. 뒤에 더 적은 색은 받은 그림에서 그 색으로 바꿀 색이다. 팀 색 세 개를 꼭 넣는다.
 
 scripts/test_sprite_sheet.py
     위 도구의 테스트. py scripts/test_sprite_sheet.py. CTest에는 연결하지 않았다.

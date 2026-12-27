@@ -15,7 +15,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sprite_sheet as tool  # noqa: E402
 
-C = tool.CANVAS
+C = tool.SOLDIER.canvas
 OUTLINE, SKIN, BLUE, IRON, BOOT = "2B1D16", "A06A48", "3F7FBF", "878580", "4A3024"
 
 
@@ -40,6 +40,21 @@ def orc(width=C, height=C, foot=(48, 88), axe=0, skin=SKIN, cloth=BLUE):
     rect(image, x - 9, y - 5, x - 2, y, rgba(BOOT))
     rect(image, x + 2, y - 5, x + 9, y, rgba(BOOT))
     rect(image, x + 12, y - 26 + axe, x + 20, y - 16 + axe, rgba(IRON))
+    return image
+
+
+def flyer(dx=0, up=0, wing=0):
+    """A rider on a winged body on the flyer canvas: only the wing moves, wing 0 is raised."""
+    image = tool.Image(tool.FLYER.canvas, tool.FLYER.canvas)
+    x, y = 64 + dx, 104 - up
+    rect(image, x - 24, y - 24, x + 24, y - 6, rgba(SKIN))
+    rect(image, x - 24, y - 24, x + 14, y - 8, rgba(BLUE))
+    rect(image, x - 6, y - 50, x + 10, y - 24, rgba(IRON))
+    rect(image, x + 10, y - 40, x + 30, y - 36, rgba(OUTLINE))
+    for left, lift in ((-22, 0), (-12, 0), (6, 5), (16, 5)):  # the lowest hooves are not in the middle
+        rect(image, x + left, y - 6 - lift, x + left + 6, y - lift, rgba(BOOT))
+    rect(image, x - 34, y - 64 + wing, x - 14, y - 24 + wing, rgba("EADFC4"))
+    rect(image, x + 3, y - 45, x + 4, y - 44, rgba(OUTLINE))  # an eye of one dot, or it looks like a small figure enlarged
     return image
 
 
@@ -222,7 +237,7 @@ class SpriteSheetTest(unittest.TestCase):
 
     def test_steel_never_takes_a_team_color(self):
         # Colors PixelLab drew: axe edges first, then waist cloths.
-        snapper = tool.Snapper(tool.load_palette("orc_warrior"))
+        snapper = tool.Snapper(tool.read_palette("orc_warrior"))
         team = {tuple(bytes.fromhex(c)) for c in tool.TEAM_COLORS}
         for code in ("A3B7C9", "90A5B9", "9FACBA", "5A819A"):
             self.assertNotIn(snapper.nearest(tuple(bytes.fromhex(code)))[1], team, code)
@@ -296,13 +311,81 @@ class SpriteSheetTest(unittest.TestCase):
         self.assertIn("밖으로 나갑니다", output)
         self.assertFalse(os.path.exists(self.path("o.png")))
 
+    # ----- units that fly -----------------------------------------------------------
+
+    def test_place_puts_hooves_told_by_hand_on_the_flyer_anchor(self):
+        drawn = flyer(dx=-10, up=20)
+        code, output = self.run_tool("place", self.save("s.png", drawn), self.path("o.png"), "--hooves", 54)
+        self.assertEqual(0, code, output)
+        self.assertEqual(flyer().pixels, tool.read_png(self.path("o.png")).pixels)
+
+    def fly(self, frames, *more):
+        still = self.save("still.png", flyer())
+        return self.run_tool("make", "fly", self.save("row.png", grid(frames, len(frames))), self.path("o.png"),
+                             "--still", still, *more)
+
+    def test_flight_is_laid_over_the_still_whatever_the_wings_do(self):
+        # The wing ends below the hooves and above the head, so neither can tell where the body is.
+        beat = [(0, 0, 0), (2, 2, 20), (4, 4, 50), (-3, 2, 20)]
+        code, output = self.fly([flyer(dx, up, wing) for dx, up, wing in beat])
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([flyer(0, up, wing) for _, up, wing in beat], 4).pixels,
+                         tool.read_png(self.path("o.png")).pixels)
+        self.assertIn('"displayW": 256, "displayH": 256, "anchorX": 128, "anchorY": 208', output)
+        code, output = self.fly([flyer(dx, up, wing) for dx, up, wing in beat], "--keep-drift")
+        self.assertEqual(1, code)
+        self.assert_failed(output, "몸 자리")
+
+    def test_bob_lowers_the_rise_and_fall(self):
+        frames = [flyer(0, up, up * 5) for up in (0, 4, 8, 4)]
+        code, output = self.fly(frames)
+        self.assert_failed(output, "몸 자리")
+        self.assertIn("오른 높이 0 4 8 4", output)
+        code, output = self.fly(frames, "--bob", 4)
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([flyer(0, up // 2, up * 5) for up in (0, 4, 8, 4)], 4).pixels,
+                         tool.read_png(self.path("o.png")).pixels)
+        code, output = self.fly(frames[:2], "--bob", 4)  # low enough already
+        self.assertIn("오른 높이 0 4", output)
+
+    def test_flight_needs_its_own_still(self):
+        row = self.save("row.png", grid([flyer()] * 2, 2))
+        cases = [("no still", ()), ("a soldier", ("--still", self.save("orc.png", orc()))),
+                 ("not placed", ("--still", self.save("high.png", flyer(up=3)))),
+                 ("another figure", ("--still", self.save("wing.png", self.other_flyer())))]
+        for name, more in cases:
+            with self.subTest(name):
+                code, output = self.run_tool("make", "fly", row, self.path("bad.png"), *more)
+                self.assertEqual(2, code, output)
+                self.assertFalse(os.path.exists(self.path("bad.png")))
+        code, output = self.run_tool("make", "idle", self.save("i.png", orc()), self.path("bad.png"), "--bob", 3)
+        self.assertEqual(2, code, output)
+
+    @staticmethod
+    def other_flyer():
+        image = tool.Image(tool.FLYER.canvas, tool.FLYER.canvas)
+        rect(image, 40, 44, 90, 104, rgba("878580"))
+        rect(image, 41, 43, 42, 44, rgba("878580"))
+        return image
+
+    def test_palette_line_may_name_colors_of_the_picture(self):
+        """Without the second color the middle blue of a bright cloth turns into the light one."""
+        def snapped(line):
+            with open(self.path("p.hex"), "w") as f:
+                f.write("\n".join(["2B1D16", "2A5685", line, "7FB2E0"]))
+            picture = tool.Image(1, 1, [rgba("00A1F4")])
+            return tool.Snapper(tool.read_palette(self.path("p.hex"))).snap(picture).pixels[0]
+        self.assertEqual(rgba("7FB2E0"), snapped("3F7FBF"))
+        self.assertEqual(rgba("3F7FBF"), snapped("3F7FBF 00A1F4"))
+        self.assertEqual(4, len(tool.load_palette(self.path("p.hex"))))
+
     # ----- check --------------------------------------------------------------------
 
     def check(self, action, frames):
         return self.run_tool("check", self.save(f"orc_{action}.png", grid(frames, len(frames))))
 
     def test_check_passes_good_sheets(self):
-        for action in tool.LOOP_SECONDS:
+        for action in ("idle", "move", "attack"):
             code, output = self.check(action, [orc(axe=i % 3) for i in range(8)])
             self.assertEqual(0, code, output)
 

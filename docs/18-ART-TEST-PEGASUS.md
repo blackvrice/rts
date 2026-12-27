@@ -1,10 +1,10 @@
 # 18. 그림 시험: 천마 기사 (도트)
 
-> **상태: 기준 그림 한 장을 만들었다(2026-12-27). 동작은 아직 없고, 게임에도 넣지 않았다.** 게임의 천마 기사는 아직 빌린 창병 그림을 쓴다.
+> **상태: 기준 그림과 날갯짓을 만들었다(2026-12-27). 공격은 아직 없고, 게임에도 넣지 않았다.** 게임의 천마 기사는 아직 빌린 창병 그림을 쓴다.
 
 작성: 2026-12-27
 
-**알아낼 것은 하나입니다: 사람이 탄 비행 짐승도 오크 전사와 같은 방법으로 만들 수 있는가.** 기준 그림까지의 답은 **된다**입니다. 동작은 다음 시험입니다.
+**알아낼 것은 하나입니다: 사람이 탄 비행 짐승도 오크 전사와 같은 방법으로 만들 수 있는가.** 기준 그림과 날갯짓까지의 답은 **된다**입니다. 남은 시험은 공격입니다.
 방법, 합격 기준, 공통 규칙은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [15장](15-RACE-DESIGN.md) 7장을 따르고, 여기에는 다른 것만 적습니다.
 
 ---
@@ -38,7 +38,7 @@
 
 ## 2. 만든 과정
 
-모두 Pixen으로 5회 썼습니다. 무료 체험 40회 가운데 12회가 남았습니다.
+기준 그림은 모두 Pixen으로 5회 썼습니다.
 
 | 시도 | 결과 |
 |---|---|
@@ -68,7 +68,7 @@ Turn the thin blue chest strap of the horse into a wide bright blue cloth that c
 
 - **날개가 어디서 나오는지 적어야 합니다.** `wings swept back behind the rider`라고 쓰면 기사의 날개가 됩니다.
 - `pegasus`라는 말이 뿔을 불러올 수 있습니다. 고치기 1회로 없앴습니다.
-- 색은 가장 가까운 팔레트 색으로 바꾸되, 다섯 색은 손으로 정했습니다. 그대로 두면 천의 중간 파랑이 밝은 파랑과 합쳐져 주름이 사라집니다.
+- 색은 가장 가까운 팔레트 색으로 바꾸되, 다섯 색은 손으로 정했습니다. `pegasus.hex`에서 팔레트 색 뒤에 적은 색이 그것입니다. 그대로 두면 천의 중간 파랑이 밝은 파랑과 합쳐져 주름이 사라집니다.
 
   | 받은 색 | 바꾼 색 | 자리 |
   |---|---|---|
@@ -106,9 +106,57 @@ Turn the thin blue chest strap of the horse into a wide bright blue cloth that c
 
 ---
 
-## 4. 다음
+## 4. 날갯짓
 
-1. **날갯짓 하나를 만들어 대기와 이동에 함께 쓴다.** 말과 기사가 그대로 있는지, 날개가 끊기지 않는지가 두 번째 시험이다. 1~4회쯤 든다.
-2. 창으로 내리찌르는 공격. 1~4회쯤 든다.
-3. 그 전에 `scripts/sprite_sheet.py`가 128×128과 비행 유닛의 자리(네 말굽의 가운데)를 다루게 고친다. 지금은 96×96에 두 발로 선 그림만 다룬다. 이 그림은 임시 스크립트로 놓았다.
-4. 세 동작이 모두 되면 `animations.json`을 바꾼다. 한 장만 먼저 넣지는 않는다. 움직이지 않는 천마는 빌린 그림보다 어색하다.
+대기와 이동에 함께 쓰는 동작 하나입니다. **PixMiniMax 1회로 됐고, 다시 뽑지 않았습니다.** 무료 체험은 11회가 남았습니다.
+
+| 항목 | 값 |
+|---|---|
+| 첫 프레임 · 마지막 프레임 | 둘 다 `pegasus_still_raw.png` (128×128) |
+| Frame Count · 시드 | 8 · 91. 9장이 나오고, 첫 장과 같은 마지막 장은 뺐다 |
+| View · Direction · Remove background | side · east · 켬 |
+| 게임에서의 속도 | 대기 8 fps(한 번에 1초), 이동 12 fps(0.67초) |
+
+```text
+flies in place facing right: both feathered wings sweep down in one strong beat until the tips point below the belly, then fold and rise back up to the raised pose. The horse's body and the rider rise a little on the downstroke and sink a little on the upstroke. The legs stay tucked, the tail and the blue cloth ripple, the spear stays pointed forward.
+```
+
+설명(`subject_description`)에는 생김새를, 처음 자세(`initial_pose`)에는 `in flight, both wings raised up and back, all four legs tucked in a gallop`을 적었습니다.
+
+**받은 뒤에 고친 것**
+
+- 몸이 8도트(화면 16px)나 오르내려서 **4도트로 줄였습니다**(`--bob 4`). 게임도 비행 유닛을 위아래로 4px씩 흔듭니다.
+- 날개와 천에 튄 회색과 살색 도트를 둘레의 색으로 바꾸고, 넷째와 다섯째 장에서 천 위에 놓인 날개의 끊긴 테두리를 그렸습니다. 모두 114도트이고 첫 장은 기준 그림과 똑같습니다.
+
+```powershell
+py scripts/sprite_sheet.py make fly art/pegasus/pegasus_fly_raw.png fly.png --still art/pegasus/pegasus_still.png --palette pegasus --bob 4
+```
+
+`art/pegasus/pegasus_fly.png`는 이 결과에서 위의 114도트를 고친 것입니다.
+
+**잰 결과**
+
+| 확인할 것 | 결과 |
+|---|---|
+| 같은 캐릭터 | 통과. 투구 도트의 97%, 말 머리의 90%가 모든 프레임에서 같다. 나머지는 색이 조금 다르다 |
+| 몸의 자리 | 가로 0도트. 오르내림 4도트 |
+| 투명도, 가장자리, 색 | 통과 |
+| 반복 | 끊기지 않는다 (게임에서 연속으로 찍어 봄) |
+| **팀 색** (외곽선을 빼면) | **13.0%** (17.2%). 기준 20%에 못 미친다. 날개가 천을 덮는 셋째 장은 5.9% |
+
+**게임의 복사본에서 본 것**(프로젝트의 데이터는 그대로입니다)
+
+| 본 것 | 결과 |
+|---|---|
+| 제자리 비행, 이동, 좌우 뒤집기, 선택 원 | 바르다 |
+| 팀 구분 | 파랑과 빨강이 붙어 싸워도 천과 가슴 띠로 구별된다. 천이 가려지는 순간은 짧다 |
+| **날갯짓의 박자** | 모든 천마가 똑같이 퍼덕인다. 게임이 모든 유닛을 시계 하나로 움직이기 때문이다. 땅의 유닛보다 눈에 띈다 |
+| 여럿이 나란히 | 날개를 내렸을 때는 뒤 천마의 머리가 보인다. 기준 그림만 볼 때보다 낫다 |
+
+---
+
+## 5. 다음
+
+1. 창으로 내리찌르는 공격. 1~4회쯤 든다. `make`의 공격은 아직 두 발로 선 유닛만 다루므로 그때 비행 유닛도 받게 고친다.
+2. 두 동작이 갖춰지면 `animations.json`을 바꾼다. 대기, 이동, 버티기가 날갯짓을 함께 쓴다.
+3. 그때 유닛마다 날갯짓의 시작을 어긋나게 한다. 화면만 바뀌고 규칙은 그대로다.
