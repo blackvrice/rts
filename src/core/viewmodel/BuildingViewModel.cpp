@@ -68,9 +68,9 @@ namespace rts::core::viewmodel {
         const float health = m_building->getMaxHp() > 0.f
             ? m_building->getHp() / m_building->getMaxHp() : 0.f;
 
-        // Selection ring
+        // Selection ring, below the picture (5): its disc would tint it.
         if (m_building->state().selected) {
-            out.emplace(render::RenderLayer::World, 8,
+            out.emplace(render::RenderLayer::World, 4,
                 render::DrawCircle{
                     .cx = pos.x, .cy = pos.y, .radius = 60.f,
                     .border_color = 0xFF00FFFFu,
@@ -119,12 +119,12 @@ namespace rts::core::viewmodel {
             }
         }
 
-        // HP bar background
+        // HP bar background. The bars lie above the units (10) and shots (11) in front of them.
         const float barW = 84.f;
         const float barH = 7.f;
         const float barX = pos.x - barW * 0.5f;
         const float barY = pos.y - 98.f;
-        out.emplace(render::RenderLayer::World, 9,
+        out.emplace(render::RenderLayer::World, 12,
             render::DrawRect{
                 .rect = model::Rect{
                     model::Vector2D{barX, barY},
@@ -139,7 +139,7 @@ namespace rts::core::viewmodel {
                                  : health > kCritical ? 0xFFAA00FFu
                                  :                      0xEE2222FFu;
         if (health > 0.f) {
-            out.emplace(render::RenderLayer::World, 10,
+            out.emplace(render::RenderLayer::World, 13,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, barY},
@@ -153,7 +153,7 @@ namespace rts::core::viewmodel {
         // Construction progress bar (shown while the building is being built).
         if (!m_building->isComplete()) {
             const float progY = barY + barH + 2.f;
-            out.emplace(render::RenderLayer::World, 10,
+            out.emplace(render::RenderLayer::World, 12,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, progY},
@@ -164,7 +164,7 @@ namespace rts::core::viewmodel {
                 });
             const float buildW = barW * m_building->buildProgress01();
             if (buildW > 0.f) {
-                out.emplace(render::RenderLayer::World, 11,
+                out.emplace(render::RenderLayer::World, 13,
                     render::DrawRect{
                         .rect = model::Rect{
                             model::Vector2D{barX, progY},
@@ -180,7 +180,7 @@ namespace rts::core::viewmodel {
         if (m_building->trainQueueSize() > 0) {
             const float progW = barW * m_building->trainProgress();
             const float progY = barY + barH + 2.f;
-            out.emplace(render::RenderLayer::World, 10,
+            out.emplace(render::RenderLayer::World, 12,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, progY},
@@ -190,7 +190,7 @@ namespace rts::core::viewmodel {
                     .color        = 0x1A1A1AFFu
                 });
             if (progW > 0.f) {
-                out.emplace(render::RenderLayer::World, 11,
+                out.emplace(render::RenderLayer::World, 13,
                     render::DrawRect{
                         .rect = model::Rect{
                             model::Vector2D{barX, progY},
