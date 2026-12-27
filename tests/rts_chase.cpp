@@ -135,8 +135,8 @@ namespace {
         }
     }
 
-    // A unit on a path stops for a tick at every waypoint. This one never does, so the hunter is
-    // in weapon range only between its own step and the next one of the prey.
+    // This one goes on after everyone else has moved, so the hunter is in weapon range only between
+    // its own step and the next one of the prey.
     void testStrikesOneThatNeverStops() {
         for (const bool first : { true, false }) {
             Chase chase("cavalry", "orc_worker", 200.0f, false, first);
@@ -184,6 +184,17 @@ namespace {
                 const auto hits = Chase(hunter, prey, 80.0f, true, first).hits(SimHarness::secondsToTicks(10.0f));
                 expect(!hits.empty() && hits.size() <= 4 && hits.back() < SimHarness::secondsToTicks(5.0f),
                        named(hunter, prey, first) + ": " + std::to_string(hits.size()) + " hits, then it is away");
+            }
+        }
+    }
+
+    // A retreat on foot gets away from anyone who is not faster.
+    void testNobodyElseCatchesUp() {
+        for (const auto& [hunter, prey] : { std::pair { "orc_warrior", "warrior" }, { "warrior", "archer" },
+                                            { "orc_champion", "orc_warrior" }, { "orc_shaman", "priest" } }) {
+            for (const bool first : { true, false }) {
+                const auto hits = Chase(hunter, prey, 400.0f, true, first).hits(SimHarness::secondsToTicks(15.0f));
+                expect(hits.empty(), named(hunter, prey, first) + ": " + std::to_string(hits.size()) + " hits in 15 s");
             }
         }
     }
@@ -293,6 +304,7 @@ int main() {
     testStrikesOneThatNeverStops();
     testStrikesNoMoreOftenThanUsual();
     testFasterUnitGetsAway();
+    testNobodyElseCatchesUp();
     testBlowOnceBegunLands();
     testTheBlowIsSeen();
     testSavedDuringTheChase();

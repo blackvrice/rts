@@ -90,7 +90,9 @@ namespace rts::core::sim {
     //   v30 (2026-12-27) 천마 기사가 창을 던진다(사거리 180, 관통). 전에는 붙어서 찔렀다. ADR-0018
     //   v31 (2026-12-27) 쫓는 유닛이 달아나는 적을 맞힌다. 사거리에 닿는 틱에 공격을 시작하고, 시작한
     //                    공격은 64px 더 멀어져도 맞으며, 후딜은 쫓는 동안에도 흐른다. ADR-0019
-    inline constexpr std::uint32_t kSimVersion = 31;
+    //   v32 (2026-12-27) 길을 따라 걷는 유닛이 데이터의 속도로 걷는다. 전에는 칸마다 남은 걸음을 버리고
+    //                    한 틱을 서 있어서, 16px 칸에서 16~31% 느렸다.
+    inline constexpr std::uint32_t kSimVersion = 32;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

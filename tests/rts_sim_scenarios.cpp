@@ -2992,6 +2992,81 @@ namespace {
         }
     }
 
+    // Follows a unit for as long as `walks` holds: it covers what its data says, without a halt.
+    void expectOwnPace(SimHarness& sim, const rts::core::model::Unit& unit, const std::string& what,
+                       const std::function<bool()>& walks) {
+        const float step = unit.getMoveSpeed() * rts::core::sim::kFixedDeltaSeconds;
+        float covered = 0.0f;
+        float shortest = step;
+        int ticks = 0;
+        for (int i = 0; i < SimHarness::secondsToTicks(30.0f) && walks(); ++i) {
+            const auto from = unit.getPosition();
+            sim.tick();
+            if (!walks()) break;  // the last step is as short as it has to be
+            const auto to = unit.getPosition();
+            const float moved = std::hypot(to.x - from.x, to.y - from.y);
+            covered += moved;
+            shortest = std::min(shortest, moved);
+            ++ticks;
+        }
+        const std::string name = std::string(unit.typeId().str()) + " " + what;
+        expect(ticks >= SimHarness::secondsToTicks(2.0f), name + " for long enough to tell");
+        // A step around a bend is shorter as the crow flies: 0.7 of it around a square corner.
+        const float pace = covered / static_cast<float>(std::max(ticks, 1));
+        expect(pace > step * 0.98f && pace < step * 1.01f, name + " at its own speed (" +
+               std::to_string(pace / step) + " of it)");
+        expect(shortest > step * 0.65f, name + " without a halt (" + std::to_string(shortest) + " px in a tick)");
+    }
+
+    // There is a waypoint in every tile. Units used to end their step there and to stand for the
+    // next tick, which made them 16 to 31 % slower on tiles of 16 px.
+    void testUnitsWalkAtTheirSpeed() {
+        using rts::core::model::ActionType;
+        using rts::core::model::Vector2D;
+        for (const char* id : { "worker", "warrior", "cavalry", "catapult", "orc_berserker", "orc_wolf", "pegasus" }) {
+            // Along the tiles, across them, and at an angle in between. The goals are the middle of a
+            // tile, for the way to another spot in it may lead back a little.
+            for (const Vector2D goal : { Vector2D { 2104.0f, 1512.0f }, Vector2D { 1912.0f, 2216.0f },
+                                         Vector2D { 904.0f, 2312.0f } }) {
+                for (const bool attackMoves : { false, true }) {
+                    SimHarness sim(testMap("sim_far_orders.json"));
+                    std::shared_ptr<rts::core::model::Unit> unit;
+                    {
+                        const auto lock = sim.world().acquireWriteLock();
+                        unit = std::make_shared<rts::core::model::Unit>(rts::test::unitId(id));
+                        unit->setPosition({ 1205.0f, 1507.0f });
+                        unit->setTeamId(TeamId::Player);
+                        sim.world().addElement(unit);
+                    }
+                    sim.select(unit->entityId());
+                    if (attackMoves) sim.send(command::AttackMoveCommand(-1, goal));
+                    else sim.send(command::MoveCommand(goal));
+                    sim.tick();
+                    expectOwnPace(sim, *unit, "walks", [&] { return unit->getAction() == ActionType::Move; });
+                    expect(unit->getAction() == ActionType::Idle && unit->getPosition().x == goal.x &&
+                           unit->getPosition().y == goal.y, std::string(id) + " ends right where it was sent");
+                }
+            }
+        }
+        {
+            SimHarness sim(testMap("sim_chase_lake.json"));
+            orderAttackAcrossLake(sim, true);
+            // The one ahead of its three friends, so that none of them pushes it.
+            const auto warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).at(3);
+            sim.tickUntil([&] { return warrior->hasAttackRoute(); }, 60);
+            expectOwnPace(sim, *warrior, "gets around the lake to its target",
+                          [&] { return warrior->hasAttackRoute(); });
+        }
+        {
+            SimHarness sim(testMap("sim_worker_river.json"));
+            orderGather(sim, kGoldAcrossRiver, 1);
+            const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
+            sim.tickUntil([&] { return worker->hasWorkRoute(); }, 60);
+            expectOwnPace(sim, *worker, "goes over the bridge to its gold",
+                          [&] { return worker->hasWorkRoute(); });
+        }
+    }
+
     // A building that goes up right on a route: the workers find a new one.
     void testWorkersAvoidNewBuildingOnRoute() {
         SimHarness sim(testMap("sim_worker_river.json"));
@@ -3981,6 +4056,7 @@ int main() {
     testSaveLoadKeepsAttackRoute();
     testAttackMoveNoticesLargeBuilding();
     testWorkersWalkAroundObstacles();
+    testUnitsWalkAtTheirSpeed();
     testWorkersAvoidNewBuildingOnRoute();
     testWorkersLeaveOutOfReachGoldAlone();
     testWorkersUseTheDropOffNearestOnFoot();

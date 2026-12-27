@@ -460,41 +460,48 @@ namespace rts::core::model {
     {
         if (m_action != ActionType::Move && m_action != ActionType::Patrol) return;
 
-        Vector2D target;
-
-        if (!m_gridPath.empty()) {
-            target = tf.gridToWorldCenter(m_gridPath.front());
-        } else {
-            target = m_finalTargetWorld;
+        sim::Fixed rest = walkRoute(dt, tf);
+        if (m_gridPath.empty() && walkStraight(m_finalTargetWorld, rest)) {
+            finishMove();
         }
-
-        if (!walkToward(target, dt)) {
-            return;
-        }
-        if (!m_gridPath.empty()) {
-            m_gridPath.pop_front();
-            return; // 다음 노드로 계속
-        }
-        m_position = target;
-        finishMove();
     }
 
-    bool Unit::walkToward(const Vector2D& target, const float dt) {
+    sim::Fixed Unit::walkRoute(const float dt, const world::GridTransform& tf) {
+        sim::Fixed rest = sim::Fixed::fromFloat(moveSpeed * dt);
+        // The step goes on past a waypoint. There is one in every tile, so a unit that ended
+        // its tick there would walk a good deal slower than its data says.
+        while (!m_gridPath.empty() && walkStraight(tf.gridToWorldCenter(m_gridPath.front()), rest)) {
+            m_gridPath.pop_front();
+        }
+        return rest;
+    }
+
+    bool Unit::walkStraight(const Vector2D& target, sim::Fixed& rest) {
         // Movement integration runs in fixed-point (Epic 1.4.3) so the step is
         // platform-independent. Position is still stored as float and bridged here;
         // migrating the stored position and collision push to Fixed are the
         // follow-up increments toward full determinism.
         const sim::FixedVec2 from = toFixed(m_position);
         const sim::FixedVec2 dest = toFixed(target);
-
-        constexpr sim::Fixed kArriveDistance = sim::Fixed::fromInt(1); // 타일 중심으로 붙는 오차
-        if ((dest - from).length() <= kArriveDistance) {
+        const sim::Fixed way = (dest - from).length();
+        if (way <= rest) {
+            m_position = target;
+            rest -= way;
             return true;
         }
-
-        const sim::Fixed step = sim::Fixed::fromFloat(moveSpeed * dt);
-        const sim::FixedVec2 next = sim::stepToward(from, dest, step);
+        const sim::FixedVec2 next = sim::stepToward(from, dest, rest);
         m_position = { next.x.toFloat(), next.y.toFloat() };
+        rest = sim::Fixed {};
+        return false;
+    }
+
+    bool Unit::walkToward(const Vector2D& target, const float dt) {
+        constexpr sim::Fixed kArriveDistance = sim::Fixed::fromInt(1);
+        if ((toFixed(target) - toFixed(m_position)).length() <= kArriveDistance) {
+            return true;
+        }
+        sim::Fixed rest = sim::Fixed::fromFloat(moveSpeed * dt);
+        walkStraight(target, rest);
         return false;
     }
 
@@ -712,9 +719,7 @@ namespace rts::core::model {
             if (target && target->getAction() != ActionType::Dead && !fightsInPlace(*target)) {
                 m_animationAction = ActionType::Move;
                 breakOffSwing(dt);
-                if (walkToward(tf.gridToWorldCenter(m_gridPath.front()), dt)) {
-                    m_gridPath.pop_front();
-                }
+                walkRoute(dt, tf);
                 return;
             }
             m_gridPath.clear();
@@ -1333,9 +1338,7 @@ namespace rts::core::model {
             return true;
         }
         if (tf && !m_gridPath.empty()) {
-            if (walkToward(tf->gridToWorldCenter(m_gridPath.front()), dt)) {
-                m_gridPath.pop_front();
-            }
+            walkRoute(dt, *tf);
             return false;
         }
         return moveToward(target.getPosition(), reach, dt);

@@ -424,7 +424,11 @@ namespace rts::core::model {
         void clearPatrolOrder();
         // Ends the current Move/Patrol leg where the unit stands.
         void finishMove();
-        // One tick of walking straight at a point; true once it is reached.
+        // One tick of walking along m_gridPath. Returns what is left of the step past its end.
+        sim::Fixed walkRoute(float dt, const world::GridTransform& tf);
+        // Walks straight at a point and takes the distance off `rest`; true once it is reached.
+        bool walkStraight(const Vector2D& target, sim::Fixed& rest);
+        // One tick of walking to a spot nearby; true in the tick after it got there.
         bool walkToward(const Vector2D& target, float dt);
         sim::Fixed weaponReach(const IGameElement& target) const;
         void resetMoveProgress();
