@@ -43,7 +43,7 @@ CMakeLists.txt       빌드 정의
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
-| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색 검사 |
+| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색, 불러온 뒤 남는 그림이 없는지 검사 |
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받는지 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 

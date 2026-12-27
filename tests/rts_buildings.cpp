@@ -25,6 +25,7 @@
 #include "core/manager/CameraManager.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerSlot.hpp"
+#include "core/model/Projectile.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/render/RenderCommand.hpp"
@@ -602,6 +603,60 @@ namespace {
         }
         expect(green, "a free site is green and see-through");
     }
+
+    // Loading or starting over replaces every building, resource and projectile. The old ones stayed on the
+    // screen under the new ones, and still stood there after the new building had fallen.
+    void testReplacedWorldLeavesNoPictures() {
+        namespace render = rts::core::render;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = testMap("sim_economy.json");
+        config.saveDirectory = tempDir("pictures");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        const auto pictures = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            return std::ranges::count_if(renderQueue.commands(), [](const auto& item) {
+                return item.layer == render::RenderLayer::World && std::holds_alternative<render::DrawSprite>(item.data);
+            });
+        };
+
+        const auto atStart = pictures();
+        expect(atStart > 0, "there is something on the map");
+        logicRouter.dispatch(command::SaveGameCommand());
+        const auto shoot = [&] {
+            const auto lock = world.acquireWriteLock();
+            for (const auto& element : world.getElements()) {
+                const auto hall = std::dynamic_pointer_cast<rts::core::model::Building>(element);
+                if (!hall) continue;
+                world.spawnProjectile(std::make_shared<rts::core::model::Projectile>(
+                    hall->getPosition(), hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
+                    rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "arrow.png"));
+                return;
+            }
+        };
+        shoot();
+        expect(pictures() == atStart + 1, "a projectile is on the screen");
+        logicRouter.dispatch(command::LoadGameCommand());
+        expect(pictures() == atStart, "a loaded game shows nothing of the game before it");
+        shoot();
+        expect(pictures() == atStart + 1, "a projectile is on the screen again");
+        logicRouter.dispatch(command::SurrenderCommand());
+        logicRouter.dispatch(command::RestartCommand());
+        expect(pictures() == atStart, "a new start shows nothing of the game before it");
+        std::error_code ec;
+        std::filesystem::remove_all(config.saveDirectory, ec);
+    }
 }
 
 int main() {
@@ -619,6 +674,7 @@ int main() {
     testSaveAndReplayKeepRepairs();
     testAlliesRepairTheirOwn();
     testColoursOfBuildings();
+    testReplacedWorldLeavesNoPictures();
 
     if (g_failures != 0) {
         std::cerr << "[rts_buildings] " << g_failures << " check(s) failed\n";
