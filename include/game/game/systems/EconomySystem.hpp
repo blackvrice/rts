@@ -35,7 +35,7 @@ namespace rts::core::manager {
         bool gatherAt(world::GameWorld& world, model::Unit& worker,
                       model::ResourceNode& resource) const;
 
-        // The same for the node of that kind closest to `point`. False when there is none close by.
+        // The same for the nodes of that kind close to `point`. False when there is none.
         bool gatherNear(world::GameWorld& world, model::Unit& worker,
                         model::ResourceNode::ResourceType type, const model::Vector2D& point) const;
 

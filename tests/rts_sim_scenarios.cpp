@@ -1000,10 +1000,17 @@ namespace {
         }
         expect(gathersAt(*game.train(), *nearRally), "with the gold used up as well");
 
+        const auto behind = game.addGold({ 320.0f, 1400.0f });
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            nearHall->setRemaining(0);
+            for (const auto& other : others) nearRally->reserveGatherSlot(*other);
+        }
+        expect(gathersAt(*game.train(), *nearRally), "and full, but not the one far behind that");
+
         {
             const auto lock = game.sim.world().acquireWriteLock();
             nearRally->setRemaining(0);
-            nearHall->setRemaining(0);
         }
         const auto idler = game.train();
         expect(idler->getAction() != rts::core::model::ActionType::Gather, "without any gold left it does not gather");
@@ -1446,10 +1453,24 @@ namespace {
         }
         {
             // 600 px from the mine, but 920 px from the hall. The other one is close to both.
+            GoldCrew game(3);
+            const auto nodes = runsOut(game, { { 320.0f, 1240.0f }, { 900.0f, 400.0f } });
+            expect(game.countAt(*nodes[0]) == 3, "the next one is the closest to the mine (" +
+                   std::to_string(game.countAt(*nodes[0])) + " of 3)");
+        }
+        {
             GoldCrew game(6);
             const auto nodes = runsOut(game, { { 320.0f, 1240.0f }, { 900.0f, 400.0f } });
-            expect(game.countAt(*nodes[0]) == 6, "the next one is the closest to the mine (" +
-                   std::to_string(game.countAt(*nodes[0])) + " of 6)");
+            expect(game.countAt(*nodes[0]) == 3 && game.countAt(*nodes[1]) == 3, "and those without a place there take the other");
+        }
+        {
+            // The next one is 600 px away, and too small for all. There is room 600 px behind that.
+            GoldCrew game(9);
+            const auto nodes = runsOut(game, { { 920.0f, 640.0f }, { 1520.0f, 640.0f } });
+            const auto shift = game.work(20.0f);
+            expect(game.countAt(*nodes[0]) == 9 && shift.farthest < 700.0f && shift.mostIdle == 0,
+                   "they take turns instead of going from base to base (" + std::to_string(game.countAt(*nodes[0])) +
+                   " of 9, up to " + std::to_string(shift.farthest) + " px away)");
         }
         {
             // Nothing around the mine, but at home.
@@ -1461,6 +1482,25 @@ namespace {
             runsOut(game, {});
             expect(game.countAt(*home) == 6, "from a mine far away they come home (" +
                    std::to_string(game.countAt(*home)) + " of 6)");
+        }
+        for (const bool roomAtHome : { true, false }) {
+            // There are only three places at the next one. The others try at home before they take turns.
+            GoldCrew game(9);
+            const auto home = game.gold;
+            game.gold = game.addGold({ 320.0f, 1400.0f });
+            game.sim.send(command::MoveCommand({ 320.0f, 1250.0f }));
+            game.sim.tick(SimHarness::secondsToTicks(10.0f));
+            std::vector<std::shared_ptr<GoldCrew::Unit>> others;
+            while (!roomAtHome && others.size() < 3) {
+                const auto lock = game.sim.world().acquireWriteLock();
+                others.push_back(std::make_shared<GoldCrew::Unit>(rts::UnitType::Worker));
+                home->reserveGatherSlot(*others.back());
+            }
+            const auto next = runsOut(game, { { 320.0f, 1700.0f } }).front();
+            const int near = game.countAt(*next), atHome = game.countAt(*home);
+            expect(near + atHome == 9 && near >= 3 && (atHome > 0) == roomAtHome,
+                   "with the next one full, a free one at home will do (" + std::to_string(near) + " and " +
+                   std::to_string(atHome) + ")");
         }
         {
             // The next one could be in the base of an enemy. It is up to the player to send them there.
@@ -3956,6 +3996,25 @@ namespace {
         cleared.useUp([&](const ResourceNode& node) { return node.type() == Type::Wood && cleared.isAtHome(node); });
         cleared.sim.tick(SimHarness::secondsToTicks(4.0f));
         expect(cleared.countAt(Type::Gold, true) == 2, "and do not leave for the wood of others");
+
+        // Close to their gold, but not to their town hall.
+        AiBase tempting;
+        std::shared_ptr<ResourceNode> outside;
+        {
+            const auto lock = tempting.sim.world().acquireWriteLock();
+            outside = std::make_shared<ResourceNode>(rts::core::model::Vector2D { 1240.0f, 2652.0f }, Type::Gold, 5000);
+            tempting.sim.world().addElement(outside);
+            for (int i = 0; i < 3; ++i) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 560.0f + 50.0f * static_cast<float>(i), 2540.0f });
+                worker->setTeamId(AiBase::kPlayer);
+                tempting.sim.world().addElement(worker);
+            }
+        }
+        tempting.sim.tick(SimHarness::secondsToTicks(20.0f));
+        expect(tempting.countAt(Type::Gold, true) >= 5 && tempting.countAt(Type::Gold, false) == 0,
+               "nor for a gold just outside (" + std::to_string(tempting.countAt(Type::Gold, true)) + " at home, " +
+               std::to_string(tempting.countAt(Type::Gold, false)) + " outside)");
     }
 
     void testAiWorkersFetchWoodFirst() {

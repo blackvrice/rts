@@ -83,7 +83,9 @@ namespace rts::core::sim {
     //   v28 (2026-12-27) 캐던 자원이 바닥나면 일꾼 모두가 그 자원이나 본진에서 640px 안의 같은 자원으로
     //                    간다. 없으면 멈춘다. 전에는 그 앞에 있던 일꾼이 놀고, 짐을 나르던 일꾼은 맵
     //                    끝까지라도 갔다. 본진이 무너지면 짐 없는 일꾼도 다른 본진으로 나른다.
-    inline constexpr std::uint32_t kSimVersion = 28;
+    //   v29 (2026-12-27) 스스로 고르는 자원은 언제나 처음 정한 곳(명령한 자원, 바닥난 자원, 본진)에서
+    //                    640px 안이다. 전에는 고른 자원이 꽉 차 있으면 거기서 다시 640px를 찾았다.
+    inline constexpr std::uint32_t kSimVersion = 29;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
