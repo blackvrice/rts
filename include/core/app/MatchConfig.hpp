@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "core/model/PlayerSlot.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::app {
     // Per-match settings handed to GameLogicManager when a Game scene starts.
@@ -30,6 +32,12 @@ namespace rts::core::app {
         // (teams/alliances, all-AI matches, ...). Map ids without a slot here are
         // still added as AI in their own alliance.
         std::vector<model::PlayerSlot> players;
+
+        // Race per player id, chosen in the lobby. It comes before the one a slot above names.
+        std::map<int, type::TypeId> races;
+        // Race of every computer player that has none yet. The lobby does not know how many
+        // there are: that is up to the map.
+        type::TypeId aiRace;
 
         // Whose view the UI shows (HUD, fog, victory/defeat). Default player 1.
         int localPlayerId { 1 };

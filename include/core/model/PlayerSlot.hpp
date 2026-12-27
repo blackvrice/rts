@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "core/type/TypeId.hpp"
+
 namespace rts::core::model {
     // How a player slot is driven.
     enum class PlayerController : std::uint8_t {
@@ -31,6 +33,8 @@ namespace rts::core::model {
         PlayerColor color { PlayerColor::Blue };
         // Set by MatchRules once the player has lost (no Town Hall left).
         bool eliminated { false };
+        // From data/races.json. Without one the player has the first race there.
+        type::TypeId race {};
     };
 
     // Default color per slot id: 1 Blue, 2 Red, 3 Yellow, 4 Purple, 5+ Black.

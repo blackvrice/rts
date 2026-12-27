@@ -246,7 +246,8 @@ namespace rts::core::model {
     }
 
     std::string Unit::projectileTexturePath() const {
-        if (m_typeId != core::data::DataRegistry::global().typeIdFor(::rts::UnitType::Archer)) {
+        // Whoever is drawn with the bow shoots its arrow, also a unit that borrows the picture.
+        if (core::data::DataRegistry::global().unitSpriteSet(std::string { m_typeId.str() }) != "archer") {
             return {};
         }
         // Placeholder until per-color sprite sets exist (roadmap M2-E6).

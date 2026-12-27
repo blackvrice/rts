@@ -46,6 +46,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
 | `tests/rts_data_units.cpp` | 데이터에만 있는 유닛의 검사 |
 | `tests/rts_data_buildings.cpp` | 데이터에만 있는 건물의 검사 |
+| `tests/rts_races.cpp` | 휴먼과 오크의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -56,9 +57,9 @@ CMakeLists.txt       빌드 정의
 
 | 폴더 | 내용 | 비고 |
 |---|---|---|
-| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 적 AI 수동 여부, 저장 폴더) |
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
-| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
+| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `RaceStaticData`(종족이 짓는 건물, 맵의 id를 바꾸는 표), `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
 | `ecs/` | `EntityId`(index+generation), `EntityManager` | 죽은 스텁은 Phase 1.1에서 제거됨 |
 | `factory/` | `UnitFactory`, `BuildingFactory` | |
@@ -194,6 +195,10 @@ tests/rts_data_units.cpp
 tests/rts_data_buildings.cpp
     buildings.json 에만 있는 건물: 맵 배치와 차지하는 땅 · 건설 · 선행 조건 · 자원 반납 · 세이브/로드 ·
     리플레이 · 다른 본진을 쓰는 AI · 건설 메뉴 · 그림 없는 건물의 표시. 같은 까닭으로 실행 파일이 따로다.
+
+tests/rts_races.cpp
+    실제 데이터의 휴먼과 오크: 겹치지 않는 목록 · 맵의 유닛과 건물이 종족의 것으로 바뀌는지 · 남의 건물 명령 ·
+    종족마다의 AI · 세이브/로드, 다시 하기, 리플레이 · 건설 메뉴와 B 키 · 로비의 종족 버튼.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

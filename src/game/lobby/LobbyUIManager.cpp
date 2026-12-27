@@ -15,6 +15,7 @@
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
 #include "core/command/UICommand.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
@@ -36,6 +37,12 @@ namespace rts::core::manager {
     LobbyUIManager::LobbyUIManager(command::UICommandRouter& router, command::LogicCommandBus& logicBus,
                                    core::render::RenderQueue& renderQueue, CameraManager& camera)
         : IUIManager(router, logicBus, renderQueue), m_camera(camera) {
+        // The first time there is a choice to show: the first race against the next one.
+        const auto& races = core::data::DataRegistry::global().races();
+        if (auto& own = chosenRace(Side::Player); !own.valid()) own = races.front().typeId;
+        if (auto& other = chosenRace(Side::Computer); !other.valid()) {
+            other = races[races.size() > 1 ? 1 : 0].typeId;
+        }
 
         router.on<command::MouseMoveCommand>(
             [this](const command::MouseMoveCommand& cmd) { m_mouse = cmd.position(); });
@@ -44,6 +51,9 @@ namespace rts::core::manager {
             [this](const command::MouseLeftPressedCommand& cmd) {
                 const auto& p = cmd.position();
                 if (m_view == View::Menu) {
+                    for (const Side side : { Side::Player, Side::Computer }) {
+                        if (raceButton(side).rect.contains(p)) takeNextRace(side);
+                    }
                     if (startButton().rect.contains(p)) {
                         // Fresh match: make sure no stale replay is queued, then record.
                         core::app::SessionContext::instance().takeReplayToPlay();
@@ -70,10 +80,35 @@ namespace rts::core::manager {
             });
     }
 
+    core::type::TypeId& LobbyUIManager::chosenRace(const Side side) {
+        auto& config = core::app::SessionContext::instance().matchConfig();
+        return side == Side::Player ? config.races[config.localPlayerId] : config.aiRace;
+    }
+
+    void LobbyUIManager::takeNextRace(const Side side) {
+        const auto& races = core::data::DataRegistry::global().races();
+        auto& chosen = chosenRace(side);
+        const auto at = std::ranges::find(races, chosen, &core::data::RaceStaticData::typeId);
+        chosen = at == races.end() || at + 1 == races.end() ? races.front().typeId : (at + 1)->typeId;
+    }
+
+    LobbyUIManager::MenuButton LobbyUIManager::raceButton(const Side side) const {
+        const auto& vp = m_camera.viewportSize();
+        const float w = 300.0f;
+        const float h = 56.0f;
+        const float left = vp.x * 0.5f + (side == Side::Player ? -10.0f - w : 10.0f);
+        const float top = vp.y * 0.46f - h * 0.5f;
+        std::string label = (side == Side::Player ? "YOU: " : "COMPUTER: ") +
+            core::data::DataRegistry::global().raceOrDefault(chosenRace(side)).displayName;
+        return MenuButton {
+            core::model::Rect{ { left, top }, { left + w, top + h } }, std::move(label), "", "", 24
+        };
+    }
+
     LobbyUIManager::MenuButton LobbyUIManager::startButton() const {
         const auto& vp = m_camera.viewportSize();
         const float cx = vp.x * 0.5f;
-        const float cy = vp.y * 0.52f;
+        const float cy = vp.y * 0.46f + 92.0f;
         const float w = 380.0f;
         const float h = 88.0f;
         return MenuButton {
@@ -85,7 +120,7 @@ namespace rts::core::manager {
     LobbyUIManager::MenuButton LobbyUIManager::replaysButton() const {
         const auto& vp = m_camera.viewportSize();
         const float cx = vp.x * 0.5f;
-        const float cy = vp.y * 0.52f + 112.0f;
+        const float cy = vp.y * 0.46f + 204.0f;
         const float w = 380.0f;
         const float h = 88.0f;
         return MenuButton {
@@ -185,6 +220,8 @@ namespace rts::core::manager {
         // Menu buttons (hover-highlighted).
         const auto drawButton = [&](const MenuButton& btn) {
             const bool hover = btn.rect.contains(m_mouse);
+            const auto size = static_cast<float>(btn.textSize);
+            const float offCenter = btn.rect.left() + btn.rect.width() * 0.5f - cx;
             m_renderQueue.emplace(RenderLayer::UI, -90,
                 core::render::DrawRect{
                     .rect = btn.rect,
@@ -193,16 +230,18 @@ namespace rts::core::manager {
                 });
             m_renderQueue.emplace(RenderLayer::UI, -80,
                 core::render::DrawText{
-                    .pos = { centeredX(btn.label, 34),
-                             btn.rect.top() + (btn.rect.height() - 34.0f) * 0.5f },
-                    .color = kBtnText, .fontId = 1u, .size = 34, .text = btn.label
+                    .pos = { offCenter + centeredX(btn.label, btn.textSize),
+                             btn.rect.top() + (btn.rect.height() - size) * 0.5f },
+                    .color = kBtnText, .fontId = 1u, .size = btn.textSize, .text = btn.label
                 });
         };
+        drawButton(raceButton(Side::Player));
+        drawButton(raceButton(Side::Computer));
         drawButton(startButton());
         drawButton(replaysButton());
 
         // Footer hint.
-        const std::string hint = "START GAME to play  -  REPLAYS to review past matches";
+        const std::string hint = "Click a race to change it  -  REPLAYS to review past matches";
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
                 .pos = { centeredX(hint, 20), vp.y * 0.84f },

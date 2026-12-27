@@ -112,10 +112,14 @@ namespace rts::core::data {
             auto d = defaultBuildingStaticDataFor(type);
             d.typeId = tid;
             m_buildings[tid.index()] = d;
-            m_buildingOrder.push_back(tid);
         };
         bindBuilding(model::BuildingType::TownHall, "town_hall");
         bindBuilding(model::BuildingType::Barracks, "barracks");
+        m_races = { RaceStaticData {
+            .typeId = type::TypeId::intern("human"),
+            .displayName = "Human",
+            .buildings = { typeIdFor(model::BuildingType::TownHall), typeIdFor(model::BuildingType::Barracks) }
+        } };
 
         const auto bindResource = [this](const ResourceType type, const char* id) {
             const auto tid = type::TypeId::intern(id);
@@ -373,9 +377,8 @@ namespace rts::core::data {
                 }
                 const auto tid = type::TypeId::intern(id);
                 BuildingStaticData d;
-                const bool isNew = !m_buildings.contains(tid.index());
-                if (!isNew) {
-                    d = m_buildings[tid.index()];
+                if (const auto it = m_buildings.find(tid.index()); it != m_buildings.end()) {
+                    d = it->second;
                 } else {
                     // 유닛과 같다. 안 적은 필드는 BuildingStaticData 의 기본값이다. 병영에서
                     // 가져오면 생산 목록과 선행 건물이 말없이 따라온다.
@@ -424,7 +427,6 @@ namespace rts::core::data {
                     continue;
                 }
                 m_buildings[tid.index()] = d;
-                if (isNew) m_buildingOrder.push_back(tid);
                 ++buildingCount;
             }
         } else {
@@ -444,6 +446,68 @@ namespace rts::core::data {
         };
         for (const auto id : unitTypeIds()) dropUnknown("unit", id, m_units[id.index()].requirement.requiredBuildings);
         for (const auto id : buildingTypeIds()) dropUnknown("building", id, m_buildings[id.index()].requirements);
+
+        // ----- Races -----
+        if (json doc; readJsonFile(base + "races.json", doc)) {
+            for (const auto& e : doc.value("races", json::array())) {
+                const auto id = e.value("id", std::string{});
+                if (id.empty()) {
+                    std::cerr << "[DataRegistry] race entry without an id, skipped\n";
+                    allOk = false;
+                    continue;
+                }
+                RaceStaticData d;
+                const auto known = std::ranges::find(m_races, type::TypeId::intern(id), &RaceStaticData::typeId);
+                if (known != m_races.end()) {
+                    d = *known;
+                } else {
+                    d.typeId = type::TypeId::intern(id);
+                    d.displayName = id;
+                }
+                d.displayName = e.value("displayName", d.displayName);
+                if (e.contains("buildings")) {
+                    d.buildings.clear();
+                    for (const auto& bid : e["buildings"]) {
+                        if (const auto* listed = buildingById(bid.get<std::string>())) {
+                            d.buildings.push_back(listed->typeId);
+                        } else {
+                            std::cerr << "[DataRegistry] race '" << id << "' lists unknown building "
+                                      << bid << ", skipped\n";
+                            allOk = false;
+                        }
+                    }
+                }
+                const json standIns = e.value("standIns", json::object());
+                for (const auto& [onMap, own] : standIns.items()) {
+                    const auto ownId = own.get<std::string>();
+                    const auto* unitOnMap = unitById(onMap);
+                    const auto* ownUnit = unitById(ownId);
+                    const auto* buildingOnMap = buildingById(onMap);
+                    const auto* ownBuilding = buildingById(ownId);
+                    if (unitOnMap && ownUnit) {
+                        d.standIns[unitOnMap->typeId.index()] = ownUnit->typeId;
+                    } else if (buildingOnMap && ownBuilding) {
+                        d.standIns[buildingOnMap->typeId.index()] = ownBuilding->typeId;
+                    } else {
+                        std::cerr << "[DataRegistry] race '" << id << "': '" << ownId << "' cannot stand in for '"
+                                  << onMap << "' (unknown, or not both units or both buildings), skipped\n";
+                        allOk = false;
+                    }
+                }
+                if (d.buildings.empty()) {
+                    std::cerr << "[DataRegistry] race '" << id << "' has nothing to build, skipped\n";
+                    allOk = false;
+                    continue;
+                }
+                if (known != m_races.end()) {
+                    *known = std::move(d);
+                } else {
+                    m_races.push_back(std::move(d));
+                }
+            }
+        } else {
+            allOk = false;
+        }
 
         // ----- Resources -----
         if (json doc; readJsonFile(base + "resources.json", doc)) {
@@ -545,7 +609,7 @@ namespace rts::core::data {
         }
 
         std::cout << "[DataRegistry] loaded " << unitCount << " units, "
-                  << buildingCount << " buildings, " << resourceCount
+                  << buildingCount << " buildings, " << m_races.size() << " races, " << resourceCount
                   << " resources, " << spriteCount << " sprites from " << dir
                   << (allOk ? "" : " (with warnings)") << std::endl;
         return allOk;
@@ -597,6 +661,16 @@ namespace rts::core::data {
     const BuildingStaticData& DataRegistry::buildingOrDefault(const type::TypeId id) const {
         const auto* d = building(id);
         return d ? *d : building(model::BuildingType::Barracks);
+    }
+
+    const RaceStaticData* DataRegistry::race(const type::TypeId id) const {
+        const auto it = std::ranges::find(m_races, id, &RaceStaticData::typeId);
+        return it == m_races.end() ? nullptr : &*it;
+    }
+
+    const RaceStaticData& DataRegistry::raceOrDefault(const type::TypeId id) const {
+        const auto* d = race(id);
+        return d ? *d : m_races.front();
     }
 
     bool DataRegistry::producesArmy(const BuildingStaticData& building) const {

@@ -82,6 +82,20 @@ namespace rts::core::data {
         return d->typeId;
     }
 
+    // 종족은 빠져 있어도 된다 — 종족이 생기기 전의 파일이고, 그때는 모두 첫 종족이었다. 모르는
+    // 종족도 첫 종족으로 본다. 이미 서 있는 유닛과 건물은 파일에 적힌 대로 남는다.
+    inline type::TypeId raceIdFromJson(const nlohmann::json& node) {
+        const auto& registry = DataRegistry::global();
+        if (node.is_string()) {
+            if (const auto id = type::TypeId::find(node.get<std::string>()); id && registry.race(*id)) {
+                return *id;
+            }
+            std::cerr << "[TypeIdJson] unknown race " << node.dump() << ", taken for '"
+                      << registry.races().front().typeId.str() << "'\n";
+        }
+        return registry.races().front().typeId;
+    }
+
     inline model::ResourceNode::ResourceType resourceTypeFromJson(const nlohmann::json& node) {
         return typeFromJson(node, model::ResourceNode::ResourceType::Gold, [](const type::TypeId t) {
             return DataRegistry::global().resourceEnumFor(t);

@@ -1,0 +1,24 @@
+{
+  "_comment": "What each people can build. What it trains is in the 'produces' of its buildings (buildings.json). Maps name the units and buildings of the first race; standIns says what takes their places for a player of another race.",
+
+  "races": [
+    {
+      "id": "human",
+      "displayName": "Human",
+      "buildings": ["town_hall", "barracks"]
+    },
+    {
+      "id": "orc",
+      "displayName": "Orc",
+      "buildings": ["orc_town_hall", "orc_barracks"],
+      "standIns": {
+        "town_hall": "orc_town_hall",
+        "barracks": "orc_barracks",
+        "worker": "orc_worker",
+        "warrior": "orc_warrior",
+        "archer": "orc_shaman",
+        "marine": "orc_warrior"
+      }
+    }
+  ]
+}

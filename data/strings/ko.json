@@ -37,6 +37,8 @@
     "result.hint": "Enter: 다시 하기      Esc: 메뉴",
     "result.replay_hint": "Esc: 메뉴",
     "building.town_hall": "본진",
-    "building.barracks": "병영"
+    "building.barracks": "병영",
+    "building.orc_town_hall": "족장 천막",
+    "building.orc_barracks": "투기장"
   }
 }

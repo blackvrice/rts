@@ -1090,6 +1090,7 @@ namespace {
         rts::core::app::MatchConfig config;
         config.recordReplay = false;
         config.mapPath = dataPath("maps/portfolio.json");
+        config.races[config.localPlayerId] = rts::core::type::TypeId::intern("orc");  // the game draws their shadows
         rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
         rts::core::command::UICommandRouter uiRouter;
         render::RenderQueue renderQueue;

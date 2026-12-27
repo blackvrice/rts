@@ -33,6 +33,40 @@
       "isDropOff": false,
       "isMainBuilding": false,
       "requirements": ["town_hall"]
+    },
+    {
+      "id": "orc_town_hall",
+      "displayName": "Chief Tent",
+      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "maxHp": 1500.0,
+      "footprintWidth": 4,
+      "footprintHeight": 4,
+      "sightRange": 10.0,
+      "buildTimeSeconds": 30.0,
+      "goldCost": 400,
+      "woodCost": 0,
+      "produces": ["orc_worker"],
+      "providesSupply": 20,
+      "isDropOff": true,
+      "isMainBuilding": true,
+      "requirements": []
+    },
+    {
+      "id": "orc_barracks",
+      "displayName": "Arena",
+      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "maxHp": 800.0,
+      "footprintWidth": 3,
+      "footprintHeight": 3,
+      "sightRange": 10.0,
+      "buildTimeSeconds": 20.0,
+      "goldCost": 150,
+      "woodCost": 0,
+      "produces": ["orc_warrior", "orc_shaman"],
+      "providesSupply": 0,
+      "isDropOff": false,
+      "isMainBuilding": false,
+      "requirements": ["orc_town_hall"]
     }
   ]
 }

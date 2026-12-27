@@ -108,10 +108,10 @@ namespace rts::core::manager {
             return false;
         }
 
-        // The first building in the data that trains an army and can go up now.
+        // The first building of its race that trains an army and can go up now.
         const auto& registry = data::DataRegistry::global();
         const data::BuildingStaticData* chosen = nullptr;
-        for (const auto id : registry.buildingOrder()) {
+        for (const auto id : queries::raceOf(world, m_playerId).buildings) {
             const auto* candidate = registry.building(id);
             if (candidate && registry.producesArmy(*candidate) &&
                 queries::hasBuildingRequirements(world, m_playerId, *candidate)) {

@@ -15,6 +15,7 @@
 #include "core/app/SessionContext.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/data/DataPaths.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/map/MapData.hpp"
 #include "core/model/Building.hpp"
@@ -305,14 +306,16 @@ namespace rts::core::manager {
             m_world.setPlayerResources(slot.id, makeResources(start.gold, start.wood));
         }
 
+        // Maps are written for the first race; the others bring their own.
         for (const auto& b : map.buildings) {
-            auto building = std::make_shared<core::model::Building>(b.type, b.position, b.teamId);
+            const auto type = queries::raceOf(m_world, b.teamId).standInFor(b.type);
+            auto building = std::make_shared<core::model::Building>(type, b.position, b.teamId);
             m_production.registerBuildingSpawn(*building);
             m_world.addElement(building);
         }
 
         for (const auto& u : map.units) {
-            auto unit = std::make_shared<core::model::Unit>(u.type);
+            auto unit = std::make_shared<core::model::Unit>(queries::raceOf(m_world, u.teamId).standInFor(u.type));
             unit->setPosition(u.position);
             unit->setTeamId(u.teamId);
             m_world.addElement(unit);
@@ -354,7 +357,23 @@ namespace rts::core::manager {
                 false
             });
         }
+        for (auto& slot : slots) {
+            if (const auto chosen = m_config.races.find(slot.id); chosen != m_config.races.end()) {
+                slot.race = chosen->second;
+            } else if (!slot.race.valid() && slot.controller == core::model::PlayerController::Ai) {
+                slot.race = m_config.aiRace;
+            }
+            slot.race = core::data::DataRegistry::global().raceOrDefault(slot.race).typeId;
+        }
         return slots;
+    }
+
+    std::map<int, core::type::TypeId> GameLogicManager::matchRaces() const {
+        std::map<int, core::type::TypeId> races;
+        for (const auto& slot : m_world.players()) {
+            races[slot.id] = slot.race;
+        }
+        return races;
     }
 
     void GameLogicManager::createAiControllers() {
@@ -482,6 +501,8 @@ namespace rts::core::manager {
             m_production.registerBuildingSpawn(building);
         });
 
+        // A restart after this plays the loaded match again, not the one before it.
+        m_config.races = matchRaces();
         // Slots come from the snapshot, so the AI set is rebuilt from them.
         createAiControllers();
         const auto restoreAi = [this](const int playerId, const json& state) {
@@ -579,6 +600,7 @@ namespace rts::core::manager {
         m_replay.clear();
         m_replay.setMapPath(m_currentMapPath.empty() ? defaultMapPath() : m_currentMapPath);
         m_replay.setEnemyAiPassive(m_config.enemyAiPassive);
+        m_replay.setRaces(matchRaces());
         m_replay.setMetadata("in_progress", 0);
         m_replayMode = ReplayMode::Record;
         m_replaySaved = false;
@@ -590,6 +612,10 @@ namespace rts::core::manager {
         m_currentMapPath = m_replay.mapPath().empty() ? defaultMapPath() : m_replay.mapPath();
         // Playback must run the AI rules the replay was recorded under.
         m_config.enemyAiPassive = m_replay.enemyAiPassive();
+        // One from before there were races names none: the choice made for the live match must
+        // not get into it.
+        m_config.races = m_replay.races();
+        m_config.aiRace = {};
         restartMatch();  // replay files own their map path; rewind to their start
         m_replayMode = ReplayMode::Play;
         m_replaySaved = true;  // a replayed match is never re-saved

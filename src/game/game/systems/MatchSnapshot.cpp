@@ -249,6 +249,7 @@ namespace rts::core::manager::snapshot {
                 { "alliance", slot.alliance },
                 { "controller", static_cast<int>(slot.controller) },
                 { "color", static_cast<int>(slot.color) },
+                { "race", data::typeIdJson(data::DataRegistry::global().raceOrDefault(slot.race).typeId) },
                 { "eliminated", slot.eliminated }
             });
         }
@@ -364,6 +365,7 @@ namespace rts::core::manager::snapshot {
                 slot.color = static_cast<model::PlayerColor>(
                     s.value("color", static_cast<int>(model::defaultPlayerColor(slot.id))));
                 slot.eliminated = s.value("eliminated", false);
+                slot.race = data::raceIdFromJson(s.value("race", json {}));
                 slots.push_back(slot);
             }
             world.setPlayers(std::move(slots), doc.value("localPlayer", model::TeamId::Player));

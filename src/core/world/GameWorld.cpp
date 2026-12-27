@@ -427,6 +427,12 @@ namespace rts::core::world {
             mixSigned(slot.alliance);
             mixSigned(static_cast<int>(slot.controller));
             mixBool(slot.eliminated);
+            // The race decides what the player can build. The first one is left out, so matches
+            // from before there were races keep their hashes.
+            if (const auto race = typeRegistry.raceOrDefault(slot.race).typeId;
+                race != typeRegistry.races().front().typeId) {
+                mixTypeId(race);
+            }
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.gold)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.wood)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.foodUsed)));

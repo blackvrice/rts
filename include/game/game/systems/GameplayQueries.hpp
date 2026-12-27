@@ -29,6 +29,7 @@ namespace rts::core::world {
 
 namespace rts::core::data {
     struct BuildingStaticData;
+    struct RaceStaticData;
 }
 
 namespace rts::core::manager::queries {
@@ -104,6 +105,9 @@ namespace rts::core::manager::queries {
         model::ResourceNode::ResourceType type,
         const model::Vector2D& point,
         const model::Unit& requester);
+
+    // The race of a player, or the first one for the neutral side.
+    const data::RaceStaticData& raceOf(const world::GameWorld& world, int playerId);
 
     // Buildings are looked up by role (isMainBuilding / producesArmy, both derived
     // from data) rather than by their id, so new buildings need no code here.

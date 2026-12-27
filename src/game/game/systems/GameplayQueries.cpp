@@ -226,6 +226,11 @@ namespace rts::core::manager::queries {
         return route && route->target ? nodes[*route->target] : nullptr;
     }
 
+    const data::RaceStaticData& raceOf(const world::GameWorld& world, const int playerId) {
+        const auto* slot = world.player(playerId);
+        return data::DataRegistry::global().raceOrDefault(slot ? slot->race : type::TypeId {});
+    }
+
     std::shared_ptr<model::Building> findMainBuilding(
         const world::GameWorld& world, const int teamId) {
         for (const auto& element : world.getElements()) {

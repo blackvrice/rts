@@ -76,7 +76,7 @@ Steam에 출시 가능한 RTS를 만듭니다. 단순히 "게임 하나"가 아�
 | 스크립팅 | Lua 5.4 | **계획** — `external/lua` 예정 ([05](05-SCRIPTING.md)) |
 | 맵 컨테이너 | miniz (ZIP) | **계획** — `external/miniz` 예정 ([04](04-MAP-FORMAT.md)) |
 | 아트 | [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) (Pixel Frog) | |
-| 테스트 | CTest 9개 (계약 · 시나리오 · 데이터 유닛과 건물 · 결정론) | ([10](10-TESTING.md)) |
+| 테스트 | CTest 10개 (계약 · 시나리오 · 데이터 유닛과 건물 · 종족 · 결정론) | ([10](10-TESTING.md)) |
 
 ---
 

@@ -102,15 +102,15 @@ namespace rts::core::manager {
         model::Unit& worker,
         const type::TypeId building,
         const model::Vector2D& position) {
-        const auto* known = data::DataRegistry::global().building(building);
-        if (!known) {
-            // Neither the menu nor a replay sends one, so there is no text for the player.
-            std::cerr << "[ConstructionSystem] unknown building '" << building.str() << "', order ignored\n";
+        const int team = worker.getTeamId();
+        const auto& race = queries::raceOf(world, team);
+        if (std::ranges::find(race.buildings, building) == race.buildings.end()) {
+            // The menu does not offer it, so there is no text for the player.
+            std::cerr << "[ConstructionSystem] '" << building.str() << "' is not built by the race '"
+                      << race.typeId.str() << "', order ignored\n";
             return;
         }
-        const auto& data = *known;
-
-        const int team = worker.getTeamId();
+        const auto& data = data::DataRegistry::global().buildingOrDefault(building);
         if (const auto refusal = queries::buildRefusal(world, team, building); refusal.refused()) {
             world::emitRefusal(world, team, refusal);
             return;

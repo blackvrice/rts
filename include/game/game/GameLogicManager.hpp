@@ -4,6 +4,7 @@
 
 #pragma once
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -78,6 +79,8 @@ namespace rts::core::manager {
         // Player slots for a new match: MatchConfig::players when given, plus every
         // player id the map uses (local = Human, others = AI, FFA alliances).
         std::vector<model::PlayerSlot> buildPlayerSlots(const map::MapData& map) const;
+        // The race every player of the match has, for a replay or a restart to start with.
+        std::map<int, type::TypeId> matchRaces() const;
         // One AiController per AI-controlled slot, in slot-id order.
         void createAiControllers();
         // Save / load the live match to a JSON snapshot (tick, economy, every

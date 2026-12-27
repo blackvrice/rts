@@ -105,10 +105,10 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
   },
 
   "players": [
-    { "slot": 0, "controller": "human", "team": 1, "faction": "kingdom", "color": "blue",
+    { "slot": 0, "controller": "human", "team": 1, "race": "human", "color": "blue",
       "startResources": { "gold": 500, "wood": 300 }, "supplyCap": 200,
       "startCameraTile": [16, 18], "aiProfile": null },
-    { "slot": 1, "controller": "ai", "team": 2, "faction": "kingdom", "color": "red",
+    { "slot": 1, "controller": "ai", "team": 2, "race": "human", "color": "red",
       "startResources": { "gold": 500, "wood": 300 }, "supplyCap": 200,
       "startCameraTile": [110, 108], "aiProfile": "ai/standard" }
   ],
@@ -139,7 +139,8 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 | 규칙 | 내용 |
 |---|---|
 | **정수 전용** | `world`, `startResources`, 모든 타일 좌표는 정수. 실수 발견 시 로드 거부. |
-| **문자열 id** | `faction`, `aiProfile`, 타입 id는 전부 문자열. enum 인덱스를 파일에 쓰지 않는다. |
+| **문자열 id** | `race`, `aiProfile`, 타입 id는 전부 문자열. enum 인덱스를 파일에 쓰지 않는다. |
+| **종족** | 맵의 유닛과 건물은 첫 종족(휴먼)의 id로 적는다. 다른 종족의 참가자에게는 `races.json`의 `standIns`가 바꿔 세운다([ADR-0014](adr/0014-races.md)). `race`는 맵이 종족을 정해야 할 때만 적는 계획이고, 지금은 로비에서 고른다. |
 | **locale 참조** | 값이 `@`로 시작하면 `locale/<lang>.json`의 키로 해석. 없으면 `en` → 키 자체 순으로 폴백. |
 | **슬롯** | `slot`은 0부터 연속. `maxPlayers`는 배열 길이로 유도하므로 별도 필드 없음. |
 | **팀 번호** | 1부터. `0`은 중립(Neutral) 예약, `-1`은 적대적 중립 예약. |

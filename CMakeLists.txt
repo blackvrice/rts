@@ -132,6 +132,7 @@ add_executable(RTS
         include/core/data/CombatTypes.hpp
         include/core/data/UnitStaticData.hpp
         include/core/data/BuildingStaticData.hpp
+        include/core/data/RaceStaticData.hpp
         include/core/data/ResourceStaticData.hpp
         include/core/data/SpriteData.hpp
         include/core/data/DataRegistry.hpp
@@ -432,6 +433,12 @@ if(BUILD_TESTING)
         target_link_libraries(rts_data_buildings PRIVATE rts_sim)
         add_test(NAME rts_data_buildings COMMAND rts_data_buildings)
 
+        # Humans and orcs of the shipped data: what each builds, and that a match keeps its races.
+        add_executable(rts_races tests/rts_races.cpp)
+        target_include_directories(rts_races PRIVATE tests)
+        target_link_libraries(rts_races PRIVATE rts_sim)
+        add_test(NAME rts_races COMMAND rts_races)
+
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)
         target_link_libraries(rts_sim_check PRIVATE rts_sim)
@@ -486,7 +493,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

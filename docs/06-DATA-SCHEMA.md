@@ -13,6 +13,7 @@
 data/
   units.json        유닛 스탯
   buildings.json    건물 스탯
+  races.json        종족마다 지을 수 있는 건물
   resources.json    자원 노드 스탯
   animations.json   스프라이트 클립 + 유닛→스프라이트셋 매핑
   strings/ko.json   화면 문구
@@ -22,7 +23,7 @@ data/
 [목표]
 data/
   rulesets/core/    엔진 기본 룰셋 (위 4개가 여기로 이동)
-    units.json  buildings.json  resources.json  tech.json  animations.json
+    units.json  buildings.json  races.json  resources.json  tech.json  animations.json
   ai/               AI 프로필
     standard.json  easy.json  hard.json
   maps/             내장 .rtsmap 맵
@@ -125,7 +126,7 @@ data/
 
 그림이 없는 유닛은 팀 색의 원판으로 그려지고, `data_validate` 테스트가 실패합니다.
 맵, `produces`, 세이브, 리플레이에 있는 **모르는 유닛 id는 로그를 남기고 건너뜁니다.** 다른 유닛으로 바뀌지 않습니다.
-원거리 유닛의 투사체는 아직 `archer`만 화살이고, 나머지는 노란 점입니다. `splash`는 JSON에서 읽지 않습니다.
+원거리 유닛의 투사체는 그림 셋이 `archer`인 유닛만 화살이고, 나머지는 노란 점입니다. `splash`는 JSON에서 읽지 않습니다.
 
 ### 목표 스키마 `[목표]`
 
@@ -227,12 +228,12 @@ data/
 
 유닛과 같이 데이터만으로 됩니다.
 
-1. `buildings.json`에 새 `id`로 항목을 넣는다. 일꾼의 건설 메뉴에 바로 나온다.
+1. `buildings.json`에 새 `id`로 항목을 넣고, `races.json`에서 그 건물을 지을 종족의 `buildings`에 적는다. 그 종족의 건설 메뉴에 나온다.
 2. `animations.json`에 `building.<id>.blue`와 `building.<id>.red`를 넣는다. 버튼 그림은 `command.build.<id>`이고, 없으면 기본 아이콘이 나온다.
 3. `strings/ko.json`에 `building.<id>`로 이름을 넣는다("병영부터 지어야 합니다"에 쓴다). 없으면 `displayName`이 나온다.
 4. 처음부터 서 있게 하려면 맵의 `buildings`(`"type"`, Tiled 맵은 `kind`)에 그 id를 적는다.
 
-- **건설 메뉴의 차례**는 본진, 병영, 그다음 새 건물을 `buildings.json`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다.
+- **건설 메뉴의 차례**는 종족의 `buildings`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다.
 - **AI**는 병력을 뽑는 건물이 없을 때 이 차례에서 병력을 뽑고 지금 지을 수 있는 첫 건물을 짓습니다. 다른 건물은 아직 짓지 않습니다.
 - 그림이 없는 건물은 차지하는 땅만큼 팀 색의 사각형으로 그려집니다. 그림이나 `ko.json`의 이름이 없으면 `data_validate` 테스트가 실패합니다.
 - 맵, `requirements`, 세이브, 리플레이에 있는 **모르는 건물 id는 로그를 남기고 건너뜁니다.**
@@ -240,7 +241,40 @@ data/
 **`isDropOff`가 좋은 선례입니다.** "타운홀인가"가 아니라 "반납 지점인가"를 묻습니다.
 Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-ROADMAP.md)).
 
-### 목표 추가 필드 `[목표]`
+### 4.5 `races.json`
+
+```jsonc
+{
+  "races": [
+    {
+      "id": "human",                      // 필수. 첫 종족은 맵이 쓰는 id의 주인이다
+      "displayName": "Human",             // 로비의 버튼
+      "buildings": ["town_hall", "barracks"]
+    },
+    {
+      "id": "orc",
+      "displayName": "Orc",
+      "buildings": ["orc_town_hall", "orc_barracks"],
+      "standIns": { "town_hall": "orc_town_hall", "worker": "orc_worker" }
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 기본 | 비고 |
+|---|---|---|---|
+| `id` | string | — | 필수. 세이브와 리플레이에 이 이름으로 적힌다 |
+| `displayName` | string | 종족의 `id` | 로비가 영어라서 영어로 적는다 |
+| `buildings` | string[] | — | 일꾼이 지을 수 있는 건물. 메뉴와 AI가 이 차례를 따른다. 하나도 없는 종족은 건너뛴다 |
+| `standIns` | object | `{}` | 맵의 id → 이 종족의 id. 유닛은 유닛으로, 건물은 건물로만 바꾼다 |
+
+- 뽑을 수 있는 유닛은 적지 않습니다. 종족의 건물이 `produces`로 정합니다.
+- **첫 종족의 자리를 바꾸지 않습니다.** 맵, 종족이 없던 때의 세이브와 리플레이가 모두 첫 종족으로 읽힙니다([ADR-0014](adr/0014-races.md)).
+- 목록에 없는 건물을 지으라는 명령은 로그를 남기고 무시합니다. 값도 치르지 않습니다.
+- `data_validate`가 종족마다 본진이 일꾼을 뽑는지, 병력을 뽑는 건물이 있는지, 첫 종족의 건물과 유닛이 모두 `standIns`에 있는지 확인합니다.
+- 세이브의 모르는 종족은 첫 종족으로 읽습니다. 이미 서 있는 유닛과 건물은 그대로입니다.
+
+### 건물의 목표 추가 필드 `[목표]`
 
 ```jsonc
 "tags": ["main_building"],          // 승패 프리셋·트리거가 참조

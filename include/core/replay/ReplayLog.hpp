@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 
 #include "core/command/LogicCommand.hpp"
 #include "core/sim/SimVersion.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::replay {
     // One recorded player command, stamped with the simulation tick it applied on.
@@ -28,6 +30,9 @@ namespace rts::core::replay {
         // mode. Replays written before this field existed load as false.
         void setEnemyAiPassive(bool passive) { m_enemyAiPassive = passive; }
         bool enemyAiPassive() const noexcept { return m_enemyAiPassive; }
+        // Race per player id. Empty in replays from before there were races.
+        void setRaces(std::map<int, type::TypeId> races) { m_races = std::move(races); }
+        const std::map<int, type::TypeId>& races() const noexcept { return m_races; }
         void setMetadata(std::string result, std::uint64_t durationTicks);
 
         // 이 리플레이가 기록된 시뮬레이션 규칙 버전. 새 리플레이는 항상 현재
@@ -59,6 +64,7 @@ namespace rts::core::replay {
         std::string m_mapPath;
         std::uint32_t m_simVersion { sim::kSimVersion };
         bool m_enemyAiPassive { false };
+        std::map<int, type::TypeId> m_races;
         std::string m_result { "in_progress" };
         std::vector<ReplayEntry> m_entries;
         std::vector<std::pair<std::uint64_t, std::uint64_t>> m_checkpoints;

@@ -26,6 +26,7 @@ namespace rts::core::replay {
         m_mapPath.clear();
         m_simVersion = sim::kSimVersion;
         m_enemyAiPassive = false;
+        m_races.clear();
         m_result = "in_progress";
         m_durationTicks = 0;
     }
@@ -76,6 +77,11 @@ namespace rts::core::replay {
             { "enemyAiPassive", m_enemyAiPassive },
             { "durationTicks", m_durationTicks > 0 ? m_durationTicks : m_lastTick }
         };
+        json races = json::array();
+        for (const auto& [player, race] : m_races) {
+            races.push_back({ { "player", player }, { "race", data::typeIdJson(race) } });
+        }
+        doc["metadata"]["races"] = races;
         json cmds = json::array();
         for (const auto& e : m_entries) {
             cmds.push_back({ { "tick", e.tick }, { "cmd", e.cmd } });
@@ -119,6 +125,9 @@ namespace rts::core::replay {
             m_result = meta.value("result", m_result);
             m_enemyAiPassive = meta.value("enemyAiPassive", false);
             m_durationTicks = meta.value("durationTicks", 0ull);
+            for (const auto& r : meta.value("races", json::array())) {
+                m_races[r.value("player", 0)] = data::raceIdFromJson(r.value("race", json {}));
+            }
         }
         for (const auto& e : doc.value("commands", json::array())) {
             record(e.value("tick", 0ull), e.value("cmd", json::object()));

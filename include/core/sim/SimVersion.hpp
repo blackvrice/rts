@@ -73,7 +73,10 @@ namespace rts::core::sim {
     //   v24 (2026-12-26) 자원의 자리가 다 찼으면 일꾼이 640px 안의 같은 자원으로 가고, 거기에도
     //                    자리가 없으면 찍은 자원에서 차례를 기다린다. 전에는 놀거나, 짐을 부리고
     //                    돌아가다가 적 기지의 자원까지 갔다.
-    inline constexpr std::uint32_t kSimVersion = 24;
+    //   v25 (2026-12-26) 참가자가 종족을 갖는다. 종족마다 지을 수 있는 건물이 다르고, 맵의 유닛과
+    //                    건물이 그 종족의 것으로 바뀐다. worldHash 에 종족이 들어간다(첫 종족은 빼서
+    //                    휴먼끼리의 경기는 해시가 그대로다).
+    inline constexpr std::uint32_t kSimVersion = 25;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

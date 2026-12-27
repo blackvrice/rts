@@ -684,6 +684,20 @@ namespace rts::core::manager {
         return nullptr;
     }
 
+    core::type::TypeId GameUIManager::hotkeyBuilding() const {
+        const auto lock = m_world.acquireReadLock();
+        const auto& buildings = queries::raceOf(m_world, m_world.localPlayerId()).buildings;
+        // A loaded match may be one of another race.
+        if (std::ranges::find(buildings, m_pendingBuilding) != buildings.end()) {
+            return m_pendingBuilding;
+        }
+        const auto& registry = core::data::DataRegistry::global();
+        const auto army = std::ranges::find_if(buildings, [&registry](const core::type::TypeId id) {
+            return registry.producesArmy(registry.buildingOrDefault(id));
+        });
+        return army != buildings.end() ? *army : buildings.front();
+    }
+
     bool GameUIManager::armBuildPlacement(const core::type::TypeId building) {
         core::world::OrderRefusal refusal;
         {
@@ -854,7 +868,7 @@ namespace rts::core::manager {
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1));
                 break;
             case command::GameplayInputAction::Build:
-                armBuildPlacement(m_pendingBuilding);
+                armBuildPlacement(hotkeyBuilding());
                 break;
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
@@ -1087,10 +1101,10 @@ namespace rts::core::manager {
             }
         }
 
-        // Worker build submenu: every building type, locked while an order for it is refused.
+        // Worker build submenu: what the race builds, locked while an order for it is refused.
         if (selection.kind == core::render::HudSelectionKind::Worker) {
             const auto& registry = core::data::DataRegistry::global();
-            for (const auto building : registry.buildingOrder()) {
+            for (const auto building : queries::raceOf(m_world, m_world.localPlayerId()).buildings) {
                 selection.buildOptions.push_back(
                     { building, registry.buildingOrDefault(building).displayName,
                       queries::buildRefusal(m_world, m_world.localPlayerId(), building).refused(),

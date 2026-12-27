@@ -2384,7 +2384,7 @@ namespace {
 
     // The orc's sheets have no shadow of their own, the old ones do.
     void testShadowsLieUnderTheFeet() {
-        WatchedFight orc("warrior", 200);
+        WatchedFight orc("orc_warrior", 200);
         bool underFeet = orc.clip("idle").shadowW > 0.0f;
         for (int t = 0; t < SimHarness::secondsToTicks(4.0f); ++t) {  // runs there, then fights
             const auto sprite = orc.next();

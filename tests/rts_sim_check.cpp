@@ -519,6 +519,41 @@ int validateData(const std::string& dir) {
         problem("isMainBuilding 인 건물이 하나도 없습니다 — 패배 판정이 성립하지 않습니다");
     }
 
+    // ── 종족 ────────────────────────────────────────────────────────────
+    std::cout << "  종족 " << registry.races().size() << "종\n";
+    for (const auto& race : registry.races()) {
+        const std::string sid { race.typeId.str() };
+        bool gathers = false, builds = false, fights = false;
+        const auto trains = [&registry, &race](const rts::core::type::TypeId unit) {
+            return std::ranges::any_of(race.buildings, [&](const auto building) {
+                return std::ranges::contains(registry.buildingOrDefault(building).produces, unit);
+            });
+        };
+        for (const auto building : race.buildings) {
+            const auto& d = registry.buildingOrDefault(building);
+            fights = fights || registry.producesArmy(d);
+            for (const auto unit : d.produces) {
+                // 일꾼은 본진에서 나와야 한다. 병영에서만 나오면 병영을 지을 사람이 없다.
+                gathers = gathers || (d.isMainBuilding && registry.unitOrDefault(unit).canGather);
+                builds = builds || (d.isMainBuilding && registry.unitOrDefault(unit).canBuild);
+            }
+        }
+        if (!gathers || !builds) problem("종족 '" + sid + "' 의 본진이 일꾼을 뽑지 못합니다");
+        if (!fights) problem("종족 '" + sid + "' 에 병력을 뽑는 건물이 없습니다");
+
+        // 맵은 첫 종족의 id 로 적는다. 대역이 빠지면 오크 진영에 휴먼 건물이 선다.
+        for (const auto onMap : registry.races().front().buildings) {
+            if (!std::ranges::contains(race.buildings, race.standInFor(onMap))) {
+                problem("종족 '" + sid + "' 의 standIns 에 건물 '" + std::string(onMap.str()) + "' 가 없습니다");
+            }
+            for (const auto unit : registry.buildingOrDefault(onMap).produces) {
+                if (!trains(race.standInFor(unit))) {
+                    problem("종족 '" + sid + "' 의 standIns 에 유닛 '" + std::string(unit.str()) + "' 이 없습니다");
+                }
+            }
+        }
+    }
+
     // ── 자원 ────────────────────────────────────────────────────────────
     const auto resourceIds = registry.resourceTypeIds();
     std::cout << "  자원 " << resourceIds.size() << "종\n";
@@ -541,7 +576,7 @@ int validateData(const std::string& dir) {
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
          r <= static_cast<int>(RefusalReason::NothingToGather); ++r) {
         refusals.push_back({ .reason = static_cast<RefusalReason>(r),
-                             .missingBuilding = registry.buildingOrder().front() });
+                             .missingBuilding = registry.races().front().buildings.front() });
     }
     for (const auto& refusal : refusals) {
         const auto text = rts::core::manager::refusalText(refusal);

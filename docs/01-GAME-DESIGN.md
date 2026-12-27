@@ -137,6 +137,20 @@ Gather · Build · Cast · Dead` `[code]`
 건설 중 취소하면 비용이 환불됩니다 `[code: Cost::refund]`.
 짓고 있는 건물에는 훈련을 예약할 수 없습니다. 거절된 건설 명령은 일꾼이 하던 일을 바꾸지 않습니다.
 
+### 종족 `[data: data/races.json]`
+
+로비에서 플레이어와 컴퓨터의 종족을 따로 고릅니다. 종족이 정하는 것은 **일꾼이 지을 수 있는 건물**이고, 뽑을 수 있는 유닛은 그 건물이 정합니다([ADR-0014](adr/0014-races.md)).
+
+| 종족 | 본진 | 병영 | 유닛 |
+|---|---|---|---|
+| 휴먼 | `town_hall` | `barracks` | `worker`, `warrior`, `archer`, `marine` |
+| 오크 | `orc_town_hall` 족장 천막 | `orc_barracks` 투기장 | `orc_worker`, `orc_warrior`, `orc_shaman` |
+
+**두 종족의 수치는 아직 같습니다.** `orc_worker`는 `worker`, `orc_warrior`는 `warrior`, `orc_shaman`은 `archer`, 건물은 휴먼의 건물과 같습니다.
+종족마다 다른 수치는 [15장](15-RACE-DESIGN.md) 3~4장의 계획에 있습니다. 다른 점은 하나, 오크에게는 `marine`이 없습니다.
+
+맵은 휴먼의 id로 적습니다. 오크를 고른 참가자에게는 같은 자리에 오크의 것이 섭니다.
+
 ---
 
 ## 5. 전투
@@ -394,8 +408,8 @@ Opening -> Gather -> BuildBarracks -> ProduceArmy -> Attack -> Rebuild
 ```
 
 타이머 기반 상태 기계입니다. **RNG를 쓰지 않습니다** — 결정론 때문입니다([03](03-DETERMINISM.md)).
-AI가 `barracks`라는 특정 건물 id를 코드로 알고 있는 것이 문제이며, AI 프로필 데이터로
-빼내는 것이 목표입니다.
+병력을 뽑는 건물이 없으면 자기 종족의 목록에서 병력을 뽑고 지금 지을 수 있는 첫 건물을 짓습니다.
+나머지 순서와 시간은 코드에 있으며, AI 프로필 데이터로 빼내는 것이 목표입니다.
 
 ### 목표 `[계획]`
 

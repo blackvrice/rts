@@ -68,6 +68,12 @@ namespace {
         { "id": "war_tent", "displayName": "War Tent", "buildTimeSeconds": 2, "goldCost": 90,
           "produces": ["archer"], "requirements": ["great_tent"] },
         { "id": "barracks", "produces": ["pupil", "warrior"] } ] })";
+    // Everybody is human here and can build all of it. Of the others only what is known stays.
+    constexpr const char* kRaces = R"({ "races": [
+        { "id": "human", "buildings": ["town_hall", "barracks", "hut", "spire", "guild", "post", "great_tent", "war_tent"] },
+        { "id": "ghosts", "buildings": ["nowhere"] },
+        { "id": "traders", "buildings": ["post", "nowhere"],
+          "standIns": { "town_hall": "post", "barracks": "archer", "worker": "nobody" } } ] })";
     // The player has the usual base and a worker, the enemy the tent of the other people.
     constexpr const char* kMap = R"({ "width": 64, "height": 64, "tileSize": 32,
         "startResources": { "player": { "gold": 1000, "wood": 1000 }, "enemy": { "gold": 1000, "wood": 1000 } },
@@ -355,9 +361,8 @@ namespace {
         select([](const auto& element) { return dynamic_cast<const Unit*>(&element) != nullptr; });
         std::string menu;
         for (const auto& option : shown().buildOptions) menu += option.label + (option.locked ? "- " : " ");
-        // The built-in ones stay in front, the new ones follow in the order of the file.
         expect(menu == "Town Hall Barracks Hut Spire- Guild Post Great Tent War Tent- ",
-               "the menu has every building of the data and locks those that need another: " + menu);
+               "the menu has every building of the race in its order and locks those that need another: " + menu);
 
         uiRouter.dispatch(command::BuildMenuSelectCommand(buildingId("hut")));
         logicBus.clear();
@@ -378,6 +383,19 @@ namespace {
         const auto selection = shown();
         expect(selection.portraits.size() == 1 && selection.portraits.front().building == buildingId("hut") &&
                selection.primaryName == "Hut" && !selection.producesUnits, "selected it shows as what it is");
+    }
+
+    // A mistake in races.json costs what it names and nothing else.
+    void testRacesTakeWhatIsKnown() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        const auto* traders = registry.race(rts::core::type::TypeId::intern("traders"));
+        expect(!registry.race(rts::core::type::TypeId::intern("ghosts")), "a race that can build nothing is left out");
+        expect(traders && traders->displayName == "traders" && traders->buildings == std::vector { buildingId("post") },
+               "an unknown building is left out of the list");
+        expect(traders && traders->standIns.size() == 1 && traders->standInFor(buildingId("town_hall")) == buildingId("post") &&
+               traders->standInFor(buildingId("barracks")) == buildingId("barracks") &&
+               traders->standInFor(unitId("worker")) == unitId("worker"),
+               "only a building stands in for a building, and only one that exists");
     }
 
     // There is no picture for these buildings, and nothing on the screen would look like a bug of the game.
@@ -420,6 +438,7 @@ int main() {
     std::filesystem::create_directories(g_dir, ec);
     writeFile("units.json", kUnits);
     writeFile("buildings.json", kBuildings);
+    writeFile("races.json", kRaces);
     writeFile("map.json", kMap);
     writeFile("post.json", kPostMap);
     writeFile("map.tmx", kTiledMap);
@@ -433,6 +452,7 @@ int main() {
     testReplaysBuildIt();
     testComputerBuildsIt();
     testMenuBuildsIt();
+    testRacesTakeWhatIsKnown();
     testItShowsWithoutArt();
 
     std::filesystem::remove_all(g_dir, ec);

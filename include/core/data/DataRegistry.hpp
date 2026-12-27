@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/data/BuildingStaticData.hpp"
+#include "core/data/RaceStaticData.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/data/SpriteData.hpp"
 #include "core/data/UnitStaticData.hpp"
@@ -22,8 +23,8 @@ namespace rts::core::data {
         // it is safe to query before any JSON has been loaded.
         static DataRegistry& global();
 
-        // Loads units.json / buildings.json / resources.json / animations.json and
-        // strings/ko.json from dir. Missing
+        // Loads units.json / buildings.json / races.json / resources.json / animations.json
+        // and strings/ko.json from dir. Missing
         // or malformed files are logged and skipped (seeded defaults stay in
         // place); unknown string ids and out-of-range values are logged and the
         // offending entry is skipped. Returns true only if every file parsed
@@ -60,9 +61,11 @@ namespace rts::core::data {
         const BuildingStaticData* buildingById(const std::string& id) const;
         const ResourceStaticData* resourceById(const std::string& id) const;
 
-        // Every building in the order the data brought it in: the built-in ones, then new ones
-        // as buildings.json lists them. The build menu and the computer go by this order.
-        const std::vector<type::TypeId>& buildingOrder() const noexcept { return m_buildingOrder; }
+        // The races as races.json lists them; there is always one. The first is the one that
+        // maps are written for and that a player without a choice gets.
+        const std::vector<RaceStaticData>& races() const noexcept { return m_races; }
+        const RaceStaticData* race(type::TypeId id) const;
+        const RaceStaticData& raceOrDefault(type::TypeId id) const;
         // Whether a building of this kind trains a unit that counts as army.
         bool producesArmy(const BuildingStaticData& building) const;
 
@@ -95,7 +98,7 @@ namespace rts::core::data {
         std::unordered_map<std::uint32_t, UnitStaticData> m_units;
         std::unordered_map<std::uint32_t, BuildingStaticData> m_buildings;
         std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
-        std::vector<type::TypeId> m_buildingOrder;
+        std::vector<RaceStaticData> m_races;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;

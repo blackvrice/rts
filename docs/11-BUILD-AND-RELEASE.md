@@ -64,7 +64,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 
 # 빌드
 & $cmake --build cmake-build-debug --target RTS -- -j 4
-& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_sim_check -- -j 4
+& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_sim_check -- -j 4
 
 # 테스트
 & $ctest --test-dir cmake-build-debug --output-on-failure
@@ -87,6 +87,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | `rts_sim_scenarios` | 테스트 실행 파일 | CTest. 게임플레이 시나리오 |
 | `rts_data_units` | 테스트 실행 파일 | CTest. 데이터에만 있는 유닛 |
 | `rts_data_buildings` | 테스트 실행 파일 | CTest. 데이터에만 있는 건물 |
+| `rts_races` | 테스트 실행 파일 | CTest. 휴먼과 오크 |
 | `rts_sim_check` | 테스트 실행 파일 | CTest. 결정론 회귀 · 골든 해시 |
 | `[목표]` `rts_unit_tests` | 테스트 실행 파일 | L1 단위 테스트 ([10](10-TESTING.md)) |
 
