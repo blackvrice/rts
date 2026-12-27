@@ -425,7 +425,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
             const int available = std::max(1, (texture.width - sprite.sourceX) / sprite.sourceW);
             const int frames = std::clamp(sprite.frameCount, 1, available);
             const int frame = sprite.framesPerSecond > 0.0f
-                ? static_cast<int>(std::floor(m_animationSeconds * sprite.framesPerSecond)) % frames
+                ? static_cast<int>(std::floor((m_animationSeconds + sprite.clockOffset) * sprite.framesPerSecond)) % frames
                 : 0;
             source = {sprite.sourceX + frame * sprite.sourceW, sprite.sourceY, sprite.sourceW, sprite.sourceH};
         }

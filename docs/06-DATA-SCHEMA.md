@@ -286,6 +286,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 unit.<set>.<team색>.<action>      예: unit.warrior.blue.move
 building.<id>.<team색>            예: building.barracks.red
 resource.<id>.<단계>              예: resource.gold.3
+effect.fire.<1~3>                 손상된 건물의 불. 작은 것부터 큰 것까지. anchor 는 불이 시작되는 바닥
 world.tileset                     잔디 타일셋. 왼쪽 위 3x3 타일(64px)이 가장자리가 있는 잔디 덩어리여야 한다
 world.water                       막힌 칸(blockedTiles)을 채우는 그림. 원래 크기로 반복된다
 ```

@@ -1,7 +1,7 @@
 // tests/rts_buildings.cpp
 //
 // What workers do for buildings that stand already, and what buildings show: repairs and their
-// price, finishing a site that its builder left, and the colours of the bars and of a new site.
+// price, finishing a site that its builder left, the colours of the bars and of a new site, and fire.
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +25,7 @@
 #include "core/manager/CameraManager.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerSlot.hpp"
+#include "core/model/Projectile.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/render/RenderCommand.hpp"
@@ -602,6 +603,136 @@ namespace {
         }
         expect(green, "a free site is green and see-through");
     }
+
+    // Loading or starting over replaces every building, resource and projectile. The old ones stayed on the
+    // screen under the new ones, and still stood there after the new building had fallen.
+    void testReplacedWorldLeavesNoPictures() {
+        namespace render = rts::core::render;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = testMap("sim_economy.json");
+        config.saveDirectory = tempDir("pictures");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        const auto pictures = [&] {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            return std::ranges::count_if(renderQueue.commands(), [](const auto& item) {
+                return item.layer == render::RenderLayer::World && std::holds_alternative<render::DrawSprite>(item.data);
+            });
+        };
+
+        const auto atStart = pictures();
+        expect(atStart > 0, "there is something on the map");
+        logicRouter.dispatch(command::SaveGameCommand());
+        const auto shoot = [&] {
+            const auto lock = world.acquireWriteLock();
+            for (const auto& element : world.getElements()) {
+                const auto hall = std::dynamic_pointer_cast<rts::core::model::Building>(element);
+                if (!hall) continue;
+                world.spawnProjectile(std::make_shared<rts::core::model::Projectile>(
+                    hall->getPosition(), hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
+                    rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "arrow.png"));
+                return;
+            }
+        };
+        shoot();
+        expect(pictures() == atStart + 1, "a projectile is on the screen");
+        logicRouter.dispatch(command::LoadGameCommand());
+        expect(pictures() == atStart, "a loaded game shows nothing of the game before it");
+        shoot();
+        expect(pictures() == atStart + 1, "a projectile is on the screen again");
+        logicRouter.dispatch(command::SurrenderCommand());
+        logicRouter.dispatch(command::RestartCommand());
+        expect(pictures() == atStart, "a new start shows nothing of the game before it");
+        std::error_code ec;
+        std::filesystem::remove_all(config.saveDirectory, ec);
+    }
+
+    // A building burns from half its health down and worse from a quarter, where its bar changes colour.
+    void testDamagedBuildingsBurn() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        SimHarness sim(testMap("sim_economy.json"));
+        const auto addBuilding = [&](const BuildingType type, const model::Vector2D& at) {
+            const auto building = std::make_shared<model::Building>(type, at, TeamId::Player);
+            const auto lock = sim.world().acquireWriteLock();
+            sim.world().addElement(building);
+            return building;
+        };
+        const auto barracks = addBuilding(BuildingType::Barracks, { 900.0f, 900.0f });
+        const auto hall = addBuilding(BuildingType::TownHall, { 1100.0f, 900.0f });
+
+        // The building itself comes first, then its fires, then the bars over them.
+        struct Picture {
+            render::DrawSprite building;
+            std::vector<render::DrawSprite> flames;
+        };
+        const auto pictureOf = [](const std::shared_ptr<model::Building>& building) {
+            render::RenderQueue queue;
+            rts::core::viewmodel::BuildingViewModel(building).buildRenderCommands(queue);
+            Picture picture {};
+            bool barsBegan = false;
+            for (const auto& item : queue.commands()) {
+                barsBegan = barsBegan || std::holds_alternative<render::DrawRect>(item.data);
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (!sprite) continue;
+                expect(!barsBegan, "the bars lie over the picture and the fire");
+                if (picture.building.texturePath.empty()) picture.building = *sprite;
+                else picture.flames.push_back(*sprite);
+            }
+            return picture;
+        };
+        const auto burningAt = [&](const std::shared_ptr<model::Building>& building, const float share) {
+            building->setHp(building->getMaxHp() * share);
+            return pictureOf(building).flames.size();
+        };
+
+        for (const auto& building : { barracks, hall }) {
+            expect(burningAt(building, 1.0f) == 0 && burningAt(building, 0.51f) == 0, "no fire above half the health");
+            const auto some = burningAt(building, 0.5f), many = burningAt(building, 0.25f);
+            expect(some > 0 && burningAt(building, 0.26f) == some, "the same fire from a half down to a quarter");
+            expect(many > some && burningAt(building, 0.01f) == many, "a larger fire from a quarter down");
+
+            const auto picture = pictureOf(building);
+            const auto& box = picture.building;
+            for (const auto& flame : picture.flames) {
+                const float footX = flame.x + flame.w * 0.5f, footY = flame.y + flame.h;
+                expect(footX > box.x && footX < box.x + box.w && footY > box.y + box.h * 0.5f && footY < box.y + box.h,
+                       "a fire stands on the lower half of the picture, where every building has some wall");
+                // One clip is a puff that goes out. Its twin is then in the middle of its own.
+                const float clip = static_cast<float>(flame.frameCount) / flame.framesPerSecond;
+                expect(std::ranges::count_if(picture.flames, [&](const render::DrawSprite& other) {
+                           return other.x == flame.x && other.y == flame.y && other.texturePath == flame.texturePath &&
+                                  std::abs(std::abs(other.clockOffset - flame.clockOffset) - clip * 0.5f) < 0.001f;
+                       }) == 1, "every fire is two puffs, half a clip apart");
+                expect(std::ranges::count_if(picture.flames, [&](const render::DrawSprite& other) {
+                           return other.texturePath == flame.texturePath && other.clockOffset == flame.clockOffset;
+                       }) == 1, "no two fires of a building flicker as one");
+            }
+            expect(burningAt(building, 0.6f) == 0, "a repaired building does not burn");
+        }
+
+        barracks->setHp(barracks->getMaxHp() * 0.4f);
+        hall->setHp(hall->getMaxHp() * 0.4f);
+        const auto left = pictureOf(barracks).flames, right = pictureOf(hall).flames;
+        expect(!left.empty() && !right.empty() && left[0].clockOffset != right[0].clockOffset,
+               "neighbours do not flicker as one");
+
+        barracks->beginConstruction(20.0f, barracks->getMaxHp() * 0.1f);
+        expect(pictureOf(barracks).flames.empty(), "a new site has little health but no fire");
+        hall->takeDamage(hall->getMaxHp(), nullptr);
+        expect(pictureOf(hall).flames.empty(), "a fallen building shows nothing");
+    }
 }
 
 int main() {
@@ -619,6 +750,8 @@ int main() {
     testSaveAndReplayKeepRepairs();
     testAlliesRepairTheirOwn();
     testColoursOfBuildings();
+    testReplacedWorldLeavesNoPictures();
+    testDamagedBuildingsBurn();
 
     if (g_failures != 0) {
         std::cerr << "[rts_buildings] " << g_failures << " check(s) failed\n";

@@ -1465,9 +1465,15 @@ namespace rts::core::manager {
             }
         }
 
-        // 1. 기존 ViewModel 중 expired 제거
-        std::erase_if(m_viewModels,
-                      [](const auto &vm) { return vm->expired(); });
+        // 1. Drop the view models of what is gone. Loading a game and starting over replace everything
+        // in the world, but the view models of buildings, resources and projectiles keep the old ones
+        // alive, so those never expire by themselves.
+        std::unordered_set<const void*> present;
+        for (const auto& element : m_world.getElements()) present.insert(element.get());
+        for (const auto& projectile : m_world.projectiles()) present.insert(projectile.get());
+        std::erase_if(m_viewModels, [&present](const auto& vm) {
+            return vm->expired() || !present.contains(vm->modelPtr());
+        });
 
         // 2. Logic에 있는데 ViewModel 없는 것 생성
         for (auto element: m_world.getElements()) {

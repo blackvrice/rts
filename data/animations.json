@@ -88,6 +88,10 @@
     "building.town_hall.red":  { "texture": "Buildings/Red Buildings/Castle.png",    "frameCount": 1, "fps": 0, "displayW": 128, "displayH": 128, "anchorX": 64, "anchorY": 88, "trim": true },
     "building.barracks.red":   { "texture": "Buildings/Red Buildings/Barracks.png",  "frameCount": 1, "fps": 0, "displayW": 128, "displayH": 128, "anchorX": 64, "anchorY": 88, "trim": true },
 
+    "effect.fire.1": { "texture": "Particle FX/Fire_01.png", "frameCount": 8,  "fps": 10, "sourceW": 64, "sourceH": 64, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 64, "trim": false },
+    "effect.fire.2": { "texture": "Particle FX/Fire_02.png", "frameCount": 10, "fps": 10, "sourceW": 64, "sourceH": 64, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 64, "trim": false },
+    "effect.fire.3": { "texture": "Particle FX/Fire_03.png", "frameCount": 12, "fps": 10, "sourceW": 64, "sourceH": 64, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 64, "trim": false },
+
     "resource.gold.1": { "texture": "Terrain/Resources/Gold/Gold Stones/Gold Stone 1_Highlight.png", "frameCount": 6, "fps": 8, "sourceW": 128, "sourceH": 128, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 48, "trim": false },
     "resource.gold.2": { "texture": "Terrain/Resources/Gold/Gold Stones/Gold Stone 2_Highlight.png", "frameCount": 6, "fps": 8, "sourceW": 128, "sourceH": 128, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 48, "trim": false },
     "resource.gold.3": { "texture": "Terrain/Resources/Gold/Gold Stones/Gold Stone 3_Highlight.png", "frameCount": 6, "fps": 8, "sourceW": 128, "sourceH": 128, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 48, "trim": false },
