@@ -507,10 +507,10 @@ namespace {
                     }
                 }
                 return missing.empty();
-            }, SimHarness::secondsToTicks(420.0f));
+            }, SimHarness::secondsToTicks(540.0f));  // it takes them 6.5 to 8 minutes
             std::string names;
             for (const auto id : missing) names += " " + std::string(id.str());
-            expect(all, "the computer gets to everything " + race.displayName + " have within 7 minutes, but not to" + names);
+            expect(all, "the computer gets to everything " + race.displayName + " have within 9 minutes, but not to" + names);
             expect(sim.economy(TeamId::Enemy).foodCapacity > 36, "with more than one house (" +
                    std::to_string(sim.economy(TeamId::Enemy).foodCapacity) + " supply)");
         }

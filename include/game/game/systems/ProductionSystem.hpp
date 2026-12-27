@@ -25,7 +25,7 @@ namespace rts::core::manager {
     public:
         // Hooks the building's "unit finished" callback into this system. Must
         // be called for every building added to the world (map, build, load).
-        void registerBuildingSpawn(model::Building& building);
+        void registerBuildingSpawn(const world::GameWorld& world, model::Building& building);
 
         // Spawns buffered units next to their building, then sends them to the
         // rally point (attack-move when an enemy is standing on it), or workers to
@@ -54,20 +54,21 @@ namespace rts::core::manager {
     private:
         struct PendingSpawn {
             type::TypeId unit;
-            model::Vector2D anchor;
+            model::Vector2D anchor;  // where it comes out, see exitPoint
             std::optional<model::Building::Rally> rally;
             int team;
         };
 
-        // Nearest free tile around the anchor; when a preferred world point is
-        // given (the rally point), the closest free tile in that direction wins.
-        // Returns nullopt when every tile in range is blocked so the caller can wait. For a
+        // Just outside the wall that faces the rally point, or right before water or a wall on that
+        // side. Without one, towards the middle of the map: a side fixed for everybody would favour
+        // some of the starting places.
+        static model::Vector2D exitPoint(const world::GameWorld& world, const model::Building& building);
+
+        // The free tile nearest to the anchor, one behind water or a wall only when there is no
+        // other. Returns nullopt when every tile in range is blocked so the caller can wait. For a
         // flyer every tile of the map is free.
         static std::optional<model::Vector2D> findFreeSpawnPosition(
-            const world::GameWorld& world,
-            const model::Vector2D& anchor,
-            const std::optional<model::Vector2D>& prefer,
-            bool flying);
+            const world::GameWorld& world, const model::Vector2D& anchor, bool flying);
 
         // True when a live opposing-team element sits near the point (rally on foe).
         static bool isEnemyNear(const world::GameWorld& world, const model::Vector2D& point, int team);

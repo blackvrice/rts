@@ -1365,7 +1365,7 @@ namespace {
         // A unit that waits for room beside its building has left the building's queue.
         rts::core::manager::ProductionSystem production, restored;
         rts::core::model::Building hall(BuildingType::TownHall, { 320.0f, 320.0f }, TeamId::Player);
-        production.registerBuildingSpawn(hall);
+        production.registerBuildingSpawn(game.sim.world(), hall);
         const auto finishOne = [&hall] {
             hall.trainUnit(rts::test::unitId("worker"));
             for (int i = 0; i < 3000 && hall.trainQueueSize() > 0; ++i) hall.tick(rts::core::sim::kFixedDeltaSeconds);

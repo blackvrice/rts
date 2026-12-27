@@ -311,7 +311,7 @@ namespace rts::core::manager {
         for (const auto& b : map.buildings) {
             const auto type = queries::raceOf(m_world, b.teamId).standInFor(b.type);
             auto building = std::make_shared<core::model::Building>(type, b.position, b.teamId);
-            m_production.registerBuildingSpawn(*building);
+            m_production.registerBuildingSpawn(m_world, *building);
             m_world.addElement(building);
         }
 
@@ -499,7 +499,7 @@ namespace rts::core::manager {
         applyMapTerrain(m_world, map);
 
         snapshot::restore(m_world, doc, [this](core::model::Building& building) {
-            m_production.registerBuildingSpawn(building);
+            m_production.registerBuildingSpawn(m_world, building);
         });
 
         // A restart after this plays the loaded match again, not the one before it.

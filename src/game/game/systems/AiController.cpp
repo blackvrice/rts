@@ -200,7 +200,7 @@ namespace rts::core::manager {
             return;
         }
         if (const auto site = ConstructionSystem::findBuildSiteNear(
-                world, hall->getPosition(), data, *builder)) {
+                world, hall->getPosition(), rallyPoint(world), data, *builder)) {
             ConstructionSystem::orderWorkerToBuild(world, production, movement, *builder, data.typeId, *site);
         }
     }

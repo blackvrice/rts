@@ -92,7 +92,9 @@ namespace rts::core::sim {
     //                    공격은 64px 더 멀어져도 맞으며, 후딜은 쫓는 동안에도 흐른다. ADR-0019
     //   v32 (2026-12-27) 길을 따라 걷는 유닛이 데이터의 속도로 걷는다. 전에는 칸마다 남은 걸음을 버리고
     //                    한 틱을 서 있어서, 16px 칸에서 16~31% 느렸다.
-    inline constexpr std::uint32_t kSimVersion = 32;
+    //   v33 (2026-12-27) 자리가 결과를 바꾸지 않는다. 훈련한 유닛은 집결지 쪽(없으면 맵 가운데 쪽)으로
+    //                    나오고, AI 는 적 쪽에 건물을 짓는다. 전에는 늘 남쪽과 왼쪽 위였다. ADR-0020
+    inline constexpr std::uint32_t kSimVersion = 33;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

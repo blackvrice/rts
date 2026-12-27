@@ -27,10 +27,8 @@ namespace rts::core::model {
             std::optional<ResourceNode::ResourceType> gather {};
         };
 
-        // Spawn callback supplies the trained unit type, the building anchor (caller
-        // resolves a free tile around it), the rally if one was set, and the owning team.
-        using UnitSpawnFn = std::function<void(type::TypeId, const Vector2D& anchor,
-                                               const std::optional<Rally>& rally, int team)>;
+        // Told of every trained unit and of the building it comes out of.
+        using UnitSpawnFn = std::function<void(type::TypeId, const Building& building)>;
         static constexpr int kMaxTrainQueue = 5;
 
         struct RuntimeState {

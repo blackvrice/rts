@@ -43,3 +43,4 @@
 | [0017](0017-flying-units.md) | 비행 유닛은 곧게 날고, 땅과는 서로 막지 않는다 | Accepted | 2026-12-27 |
 | [0018](0018-flyers-attack-from-a-distance.md) | 비행 유닛은 모두 떨어져서 공격한다. 천마 기사는 창을 던진다 | Accepted | 2026-12-27 |
 | [0019](0019-chasing-units-strike.md) | 시작한 공격은 끝까지 간다. 빠른 유닛은 달아나는 적을 맞힌다 | Accepted | 2026-12-27 |
+| [0020](0020-no-better-starting-place.md) | 더 좋은 시작 자리는 없다. 방향은 화면이 아니라 갈 곳이 정한다 | Accepted | 2026-12-27 |

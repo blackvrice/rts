@@ -460,6 +460,12 @@ if(BUILD_TESTING)
         target_link_libraries(rts_chase PRIVATE rts_sim)
         add_test(NAME rts_chase COMMAND rts_chase)
 
+        # No starting place is better than another: bases, exits and rally spots turn with the map.
+        add_executable(rts_seats tests/rts_seats.cpp)
+        target_include_directories(rts_seats PRIVATE tests)
+        target_link_libraries(rts_seats PRIVATE rts_sim)
+        add_test(NAME rts_seats COMMAND rts_seats)
+
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)
         target_link_libraries(rts_sim_check PRIVATE rts_sim)
@@ -514,7 +520,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

@@ -164,10 +164,7 @@ namespace rts::core::model {
             const type::TypeId spawned = m_trainQueue.front();
             m_trainQueue.pop_front();
             if (m_spawnFn) {
-                // Anchor just below the building; the spawn callback resolves a free
-                // tile and routes the unit to the rally point when one is set.
-                const Vector2D anchor{ m_position.x, m_position.y + 88.f };
-                m_spawnFn(spawned, anchor, m_rally, m_teamId);
+                m_spawnFn(spawned, *this);
             }
         }
     }

@@ -50,6 +50,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
 | `tests/rts_air.cpp` | 비행 유닛의 검사 |
 | `tests/rts_chase.cpp` | 달아나는 적을 쫓는 유닛의 검사 |
+| `tests/rts_seats.cpp` | 어느 자리에서 시작해도 같게 노는지의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -116,8 +117,8 @@ core/replay/ReplayLog.cpp          9 KB
 | `AuraSystem` | 오라가 닿는 유닛의 공격 보너스. 틱이 시작할 때 모두 새로 정하므로 저장하지 않는다 |
 | `CombatSystem` | 치유(싸움보다 먼저)와 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
-| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
-| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
+| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 나올 쪽(`exitPoint`)과 빈자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
+| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색(적 쪽부터), 건설 명령 |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 가장 적은 유닛, 상대가 날면 대공 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
@@ -126,7 +127,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
 | `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
 | `GiveWay` | 아군끼리 길 비켜 주기. 쉬는 유닛은 비켰다가 돌아오고 마주 오는 둘은 오른쪽으로 비킨다. `MovementSystem` 이 틱마다 부르고 `CollisionSystem` 이 `letsPass` 로 막지 않을 상대를 묻는다 |
-| `WalkGeometry` | 두 RoutePlanner 와 `MovementSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교 (헤더) |
+| `WalkGeometry` | 두 RoutePlanner 와 `MovementSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교. 같은 거리를 정하는 `nearnessRank` 는 생산과 건설도 쓴다 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
 큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 57 KB,
@@ -219,6 +220,10 @@ tests/rts_chase.cpp
     달아나는 적을 쫓는 유닛: 빠른 유닛이 따라잡아 때리는지 · 서 있는 적보다 자주 때리지 않는지 · 더 빠른 유닛은 달아나는지 ·
     빠르지 않은 유닛은 따라잡지 못하는지 ·
     시작한 공격이 64px까지 맞는지(홀드 포함) · 맞는 순간이 화면에 보이는지 · 쫓는 도중의 세이브/로드.
+
+tests/rts_seats.cpp
+    시작 자리: 대칭 맵의 두 AI 가 48초 동안 똑같이 하는지 · 유닛이 집결지 쪽(없으면 맵 가운데 쪽)으로 나오는지 ·
+    강 건너로 나오지 않는지 · AI 의 건물과 집결 자리가 방향을 돌리면 그대로 돌아가는지.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

@@ -1,6 +1,7 @@
 #include "game/game/systems/MovementSystem.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1169,6 +1170,7 @@ namespace rts::core::manager {
 
         // Nearest free spot, ring by ring. With no room at all the unit still heads
         // for the point itself and settles where the crowd stops it.
+        const sim::FixedVec2 look = toFixed(rally) - toFixed(unit.getPosition());
         model::Vector2D target = rally;
         constexpr int kMaxRings = 5;
         const sim::FixedVec2 center = toFixed(rally);
@@ -1177,7 +1179,7 @@ namespace rts::core::manager {
             sim::Fixed::fromFloat(world.gridTransform().tileSize));
         bool found = false;
         for (int ring = 0; ring <= kMaxRings && !found; ++ring) {
-            int bestSteps = std::numeric_limits<int>::max();  // squared, in grid steps
+            std::array<std::int32_t, 3> bestRank {};
             for (int dy = -ring; dy <= ring; ++dy) {
                 for (int dx = -ring; dx <= ring; ++dx) {
                     if (std::max(std::abs(dx), std::abs(dy)) != ring) {
@@ -1187,9 +1189,9 @@ namespace rts::core::manager {
                         sim::Fixed::fromInt(dx) * spacing,
                         sim::Fixed::fromInt(dy) * spacing
                     };
-                    const int steps = dx * dx + dy * dy;
-                    if (steps < bestSteps && isFree(spot)) {
-                        bestSteps = steps;
+                    const auto rank = walk::nearnessRank(spot, center, look);
+                    if ((!found || rank < bestRank) && isFree(spot)) {
+                        bestRank = rank;
                         target = toWorld(spot);
                         found = true;
                     }

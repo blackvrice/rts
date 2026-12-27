@@ -1,9 +1,12 @@
 #include "game/game/systems/ConstructionSystem.hpp"
 
 #include <algorithm>
-#include <cstdlib>
+#include <array>
+#include <cstdint>
 #include <iostream>
 #include <memory>
+#include <utility>
+#include <vector>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
@@ -61,35 +64,52 @@ namespace rts::core::manager {
     }
 
     std::optional<model::Vector2D> ConstructionSystem::findBuildSiteNear(
-        const world::GameWorld& world, const model::Vector2D& center,
+        const world::GameWorld& world, const model::Vector2D& center, const model::Vector2D& front,
         const data::BuildingStaticData& data, const model::Unit& worker) {
+        constexpr int kNearestRing = 5;
+        constexpr int kFarthestRing = 14;
+        struct Spot {
+            int originX, originY;
+            model::Vector2D site;
+            int ring;
+            std::array<std::int32_t, 3> rank;
+        };
         const auto& tf = world.gridTransform();
-        std::optional<model::Vector2D> behindTerrain;
+        const sim::Fixed tile = sim::Fixed::fromFloat(tf.tileSize);
+        const auto from = walk::toFixed(center);
+        const auto goal = walk::toFixed(front);
         const auto centerCell = tf.worldToGrid(center);
-        for (int radius = 5; radius <= 14; ++radius) {
-            for (int dy = -radius; dy <= radius; ++dy) {
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    if (std::max(std::abs(dx), std::abs(dy)) != radius) {
-                        continue;
-                    }
-                    const int originX = centerCell.x + dx - data.footprintWidth / 2;
-                    const int originY = centerCell.y + dy - data.footprintHeight / 2;
-                    if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)) {
-                        continue;
-                    }
-                    const auto site = footprintCenter(world, originX, originY, data);
-                    const bool besideCenter = !walk::anyTileOnPath(
-                        walk::toFixed(center), walk::toFixed(site), sim::Fixed {},
-                        sim::Fixed::fromFloat(tf.tileSize), [&world](const path::GridPos cell) {
-                            return world.isTileBlocked(cell.x, cell.y);
-                        });
-                    if ((besideCenter || !behindTerrain) && canReachSite(world, worker, site, data)) {
-                        if (besideCenter) {
-                            return site;
-                        }
-                        behindTerrain = site;
-                    }
+        std::vector<Spot> spots;
+        // One tile more than the farthest ring: the middle of an even footprint lies between tiles.
+        for (int dy = -kFarthestRing - 1; dy <= kFarthestRing + 1; ++dy) {
+            for (int dx = -kFarthestRing - 1; dx <= kFarthestRing + 1; ++dx) {
+                const int originX = centerCell.x + dx - data.footprintWidth / 2;
+                const int originY = centerCell.y + dy - data.footprintHeight / 2;
+                const auto site = footprintCenter(world, originX, originY, data);
+                const auto away = walk::toFixed(site) - from;
+                const int ring = (std::max(away.x.abs(), away.y.abs()) / tile + sim::Fixed::fromFloat(0.5f)).toInt();
+                if (ring >= kNearestRing && ring <= kFarthestRing) {
+                    spots.push_back({ originX, originY, site, ring,
+                                      walk::nearnessRank(walk::toFixed(site), goal, goal - from) });
                 }
+            }
+        }
+        std::ranges::stable_sort(spots, {}, [](const Spot& spot) { return std::pair { spot.ring, spot.rank }; });
+
+        std::optional<model::Vector2D> behindTerrain;
+        for (const auto& [originX, originY, site, ring, rank] : spots) {
+            if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)) {
+                continue;
+            }
+            const bool besideCenter = !walk::anyTileOnPath(
+                from, walk::toFixed(site), sim::Fixed {}, tile, [&world](const path::GridPos cell) {
+                    return world.isTileBlocked(cell.x, cell.y);
+                });
+            if ((besideCenter || !behindTerrain) && canReachSite(world, worker, site, data)) {
+                if (besideCenter) {
+                    return site;
+                }
+                behindTerrain = site;
             }
         }
         return behindTerrain;
@@ -135,7 +155,7 @@ namespace rts::core::manager {
         auto site = std::make_shared<model::Building>(building, buildingPos, team);
         // Start as a fragile shell; workers raise HP/progress toward completion.
         site->beginConstruction(data.buildTimeSeconds, data.maxHp * 0.1f);
-        production.registerBuildingSpawn(*site);
+        production.registerBuildingSpawn(world, *site);
         world.addElement(site);
         world::emitSound(world, world::SoundCue::ConstructionComplete,
                          buildingPos, 38.0f);

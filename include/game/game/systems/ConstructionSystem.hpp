@@ -41,12 +41,14 @@ namespace rts::core::manager {
                                  const model::Vector2D& site,
                                  const data::BuildingStaticData& data);
 
-        // Searches rings 5..14 tiles around center for the first placeable footprint the
-        // worker can walk to (used by the AI to site buildings near its town hall).
-        // Prefers one with no terrain between it and the center.
+        // Searches rings 5..14 tiles around center for a placeable footprint the worker can
+        // walk to (used by the AI to site buildings near its town hall). In each ring the ones
+        // nearest to `front` come first: looking from the same corner everywhere would give each
+        // starting place a different base. Prefers one with no terrain between it and the center.
         static std::optional<model::Vector2D> findBuildSiteNear(
             const world::GameWorld& world,
             const model::Vector2D& center,
+            const model::Vector2D& front,
             const data::BuildingStaticData& data,
             const model::Unit& worker);
 
