@@ -412,8 +412,7 @@ namespace rts::core::manager::queries {
         std::vector<std::shared_ptr<model::Unit>> idle;
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit || !unit->canGather() || unit->getTeamId() != teamId ||
-                unit->getAction() != model::ActionType::Idle || unit->pathRequest() != 0) {
+            if (!unit || !unit->canGather() || unit->getTeamId() != teamId || !unit->isWaitingForOrders()) {
                 continue;
             }
             idle.push_back(std::move(unit));

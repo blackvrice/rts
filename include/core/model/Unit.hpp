@@ -355,6 +355,8 @@ namespace rts::core::model {
         // few get theirs per tick, so a unit with a new order may stand idle for a moment.
         std::uint64_t pathRequest() const noexcept { return m_pathRequest; }
         void setPathRequest(const std::uint64_t id) noexcept { m_pathRequest = id; }
+        // Idle, and not only because the way for its new order is still to be found.
+        bool isWaitingForOrders() const noexcept { return m_action == ActionType::Idle && m_pathRequest == 0; }
         void enqueueOrder(const UnitOrder& order);
         void clearOrderQueue();
         bool hasQueuedOrders() const noexcept;

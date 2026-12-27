@@ -115,7 +115,7 @@ namespace rts::core::manager {
                 unit->getTeamId() == teamId &&
                 unit->countsAsArmy() &&
                 unit->getAction() != model::ActionType::Dead &&
-                (!idleOnly || unit->getAction() == model::ActionType::Idle)) {
+                (!idleOnly || unit->isWaitingForOrders())) {
                 const auto cost = registry.unitOrDefault(unit->typeId()).cost();
                 value += cost.gold + cost.wood;
             }
@@ -521,7 +521,7 @@ namespace rts::core::manager {
             if (unit &&
                 unit->getTeamId() == m_playerId &&
                 unit->countsAsArmy() &&
-                unit->getAction() == model::ActionType::Idle) {
+                unit->isWaitingForOrders()) {
                 // Swords would only crowd together below a flyer.
                 const auto* threat = unit->canAttackTarget(walker.get()) ? walker.get()
                                    : unit->canAttackTarget(flyer.get()) ? flyer.get()
@@ -549,7 +549,7 @@ namespace rts::core::manager {
                     if (unit &&
                         unit->getTeamId() == m_playerId &&
                         unit->countsAsArmy() &&
-                        unit->getAction() == model::ActionType::Idle &&
+                        unit->isWaitingForOrders() &&
                         queries::distanceSq(unit->getPosition(), rally) >
                             kAiRallyRadius * kAiRallyRadius) {
                         movement.issueRally(world, *unit, rally, false);
@@ -569,7 +569,7 @@ namespace rts::core::manager {
             if (unit &&
                 unit->getTeamId() == m_playerId &&
                 unit->countsAsArmy() &&
-                unit->getAction() == model::ActionType::Idle) {
+                unit->isWaitingForOrders()) {
                 movement.issueAttackMove(world, *unit, target->getPosition());
             }
         }

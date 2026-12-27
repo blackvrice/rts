@@ -67,14 +67,15 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    더 빠른 유닛은 달아나는가, 쫓는 도중에 저장해도 같은가
        tests/rts_seats.cpp          대칭 맵의 두 AI 가 똑같이 하는가, 유닛이 집결지 쪽으로 나오고 강을 건너뛰지 않는가,
                                    건물과 집결 자리가 방향을 돌리면 그대로 돌아가는가, 넷이 하면 저마다 가까운 적을 치는가
+       tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
-              rts_seats
+              rts_seats / rts_ai
 
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선
 ```
 
-CTest 는 모두 14개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
+CTest 는 모두 15개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지
