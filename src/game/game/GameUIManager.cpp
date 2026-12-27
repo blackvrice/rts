@@ -676,23 +676,11 @@ namespace rts::core::manager {
         m_worldOrderMode = WorldOrderMode::Attack;
     }
 
-    std::shared_ptr<core::model::Unit> GameUIManager::selectedBuilder() const {
-        for (const auto& element : m_world.getElements()) {
-            auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
-            if (unit && unit->state().selected && unit->canBuild() &&
-                unit->getTeamId() == m_world.localPlayerId() &&
-                unit->getAction() != core::model::ActionType::Dead) {
-                return unit;
-            }
-        }
-        return nullptr;
-    }
-
     bool GameUIManager::armBuildPlacement(const core::model::BuildingType type) {
         core::world::OrderRefusal refusal;
         {
             const auto lock = m_world.acquireReadLock();
-            if (!selectedBuilder()) {
+            if (!queries::selectedBuilder(m_world, m_world.localPlayerId())) {
                 return false;  // the hotkey without a worker
             }
             refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), type);
@@ -865,7 +853,7 @@ namespace rts::core::manager {
                 break;
             case command::GameplayInputAction::Repair: {
                 const auto lock = m_world.acquireReadLock();
-                if (selectedBuilder()) {
+                if (queries::selectedBuilder(m_world, m_world.localPlayerId())) {
                     m_worldOrderMode = WorldOrderMode::Repair;
                 }
                 break;
@@ -1164,7 +1152,8 @@ namespace rts::core::manager {
             }
 
             // The builder that takes the order has to be able to walk there.
-            if (const auto builder = selectedBuilder(); builder && placeable) {
+            const auto builder = queries::selectedBuilder(m_world, m_world.localPlayerId());
+            if (builder && placeable) {
                 placeable = ConstructionSystem::canReachSite(
                     m_world, *builder,
                     ConstructionSystem::footprintCenter(m_world, originX, originY, data), data);

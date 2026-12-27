@@ -44,7 +44,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색 검사 |
-| `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말 검사 |
+| `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받는지 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -106,7 +106,7 @@ core/replay/ReplayLog.cpp          9 KB
 
 | `game/game/systems/` | 역할 |
 |---|---|
-| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼, 훈련 · 건설이 거절될 이유 |
+| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 고른 것 중 명령을 받는 건물과 일꾼, 훈련 · 건설이 거절될 이유 |
 | `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 수리 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
 | `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |

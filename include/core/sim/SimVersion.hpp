@@ -91,7 +91,9 @@ namespace rts::core::sim {
     //                    이동 직후의 예약이 사라지고 공격 이동이 첫 전투에서 끝났다. 예약이 있는 순찰은 돌아설 곳에서 끝난다.
     //   v32 (2026-12-27) 일꾼이 손상된 자기 건물을 고친다. 자기 건물 우클릭은 짓다 만 곳이면 이어 짓기, 손상된
     //                    곳이면 수리다. 전에는 둘 다 그 옆으로 걸어가기만 했다.
-    inline constexpr std::uint32_t kSimVersion = 32;
+    //   v33 (2026-12-27) 건물이나 일꾼을 여럿 골랐으면 화면에 나온 것이 훈련 · 생산 취소 · 건설을 받는다.
+    //                    전에는 먼저 고른 것이 받아서, 켜져 있는 버튼이 거절되기도 했다.
+    inline constexpr std::uint32_t kSimVersion = 33;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
