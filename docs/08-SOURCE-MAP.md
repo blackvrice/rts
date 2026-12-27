@@ -118,10 +118,11 @@ core/replay/ReplayLog.cpp          9 KB
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
 | `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
 | `GiveWay` | 아군끼리 길 비켜 주기. 쉬는 유닛은 비켰다가 돌아오고 마주 오는 둘은 오른쪽으로 비킨다. `MovementSystem` 이 틱마다 부르고 `CollisionSystem` 이 `letsPass` 로 막지 않을 상대를 묻는다 |
-| `WalkGeometry` | 두 RoutePlanner 와 `MovementSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교 (헤더) |
+| `WayOut` | 건물이나 자원에 붙어 선 유닛이 먼저 걸어 나갈 칸(`findWayOut`). `MovementSystem` 과 `AttackRoutePlanner` 의 경로가 거기서 시작하고, `CollisionSystem` 이 나가는 걸음을 막지 않는다(`needsWayOut`) |
+| `WalkGeometry` | 두 RoutePlanner, `WayOut`, `MovementSystem`, `CollisionSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
-큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 57 KB,
+큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 61 KB,
 `GameLogicManager.cpp` 29 KB.
 
 `[목표]` 여기에 `game/scenario/`(승패·트리거), `game/ai/`(프로필 기반 AI),

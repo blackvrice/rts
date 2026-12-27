@@ -32,19 +32,23 @@ namespace rts::core::manager {
                            const model::Unit& unit,
                            const model::Vector2D& pos) const;
 
+        // For a step that began at `from`: a unit that is already too close to a structure may take
+        // any that does not lead into one. Otherwise it could never leave.
         std::optional<CollisionHit> findMoveBlocker(const world::GameWorld& world,
                                                     const model::Unit& unit,
-                                                    const model::Vector2D& pos) const;
+                                                    const model::Vector2D& pos,
+                                                    std::optional<model::Vector2D> from = std::nullopt) const;
 
         std::optional<model::Vector2D> localAvoidancePush(const world::GameWorld& world,
                                                           const model::Unit& unit,
                                                           const model::Vector2D& pos) const;
 
         // False where only a structure, the map edge or blocked terrain keeps the unit
-        // out; other units are ignored.
+        // out; other units are ignored. `from` as above.
         bool canApplyUnitSeparationTo(const world::GameWorld& world,
                                       const model::Unit& unit,
-                                      const model::Vector2D& pos) const;
+                                      const model::Vector2D& pos,
+                                      std::optional<model::Vector2D> from = std::nullopt) const;
 
         // Outward push to evict a unit overlapping a static structure's footprint
         // rectangle (units spawned/pushed inside a building escape over a few ticks).

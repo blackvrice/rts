@@ -309,6 +309,9 @@ IProducer / IDropOff                                        (Building)
 `PathManager`는 구조물에서 몸 크기만큼 떨어진 길만 주므로, 일꾼의 길은 `WorkRoutePlanner`가 따로 찾습니다.
 길 위의 일꾼은 유닛 분리에서 빠집니다.
 
+구조물에 그보다 가까이 선 유닛의 길은 시작할 칸이 없습니다. 이동과 공격 경로는 `findWayOut`이 고른 트인 칸에서 시작하고, 유닛은 거기까지
+곧게 걷습니다. 그동안은 충돌 검사도 구조물 안으로 들어가는 걸음만 막습니다(`findMoveBlocker`와 `canApplyUnitSeparationTo`의 `from`).
+
 ---
 
 ## 7. 렌더링
