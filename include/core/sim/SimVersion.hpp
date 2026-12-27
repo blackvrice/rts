@@ -87,7 +87,8 @@ namespace rts::core::sim {
     //   v29 (2026-12-27) 비행 유닛(천마 기사, 독수리 기수)이 생겼다. 곧게 날고 땅의 것과 부딪치지 않는다.
     //                    근접과 공성 유닛은 비행 유닛을 치지 못하고, 폭발은 노린 층에만 퍼진다.
     //                    하늘로 가는 투사체의 층이 worldHash 에 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 29;
+    //   v30 (2026-12-27) 천마 기사가 창을 던진다(사거리 180, 관통). 전에는 붙어서 찔렀다. ADR-0018
+    inline constexpr std::uint32_t kSimVersion = 30;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

@@ -344,7 +344,7 @@ namespace rts::core::manager::snapshot {
                 { "splash", { { "inner", projectile->splash().inner },
                               { "mid", projectile->splash().mid },
                               { "outer", projectile->splash().outer } } },
-                { "texture", projectile->texturePath() }
+                { "sprite", projectile->spriteKey() }
             });
         }
         doc["projectiles"] = projectiles;
@@ -490,7 +490,7 @@ namespace rts::core::manager::snapshot {
                     data::SplashRadii { splash.value("inner", 0.0f),
                                         splash.value("mid", 0.0f),
                                         splash.value("outer", 0.0f) },
-                    p.value("texture", std::string {}));
+                    p.value("sprite", std::string {}));
             }
             return;
         }

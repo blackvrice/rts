@@ -22,12 +22,12 @@ namespace rts::core::model {
         Projectile(Vector2D origin, IGameElement* target, float damage,
                    int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                    data::SplashRadii splash = {}, SplashApplier applySplash = {},
-                   std::string texturePath = {});
+                   std::string spriteKey = {});
 
         void reset(Vector2D origin, IGameElement* target, float damage,
                    int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                    data::SplashRadii splash = {}, SplashApplier applySplash = {},
-                   std::string texturePath = {});
+                   std::string spriteKey = {});
         void tick(float dt);
 
         // Save/load: reset() aims at the target's current position; a restored shot
@@ -57,7 +57,8 @@ namespace rts::core::model {
         const IGameElement* target() const noexcept { return m_target; }
         data::WeaponType weaponType() const noexcept { return m_weaponType; }
         data::SplashRadii splash() const noexcept { return m_splash; }
-        const std::string& texturePath() const noexcept { return m_texturePath; }
+        // Key of its picture in data/animations.json. Only for drawing; empty means a plain bolt.
+        const std::string& spriteKey() const noexcept { return m_spriteKey; }
 
     private:
         Vector2D      m_position;
@@ -73,7 +74,7 @@ namespace rts::core::model {
         data::WeaponType m_weaponType;
         data::SplashRadii m_splash;
         SplashApplier m_applySplash;
-        std::string   m_texturePath;
+        std::string   m_spriteKey;
         float         m_angleDeg { 0.f };
         bool          m_expired  { false };
     };

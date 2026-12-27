@@ -41,3 +41,4 @@
 | [0015](0015-siege-and-machines.md) | 공성 무기와 기계를 넣는다. 공성은 건물과 기계만 잘 부순다 | Accepted | 2026-12-27 |
 | [0016](0016-healing-and-auras.md) | 치유는 아군을 대상으로 하는 공격이고, 오라는 틱마다 다시 계산한다 | Accepted | 2026-12-27 |
 | [0017](0017-flying-units.md) | 비행 유닛은 곧게 날고, 땅과는 서로 막지 않는다 | Accepted | 2026-12-27 |
+| [0018](0018-flyers-attack-from-a-distance.md) | 비행 유닛은 모두 떨어져서 공격한다. 천마 기사는 창을 던진다 | Accepted | 2026-12-27 |

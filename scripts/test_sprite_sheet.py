@@ -289,7 +289,8 @@ class SpriteSheetTest(unittest.TestCase):
         self.assertEqual(0, code, output)
         made = tool.read_png(self.path("o.png"))
         self.assertEqual(grid([stride(48, 2)] + [stride(48, 0)] * 7, 8).pixels, made.pixels)
-        for args in (("move", "--still", self.save("off.png", orc(foot=(40, 88)))), ("attack", "--still", still)):
+        for args in (("move", "--still", self.save("off.png", orc(foot=(40, 88)))), ("attack", "--still", still),
+                     ("idle", "--still", still)):
             code, output = self.run_tool("make", args[0], source, self.path("bad.png"), *args[1:])
             self.assertEqual(2, code, output)
             self.assertFalse(os.path.exists(self.path("bad.png")))
@@ -347,6 +348,26 @@ class SpriteSheetTest(unittest.TestCase):
                          tool.read_png(self.path("o.png")).pixels)
         code, output = self.fly(frames[:2], "--bob", 4)  # low enough already
         self.assertIn("오른 높이 0 4", output)
+
+    def test_attack_of_a_flyer_is_placed_by_its_still(self):
+        """The rider leans back and lifts a long spear: only the half ahead of the wings stays the same."""
+        def throwing(dx, lean, wing):
+            image = flyer(dx, 0, wing)
+            rect(image, 58 + dx, 54, 64 + dx, 80, tool.CLEAR)
+            rect(image, 58 + dx - lean, 54, 64 + dx - lean, 80, rgba(IRON))
+            rect(image, 40 + dx - lean, 24, 43 + dx - lean, 70, rgba(OUTLINE))
+            return image
+        moves = [(2, 8, 20), (-1, 12, 40)]
+        still = self.save("still.png", flyer())
+        row = self.save("row.png", grid([flyer()] + [throwing(*m) for m in moves], 3))
+        code, output = self.run_tool("make", "attack", row, self.path("pegasus_attack.png"), "--still", still)
+        self.assertEqual(0, code, output)
+        self.assertEqual(grid([flyer()] + [throwing(0, lean, wing) for _, lean, wing in moves], 3).pixels,
+                         tool.read_png(self.path("pegasus_attack.png")).pixels)
+        self.assertIn('"sourceW": 128, "sourceH": 128, "displayW": 256', output)
+        code, output = self.run_tool("check", self.path("pegasus_attack.png"))
+        self.assertEqual(0, code, output)
+        self.assertIn("오른 높이 0 0 0", output)
 
     def test_flight_needs_its_own_still(self):
         row = self.save("row.png", grid([flyer()] * 2, 2))

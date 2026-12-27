@@ -431,8 +431,8 @@ namespace rts::core::model {
         Building* resolveBuilding(ecs::EntityId id) const;
         // Ranged attackers fire a projectile at the fire point; melee hit instantly.
         bool isRanged() const noexcept;
-        // Optional Tiny Swords projectile art for this unit's ranged attack.
-        std::string projectileTexturePath() const;
+        // Clip of what this unit shoots or throws; empty when the data has no picture of it.
+        std::string projectileSpriteKey() const;
 
         std::deque<path::GridPos> m_gridPath; // 다음 노드부터 pop_front
         std::deque<UnitOrder> m_orderQueue;

@@ -98,7 +98,7 @@ namespace rts::core::world {
         const float angleDeg,
         const float damage, const int ownerTeam, const ecs::EntityId shooter, const float speed,
         const data::WeaponType weapon, const data::SplashRadii splash,
-        const std::string& texturePath) {
+        const std::string& spriteKey) {
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
@@ -109,7 +109,7 @@ namespace rts::core::world {
         }
         auto projectile = std::make_shared<model::Projectile>(
             position, target, damage, ownerTeam, shooter, speed, weapon,
-            splash, std::move(applySplash), texturePath);
+            splash, std::move(applySplash), spriteKey);
         projectile->restoreFlight(lastKnownTargetPosition, angleDeg, targetLayer);
         if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
         m_projectiles.push_back(std::move(projectile));
@@ -126,8 +126,8 @@ namespace rts::core::world {
             [this, shooter = gameElement->entityId()](
                    const model::Vector2D& origin, model::IGameElement* target,
                    float damage, data::WeaponType weapon, int team,
-                   data::SplashRadii splash, const std::string& texturePath) {
-                spawnProjectile(origin, target, damage, weapon, team, shooter, splash, texturePath);
+                   data::SplashRadii splash, const std::string& spriteKey) {
+                spawnProjectile(origin, target, damage, weapon, team, shooter, splash, spriteKey);
             });
 
         // Attackers and workers deal with the same footprint rectangle that blocks
@@ -168,7 +168,7 @@ namespace rts::core::world {
     void GameWorld::spawnProjectile(model::Vector2D origin, model::IGameElement* target,
                                     float damage, data::WeaponType weapon, int ownerTeam,
                                     const ecs::EntityId shooter,
-                                    data::SplashRadii splash, const std::string& texturePath) {
+                                    data::SplashRadii splash, const std::string& spriteKey) {
         constexpr float kProjectileSpeed = 520.0f;
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
@@ -184,19 +184,22 @@ namespace rts::core::world {
             projectile = std::move(m_projectilePool.back());
             m_projectilePool.pop_back();
             projectile->reset(origin, target, damage, ownerTeam, shooter, kProjectileSpeed,
-                              weapon, splash, std::move(applySplash), texturePath);
+                              weapon, splash, std::move(applySplash), spriteKey);
         } else {
             projectile = std::make_shared<model::Projectile>(
                 origin, target, damage, ownerTeam, shooter, kProjectileSpeed, weapon,
-                splash, std::move(applySplash), texturePath);
+                splash, std::move(applySplash), spriteKey);
         }
 
         if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
 
         m_projectiles.push_back(projectile);
         emitSound(*this, SoundCue::AttackFire, origin, 52.0f);
-        emitEffect(*this, EffectType::AttackFlash,
-                   model::liftedTo(projectile->launchLayer(), origin), 28.0f, 0.22f);
+        // The flash belongs to bolts of magic: an arrow or a spear leaves the hand without fire.
+        if (!data::DataRegistry::global().sprite(spriteKey)) {
+            emitEffect(*this, EffectType::AttackFlash,
+                       model::liftedTo(projectile->launchLayer(), origin), 28.0f, 0.22f);
+        }
     }
 
     const std::vector<std::shared_ptr<model::Projectile>>& GameWorld::projectiles() const {

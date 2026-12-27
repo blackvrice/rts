@@ -1,10 +1,10 @@
 # 18. 그림 시험: 천마 기사 (도트)
 
-> **상태: 기준 그림과 날갯짓을 만들었다(2026-12-27). 공격은 아직 없고, 게임에도 넣지 않았다.** 게임의 천마 기사는 아직 빌린 창병 그림을 쓴다.
+> **상태: 기준 그림, 날갯짓, 창 던지기를 만들어 게임에 넣었다(2026-12-27).** 팀 색은 기준에 못 미친다.
 
 작성: 2026-12-27
 
-**알아낼 것은 하나입니다: 사람이 탄 비행 짐승도 오크 전사와 같은 방법으로 만들 수 있는가.** 기준 그림과 날갯짓까지의 답은 **된다**입니다. 남은 시험은 공격입니다.
+**알아낼 것은 하나입니다: 사람이 탄 비행 짐승도 오크 전사와 같은 방법으로 만들 수 있는가.** 답은 **된다**입니다. 기준 그림과 두 동작에 8회 들었습니다(오크 전사는 23회).
 방법, 합격 기준, 공통 규칙은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [15장](15-RACE-DESIGN.md) 7장을 따르고, 여기에는 다른 것만 적습니다.
 
 ---
@@ -155,8 +155,53 @@ py scripts/sprite_sheet.py make fly art/pegasus/pegasus_fly_raw.png fly.png --st
 
 ---
 
-## 5. 다음
+## 5. 창 던지기
 
-1. 창으로 내리찌르는 공격. 1~4회쯤 든다. `make`의 공격은 아직 두 발로 선 유닛만 다루므로 그때 비행 유닛도 받게 고친다.
-2. 두 동작이 갖춰지면 `animations.json`을 바꾼다. 대기, 이동, 버티기가 날갯짓을 함께 쓴다.
-3. 그때 유닛마다 날갯짓의 시작을 어긋나게 한다. 화면만 바뀌고 규칙은 그대로다.
+처음에는 창으로 내리찌르는 공격을 1회 만들었습니다. 떠 있는 채로는 창이 적에게 닿지 않아 보여서 버리고, **창을 던지게** 바꿨습니다. 규칙과 수치도 함께 바뀌었습니다([ADR-0018](adr/0018-flyers-attack-from-a-distance.md)). 던지는 동작은 1회로 됐고, 무료 체험은 9회가 남았습니다.
+
+| 항목 | 값 |
+|---|---|
+| 첫 프레임 · 마지막 프레임 | 둘 다 `pegasus_still_raw.png` (128×128) |
+| Frame Count · 시드 | 8 · 111 |
+| View · Direction · Remove background | side · east · 켬 |
+| 게임에서의 속도 | 1.2초에 한 번. 다섯째 장(`hitFrame` 4)에 창이 떠난다 |
+
+```text
+throws the spear while flying in place facing right: the knight lifts the spear up beside the helmet with the arm bent far back, leans back, then hurls it hard forward and down with the arm swinging over. The spear leaves the hand and is gone at once, the empty arm stays stretched out in front. Then the knight pulls a new spear from behind the saddle and lowers it to the starting pose. The wings beat down once together with the throw and rise again. The horse stays in place with its legs tucked.
+```
+
+처음 자세(`initial_pose`)에는 `in flight, both wings raised up and back, all four legs tucked in a gallop, the spear held low and pointing forward`를 적었습니다.
+
+- **던진 창이 사라지고 새 창을 꺼내는 것까지 적어야 합니다.** 그러지 않으면 빈손으로 끝나 기준 그림으로 돌아올 수 없습니다.
+- 168도트를 손으로 고쳤습니다. 튄 도트를 지우고, 다섯째와 여섯째 장의 어긋난 뒷다리를 기준 그림의 것으로 다시 그리고, 마지막 장에서 날개 위로 나온 창끝을 지웠습니다. 첫 장은 기준 그림과 똑같습니다.
+- 날아가는 창(`pegasus_spear.png`, 48×5)은 기사의 팔레트로 손으로 찍었습니다. 두 팀이 함께 씁니다.
+
+```powershell
+py scripts/sprite_sheet.py make attack art/pegasus/pegasus_attack_raw.png attack.png --still art/pegasus/pegasus_still.png --palette pegasus
+```
+
+기수가 몸을 크게 젖혀서 그림 전체를 겹치면 맞는 자리를 못 찾습니다. 그래서 도구는 그림의 앞쪽 절반(말의 머리와 앞다리)만 겹쳐 봅니다.
+
+**잰 결과**
+
+| 확인할 것 | 결과 |
+|---|---|
+| 몸의 자리 | 가로 0도트, 오르내림 0도트 |
+| 키, 투명도, 가장자리, 색 | 통과 |
+| **팀 색** | **12.8%**. 기준 20%에 못 미친다 |
+
+**게임에서 본 것**(연속으로 찍음)
+
+| 본 것 | 결과 |
+|---|---|
+| 땅의 적과 비행 유닛에게 던지기, 파랑과 빨강, 좌우 | 바르다. 땅으로는 창이 비스듬히 내려간다 |
+| 창이 떠나는 자리 | 손에서 떠난다. 처음에는 말의 가슴에서 나와서 `launchHeight` 62를 넣었다 |
+| 던질 때의 불꽃 | 말의 배에서 불이 튀어 없앴다. 그림이 있는 투사체(화살 포함)는 이제 불꽃이 없다 |
+| 날갯짓의 박자 | 유닛마다 시작이 어긋난다 |
+
+---
+
+## 6. 다음
+
+- 팀 색을 늘릴지 정한다. 세 그림이 모두 12~15%다. 싸움에서는 파랑과 빨강이 구별된다.
+- 죽는 동작과 전용 효과음은 없다. 다른 유닛도 그렇다.

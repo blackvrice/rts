@@ -103,7 +103,8 @@ namespace rts::platform::interforyta {
             }
             const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
                             {portrait.max.x - 14.0f, portrait.max.y - 10.0f}};
-            canvas.fill(inner.min, inner.max, {5, 10, 15, 230});
+            // Opaque: the still portrait below would show through beside a wing that moves.
+            canvas.fill(inner.min, inner.max, {5, 10, 15, 255});
             drawStanding(canvas, inner, sprite);
         }
     }

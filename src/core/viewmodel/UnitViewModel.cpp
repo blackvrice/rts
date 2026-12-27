@@ -49,6 +49,11 @@ namespace {
         return registry.sprite(base + "idle");
     }
 
+    // Flyers next to each other hover and beat their wings out of step.
+    float turnsAhead(const rts::core::model::Unit& unit) {
+        return static_cast<float>(unit.entityId().index) * 0.37f;
+    }
+
     // The frames up to hitFrame share the wind-up, the others the recovery, so the hit shows
     // when the damage is dealt at any attack speed.
     int swingFrame(const rts::core::data::SpriteClip& clip, const bool landed, const float progress) {
@@ -105,9 +110,9 @@ namespace rts::core::viewmodel {
         if (!unit.isFlying()) {
             return pos;
         }
-        // Whole swings in the minute after which m_seconds starts over. Neighbours are out of step.
+        // Whole swings in the minute after which m_seconds starts over.
         constexpr float kSwing = 4.0f, kSwingsPerSecond = 0.75f;
-        const float turns = m_seconds * kSwingsPerSecond + static_cast<float>(unit.entityId().index) * 0.37f;
+        const float turns = m_seconds * kSwingsPerSecond + turnsAhead(unit);
         const auto lifted = model::liftedTo(unit.movementDomain(), pos);
         return { lifted.x, lifted.y + kSwing * std::sin(turns * 2.0f * std::numbers::pi_v<float>) };
     }
@@ -229,6 +234,8 @@ namespace rts::core::viewmodel {
             ? swingFrame(*clip, m_swing->landed, m_swingSeconds / m_swing->length)
             : -1;
 
+        const float beats = unit->isFlying() && clip->fps > 0.0f ? std::fmod(turnsAhead(*unit), 1.0f) : 0.0f;
+
         // The shade of a flyer lies on the ground, which tells how high it is and what is below it.
         constexpr float kFlyerShadowW = 52.0f;
         const float shadowW = clip->shadowW > 0.0f ? clip->shadowW : unit->isFlying() ? kFlyerShadowW : 0.0f;
@@ -254,6 +261,7 @@ namespace rts::core::viewmodel {
                 .frameCount = clip->frameCount,
                 .framesPerSecond = clip->fps,
                 .frame = frame,
+                .clockOffset = beats > 0.0f ? beats * static_cast<float>(clip->frameCount) / clip->fps : 0.0f,
                 .trimTransparent = clip->trim,
                 .showInHud = unit->state().selected,
                 .flipX = m_facingLeft

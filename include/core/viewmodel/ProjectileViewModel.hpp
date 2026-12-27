@@ -25,7 +25,10 @@ namespace rts::core::viewmodel {
         void buildRenderCommands(render::RenderQueue& out) const override;
 
     private:
-        // On the way to or from a flyer a shot climbs or drops all along.
+        // How high above the ground it leaves the shooter and strikes. In between it climbs or
+        // drops all along.
+        struct Heights { float start, end; };
+        Heights heights() const;
         float heightAt(const model::Vector2D& pos) const;
 
         std::shared_ptr<model::Projectile> m_proj;

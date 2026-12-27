@@ -28,6 +28,7 @@
 #include "core/render/RenderQueue.hpp"
 #include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/viewmodel/UnitViewModel.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/GameUIManager.hpp"
 #include "sim/SimHarness.hpp"
 
@@ -535,6 +536,77 @@ namespace {
                "the arrow points up to the flyer (" + std::to_string(arrow ? arrow->rotation : 0.0f) + " degrees)");
     }
 
+    // docs/adr/0018: flyers fight from a distance. The knight stops short of its victim, and the
+    // spear of its picture drops from the knight to the ground.
+    void testKnightThrowsItsSpear() {
+        namespace render = rts::core::render;
+        Field field;
+        const auto knight = field.add("pegasus", 1000, 1000);
+        const auto soldier = field.add("orc_warrior", 1500, 1000, TeamId::Enemy);
+        field.order([&] {
+            soldier->holdPosition();
+            knight->attack(soldier.get());
+        });
+        expect(field.until([&] { return !field.sim.world().projectiles().empty(); }, 6.0f), "the knight throws");
+        {
+            const auto lock = field.sim.world().acquireReadLock();
+            const auto& shots = field.sim.world().projectiles();
+            if (shots.empty()) return;
+            rts::core::viewmodel::ProjectileViewModel view(shots.front());
+            view.update({ .tick = 1, .tickAlpha = 1.0f });
+            render::RenderQueue queue;
+            view.buildRenderCommands(queue);
+            const auto* spear = queue.commands().empty() ? nullptr : std::get_if<render::DrawSprite>(&queue.commands().front().data);
+            const auto* picture = registry().sprite("unit.pegasus.blue.projectile");
+            expect(spear && picture && spear->texturePath == picture->texture && spear->w == picture->displayW,
+                   "what flies is the spear of the data");
+            expect(spear && spear->rotation > 5.0f && spear->rotation < 40.0f, "and it points down to the ground (" +
+                   std::to_string(spear ? spear->rotation : 0.0f) + " degrees)");
+            // 56 px of altitude and 62 px to the raised hand. The horse's chest is at 100.
+            const float height = spear ? shots.front()->position().y - spear->y - spear->h * 0.5f : 0.0f;
+            expect(height > 105.0f && height < 119.0f, "it leaves the hand, not the horse (" + std::to_string(height) + " px up)");
+            const auto& effects = rts::core::world::activeEffects(field.sim.world());
+            expect(std::none_of(effects.begin(), effects.end(), [](const auto& effect) {
+                return effect.type == rts::core::world::EffectType::AttackFlash;
+            }), "a spear is thrown without fire");
+        }
+        field.until([&] { return lost(*soldier) > 0.0f; }, 2.0f);
+        const float apart = distance(knight->getPosition(), soldier->getPosition());
+        expect(lost(*soldier) > 0.0f && apart > 150.0f, "it hits from " + std::to_string(apart) + " px away");
+        for (const auto* id : { "pegasus", "orc_vulture" }) {
+            expect(registry().unitOrDefault(unitId(id)).attackRange >= 120.0f, std::string(id) + " does not fight hand to hand");
+        }
+    }
+
+    // One clock moves every picture, so a flock beat its wings like one bird.
+    void testWingsBeatOutOfStep() {
+        namespace render = rts::core::render;
+        Field field;
+        std::vector<UnitPtr> flock;
+        for (int i = 0; i < 4; ++i) flock.push_back(field.add("pegasus", 1000.0f + 80.0f * static_cast<float>(i), 1000.0f));
+        const auto soldier = field.add("warrior", 1000, 1200);
+        field.sim.tick();
+        const auto lock = field.sim.world().acquireReadLock();
+        // How many frames ahead of the clock a unit is drawn.
+        const auto ahead = [](const UnitPtr& unit) {
+            rts::core::viewmodel::UnitViewModel view(unit);
+            view.update({ .tick = 1, .tickAlpha = 1.0f });
+            render::RenderQueue queue;
+            view.buildRenderCommands(queue);
+            for (const auto& item : queue.commands()) {
+                if (const auto* sprite = std::get_if<render::DrawSprite>(&item.data)) {
+                    return sprite->clockOffset * sprite->framesPerSecond;
+                }
+            }
+            return -1.0f;
+        };
+        for (std::size_t i = 1; i < flock.size(); ++i) {
+            const float apart = std::abs(ahead(flock[i]) - ahead(flock[i - 1]));
+            expect(apart >= 1.0f && apart <= 7.0f, "neighbours are " + std::to_string(apart) + " of 8 frames apart");
+        }
+        expect(ahead(soldier) == 0.0f, "soldiers march in step");
+    }
+
     // The panel says so before a player finds out in a fight.
     void testPanelTellsWhoCannotHitFlyers() {
         namespace render = rts::core::render;
@@ -627,6 +699,8 @@ int main() {
     testComputerAnswersFlyers();
     testComputerDefendsWithWhoCanHelp();
     testDrawnInTheAir();
+    testKnightThrowsItsSpear();
+    testWingsBeatOutOfStep();
     testPanelTellsWhoCannotHitFlyers();
 
     std::error_code ec;

@@ -9,16 +9,16 @@ namespace rts::core::model {
     Projectile::Projectile(Vector2D origin, IGameElement* target, float damage,
                             int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                             data::SplashRadii splash, SplashApplier applySplash,
-                            std::string texturePath)
+                            std::string spriteKey)
         : m_position(origin) {
         reset(origin, target, damage, ownerTeamId, shooter, speed, weaponType,
-              splash, std::move(applySplash), std::move(texturePath));
+              splash, std::move(applySplash), std::move(spriteKey));
     }
 
     void Projectile::reset(Vector2D origin, IGameElement* target, float damage,
                            int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                            data::SplashRadii splash, SplashApplier applySplash,
-                           std::string texturePath) {
+                           std::string spriteKey) {
         m_position = origin;
         m_target = target;
         m_lastKnownTargetPos = target ? target->getPosition() : origin;
@@ -32,7 +32,7 @@ namespace rts::core::model {
         m_weaponType = weaponType;
         m_splash = splash;
         m_applySplash = std::move(applySplash);
-        m_texturePath = std::move(texturePath);
+        m_spriteKey = std::move(spriteKey);
         m_expired = false;
         const float dx = m_lastKnownTargetPos.x - m_position.x;
         const float dy = m_lastKnownTargetPos.y - m_position.y;

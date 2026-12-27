@@ -16,7 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/는 기준 그림과 날갯짓이고 게임이 아직 안 읽는다. -> 16-ART-TEST-ORC-WARRIOR, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. -> 16-ART-TEST-ORC-WARRIOR, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -211,7 +211,8 @@ tests/rts_abilities.cpp
 tests/rts_air.cpp
     천마 기사와 독수리 기수: 물 · 건물 · 유닛 위로 곧게 나는지 · 서로 떨어져 뜨는지 · 누가 칠 수 있는지 ·
     우클릭한 근접 유닛 · 층마다의 폭발 · 그림을 따르는 클릭 · 땅을 차지하지 않는지 · 세이브/로드와 리플레이 ·
-    컴퓨터의 대공 생산과 방어 · 그림의 순서와 화살의 각도.
+    컴퓨터의 대공 생산과 방어 · 그림의 순서와 화살의 각도 · 천마 기사가 떨어져서 창을 던지는지, 창의 그림과 높이 ·
+    날갯짓이 유닛마다 어긋나는지.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
@@ -266,6 +267,8 @@ external/json/       nlohmann/json 단일 헤더
 | 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `bodyHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
 | 공격 동작이 피해와 맞는 곳 | `Unit::swing` → `UnitViewModel::followSwing` + `animations.json`의 `hitFrame`. 표적 쪽을 보는 것도 여기서 정한다 |
+| 화살과 창의 그림 | `animations.json`의 `unit.<그림 셋>.<팀 색>.projectile` → `Unit::projectileSpriteKey` → `ProjectileViewModel`. 없으면 노란 점 |
+| 날갯짓을 유닛마다 어긋나게 | `UnitViewModel.cpp`의 `turnsAhead` → `DrawSprite::clockOffset`. 비행 유닛만 |
 | 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다. 비행 유닛이 끼면 `heightAt`이 가는 동안 올리거나 내린다 |
 | 비행 유닛이 땅과 갈라지는 곳 | `Unit::isFlying`을 부르는 곳: `CollisionSystem`(막지 않음), `GiveWay::letsPass`(하늘끼리), `MovementSystem::resolvePathPlan`(직선), `GameWorld::applySplashDamage`(폭발의 층) |
 | 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |

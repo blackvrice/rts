@@ -247,14 +247,13 @@ namespace rts::core::model {
         return attackRange >= kRangedAttackThreshold;
     }
 
-    std::string Unit::projectileTexturePath() const {
-        // Whoever is drawn with the bow shoots its arrow, also a unit that borrows the picture.
-        if (core::data::DataRegistry::global().unitSpriteSet(std::string { m_typeId.str() }) != "archer") {
-            return {};
-        }
+    std::string Unit::projectileSpriteKey() const {
+        // Part of the unit's pictures, so a unit that borrows the bow shoots its arrows as well.
+        const auto& registry = core::data::DataRegistry::global();
         // Placeholder until per-color sprite sets exist (roadmap M2-E6).
-        const char* teamFolder = usesBlueSprites(m_teamId) ? "Blue" : "Red";
-        return std::string("Units/") + teamFolder + " Units/Archer/Arrow.png";
+        std::string key = "unit." + registry.unitSpriteSet(std::string { m_typeId.str() }) +
+                          (usesBlueSprites(m_teamId) ? ".blue" : ".red") + ".projectile";
+        return registry.sprite(key) ? key : std::string {};
     }
 
     bool Unit::isEnemyOwner(const int ownerId) const {
@@ -776,7 +775,7 @@ namespace rts::core::model {
                     } else if (isRanged() && m_fireProjectile) {
                         m_fireProjectile(
                             m_position, &target, attackDamage + m_attackBonus, m_weaponType, m_teamId, m_splash,
-                            projectileTexturePath());
+                            projectileSpriteKey());
                     } else {
                         target.takeDamage(
                             (attackDamage + m_attackBonus) * core::data::damageMultiplier(m_weaponType, target.armorType()),

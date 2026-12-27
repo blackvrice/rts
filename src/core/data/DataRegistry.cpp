@@ -172,6 +172,7 @@ namespace rts::core::data {
             m_sprites[prefix + "move"] = sheetClip(folder + "Archer_Run.png", 4, 10.f, 192, 96.f);
             m_sprites[prefix + "attack"] = sheetClip(folder + "Archer_Shoot.png", 8, 8.f, 192, 96.f);
             m_sprites[prefix + "hold"] = m_sprites[prefix + "idle"];
+            m_sprites[prefix + "projectile"] = SpriteClip { .texture = folder + "Arrow.png", .displayW = 42.f, .displayH = 42.f, .trim = true };
         };
         seedArcher("blue", "Blue");
         seedArcher("red", "Red");
@@ -594,6 +595,7 @@ namespace rts::core::data {
                 c.anchorY     = e.value("anchorY", c.anchorY);
                 c.trim        = e.value("trim", c.trim);
                 c.shadowW     = e.value("shadowW", c.shadowW);
+                c.launchHeight = e.value("launchHeight", c.launchHeight);
                 c.hitFrame    = e.value("hitFrame", c.hitFrame);
                 if (c.hitFrame >= c.frameCount) {
                     std::cerr << "[DataRegistry] sprite '" << key << "' has no frame " << c.hitFrame

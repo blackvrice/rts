@@ -9,7 +9,7 @@ must be confirmed from the original source before a public release (roadmap
 |---|---|---|---|
 | Tiny Swords (Free Pack) — units, buildings, terrain, resources, UI elements, particle FX | `Tiny Swords (Free Pack)/Tiny Swords (Free Pack)/` | Pixel Frog — https://pixelfrog-assets.itch.io/tiny-swords | Not verified yet. The pack ships no license file; check the store page terms before release. |
 | Orc axe warrior (still, idle, move, attack) | `art/orc_warrior/` | Generated on 2026-12-26 with PixelLab (Pixen and PixMiniMax, free trial plan), then edited. Prompts: `docs/16-ART-TEST-ORC-WARRIOR.md` chapter 3 | PixelLab terms allow commercial use and leave ownership with the user; outputs may not train other models. Not checked whether the free trial differs. Loaded by the game in place of the warrior. |
-| Pegasus knight (still, wing beat) | `art/pegasus/` | Generated on 2026-12-27 with PixelLab (Pixen and PixMiniMax, free trial plan), then edited. Prompts: `docs/18-ART-TEST-PEGASUS.md` chapters 2 and 4 | Same PixelLab terms as the orc axe warrior. Not loaded by the game yet. |
+| Pegasus knight (still, wing beat, spear throw) | `art/pegasus/` | Generated on 2026-12-27 with PixelLab (Pixen and PixMiniMax, free trial plan), then edited. Prompts: `docs/18-ART-TEST-PEGASUS.md` chapters 2, 4 and 5. The flying spear (`pegasus_spear.png`) was drawn by hand | Same PixelLab terms as the orc axe warrior |
 | Gameplay sound cues | (none, synthesized at runtime by `SfmlAudioManager`) | Generated in code | Project code, no third-party license |
 
 Notes:

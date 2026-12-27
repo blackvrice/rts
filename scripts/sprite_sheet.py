@@ -47,7 +47,7 @@ MIN_TEAM_CHROMA = 0.07           # OKLab: steel measured up to 0.058, blue cloth
 MAX_FEET_SPREAD = 1
 MAX_HEAD_DRIFT = 2
 BODY_SEARCH = (6, 12)            # how far sideways and up or down the body of a flyer is followed
-BODY_MATCH = 0.35                # share of its pixels that has to be found again; wings and cloth never are
+BODY_MATCH = 0.55                # share of its front half that has to be found again: 0.60 or more, at a wrong place 0.49
 MAX_BOB = 6                      # rise and fall of a flyer's body with its wings. The game adds a little more
 FAR_COLOR = 0.12                 # OKLab distance: farther than this is another color, not a shade
 MAX_FAR_SHARE = 0.05
@@ -372,12 +372,12 @@ def head_center(frame):
 def body_shifts(still, frames):
     """[(dx, dy) or None]: how far the body of a flyer is from where it is in the still.
 
-    The wings hide the feet and reach above the head, so the whole figure is laid over the frame:
-    the rider and the body are drawn the same in every frame and decide, whatever the wings do.
+    The wings hide the feet and reach above the head, so the front half of the still is laid over
+    the frame: head and forelegs are ahead of the wings and drawn the same, whatever the rider does.
     """
     size = still.width
     border = BODY_SEARCH[1] * size  # rows around the frame, so that no move leaves the list
-    points = [(border + y * size + x, still.at(x, y)) for x, y in still.opaque()]
+    points = [(border + y * size + x, still.at(x, y)) for x, y in still.opaque() if x >= FLYER.foot_x]
     shifts = []
     for frame in frames:
         pixels = [CLEAR] * border + frame.pixels + [CLEAR] * border
@@ -448,7 +448,7 @@ def measure(action, sheet, palette, far_share=None):
 
     passed is None when only a person can tell.
     """
-    spec = spec_of(action)
+    spec = spec_of(action, sheet.height == FLYER.canvas)
     size = spec.canvas
     if sheet.height != size or sheet.width % size:
         return [("시트 크기", False, f"{sheet.width}x{sheet.height}. 높이 {size}, 폭은 {size}의 배수여야 한다")]
@@ -514,8 +514,9 @@ def height_result(height, spec):
     return "키", low <= height <= high, f"{height}도트 (기준 {low}~{high})"
 
 
-def spec_of(action):
-    return FLYER if action == "fly" else SOLDIER
+def spec_of(action, large=False):
+    """Only a flyer attacks on the large canvas."""
+    return FLYER if action == "fly" or (action == "attack" and large) else SOLDIER
 
 
 def report(title, results):
@@ -571,13 +572,13 @@ def still_on_anchor(path, spec):
 
 
 def make(args):
-    spec = spec_of(args.action)
-    if args.still and args.action not in ("move", "fly"):
-        raise SpriteError("--still은 이동과 비행에만 씁니다. 대기와 공격은 발로 맞춥니다")
+    spec = spec_of(args.action, bool(args.still))
+    if args.still and args.action == "idle":
+        raise SpriteError("--still은 이동, 비행, 비행 유닛의 공격에만 씁니다. 나머지는 발로 맞춥니다")
     if spec is FLYER and not args.still:
         raise SpriteError("비행은 몸의 자리를 --still의 기준 그림에 맞춥니다")
     if args.bob is not None and spec is not FLYER:
-        raise SpriteError("--bob은 비행에만 씁니다")
+        raise SpriteError("--bob은 비행 유닛에만 씁니다")
     palette = load_palette(args.palette)
     paths = png_paths(args.inputs)
     if any(same_file(path, args.output) for path in paths):
@@ -609,7 +610,7 @@ def make(args):
     print("  옮김 " + (" ".join(f"({x:+d}, {y:+d})" for x, y in (moves if len(set(moves)) > 1 else moves[:1]))))
     print(f"  팔레트 색으로 바꾼 도트 {snapper.changed}/{snapper.pixels}, 없앤 반투명 {snapper.half_clear}")
     passed = report("검사", measure(args.action, sheet, palette, snapper.far_share()))
-    print_clip(args.action, len(frames), args.output)
+    print_clip(args.action, len(frames), args.output, spec)
     return passed
 
 
@@ -661,8 +662,7 @@ def team(args):
     return True
 
 
-def print_clip(action, count, path):
-    spec = spec_of(action)
+def print_clip(action, count, path, spec):
     shown = spec.canvas * DISPLAY_SCALE
     fps = round(count / LOOP_SECONDS[action], 2)
     print("animations.json에 넣을 값 (texture 경로는 넣는 곳에 맞게 고친다)")
@@ -712,9 +712,9 @@ def main(argv=None):
     p.add_argument("--frame", type=frame_size, help="시트의 프레임 크기. 예: 64x64")
     p.add_argument("--drop-last", type=int, default=0, metavar="N", help="끝의 N프레임을 뺀다")
     p.add_argument("--repeat-first", action="store_true", help="첫 프레임을 끝에 한 번 더 넣는다")
-    p.add_argument("--still", metavar="PNG", help="자리를 맞출 기준 그림. 비행, 그리고 걸음 중간에서 시작하는 이동")
-    p.add_argument("--keep-drift", action="store_true", help="이동과 비행의 가로 위치를 맞추지 않는다")
-    p.add_argument("--bob", type=int, metavar="N", help="비행: 몸이 오르내리는 폭을 N도트로 줄인다")
+    p.add_argument("--still", metavar="PNG", help="자리를 맞출 기준 그림. 비행 유닛의 모든 동작, 그리고 걸음 중간에서 시작하는 이동")
+    p.add_argument("--keep-drift", action="store_true", help="이동과 비행 유닛의 가로 위치를 맞추지 않는다")
+    p.add_argument("--bob", type=int, metavar="N", help="비행 유닛: 몸이 오르내리는 폭을 N도트로 줄인다")
     p.set_defaults(run=make)
 
     p = commands.add_parser("team", help="완성된 시트의 파란 팀 색을 다른 팀의 색으로 바꾼다")

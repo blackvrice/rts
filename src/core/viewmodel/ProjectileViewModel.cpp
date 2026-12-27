@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "core/data/DataRegistry.hpp"
 #include "core/model/Flight.hpp"
 #include "core/model/Projectile.hpp"
 #include "core/render/RenderCommand.hpp"
@@ -32,12 +33,18 @@ namespace rts::core::viewmodel {
         m_interp.sample(ctx, m_proj->position(), m_proj->speed());
     }
 
+    ProjectileViewModel::Heights ProjectileViewModel::heights() const {
+        const auto* clip = data::DataRegistry::global().sprite(m_proj->spriteKey());
+        const float hand = clip && clip->launchHeight > 0.0f ? clip->launchHeight : kFlightHeight;
+        return { altitudeOf(m_proj->launchLayer()) + hand, altitudeOf(m_proj->targetLayer()) + kFlightHeight };
+    }
+
     float ProjectileViewModel::heightAt(const model::Vector2D& pos) const {
         const float left = pos.distanceTo(m_proj->lastKnownTargetPosition());
         const float way = left + pos.distanceTo(m_proj->origin());
         const float done = way > 0.0f ? 1.0f - left / way : 1.0f;
-        const float from = altitudeOf(m_proj->launchLayer());
-        return kFlightHeight + from + (altitudeOf(m_proj->targetLayer()) - from) * done;
+        const auto [start, end] = heights();
+        return start + (end - start) * done;
     }
 
     void ProjectileViewModel::buildRenderCommands(render::RenderQueue& out) const {
@@ -47,28 +54,31 @@ namespace rts::core::viewmodel {
         auto pos = m_interp.render();
         pos.y -= heightAt(pos);
         float angle = m_proj->angleDeg();
-        if (m_proj->launchLayer() != m_proj->targetLayer()) {
-            const auto from = model::liftedTo(m_proj->launchLayer(), m_proj->origin());
-            const auto to = model::liftedTo(m_proj->targetLayer(), m_proj->lastKnownTargetPosition());
-            angle = std::atan2(to.y - from.y, to.x - from.x) * (180.0f / std::numbers::pi_v<float>);
+        if (const auto [start, end] = heights(); start != end) {
+            const auto from = m_proj->origin(), to = m_proj->lastKnownTargetPosition();
+            angle = std::atan2(to.y - end - from.y + start, to.x - from.x) * (180.0f / std::numbers::pi_v<float>);
         }
         const bool aboveFlyers = m_proj->launchLayer() == data::MovementDomain::Air ||
                                  m_proj->targetLayer() == data::MovementDomain::Air;
         const int zOrder = aboveFlyers ? 22 : 11;
-        if (!m_proj->texturePath().empty()) {
-            constexpr float kProjectileSpriteSize = 42.0f;
+        if (const auto* clip = data::DataRegistry::global().sprite(m_proj->spriteKey())) {
+            // The middle of the picture flies along the path, so its anchor is not used.
             out.emplace(
                 core::render::RenderLayer::World,
                 zOrder,
                 core::render::DrawSprite{
-                    .x = pos.x - kProjectileSpriteSize * 0.5f,
-                    .y = pos.y - kProjectileSpriteSize * 0.5f,
-                    .w = kProjectileSpriteSize,
-                    .h = kProjectileSpriteSize,
-                    .texturePath = m_proj->texturePath(),
-                    .frameCount = 1,
-                    .framesPerSecond = 0.0f,
-                    .trimTransparent = true,
+                    .x = pos.x - clip->displayW * 0.5f,
+                    .y = pos.y - clip->displayH * 0.5f,
+                    .w = clip->displayW,
+                    .h = clip->displayH,
+                    .texturePath = clip->texture,
+                    .sourceX = clip->sourceX,
+                    .sourceY = clip->sourceY,
+                    .sourceW = clip->sourceW,
+                    .sourceH = clip->sourceH,
+                    .frameCount = clip->frameCount,
+                    .framesPerSecond = clip->fps,
+                    .trimTransparent = clip->trim,
                     .centered = true,
                     .rotation = angle
                 });

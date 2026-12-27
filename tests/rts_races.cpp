@@ -268,7 +268,9 @@ namespace {
         check("pikeman", "orc_warrior", 15);
 
         check("archer", "orc_vulture", 13);
-        check("orc_slinger", "pegasus", 8);
+        check("orc_slinger", "pegasus", 7);
+        check("pegasus", "orc_slinger", 5);
+        check("pegasus", "orc_warrior", 12);
     }
 
     // A catapult takes down barracks from farther away than a tower will reach (300, docs/14
