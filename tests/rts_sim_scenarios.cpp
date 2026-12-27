@@ -3246,6 +3246,195 @@ namespace {
                "and leaves it when it is sent away");
     }
 
+    // Units that get two orders, the second one with Shift: they have to come by `kFirst` on their
+    // way to `kNext`.
+    class OrderChain : public CloseQuarters {
+    public:
+        inline static const Vector2D kStart { 700.0f, 900.0f };
+        inline static const Vector2D kFirst { 1200.0f, 900.0f };
+        inline static const Vector2D kNext { 1200.0f, 1400.0f };
+
+        explicit OrderChain(const int count = 1, const rts::UnitType type = rts::UnitType::Warrior) {
+            for (int i = 0; i < count; ++i) {
+                units.push_back(add({ kStart.x + 60.0f * static_cast<float>(i % 4),
+                                      kStart.y + 60.0f * static_cast<float>(i / 4) }, TeamId::Player, type));
+            }
+            sim.send(command::SelectCommand({ kStart.x - 40.0f, kStart.y - 40.0f },
+                                            { kStart.x + 260.0f, kStart.y + 260.0f }));
+        }
+        void order(const Order kind) {
+            switch (kind) {
+                case Order::Move: sim.send(command::MoveCommand(kFirst)); break;
+                case Order::AttackMove: sim.send(command::AttackMoveCommand(-1, kFirst)); break;
+                case Order::Patrol: sim.send(command::PatrolCommand(-1, kStart, kFirst)); break;
+                case Order::Attack: break;
+            }
+        }
+        // How many come close to `kFirst` before `isDone` holds for the unit.
+        int countThere(const std::function<bool(const Unit&)>& isDone, const float seconds) {
+            std::vector<bool> there(units.size()), done(units.size());
+            sim.tickUntil([&] {
+                for (std::size_t i = 0; i < units.size(); ++i) {
+                    done[i] = done[i] || isDone(*units[i]);
+                    there[i] = there[i] || (!done[i] && units[i]->getPosition().distanceTo(kFirst) < 180.0f);
+                }
+                return std::ranges::all_of(done, std::identity {});
+            }, SimHarness::secondsToTicks(seconds));
+            finished = static_cast<int>(std::ranges::count(done, true));
+            return static_cast<int>(std::ranges::count(there, true));
+        }
+        int countThere(const float seconds = 20.0f) {
+            return countThere([](const Unit& unit) { return unit.getPosition().distanceTo(kNext) < 180.0f; }, seconds);
+        }
+
+        std::vector<std::shared_ptr<Unit>> units;
+        int finished { 0 };  // of those countThere() looked at
+    };
+
+    // Design doc 14, bug AL: a unit looks idle until its path is there. An order given with Shift
+    // began in that moment, and one of the two was lost.
+    void testQueuedOrdersWaitForThePath() {
+        using Order = OrderChain::Order;
+        for (const auto& [name, kind] : { std::pair { "move", Order::Move }, std::pair { "attack-move", Order::AttackMove },
+                                          std::pair { "patrol", Order::Patrol } }) {
+            OrderChain chain;
+            chain.order(kind);
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            expect(chain.countThere() == 1 && chain.finished == 1,
+                   std::string("a unit follows its ") + name + " order before the move behind it");
+        }
+        for (const int ticks : { 0, 1 }) {  // a few get their path per tick
+            OrderChain chain(12);
+            chain.order(Order::Move);
+            chain.sim.tick(ticks);
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            const int there = chain.countThere();
+            expect(there == 12 && chain.finished == 12,
+                   "a whole group follows both orders (" + std::to_string(there) + " of 12 the first one)");
+        }
+        {
+            OrderChain chain;
+            const auto enemy = chain.add(OrderChain::kNext, TeamId::Enemy, rts::UnitType::Worker);
+            {
+                const auto lock = chain.sim.world().acquireWriteLock();
+                enemy->holdPosition();
+            }
+            chain.order(Order::Move);
+            chain.sim.send(command::AttackCommand(OrderChain::kNext, true, enemy->entityId()));
+            const int there = chain.countThere([&](const auto&) { return enemy->getHp() < enemy->getMaxHp(); }, 20.0f);
+            expect(there == 1 && chain.finished == 1, "a unit moves first and attacks then");
+        }
+        {
+            OrderChain chain(1, rts::UnitType::Worker);
+            const auto gold = std::make_shared<ResourceNode>(
+                OrderChain::kNext, ResourceNode::ResourceType::Gold, 1000);
+            {
+                const auto lock = chain.sim.world().acquireWriteLock();
+                chain.sim.world().addElement(gold);
+            }
+            chain.sim.tick();
+            chain.order(Order::Move);
+            chain.sim.send(command::AttackCommand(OrderChain::kNext, true, gold->entityId()));
+            const int there = chain.countThere([&](const auto&) { return gold->remaining() < 1000; }, 20.0f);
+            expect(there == 1 && chain.finished == 1, "a worker moves first and gathers then");
+        }
+        {
+            OrderChain chain;
+            chain.sim.send(command::MoveCommand(OrderChain::kFirst, true));
+            chain.sim.send(command::MoveCommand({ 1500.0f, 1100.0f }, true));
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            expect(chain.countThere() == 1 && chain.finished == 1, "an idle unit follows a chain from its first order on");
+        }
+        {
+            OrderChain chain;
+            chain.order(Order::Move);
+            chain.sim.send(command::StopCommand(-1));
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            chain.sim.tick();
+            const auto to = chain.units.front()->finalTargetWorld();
+            expect(chain.units.front()->getAction() == rts::core::model::ActionType::Move &&
+                   to.distanceTo(OrderChain::kNext) < 1.0f, "an order that was called off holds up nobody");
+        }
+    }
+
+    // The same moment comes after every fight on the way: the unit has to find the way on.
+    void testQueuedOrdersWaitForTheRestOfTheWay() {
+        using Order = OrderChain::Order;
+        for (const auto kind : { Order::AttackMove, Order::Patrol }) {
+            const std::string name = kind == Order::Patrol ? "patrol" : "attack-move";
+            OrderChain chain(6);
+            const auto enemy = chain.add({ 1000.0f, 930.0f }, TeamId::Enemy, rts::UnitType::Worker);
+            {
+                const auto lock = chain.sim.world().acquireWriteLock();
+                enemy->holdPosition();
+            }
+            chain.order(kind);
+            chain.sim.tick(10);
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            const int there = chain.countThere();
+            expect(enemy->getAction() == rts::core::model::ActionType::Dead, "the group on " + name + " wins its fight");
+            expect(there == 6 && chain.finished == 6, "after a fight on " + name + " all go on to its goal first (" +
+                   std::to_string(there) + " of 6)");
+        }
+    }
+
+    // A patrol has no end, so an order behind it begins where the unit would turn around.
+    void testPatrolEndsForTheNextOrder() {
+        OrderChain chain;
+        chain.order(OrderChain::Order::Patrol);
+        const auto& unit = *chain.units.front();
+        const auto isNear = [&](const rts::core::model::Vector2D& point) {
+            return chain.sim.tickUntil([&] { return unit.getPosition().distanceTo(point) < 20.0f; },
+                                       SimHarness::secondsToTicks(10.0f));
+        };
+        expect(isNear(OrderChain::kFirst) && isNear(OrderChain::kStart) && isNear(OrderChain::kFirst),
+               "a patrol goes back and forth");
+        chain.sim.tick(30);
+        chain.sim.send(command::MoveCommand({ 700.0f, 1400.0f }, true));
+        expect(isNear(OrderChain::kStart), "with an order behind it, it still goes to the end of the way");
+        const bool ended = chain.sim.tickUntil([&] { return !unit.isPatrolActive(); }, 15);
+        chain.sim.tick(2);  // one to find the way
+        expect(ended && unit.getAction() == rts::core::model::ActionType::Move, "and then the next order begins");
+        expect(isNear({ 700.0f, 1400.0f }), "which the unit follows");
+        chain.sim.tick(30);
+        expect(isNear({ 700.0f, 1400.0f }) && unit.getAction() == rts::core::model::ActionType::Idle,
+               "the patrol does not start again");
+    }
+
+    // Paths are made anew every second, a few per tick. A unit that arrives before its turn has
+    // nothing to wait for.
+    void testArrivedUnitsGoOnAtOnce() {
+        CloseQuarters scene;
+        std::vector<std::shared_ptr<CloseQuarters::Unit>> units;
+        constexpr int kGroups = 4;
+        const auto corner = [](const int group) {
+            return CloseQuarters::Vector2D { 600.0f, 700.0f + 280.0f * static_cast<float>(group) };
+        };
+        for (int i = 0; i < kGroups * 20; ++i) {
+            const auto from = corner(i / 20);
+            units.push_back(scene.add({ from.x + 56.0f * static_cast<float>(i % 5),
+                                        from.y + 56.0f * static_cast<float>(i % 20 / 5) }));
+        }
+        for (int group = 0; group < kGroups; ++group) {
+            const auto from = corner(group);
+            scene.sim.send(command::SelectCommand({ from.x - 25.0f, from.y - 25.0f }, { from.x + 250.0f, from.y + 195.0f }));
+            scene.sim.send(command::MoveCommand({ from.x + 700.0f, from.y + 80.0f }));
+            scene.sim.send(command::MoveCommand({ from.x + 100.0f, from.y + 80.0f }, true));
+        }
+        scene.sim.tick(30);  // all are on their way
+        int arrived = 0;
+        int waited = 0;
+        scene.sim.tickUntil([&] {
+            arrived = static_cast<int>(std::ranges::count_if(units, [](const auto& unit) { return !unit->hasQueuedOrders(); }));
+            waited += static_cast<int>(std::ranges::count_if(units, [](const auto& unit) {
+                return unit->hasQueuedOrders() && unit->getAction() == rts::core::model::ActionType::Idle;
+            }));
+            return arrived == kGroups * 20;
+        }, SimHarness::secondsToTicks(20.0f));
+        expect(arrived == kGroups * 20 && waited == 0, "units that arrive go on at once (" + std::to_string(arrived) +
+               " arrived, " + std::to_string(waited) + " ticks of waiting)");
+    }
+
     // A building that goes up right on a route: the workers find a new one.
     void testWorkersAvoidNewBuildingOnRoute() {
         SimHarness sim(testMap("sim_worker_river.json"));
@@ -3779,6 +3968,7 @@ namespace {
         sim.send(command::SelectCommand({ 250.0f, 250.0f }, { 600.0f, 500.0f }));
         sim.send(command::MoveCommand({ 700.0f, 900.0f }));
         sim.tick();
+        sim.send(command::MoveCommand({ 300.0f, 1100.0f }, true));  // has to wait as well
         sim.send(command::SaveGameCommand());
         sim.tick(60);
         const auto uninterrupted = sim.worldHash();
@@ -4371,6 +4561,10 @@ int main() {
     testUnitsLeaveGapsBetweenBuildings();
     testCrowdsStayOutOfStructures();
     testIdleWorkersLeaveTheirTownHall();
+    testQueuedOrdersWaitForThePath();
+    testQueuedOrdersWaitForTheRestOfTheWay();
+    testPatrolEndsForTheNextOrder();
+    testArrivedUnitsGoOnAtOnce();
     testWorkersAvoidNewBuildingOnRoute();
     testWorkersLeaveOutOfReachGoldAlone();
     testWorkersUseTheDropOffNearestOnFoot();

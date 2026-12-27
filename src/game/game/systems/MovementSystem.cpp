@@ -1216,6 +1216,14 @@ namespace rts::core::manager {
         }
     }
 
+    bool MovementSystem::isAboutToLeave(const model::Unit& unit) const {
+        // A replan left over from the way here is none, or a unit that arrived would wait for it.
+        return unit.pathRequest() != 0 &&
+               std::ranges::any_of(m_pathRequests, [&unit](const PathRequest& request) {
+                   return request.id == unit.pathRequest();
+               });
+    }
+
     void MovementSystem::cancelQueuedPath(model::Unit& unit) {
         unit.setPathRequest(0);
     }

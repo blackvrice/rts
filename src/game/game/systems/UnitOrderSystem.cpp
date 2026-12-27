@@ -251,7 +251,7 @@ namespace rts::core::manager {
             });
 
             // Shift-clicking while idle should still begin the first queued waypoint.
-            if (unit->getAction() == model::ActionType::Idle) {
+            if (isDone(*unit)) {
                 issueNextQueuedOrder(world, *unit);
             }
         }
@@ -270,10 +270,14 @@ namespace rts::core::manager {
             }
             unit->enqueueOrder(order);
             // Kick off the first queued step right away when the unit is idle.
-            if (unit->getAction() == model::ActionType::Idle) {
+            if (isDone(*unit)) {
                 issueNextQueuedOrder(world, *unit);
             }
         }
+    }
+
+    bool UnitOrderSystem::isDone(const model::Unit& unit) const {
+        return unit.getAction() == model::ActionType::Idle && !m_movement.isAboutToLeave(unit);
     }
 
     void UnitOrderSystem::issueNextQueuedOrder(world::GameWorld& world, model::Unit& unit) {
@@ -316,9 +320,7 @@ namespace rts::core::manager {
     void UnitOrderSystem::handleQueuedOrders(world::GameWorld& world) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit ||
-                unit->getAction() != model::ActionType::Idle ||
-                !unit->hasQueuedOrders()) {
+            if (!unit || !unit->hasQueuedOrders() || !isDone(*unit)) {
                 continue;
             }
 
