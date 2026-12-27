@@ -25,6 +25,9 @@ namespace rts::core::viewmodel {
         void buildRenderCommands(render::RenderQueue& out) const override;
 
     private:
+        // On the way to or from a flyer a shot climbs or drops all along.
+        float heightAt(const model::Vector2D& pos) const;
+
         std::shared_ptr<model::Projectile> m_proj;
         // 투사체는 객체 풀에서 재사용된다 (Projectile::reset). 재사용되면 위치가
         // 한 틱에 화면 반대편으로 뛰므로, TickInterpolator 의 순간이동 스냅이

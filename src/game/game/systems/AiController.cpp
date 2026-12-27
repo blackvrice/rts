@@ -5,6 +5,7 @@
 #include <optional>
 #include <set>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "core/data/BuildingStaticData.hpp"
@@ -302,6 +303,14 @@ namespace rts::core::manager {
         int workerCount = 0;
         model::Cost nextWorker {};
         std::map<type::TypeId, int> have;  // soldiers of each kind it can train, those in training too
+        const auto valueOf = [&registry](const type::TypeId unit) {
+            const auto cost = registry.unitOrDefault(unit).cost();
+            return cost.gold + cost.wood;
+        };
+        const auto hitsAir = [&registry](const type::TypeId unit) {
+            return registry.unitOrDefault(unit).countsAsArmy && registry.unitOrDefault(unit).attacksAir;
+        };
+        int antiAirValue = 0;
         std::vector<std::shared_ptr<model::Building>> idle;
         for (const auto& element : world.getElements()) {
             const auto building = std::dynamic_pointer_cast<model::Building>(element);
@@ -314,28 +323,41 @@ namespace rts::core::manager {
                 if (registry.unitOrDefault(unit).canGather) nextWorker = registry.unitOrDefault(unit).cost();
             }
             for (int i = 0; i < building->trainQueueSize(); ++i) {
-                ++have[building->trainQueueAt(i)];
-                workerCount += registry.unitOrDefault(building->trainQueueAt(i)).canGather ? 1 : 0;
+                const auto queued = building->trainQueueAt(i);
+                ++have[queued];
+                workerCount += registry.unitOrDefault(queued).canGather ? 1 : 0;
+                antiAirValue += hitsAir(queued) ? valueOf(queued) : 0;
             }
             if (building->trainQueueSize() == 0) idle.push_back(building);
         }
+        int enemyAirValue = 0;
         for (const auto& element : world.getElements()) {
             const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit || unit->getTeamId() != m_playerId || unit->getAction() == model::ActionType::Dead) {
+            if (!unit || unit->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            if (unit->getTeamId() != m_playerId) {
+                const bool threat = unit->isFlying() && world.areEnemies(m_playerId, unit->getTeamId());
+                enemyAirValue += threat ? valueOf(unit->typeId()) : 0;
                 continue;
             }
             workerCount += unit->canGather() ? 1 : 0;
+            antiAirValue += hitsAir(unit->typeId()) ? valueOf(unit->typeId()) : 0;
             if (const auto kind = have.find(unit->typeId()); kind != have.end()) ++kind->second;
         }
+        // While the enemy has more in the air than it could answer, those who can come first.
+        const bool needsAntiAir = enemyAirValue > antiAirValue;
 
         // The kind there is least of, in the order the race lists its buildings. A map of
         // TypeId goes by index, which depends on the order the data was read in.
         const auto rarestOf = [&](const std::vector<type::TypeId>& units) {
+            const auto rank = [&](const type::TypeId unit) {
+                return std::pair { needsAntiAir && !hitsAir(unit), have.at(unit) };
+            };
             type::TypeId rarest {};
             for (const auto unit : units) {
-                if (const auto kind = have.find(unit); kind != have.end() &&
-                    registry.unitOrDefault(unit).countsAsArmy &&
-                    (!rarest.valid() || kind->second < have.at(rarest))) {
+                if (have.contains(unit) && registry.unitOrDefault(unit).countsAsArmy &&
+                    (!rarest.valid() || rank(unit) < rank(rarest))) {
                     rarest = unit;
                 }
             }
@@ -368,9 +390,12 @@ namespace rts::core::manager {
                     kept.wood += nextWorker.wood;
                 }
                 // Cheap soldiers would eat up all the gold before the dear ones ever get
-                // their turn. So a kind that is well ahead leaves enough for the rarest one.
-                if (const auto rarest = rarestOf(soldiers);
-                    rarest.valid() && have.at(unit) > have.at(rarest) + kAiMixSlack) {
+                // their turn. So a kind that is well ahead leaves enough for the rarest one, and
+                // so does one that is no help against the flyers over there.
+                const auto rarest = rarestOf(soldiers);
+                const bool ahead = rarest.valid() && have.at(unit) > have.at(rarest) + kAiMixSlack;
+                const bool noHelp = rarest.valid() && needsAntiAir && !hitsAir(unit) && hitsAir(rarest);
+                if (ahead || noHelp) {
                     const auto next = registry.unitOrDefault(rarest).cost();
                     kept.gold += next.gold;
                     kept.wood += next.wood;
@@ -458,7 +483,9 @@ namespace rts::core::manager {
         }
         m_defenseTimer = 0.0f;
 
-        std::optional<model::Vector2D> threatPos;
+        // The first soldier near a building in each layer.
+        std::shared_ptr<model::Unit> walker;
+        std::shared_ptr<model::Unit> flyer;
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (!building ||
@@ -473,14 +500,14 @@ namespace rts::core::manager {
                     world.areEnemies(m_playerId, unit->getTeamId()) &&
                     unit->countsAsArmy() &&
                     unit->getAction() != model::ActionType::Dead) {
-                    threatPos = unit->getPosition();
-                    break;
+                    auto& threat = unit->isFlying() ? flyer : walker;
+                    if (!threat) threat = std::move(unit);
                 }
             }
-            if (threatPos) break;
+            if (walker && flyer) break;
         }
 
-        if (!threatPos) {
+        if (!walker && !flyer) {
             return;
         }
 
@@ -490,10 +517,14 @@ namespace rts::core::manager {
                 unit->getTeamId() == m_playerId &&
                 unit->countsAsArmy() &&
                 unit->getAction() == model::ActionType::Idle) {
-                movement.issueAttackMove(world, *unit, *threatPos);
+                // Swords would only crowd together below a flyer.
+                const auto* threat = unit->canAttackTarget(walker.get()) ? walker.get()
+                                   : unit->canAttackTarget(flyer.get()) ? flyer.get()
+                                   : nullptr;
+                if (threat) movement.issueAttackMove(world, *unit, threat->getPosition());
             }
         }
-        world::emitSound(world, world::SoundCue::AttackOrder, *threatPos, 34.0f);
+        world::emitSound(world, world::SoundCue::AttackOrder, (walker ? walker : flyer)->getPosition(), 34.0f);
     }
 
     void AiController::updateWaves(world::GameWorld& world, MovementSystem& movement, const float dt) {

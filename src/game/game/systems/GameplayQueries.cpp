@@ -7,6 +7,7 @@
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/Flight.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
@@ -25,7 +26,7 @@ namespace rts::core::manager::queries {
         constexpr PictureCore kResourcePicture { 2.0f, -18.0f, 0.0f };
         constexpr float kPictureMargin = 30.0f;
         // No picture reaches farther from its position (a unit's: 60 up and the margin).
-        constexpr float kFarthestPicture = 96.0f;
+        constexpr float kFarthestPicture = 96.0f + model::kFlyingAltitude;
 
         PictureCore pictureOf(const model::IGameElement& element) {
             if (dynamic_cast<const model::Unit*>(&element)) return kUnitPicture;
@@ -39,7 +40,7 @@ namespace rts::core::manager::queries {
     }
 
     ClickHit clickHit(const model::IGameElement& element, const model::Vector2D& point) {
-        const auto center = element.getPosition();
+        const auto center = model::shownPosition(element);
         const auto picture = pictureOf(element);
         const model::Vector2D nearest {
             std::clamp(point.x, center.x - picture.halfWidth, center.x + picture.halfWidth),

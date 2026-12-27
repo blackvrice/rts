@@ -103,6 +103,23 @@
       "requirements": ["archery"]
     },
     {
+      "id": "aviary",
+      "displayName": "Pegasus Stable",
+      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "maxHp": 800.0,
+      "footprintWidth": 3,
+      "footprintHeight": 3,
+      "sightRange": 10.0,
+      "buildTimeSeconds": 35.0,
+      "goldCost": 180,
+      "woodCost": 150,
+      "produces": ["pegasus"],
+      "providesSupply": 0,
+      "isDropOff": false,
+      "isMainBuilding": false,
+      "requirements": ["monastery"]
+    },
+    {
       "id": "orc_town_hall",
       "displayName": "Chief Tent",
       "portrait": "Buildings/Blue Buildings/Castle.png",
@@ -203,6 +220,23 @@
       "isDropOff": false,
       "isMainBuilding": false,
       "requirements": ["orc_archery"]
+    },
+    {
+      "id": "orc_aviary",
+      "displayName": "Vulture Cliff",
+      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "maxHp": 800.0,
+      "footprintWidth": 3,
+      "footprintHeight": 3,
+      "sightRange": 10.0,
+      "buildTimeSeconds": 35.0,
+      "goldCost": 180,
+      "woodCost": 150,
+      "produces": ["orc_vulture"],
+      "providesSupply": 0,
+      "isDropOff": false,
+      "isMainBuilding": false,
+      "requirements": ["orc_monastery"]
     }
   ]
 }

@@ -1068,6 +1068,7 @@ namespace rts::core::manager {
                     if (unit->isHealing()) selection.action = "Healing";
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
+                    selection.groundOnly = !unit->attacksAir();
                     selection.kind = (unit->canBuild() || unit->canGather())
                         ? core::render::HudSelectionKind::Worker
                         : core::render::HudSelectionKind::CombatUnit;

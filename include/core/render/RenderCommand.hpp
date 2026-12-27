@@ -191,6 +191,7 @@ namespace rts::core::render {
         float attackBonus {};  // on top of it, from auras
         float armor {};
         float attackRange {};
+        bool groundOnly {};  // cannot hit flyers
         model::Vector2D position {};
         HudSelectionKind kind { HudSelectionKind::None };
         bool takesOrders { false };  // the player's own: only then are there command buttons

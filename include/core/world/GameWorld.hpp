@@ -70,7 +70,8 @@ namespace rts::core::world {
         void restoreElement(const std::shared_ptr<model::IElement>& element, ecs::EntityId id);
         // Re-creates an in-flight projectile without the firing sound/effect.
         void restoreProjectile(model::Vector2D position, model::IGameElement* target,
-                               model::Vector2D lastKnownTargetPosition, float angleDeg,
+                               model::Vector2D lastKnownTargetPosition,
+                               data::MovementDomain targetLayer, float angleDeg,
                                float damage, int ownerTeam, ecs::EntityId shooter, float speed,
                                data::WeaponType weapon, data::SplashRadii splash,
                                const std::string& texturePath);
@@ -194,16 +195,17 @@ namespace rts::core::world {
         void attachGameElement(const std::shared_ptr<model::IGameElement>& gameElement);
 
         // Area-of-effect damage around a splash impact; opposing team only, with
-        // distance falloff and weapon/armor scaling. Used by splashing projectiles.
+        // distance falloff and weapon/armor scaling. Used by splashing projectiles. A blast on
+        // the ground does not reach flyers, nor one in the air those below.
         void applySplashDamage(const model::Vector2D& center, float damage,
                                data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
-                               const data::SplashRadii& splash);
+                               const data::SplashRadii& splash, data::MovementDomain layer);
 
         // Rebuilds the cached structure-occupancy grid (building/resource footprints)
         // so multi-tile walkability is an O(1) lookup instead of a per-query scan.
         void rebuildStructureOccupancy();
         // Rebuilds the cached unit-occupancy grid. A* asks about dynamic blocking
-        // for many cells, so this must be O(1) at query time.
+        // for many cells, so this must be O(1) at query time. Flyers take up no ground.
         void rebuildUnitOccupancy();
         // Call after every change to the blocked tiles: renumbers the regions and moves
         // terrainRevision.

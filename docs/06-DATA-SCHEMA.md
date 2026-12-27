@@ -111,6 +111,8 @@ data/
 | `autoAcquiresTargets` | bool | `true` | idle 상태에서 스스로 적을 찾아 교전한다. 끄면 명령받은 전투만 한다 |
 | `countsAsArmy` | bool | `true` | 병력 수 집계와 AI 전투 판단에 포함된다 |
 | `armorType` | enum str | `light` | |
+| `domain` | enum str | `ground` | `ground` 또는 `air`. `air`는 물 · 벽 · 건물 · 땅의 유닛 위를 곧게 날고, 그림이 56px 위에 그려진다([ADR-0017](adr/0017-flying-units.md)) |
+| `attacksGround` / `attacksAir` | bool | `true` | 그 층의 유닛을 공격할 수 있다. 건물은 땅이다. **새 근접 유닛과 공성 유닛은 `attacksAir: false`를 꼭 적는다** |
 | `goldCost` / `woodCost` / `foodCost` | int | 0 | |
 | `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |

@@ -42,6 +42,9 @@ namespace rts::core::viewmodel {
         // Keeps the blow on screen in step with the unit's, and the unit turned to its target.
         void followSwing(const model::Unit& unit, const ViewSyncContext& ctx);
 
+        // Where the picture stands: above the position for a flyer, which bobs up and down.
+        model::Vector2D pictureFoot(const model::Unit& unit) const;
+
         std::weak_ptr<model::Unit> m_unit;
 
         TickInterpolator m_interp {};  // 틱 간 보간 (02-ARCHITECTURE 7.1)
@@ -54,6 +57,8 @@ namespace rts::core::viewmodel {
         std::string m_swingKey;                     // the unit's sprite key during that blow
         sim::TickCount m_swingTick { 0 };           // tick m_swing was read at
         float m_swingSeconds { 0.0f };              // elapsed, carried on to this frame
+
+        float m_seconds { 0.0f };                   // of match time, for the bobbing
 
         bool m_visible = true;
     };

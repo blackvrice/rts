@@ -90,15 +90,18 @@ namespace {
         );
     }
 
+    // `units` are all of one layer; what is in the other one does not take up room.
     bool occupiedByNonFormationElement(
         const GameWorld& world,
         const std::vector<std::shared_ptr<Unit>>& units,
         const rts::core::path::GridPos& cell) {
+        const auto layer = units.front()->movementDomain();
         const auto& transform = world.gridTransform();
         for (const auto& element : world.getElements()) {
             const auto gameElement = std::dynamic_pointer_cast<rts::core::model::IGameElement>(element);
             if (!gameElement ||
                 gameElement->getAction() == rts::core::model::ActionType::Dead ||
+                gameElement->movementDomain() != layer ||
                 isFormationUnit(units, *gameElement)) {
                 continue;
             }
@@ -118,7 +121,7 @@ namespace {
         const rts::core::path::GridPos& cell) {
         const auto& grid = world.gridQuery();
         return grid.inBounds(cell) &&
-               !grid.isBlockedStatic(cell) &&
+               (units.front()->isFlying() || !grid.isBlockedStatic(cell)) &&
                !cellReserved(reserved, cell) &&
                !occupiedByNonFormationElement(world, units, cell);
     }
@@ -284,14 +287,14 @@ namespace {
         }
     }
 
-    // The units that stand around, except for those `isLeaving` accepts.
+    // The units that stand around on the ground, except for those `isLeaving` accepts.
     template <typename IsLeaving>
     std::vector<rts::core::manager::UnitBody> standingUnits(
         const GameWorld& world, const IsLeaving& isLeaving) {
         std::vector<rts::core::manager::UnitBody> bodies;
         for (const auto& element : world.getElements()) {
             const auto unit = std::dynamic_pointer_cast<Unit>(element);
-            if (unit && standsStill(*unit) && !isLeaving(*unit)) {
+            if (unit && !unit->isFlying() && standsStill(*unit) && !isLeaving(*unit)) {
                 bodies.push_back({ walk::toFixed(unit->getPosition()),
                                    rts::core::sim::Fixed::fromFloat(unit->getCollisionRadius()) });
             }
@@ -467,13 +470,14 @@ namespace {
 
     // Where a push leads. Against water or a wall the unit slides along: pinned to the
     // spot, it would block everyone behind it at a corner of the terrain.
-    Vector2D alongTerrain(const GameWorld& world, const Vector2D& from, const Vector2D& push) {
+    Vector2D alongTerrain(const GameWorld& world, const Unit& unit, const Vector2D& push) {
+        const Vector2D from = unit.getPosition();
         const Vector2D pushed = from + push;
-        if (!CollisionSystem::entersBlockedTerrain(world, from, pushed)) {
+        if (!CollisionSystem::entersBlockedTerrain(world, unit, from, pushed)) {
             return pushed;
         }
         const Vector2D sideways { pushed.x, from.y };
-        return CollisionSystem::entersBlockedTerrain(world, from, sideways)
+        return CollisionSystem::entersBlockedTerrain(world, unit, from, sideways)
                    ? Vector2D { from.x, pushed.y } : sideways;
     }
 
@@ -494,7 +498,7 @@ namespace {
 
         const auto push = collision.localAvoidancePush(world, unit, unit.getPosition());
         if (push) {
-            const auto pushedPosition = alongTerrain(world, unit.getPosition(), *push);
+            const auto pushedPosition = alongTerrain(world, unit, *push);
             // Unit-unit overlaps resolve over several ticks; requiring one push to
             // fully clear the collision would keep fully stacked units permanently stuck.
             if (collision.canApplyUnitSeparationTo(world, unit, pushedPosition)) {
@@ -772,6 +776,7 @@ namespace {
     PathPlan resolvePathPlan(
         GameWorld& world,
         const Vector2D& unitPos,
+        const bool flying,
         const Vector2D& target,
         const rts::core::path::PathOptions& options) {
         const auto& transform = world.gridTransform();
@@ -781,6 +786,9 @@ namespace {
         const PathPlan unresolved { false, {}, target };
         if (!grid.inBounds(start) || !grid.inBounds(targetCell)) {
             return unresolved;
+        }
+        if (flying) {
+            return PathPlan { true, { start }, target };  // straight there
         }
 
         const auto isFree = [&](const rts::core::path::GridPos& cell) {
@@ -866,7 +874,7 @@ namespace {
         std::optional<Vector2D> patrolStart = std::nullopt,
         bool refresh = false) {
         const auto options = movementPathOptions();
-        const PathPlan plan = resolvePathPlan(world, unit.getPosition(), target, options);
+        const PathPlan plan = resolvePathPlan(world, unit.getPosition(), unit.isFlying(), target, options);
         applyPathPlan(world, unit, target, kind, patrolStart, refresh, plan);
         return plan.resolved;
     }
@@ -876,6 +884,7 @@ namespace {
     struct PathJob {
         std::weak_ptr<Unit> unit;
         Vector2D unitPos {};
+        bool flying { false };
         Vector2D target {};
         PathOrderKind kind { PathOrderKind::Move };
         std::optional<Vector2D> patrolStart {};
@@ -927,9 +936,11 @@ namespace rts::core::manager {
                 if (unit->getAction() == model::ActionType::Move ||
                     unit->getAction() == model::ActionType::Patrol) {
                     unit->updateMove(dt, world.gridTransform());
-                    giveWay.keepRight(*unit);
+                    if (!unit->isFlying()) {
+                        giveWay.keepRight(*unit);
+                    }
                 } else if (unit->getAction() == model::ActionType::Idle) {
-                    separatedFromUnits = giveWay.stepAside(*unit, dt);
+                    separatedFromUnits = !unit->isFlying() && giveWay.stepAside(*unit, dt);
                 } else if (unit->getAction() == model::ActionType::Attack) {
                     if (steerChase(world, *unit, collision, routeCellsLeft)) {
                         unit->updateAttack(dt, world.gridTransform());
@@ -959,7 +970,7 @@ namespace rts::core::manager {
                                             act != model::ActionType::Gather &&
                                             act != model::ActionType::Build;
                 if (obeysCollision &&
-                    CollisionSystem::entersBlockedTerrain(world, previousPosition, unit->getPosition())) {
+                    CollisionSystem::entersBlockedTerrain(world, *unit, previousPosition, unit->getPosition())) {
                     // Pushed off its path, the unit would cut a corner. It gets a new path
                     // from where it stands: attackers when stuck, others periodically.
                     unit->setPosition(previousPosition);
@@ -994,13 +1005,14 @@ namespace rts::core::manager {
                     crowdReachesSpot(world, *unit)) {
                     unit->settle();
                 }
-                if (unit->needsAttackRoute() && routeCellsLeft > 0) {
+                if (unit->needsAttackRoute() && !unit->isFlying() && routeCellsLeft > 0) {
                     rerouteStuckAttacker(world, *unit, collision, routeCellsLeft);
                 }
 
                 const auto currentPosition = unit->getPosition();
-                if (currentPosition.x != previousPosition.x ||
-                    currentPosition.y != previousPosition.y) {
+                if (!unit->isFlying() &&
+                    (currentPosition.x != previousPosition.x ||
+                     currentPosition.y != previousPosition.y)) {
                     worldCollisionChanged = true;
                 }
                 continue;
@@ -1020,7 +1032,14 @@ namespace rts::core::manager {
         world::GameWorld& world,
         const SelectionSystem::SelectedList& selected,
         const model::Vector2D& target) const {
-        return buildFormationTargets(world, sortedFormationUnits(world, selected), target);
+        // Flyers hover above the others, so each layer lines up around the target by itself.
+        auto units = sortedFormationUnits(world, selected);
+        const auto firstFlyer = std::stable_partition(
+            units.begin(), units.end(), [](const auto& unit) { return !unit->isFlying(); });
+        auto targets = buildFormationTargets(world, { units.begin(), firstFlyer }, target);
+        auto above = buildFormationTargets(world, { firstFlyer, units.end() }, target);
+        targets.insert(targets.end(), std::make_move_iterator(above.begin()), std::make_move_iterator(above.end()));
+        return targets;
     }
 
     void MovementSystem::issueMove(
@@ -1118,7 +1137,7 @@ namespace rts::core::manager {
         std::vector<TakenSpot> taken;
         for (const auto& element : world.getElements()) {
             const auto other = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!other || other.get() == &unit ||
+            if (!other || other.get() == &unit || other->isFlying() != unit.isFlying() ||
                 other->getAction() == model::ActionType::Dead) {
                 continue;
             }
@@ -1130,7 +1149,7 @@ namespace rts::core::manager {
         }
         for (const auto& request : m_pathRequests) {
             const auto other = request.unit.lock();
-            if (other && other.get() != &unit) {
+            if (other && other.get() != &unit && other->isFlying() == unit.isFlying()) {
                 taken.push_back({ toFixed(request.target),
                                   sim::Fixed::fromFloat(other->getCollisionRadius()) });
             }
@@ -1139,7 +1158,8 @@ namespace rts::core::manager {
         const sim::Fixed ownRadius = sim::Fixed::fromFloat(unit.getCollisionRadius());
         const auto isFree = [&](const sim::FixedVec2& spot) {
             const auto cell = world.gridTransform().worldToGrid(toWorld(spot));
-            if (!world.gridQuery().inBounds(cell) || world.gridQuery().isBlockedStatic(cell)) {
+            if (!world.gridQuery().inBounds(cell) ||
+                (!unit.isFlying() && world.gridQuery().isBlockedStatic(cell))) {
                 return false;
             }
             return std::none_of(taken.begin(), taken.end(), [&](const TakenSpot& other) {
@@ -1419,6 +1439,7 @@ namespace rts::core::manager {
                 jobs.push_back(PathJob {
                     .unit = unit,
                     .unitPos = unit->getPosition(),
+                    .flying = unit->isFlying(),
                     .target = request.target,
                     .kind = request.kind,
                     .patrolStart = request.patrolStart,
@@ -1445,13 +1466,14 @@ namespace rts::core::manager {
             axiontela::JobGroup group;
             for (std::size_t i = 0; i < jobs.size(); ++i) {
                 m_pathPool.submit(group, [&jobs, i, &world, &options] {
-                    jobs[i].plan = resolvePathPlan(world, jobs[i].unitPos, jobs[i].target, options);
+                    jobs[i].plan =
+                        resolvePathPlan(world, jobs[i].unitPos, jobs[i].flying, jobs[i].target, options);
                 });
             }
             group.wait();
         } else {
             for (auto& job : jobs) {
-                job.plan = resolvePathPlan(world, job.unitPos, job.target, options);
+                job.plan = resolvePathPlan(world, job.unitPos, job.flying, job.target, options);
             }
         }
 
@@ -1467,8 +1489,8 @@ namespace rts::core::manager {
     void MovementSystem::enqueuePeriodicRepaths(world::GameWorld& world) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit) {
-                continue;
+            if (!unit || unit->isFlying()) {
+                continue;  // nothing gets in the way of a flyer
             }
 
             // Only re-plan units that are actually traveling a path. Gather/Build/

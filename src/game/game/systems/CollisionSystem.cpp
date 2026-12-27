@@ -105,8 +105,12 @@ namespace {
 namespace rts::core::manager {
     bool CollisionSystem::entersBlockedTerrain(
         const world::GameWorld& world,
+        const model::Unit& unit,
         const model::Vector2D& from,
         const model::Vector2D& to) {
+        if (unit.isFlying()) {
+            return false;
+        }
         const auto isBlocked = [&world](const model::Vector2D& p) {
             const auto cell = world.gridTransform().worldToGrid(p);
             return world.isTileBlocked(cell.x, cell.y);
@@ -127,6 +131,9 @@ namespace rts::core::manager {
         const model::Vector2D& pos) const {
         if (outsideWorldBounds(world, pos)) {
             return CollisionHit {};
+        }
+        if (unit.isFlying()) {
+            return std::nullopt;
         }
 
         for (const auto& element : world.getElements()) {
@@ -155,6 +162,9 @@ namespace rts::core::manager {
             const float dx = otherPosition.x - pos.x;
             const float dy = otherPosition.y - pos.y;
             const auto* otherUnit = dynamic_cast<const model::Unit*>(other.get());
+            if (otherUnit && otherUnit->isFlying()) {
+                continue;
+            }
             const float minDistance = unit.getCollisionRadius() + collisionRadiusFor(*other);
 
             if ((dx * dx + dy * dy) < minDistance * minDistance &&
@@ -200,6 +210,7 @@ namespace rts::core::manager {
             const auto otherUnit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!otherUnit ||
                 otherUnit.get() == &unit ||
+                otherUnit->isFlying() != unit.isFlying() ||
                 otherUnit->getAction() == model::ActionType::Dead ||
                 (atWork && otherUnit->hasWorkRoute()) ||
                 yields(*otherUnit)) {
@@ -253,8 +264,11 @@ namespace rts::core::manager {
         const model::Unit& unit,
         const model::Vector2D& pos) const {
         if (outsideWorldBounds(world, pos) ||
-            entersBlockedTerrain(world, unit.getPosition(), pos)) {
+            entersBlockedTerrain(world, unit, unit.getPosition(), pos)) {
             return false;
+        }
+        if (unit.isFlying()) {
+            return true;
         }
 
         for (const auto& element : world.getElements()) {
@@ -287,6 +301,9 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
+        if (unit.isFlying()) {
+            return std::nullopt;
+        }
         const float ur = unit.getCollisionRadius();
         model::Vector2D push {};
         bool overlapped = false;

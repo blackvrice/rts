@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <string>
 
+#include "core/model/Flight.hpp"
 #include "core/model/PlayerSlot.hpp"
 
 namespace {
@@ -92,7 +94,22 @@ namespace rts::core::viewmodel {
 
         m_action = unit->getAnimationAction();
         m_hpRatio = unit->getHp() / unit->getMaxHp();
+        // Kept small, or the sine would lose its precision in a long match.
+        m_seconds = static_cast<float>(ctx.tick % (60 * sim::kLogicTickHz)) * sim::kFixedDeltaSeconds +
+                    std::clamp(ctx.tickAlpha, 0.0f, 1.0f) * sim::kFixedDeltaSeconds;
         followSwing(*unit, ctx);
+    }
+
+    model::Vector2D UnitViewModel::pictureFoot(const model::Unit& unit) const {
+        const model::Vector2D pos = m_interp.render();
+        if (!unit.isFlying()) {
+            return pos;
+        }
+        // Whole swings in the minute after which m_seconds starts over. Neighbours are out of step.
+        constexpr float kSwing = 4.0f, kSwingsPerSecond = 0.75f;
+        const float turns = m_seconds * kSwingsPerSecond + static_cast<float>(unit.entityId().index) * 0.37f;
+        const auto lifted = model::liftedTo(unit.movementDomain(), pos);
+        return { lifted.x, lifted.y + kSwing * std::sin(turns * 2.0f * std::numbers::pi_v<float>) };
     }
 
     void UnitViewModel::followSwing(const model::Unit& unit, const ViewSyncContext& ctx) {
@@ -152,13 +169,16 @@ namespace rts::core::viewmodel {
 
         // 보간된 좌표로 그린다. 모델의 틱 위치가 아니다 (docs/02-ARCHITECTURE.md 7.1).
         const model::Vector2D pos = m_interp.render();
+        // Flyers pass above everything that stands on the ground, building bars included.
+        const model::Vector2D foot = pictureFoot(*unit);
+        const int zPicture = unit->isFlying() ? 21 : 10;
         if (unit->state().selected) {
             out.emplace(
                 core::render::RenderLayer::World,
-                9,
+                zPicture - 1,
                 render::DrawCircle{
-                    .cx = pos.x,
-                    .cy = pos.y,
+                    .cx = foot.x,
+                    .cy = foot.y,
                     .radius = 34.0f,
                     .border_color = 0xFF45F6B2,
                     .color = 0x3045F6B2
@@ -195,10 +215,10 @@ namespace rts::core::viewmodel {
             // A unit of the data without art yet. Unseen it could not even be found to select it.
             out.emplace(
                 core::render::RenderLayer::World,
-                10,
+                zPicture,
                 render::DrawCircle{
-                    .cx = pos.x,
-                    .cy = pos.y - unit->getCollisionRadius(),
+                    .cx = foot.x,
+                    .cy = foot.y - unit->getCollisionRadius(),
                     .radius = unit->getCollisionRadius(),
                     .border_color = 0xFF1A1A1Au,
                     .color = model::usesBlueSprites(unit->getTeamId()) ? 0xFF4A7FD0u : 0xFFD04A4Au
@@ -209,18 +229,21 @@ namespace rts::core::viewmodel {
             ? swingFrame(*clip, m_swing->landed, m_swingSeconds / m_swing->length)
             : -1;
 
-        if (clip->shadowW > 0.0f) {
+        // The shade of a flyer lies on the ground, which tells how high it is and what is below it.
+        constexpr float kFlyerShadowW = 52.0f;
+        const float shadowW = clip->shadowW > 0.0f ? clip->shadowW : unit->isFlying() ? kFlyerShadowW : 0.0f;
+        if (shadowW > 0.0f) {
             // Below every unit and selection ring, so it never darkens a neighbor.
-            out.emplace(core::render::RenderLayer::World, 7, render::DrawShadow{ .feet = pos, .width = clip->shadowW });
+            out.emplace(core::render::RenderLayer::World, 7, render::DrawShadow{ .feet = pos, .width = shadowW });
         }
 
         // Trimmed unit sprites are bottom-centered so the model position stays at the feet.
         out.emplace(
             core::render::RenderLayer::World,
-            10,
+            zPicture,
             render::DrawSprite{
-                .x = pos.x - clip->anchorX,
-                .y = pos.y - clip->anchorY,
+                .x = foot.x - clip->anchorX,
+                .y = foot.y - clip->anchorY,
                 .w = clip->displayW,
                 .h = clip->displayH,
                 .texturePath = clip->texture,

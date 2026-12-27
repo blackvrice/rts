@@ -344,7 +344,8 @@ namespace rts::platform::interforyta {
                            (selection.attackBonus > 0.0f ? " +" + formatRounded(selection.attackBonus) : ""));
             drawStatIcon(canvas, {info.x + 78.0f, statsY}, textures.load(kArmorIcon), kMineral);
             canvas.hudText({info.x + 102.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
-            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim, "Rng " + formatRounded(selection.attackRange));
+            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim, "Rng " + formatRounded(selection.attackRange) +
+                           (selection.groundOnly ? ", ground only" : ""));
         } else {
             canvas.hudText({info.x, statsY}, kTextDim, "Stats -");
         }

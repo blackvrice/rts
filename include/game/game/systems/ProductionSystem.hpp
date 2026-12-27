@@ -61,11 +61,13 @@ namespace rts::core::manager {
 
         // Nearest free tile around the anchor; when a preferred world point is
         // given (the rally point), the closest free tile in that direction wins.
-        // Returns nullopt when every tile in range is blocked so the caller can wait.
+        // Returns nullopt when every tile in range is blocked so the caller can wait. For a
+        // flyer every tile of the map is free.
         static std::optional<model::Vector2D> findFreeSpawnPosition(
             const world::GameWorld& world,
             const model::Vector2D& anchor,
-            const std::optional<model::Vector2D>& prefer);
+            const std::optional<model::Vector2D>& prefer,
+            bool flying);
 
         // True when a live opposing-team element sits near the point (rally on foe).
         static bool isEnemyNear(const world::GameWorld& world, const model::Vector2D& point, int team);

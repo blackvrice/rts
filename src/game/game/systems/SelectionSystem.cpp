@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 
+#include <core/model/Flight.hpp>
 #include <core/model/IGameElement.hpp>
 #include <core/model/Rect.hpp>
 #include <core/model/Unit.hpp>
@@ -138,7 +139,7 @@ namespace rts::core::manager {
         for (const auto& element : world.getElements()) {
             auto ge = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!ge || ge->getAction() == model::ActionType::Dead ||
-                !area.contains(ge->getPosition())) {
+                !area.contains(model::shownPosition(*ge))) {
                 continue;
             }
             if (isLiveUnit(element)) {

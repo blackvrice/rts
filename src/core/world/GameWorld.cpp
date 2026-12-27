@@ -5,6 +5,7 @@
 #include "core/model/IElement.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/Flight.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Projectile.hpp"
 #include "core/model/Unit.hpp"
@@ -93,7 +94,8 @@ namespace rts::core::world {
 
     void GameWorld::restoreProjectile(
         const model::Vector2D position, model::IGameElement* target,
-        const model::Vector2D lastKnownTargetPosition, const float angleDeg,
+        const model::Vector2D lastKnownTargetPosition, const data::MovementDomain targetLayer,
+        const float angleDeg,
         const float damage, const int ownerTeam, const ecs::EntityId shooter, const float speed,
         const data::WeaponType weapon, const data::SplashRadii splash,
         const std::string& texturePath) {
@@ -101,14 +103,15 @@ namespace rts::core::world {
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
                                  data::WeaponType wt, int team, ecs::EntityId from,
-                                 data::SplashRadii radii) {
-                applySplashDamage(center, dmg, wt, team, from, radii);
+                                 data::SplashRadii radii, data::MovementDomain layer) {
+                applySplashDamage(center, dmg, wt, team, from, radii, layer);
             };
         }
         auto projectile = std::make_shared<model::Projectile>(
             position, target, damage, ownerTeam, shooter, speed, weapon,
             splash, std::move(applySplash), texturePath);
-        projectile->restoreFlight(lastKnownTargetPosition, angleDeg);
+        projectile->restoreFlight(lastKnownTargetPosition, angleDeg, targetLayer);
+        if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
         m_projectiles.push_back(std::move(projectile));
     }
 
@@ -171,8 +174,8 @@ namespace rts::core::world {
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
                                  data::WeaponType wt, int team, ecs::EntityId from,
-                                 data::SplashRadii radii) {
-                applySplashDamage(center, dmg, wt, team, from, radii);
+                                 data::SplashRadii radii, data::MovementDomain layer) {
+                applySplashDamage(center, dmg, wt, team, from, radii, layer);
             };
         }
 
@@ -188,9 +191,12 @@ namespace rts::core::world {
                 splash, std::move(applySplash), texturePath);
         }
 
+        if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
+
         m_projectiles.push_back(projectile);
         emitSound(*this, SoundCue::AttackFire, origin, 52.0f);
-        emitEffect(*this, EffectType::AttackFlash, origin, 28.0f, 0.22f);
+        emitEffect(*this, EffectType::AttackFlash,
+                   model::liftedTo(projectile->launchLayer(), origin), 28.0f, 0.22f);
     }
 
     const std::vector<std::shared_ptr<model::Projectile>>& GameWorld::projectiles() const {
@@ -204,10 +210,12 @@ namespace rts::core::world {
             if (!wasExpired && projectile->expired()) {
                 const auto impact = projectile->position();
                 emitSound(*this, SoundCue::Hit, impact, 58.0f);
-                emitEffect(*this, EffectType::HitSpark, impact, 40.0f, 0.35f);
+                emitEffect(*this, EffectType::HitSpark,
+                           model::liftedTo(projectile->targetLayer(), impact), 40.0f, 0.35f);
                 // Only siege shots scorch the ground; arrows/normal hits leave no
                 // lingering decal.
-                if (projectile->weaponType() == data::WeaponType::Siege) {
+                if (projectile->weaponType() == data::WeaponType::Siege &&
+                    projectile->targetLayer() == data::MovementDomain::Ground) {
                     emitEffect(*this, EffectType::ScorchDecal, impact, 26.0f, 7.0f, 0x24160D66u);
                 }
             }
@@ -228,10 +236,12 @@ namespace rts::core::world {
     void GameWorld::applySplashDamage(const model::Vector2D& center, const float damage,
                                       const data::WeaponType weapon, const int ownerTeam,
                                       const ecs::EntityId shooter,
-                                      const data::SplashRadii& splash) {
+                                      const data::SplashRadii& splash,
+                                      const data::MovementDomain layer) {
         for (const auto& element : m_elements) {
             auto victim = std::dynamic_pointer_cast<model::IGameElement>(element);
-            if (!victim || victim->getAction() == model::ActionType::Dead) {
+            if (!victim || victim->getAction() == model::ActionType::Dead ||
+                victim->movementDomain() != layer) {
                 continue;
             }
             // No friendly/allied fire and no collateral on neutral objects (resources).
@@ -574,6 +584,10 @@ namespace rts::core::world {
             mixF(splash.mid);
             mixF(splash.outer);
             mixEntityId(projectile->target() ? projectile->target()->entityId() : ecs::InvalidEntityId);
+            // Only shots at flyers, so matches without any keep the hash they always had.
+            if (projectile->targetLayer() == data::MovementDomain::Air) {
+                mixSigned(static_cast<int>(projectile->targetLayer()));
+            }
         }
         return h;
     }
@@ -799,7 +813,7 @@ namespace rts::core::world {
 
         for (const auto& element : m_elements) {
             const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit || unit->getAction() == model::ActionType::Dead) {
+            if (!unit || unit->isFlying() || unit->getAction() == model::ActionType::Dead) {
                 continue;
             }
             const auto cell = m_gridTransform.worldToGrid(unit->getPosition());

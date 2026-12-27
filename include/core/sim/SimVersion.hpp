@@ -84,7 +84,10 @@ namespace rts::core::sim {
     //                    모자란 자원으로 일꾼을 옮긴다.
     //   v28 (2026-12-27) 치유하는 유닛(성직자)과 오라를 가진 유닛(깃발지기)이 생겼다. 치유는 다친 아군을
     //                    대상으로 하는 공격이고, 오라는 틱이 시작할 때 다시 계산한다.
-    inline constexpr std::uint32_t kSimVersion = 28;
+    //   v29 (2026-12-27) 비행 유닛(천마 기사, 독수리 기수)이 생겼다. 곧게 날고 땅의 것과 부딪치지 않는다.
+    //                    근접과 공성 유닛은 비행 유닛을 치지 못하고, 폭발은 노린 층에만 퍼진다.
+    //                    하늘로 가는 투사체의 층이 worldHash 에 들어간다.
+    inline constexpr std::uint32_t kSimVersion = 29;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

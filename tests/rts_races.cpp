@@ -67,6 +67,8 @@ namespace {
             { "type": "workshop", "team": "player", "x": 1160, "y": 256 },
             { "type": "house", "team": "player", "x": 1160, "y": 480 },
             { "type": "house", "team": "player", "x": 1160, "y": 700 },
+            { "type": "aviary", "team": "player", "x": 1400, "y": 256 },
+            { "type": "house", "team": "player", "x": 1400, "y": 480 },
             { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 } ],
         "units": [
             { "type": "worker", "team": "player", "x": 500, "y": 700 },
@@ -79,6 +81,7 @@ namespace {
             { "type": "ballista", "team": "player", "x": 920, "y": 700 },
             { "type": "catapult", "team": "player", "x": 980, "y": 700 },
             { "type": "priest", "team": "player", "x": 1040, "y": 700 },
+            { "type": "pegasus", "team": "player", "x": 1100, "y": 800 },
             { "type": "worker", "team": "enemy", "x": 1500, "y": 1700 } ],
         "resources": [ { "type": "gold", "x": 256, "y": 520 }, { "type": "gold", "x": 1700, "y": 1450 } ] })";
     const Vector2D kSite { 640.0f, 900.0f };
@@ -152,11 +155,12 @@ namespace {
     }
 
     void testMapsBringTheRaceItsOwn() {
-        const std::string humans = "town_hall barracks house archery monastery workshop house house "
-                                   "worker warrior archer knight mage pikeman cavalry ballista catapult priest ";
+        const std::string humans = "town_hall barracks house archery monastery workshop house house aviary house "
+                                   "worker warrior archer knight mage pikeman cavalry ballista catapult priest "
+                                   "pegasus ";
         const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery orc_workshop "
-                                 "orc_house orc_house orc_worker orc_warrior orc_shaman orc_wolf orc_shaman "
-                                 "orc_slinger orc_wolf orc_ram orc_ram orc_banner ";
+                                 "orc_house orc_house orc_aviary orc_house orc_worker orc_warrior orc_shaman orc_wolf orc_shaman "
+                                 "orc_slinger orc_wolf orc_ram orc_ram orc_banner orc_vulture ";
         SimHarness plain(matchConfig());
         expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "town_hall worker ",
                "without a choice everybody is human: " + belongings(plain, TeamId::Player));
@@ -220,8 +224,8 @@ namespace {
                 }
                 longest = std::max(longest, seconds);
             }
-            // docs/17 chapter 3, without the flyers.
-            expect(ordered.size() == (race.typeId == orc() ? 9u : 10u), race.displayName + " have " +
+            // docs/17 chapter 3.
+            expect(ordered.size() == (race.typeId == orc() ? 10u : 11u), race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + 1.0f));
             for (std::size_t i = 0; i < ordered.size(); ++i) {
@@ -262,6 +266,9 @@ namespace {
         check("catapult", "warrior", 3);
         check("pikeman", "orc_wolf", 11);
         check("pikeman", "orc_warrior", 15);
+
+        check("archer", "orc_vulture", 13);
+        check("orc_slinger", "pegasus", 8);
     }
 
     // A catapult takes down barracks from farther away than a tower will reach (300, docs/14
@@ -356,13 +363,13 @@ namespace {
     void testLateArmiesAreEven() {
         const std::pair<Army, Army> battles[] = {
             { { { "warrior", 7 }, { "pikeman", 3 }, { "archer", 7 }, { "cavalry", 2 }, { "knight", 4 }, { "mage", 3 },
-                { "priest", 1 }, { "ballista", 1 }, { "catapult", 1 } },
+                { "priest", 1 }, { "ballista", 1 }, { "catapult", 1 }, { "pegasus", 2 } },
               { { "orc_warrior", 4 }, { "orc_slinger", 3 }, { "orc_shaman", 4 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
-                { "orc_banner", 1 }, { "orc_champion", 2 }, { "orc_ram", 1 } } },
+                { "orc_banner", 1 }, { "orc_champion", 2 }, { "orc_ram", 1 }, { "orc_vulture", 1 } } },
             { { { "warrior", 10 }, { "pikeman", 5 }, { "archer", 10 }, { "cavalry", 2 }, { "knight", 5 }, { "mage", 4 },
-                { "priest", 2 }, { "ballista", 1 }, { "catapult", 1 } },
-              { { "orc_warrior", 5 }, { "orc_slinger", 5 }, { "orc_shaman", 6 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
-                { "orc_banner", 1 }, { "orc_champion", 3 }, { "orc_ram", 1 } } }
+                { "priest", 2 }, { "ballista", 1 }, { "catapult", 1 }, { "pegasus", 2 } },
+              { { "orc_warrior", 5 }, { "orc_slinger", 4 }, { "orc_shaman", 6 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
+                { "orc_banner", 1 }, { "orc_champion", 3 }, { "orc_ram", 1 }, { "orc_vulture", 2 } } }
         };
         const auto costOf = [](const Army& army) {
             float cost = 0.0f;
@@ -429,7 +436,7 @@ namespace {
                 return !sim.buildings(TeamId::Player, own(humanId)).empty();
             };
             expect(!builds("archery", { 900.0f, 500.0f }) && !builds("monastery", { 900.0f, 700.0f }) &&
-                   !builds("workshop", { 1200.0f, 500.0f }),
+                   !builds("workshop", { 1200.0f, 500.0f }) && !builds("aviary", { 1500.0f, 500.0f }),
                    race.displayName + " cannot start with the higher buildings");
             expect(builds("house", { 600.0f, 300.0f }), race.displayName + " can start with a house");
             {
@@ -444,17 +451,25 @@ namespace {
                 sim.world().addElement(std::make_shared<Building>(own("archery"), Vector2D { 1200.0f, 900.0f }, TeamId::Player));
             }
             expect(builds("workshop", { 1200.0f, 500.0f }), race.displayName + " build machines next to the second one");
+            expect(!builds("aviary", { 1500.0f, 500.0f }), race.displayName + " need the third one for flyers");
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<Building>(own("monastery"), Vector2D { 1500.0f, 900.0f }, TeamId::Player));
+            }
+            expect(builds("aviary", { 1500.0f, 500.0f }), race.displayName + " have flyers after that");
         }
     }
 
-    // The computer without barracks builds the one of its race, and its army comes from there.
+    // The computer without barracks builds the one of its race, and its army comes from there or,
+    // because the player has a flyer, from where those are trained who can hit it.
     void testComputerPlaysItsRace() {
         for (const bool orcs : { false, true }) {
             SimHarness sim(matchConfig(human(), orcs ? orc() : human()));
             sim.tick(SimHarness::secondsToTicks(50.0f));
             const auto has = belongings(sim, TeamId::Enemy);
             const bool ownArmy = has.find(orcs ? "orc_barracks" : " barracks") != std::string::npos &&
-                                 has.find(orcs ? "orc_warrior" : " warrior") != std::string::npos;
+                                 (has.find(orcs ? "orc_warrior" : " warrior") != std::string::npos ||
+                                  has.find(orcs ? "orc_slinger" : " archer") != std::string::npos);
             const bool foreign = orcs ? has.find(" warrior") != std::string::npos || has.find(" barracks") != std::string::npos
                                       : has.find("orc_") != std::string::npos;
             expect(ownArmy && !foreign, "the computer raises an army of its race: " + has);
@@ -657,8 +672,8 @@ namespace {
                     }
                 }
             }
-            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, "
-                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, Workshop, "),
+            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, Vulture Cliff, "
+                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, Workshop, Pegasus Stable, "),
                    "the menu is the race's: " + menu);
 
             logicBus.clear();

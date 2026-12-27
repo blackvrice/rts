@@ -5,12 +5,12 @@
     {
       "id": "human",
       "displayName": "Human",
-      "buildings": ["town_hall", "house", "barracks", "archery", "monastery", "workshop"]
+      "buildings": ["town_hall", "house", "barracks", "archery", "monastery", "workshop", "aviary"]
     },
     {
       "id": "orc",
       "displayName": "Orc",
-      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery", "orc_workshop"],
+      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery", "orc_workshop", "orc_aviary"],
       "standIns": {
         "town_hall": "orc_town_hall",
         "house": "orc_house",
@@ -18,6 +18,7 @@
         "archery": "orc_archery",
         "monastery": "orc_monastery",
         "workshop": "orc_workshop",
+        "aviary": "orc_aviary",
         "worker": "orc_worker",
         "warrior": "orc_warrior",
         "archer": "orc_shaman",
@@ -27,7 +28,8 @@
         "pikeman": "orc_slinger",
         "cavalry": "orc_wolf",
         "ballista": "orc_ram",
-        "catapult": "orc_ram"
+        "catapult": "orc_ram",
+        "pegasus": "orc_vulture"
       }
     }
   ]

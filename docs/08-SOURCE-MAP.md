@@ -48,6 +48,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_data_buildings.cpp` | 데이터에만 있는 건물의 검사 |
 | `tests/rts_races.cpp` | 휴먼과 오크의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
 | `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
+| `tests/rts_air.cpp` | 비행 유닛의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -67,7 +68,7 @@ CMakeLists.txt       빌드 정의
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
 | `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
-| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`. 건물의 `BuildingType`도 같다), `WorkArea`(일꾼이 일할 수 있는 거리), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
+| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`. 건물의 `BuildingType`도 같다), `WorkArea`(일꾼이 일할 수 있는 거리), `Flight`(비행 유닛의 높이와 화면에 보이는 자리. 클릭과 드래그도 이것을 쓴다), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
@@ -116,7 +117,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
 | `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
-| `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 가장 적은 유닛) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
+| `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 가장 적은 유닛, 상대가 날면 대공 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v10). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
@@ -207,6 +208,11 @@ tests/rts_abilities.cpp
     성직자와 깃발지기: 누구를 먼저, 얼마나 치유하는지 · 치유하지 못하는 것 · 명령을 이어 가는지 · 홀드 ·
     오라의 거리와 겹침, 공격에 더해지는 값 · 싸우는 도중의 세이브/로드와 리플레이 · 잘못된 데이터.
 
+tests/rts_air.cpp
+    천마 기사와 독수리 기수: 물 · 건물 · 유닛 위로 곧게 나는지 · 서로 떨어져 뜨는지 · 누가 칠 수 있는지 ·
+    우클릭한 근접 유닛 · 층마다의 폭발 · 그림을 따르는 클릭 · 땅을 차지하지 않는지 · 세이브/로드와 리플레이 ·
+    컴퓨터의 대공 생산과 방어 · 그림의 순서와 화살의 각도.
+
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
     월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
@@ -260,7 +266,8 @@ external/json/       nlohmann/json 단일 헤더
 | 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `bodyHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
 | 공격 동작이 피해와 맞는 곳 | `Unit::swing` → `UnitViewModel::followSwing` + `animations.json`의 `hitFrame`. 표적 쪽을 보는 것도 여기서 정한다 |
-| 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다 |
+| 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다. 비행 유닛이 끼면 `heightAt`이 가는 동안 올리거나 내린다 |
+| 비행 유닛이 땅과 갈라지는 곳 | `Unit::isFlying`을 부르는 곳: `CollisionSystem`(막지 않음), `GiveWay::letsPass`(하늘끼리), `MovementSystem::resolvePathPlan`(직선), `GameWorld::applySplashDamage`(폭발의 층) |
 | 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |
 | 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 일꾼이 돌아가는 곳 | `systems/MovementSystem.cpp::steerWorker` → `systems/WorkRoutePlanner.cpp`, 걷기는 `Unit::walkToWork` |

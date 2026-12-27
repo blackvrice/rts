@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "core/model/Building.hpp"
+#include "core/model/Flight.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
@@ -44,19 +45,20 @@ namespace rts::core::manager {
                     world::emitSound(world, world::SoundCue::Hit,
                                      gameElement->getPosition(), 44.0f);
                     world::emitEffect(world, world::EffectType::HitSpark,
-                                      gameElement->getPosition(), 34.0f, 0.28f);
+                                      model::shownPosition(*gameElement), 34.0f, 0.28f);
                 }
                 // Buildings gain HP while they are built.
                 if (hp > prev.hp && !isBuilding && !isResource) {
                     world::emitEffect(world, world::EffectType::Heal,
-                                      gameElement->getPosition(), 72.0f, 0.7f);
+                                      model::shownPosition(*gameElement), 72.0f, 0.7f);
                 }
                 if (prev.action != model::ActionType::Dead &&
                     action == model::ActionType::Dead) {
                     const auto pos = gameElement->getPosition();
                     world::emitSound(world, world::SoundCue::Death, pos, 58.0f);
                     // Brief death puff only; no lingering blood/scorch decal at the spot.
-                    world::emitEffect(world, world::EffectType::DeathBurst, pos, 52.0f, 0.6f);
+                    world::emitEffect(world, world::EffectType::DeathBurst,
+                                      model::shownPosition(*gameElement), 52.0f, 0.6f);
                 }
                 if (!prev.complete && complete) {
                     world::emitSound(world, world::SoundCue::ConstructionComplete,

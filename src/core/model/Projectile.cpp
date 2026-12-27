@@ -22,6 +22,9 @@ namespace rts::core::model {
         m_position = origin;
         m_target = target;
         m_lastKnownTargetPos = target ? target->getPosition() : origin;
+        m_targetLayer = target ? target->movementDomain() : data::MovementDomain::Ground;
+        m_origin = origin;
+        m_launchLayer = data::MovementDomain::Ground;
         m_damage = damage;
         m_ownerTeamId = ownerTeamId;
         m_shooter = shooter;
@@ -54,7 +57,7 @@ namespace rts::core::model {
             if (m_splash.any() && m_applySplash) {
                 // Area shot: damage everyone in range around the impact point.
                 m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
-                              m_ownerTeamId, m_shooter, m_splash);
+                              m_ownerTeamId, m_shooter, m_splash, m_targetLayer);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
                 m_target->takeDamage(
                     m_damage * data::damageMultiplier(m_weaponType, m_target->armorType()),

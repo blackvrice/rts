@@ -14,9 +14,10 @@ namespace rts::core::model {
     class Projectile {
     public:
         // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
-        // radii).
+        // radii, layer the blast is in).
         using SplashApplier = std::function<void(
-            const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii)>;
+            const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii,
+            data::MovementDomain)>;
 
         Projectile(Vector2D origin, IGameElement* target, float damage,
                    int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
@@ -30,15 +31,23 @@ namespace rts::core::model {
         void tick(float dt);
 
         // Save/load: reset() aims at the target's current position; a restored shot
-        // needs the saved aim point and heading instead.
-        void restoreFlight(Vector2D lastKnownTargetPosition, float angleDeg) noexcept {
+        // needs the saved aim point, heading and layer instead.
+        void restoreFlight(Vector2D lastKnownTargetPosition, float angleDeg,
+                           data::MovementDomain targetLayer) noexcept {
             m_lastKnownTargetPos = lastKnownTargetPosition;
             m_angleDeg = angleDeg;
+            m_targetLayer = targetLayer;
         }
+        // Only for drawing the way up to a flyer or down from one.
+        void setLaunchLayer(const data::MovementDomain layer) noexcept { m_launchLayer = layer; }
 
         bool     expired()   const noexcept { return m_expired; }
         Vector2D position()  const noexcept { return m_position; }
         Vector2D lastKnownTargetPosition() const noexcept { return m_lastKnownTargetPos; }
+        // Where the target is, or was when it died: a blast stays in that layer.
+        data::MovementDomain targetLayer() const noexcept { return m_targetLayer; }
+        Vector2D origin() const noexcept { return m_origin; }
+        data::MovementDomain launchLayer() const noexcept { return m_launchLayer; }
         float    angleDeg()  const noexcept { return m_angleDeg; }
         float    damage() const noexcept { return m_damage; }
         float    speed() const noexcept { return m_speed; }
@@ -54,6 +63,9 @@ namespace rts::core::model {
         Vector2D      m_position;
         IGameElement* m_target;
         Vector2D      m_lastKnownTargetPos;
+        data::MovementDomain m_targetLayer { data::MovementDomain::Ground };
+        Vector2D      m_origin;
+        data::MovementDomain m_launchLayer { data::MovementDomain::Ground };
         float         m_damage;
         int           m_ownerTeamId;
         ecs::EntityId m_shooter;

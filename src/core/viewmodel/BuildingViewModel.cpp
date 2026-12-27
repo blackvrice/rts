@@ -76,7 +76,7 @@ namespace rts::core::viewmodel {
                 });
         }
 
-        // HP bar background. The bars lie above the units (10) and shots (11) in front of them.
+        // HP bar background. The bars lie above the units (10) and shots (11) in front of them, and below flyers (21).
         const float barW = 84.f;
         const float barH = 7.f;
         const float barX = pos.x - barW * 0.5f;

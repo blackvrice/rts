@@ -117,13 +117,23 @@ namespace rts::core::manager {
         clearSelectedUnitOrderQueues(selected);
         world::emitSound(world, world::SoundCue::AttackOrder,
                          target->getPosition(), 60.0f);
+        SelectionSystem::SelectedList outOfReach;
         for (const auto& weak : selected) {
             if (auto attacker = weak.lock();
                 attacker &&
                 attacker.get() != target.get() &&
                 attacker->getAction() != model::ActionType::Dead) {
-                attacker->attack(target.get());
+                const auto* unit = dynamic_cast<const model::Unit*>(attacker.get());
+                if (unit && !unit->canAttackTarget(target.get())) {
+                    outOfReach.push_back(weak);
+                } else {
+                    attacker->attack(target.get());
+                }
             }
+        }
+        // Swords do not reach a flyer. Those who carry them come along below it.
+        if (!outOfReach.empty()) {
+            m_movement.issueMove(world, outOfReach, target->getPosition());
         }
     }
 

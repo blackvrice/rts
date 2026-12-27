@@ -43,11 +43,13 @@
     "building.archery": "궁수 훈련소",
     "building.monastery": "왕립 학당",
     "building.workshop": "공방",
+    "building.aviary": "천마 마구간",
     "building.orc_town_hall": "족장 천막",
     "building.orc_house": "가죽 움막",
     "building.orc_barracks": "투기장",
     "building.orc_archery": "북 제단",
     "building.orc_monastery": "늑대 우리",
-    "building.orc_workshop": "통나무 작업장"
+    "building.orc_workshop": "통나무 작업장",
+    "building.orc_aviary": "독수리 벼랑"
   }
 }

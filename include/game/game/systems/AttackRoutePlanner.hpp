@@ -24,7 +24,8 @@ namespace rts::core::manager {
     inline constexpr sim::Fixed kMaxUnorderedWalk = sim::Fixed::fromInt(480);
 
     // The straight walk into weapon range leads through blocked terrain. Always false
-    // for a unit that is itself inside blocked terrain: straight on is its way out.
+    // for a unit that is itself inside blocked terrain: straight on is its way out. A flyer
+    // always goes straight, so it never needs any of the routes below.
     bool chaseCrossesTerrain(
         const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target);
     // The same for terrain or a structure other than the target, whatever stops the unit.

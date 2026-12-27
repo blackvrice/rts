@@ -334,6 +334,7 @@ namespace rts::core::manager::snapshot {
                                           ? projectile->target()->entityId()
                                           : ecs::InvalidEntityId) },
                 { "lastKnownTarget", vecJson(projectile->lastKnownTargetPosition()) },
+                { "inAir", projectile->targetLayer() == data::MovementDomain::Air },
                 { "angle", projectile->angleDeg() },
                 { "damage", projectile->damage() },
                 { "owner", projectile->ownerTeamId() },
@@ -479,6 +480,7 @@ namespace rts::core::manager::snapshot {
                     vecFromJson(p.value("position", json::object())),
                     target,
                     vecFromJson(p.value("lastKnownTarget", json::object())),
+                    p.value("inAir", false) ? data::MovementDomain::Air : data::MovementDomain::Ground,
                     p.value("angle", 0.0f),
                     p.value("damage", 0.0f),
                     p.value("owner", model::TeamId::Neutral),

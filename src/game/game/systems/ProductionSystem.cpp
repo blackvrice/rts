@@ -36,7 +36,8 @@ namespace rts::core::manager {
     std::optional<model::Vector2D> ProductionSystem::findFreeSpawnPosition(
         const world::GameWorld& world,
         const model::Vector2D& anchor,
-        const std::optional<model::Vector2D>& prefer) {
+        const std::optional<model::Vector2D>& prefer,
+        const bool flying) {
         const auto& tf = world.gridTransform();
         const auto origin = tf.worldToGrid(anchor);
 
@@ -58,8 +59,12 @@ namespace rts::core::manager {
                     // isBlockedStatic includes the clearance units must keep from
                     // structures. A tile inside it would trap the unit: collision
                     // rejects every step it takes from there.
-                    if (world.gridQuery().isBlockedStatic(path::GridPos{ gx, gy }) ||
-                        world.isCellOccupied(gx, gy)) {
+                    // A flyer needs no ground: it comes out above the building.
+                    const bool free = flying
+                        ? world.gridQuery().inBounds(path::GridPos{ gx, gy })
+                        : !world.gridQuery().isBlockedStatic(path::GridPos{ gx, gy }) &&
+                              !world.isCellOccupied(gx, gy);
+                    if (!free) {
                         continue;
                     }
                     const auto candidate = tf.gridToWorldCenter(path::GridPos{ gx, gy });
@@ -108,7 +113,9 @@ namespace rts::core::manager {
         for (const auto& spawn : spawns) {
             const std::optional<model::Vector2D> prefer =
                 spawn.rally ? std::optional{ spawn.rally->point } : std::nullopt;
-            const auto position = findFreeSpawnPosition(world, spawn.anchor, prefer);
+            const bool flying = data::DataRegistry::global().unitOrDefault(spawn.unit).domain ==
+                                data::MovementDomain::Air;
+            const auto position = findFreeSpawnPosition(world, spawn.anchor, prefer, flying);
             if (!position) {
                 // No room around the building yet — hold the unit and retry next tick.
                 m_pendingSpawns.push_back(spawn);
