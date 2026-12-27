@@ -369,20 +369,28 @@ namespace rts::core::manager::queries {
         return costRefusal(world.playerResources(teamId), data::DataRegistry::global().building(type).cost());
     }
 
-    std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected) {
-        for (const auto& weak : selected) {
-            if (auto building = std::dynamic_pointer_cast<model::Building>(weak.lock());
-                building && building->getAction() != model::ActionType::Dead) {
+    namespace {
+        template <typename Element>
+        bool takesOrdersOf(const Element& element, const int playerId) {
+            return element.state().selected && element.getTeamId() == playerId &&
+                   element.getAction() != model::ActionType::Dead;
+        }
+    }
+
+    std::shared_ptr<model::Building> selectedBuilding(const world::GameWorld& world, const int playerId) {
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building && takesOrdersOf(*building, playerId)) {
                 return building;
             }
         }
         return nullptr;
     }
 
-    std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected) {
-        for (const auto& weak : selected) {
-            if (auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
-                unit && unit->canBuild() && unit->getAction() != model::ActionType::Dead) {
+    std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, const int playerId) {
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (unit && unit->canBuild() && takesOrdersOf(*unit, playerId)) {
                 return unit;
             }
         }

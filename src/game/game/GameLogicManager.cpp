@@ -193,19 +193,19 @@ namespace rts::core::manager {
             m_orders.hold(own);
         });
 
-        // Production and construction act on the first selected building/worker.
-        onOrder<command::TrainUnitCommand>([this](const auto& own, const auto& cmd) {
-            if (auto building = queries::firstSelectedBuilding(own)) {
+        // Production and construction act on one building or worker of the selection.
+        onOrder<command::TrainUnitCommand>([this](const auto&, const auto& cmd) {
+            if (auto building = queries::selectedBuilding(m_world, m_world.localPlayerId())) {
                 m_production.train(m_world, *building, cmd.unitTypeId());
             }
         });
-        onOrder<command::CancelProductionCommand>([this](const auto& own, const auto&) {
-            if (auto building = queries::firstSelectedBuilding(own)) {
+        onOrder<command::CancelProductionCommand>([this](const auto&, const auto&) {
+            if (auto building = queries::selectedBuilding(m_world, m_world.localPlayerId())) {
                 m_production.cancelLast(m_world, *building);
             }
         });
-        onOrder<command::BuildCommand>([this](const auto& own, const auto& cmd) {
-            if (auto worker = queries::firstSelectedBuilder(own)) {
+        onOrder<command::BuildCommand>([this](const auto&, const auto& cmd) {
+            if (auto worker = queries::selectedBuilder(m_world, m_world.localPlayerId())) {
                 ConstructionSystem::orderWorkerToBuild(
                     m_world, m_production, m_movement, *worker,
                     cmd.buildingTypeId(), cmd.position());

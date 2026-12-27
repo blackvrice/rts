@@ -96,8 +96,6 @@ namespace rts::core::manager {
         void syncPause();
         void endPause();
         GameMenu::Match menuMatch() const;
-        // The player's first selected worker, which takes the build orders. Needs a read lock.
-        std::shared_ptr<core::model::Unit> selectedBuilder() const;
         // Arms placement of the building, or says why it cannot be built now and returns false.
         bool armBuildPlacement(core::model::BuildingType type);
         // Shows a line of text for a while. A problem also makes a sound.

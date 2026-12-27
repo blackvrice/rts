@@ -142,8 +142,11 @@ namespace rts::core::manager::queries {
     // The same for putting up a building, before a site is chosen.
     world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, model::BuildingType type);
 
-    std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected);
-    std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected);
+    // Of several selected, the one that takes the orders for a single building or builder. It is the
+    // first in the world and not the first the player picked: the HUD, which sees only the world,
+    // shows its buttons and colours the site for the same one.
+    std::shared_ptr<model::Building> selectedBuilding(const world::GameWorld& world, int playerId);
+    std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, int playerId);
 
     // The team's gatherers that stand around without an order, by ascending entity index.
     std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, int teamId);

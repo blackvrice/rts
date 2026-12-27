@@ -1,17 +1,21 @@
 // tests/rts_command_card.cpp
 //
 // What the command card says about its buttons: the window over it names the price, the time, the
-// buildings it takes and the key, and marks what the player lacks.
+// buildings it takes and the key, and marks what the player lacks. With several selected, the
+// orders go to the one that the card and the colour of a new site are about.
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "core/command/CommandRouterBase.hpp"
+#include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
 #include "core/command/UICommand.hpp"
 #include "core/data/DataPaths.hpp"
@@ -23,6 +27,7 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/world/GameWorld.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/CommandTooltip.hpp"
 #include "game/game/GameUIManager.hpp"
 #include "sim/SimHarness.hpp"
@@ -30,6 +35,8 @@
 namespace {
     using rts::core::model::Building;
     using rts::core::model::BuildingType;
+    using rts::core::model::Unit;
+    using rts::core::model::Vector2D;
     using rts::core::render::HudTooltip;
     using rts::test::SimHarness;
     namespace TeamId = rts::core::model::TeamId;
@@ -66,8 +73,8 @@ namespace {
             const auto lock = sim.world().acquireWriteLock();
             hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front();
             worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
-            barracks = std::make_shared<Building>(BuildingType::Barracks,
-                                                  rts::core::model::Vector2D { 900.0f, 900.0f }, TeamId::Player);
+            barracks = std::make_shared<Building>(BuildingType::Barracks, Vector2D { 900.0f, 900.0f },
+                                                  TeamId::Player);
             sim.world().addElement(barracks);
         }
 
@@ -83,6 +90,15 @@ namespace {
 
         render::UpdateHudSelection selected(const rts::core::model::IGameElement& element) {
             sim.select(element.entityId());
+            return hud();
+        }
+        // The second one with Shift.
+        void selectBoth(const rts::core::model::IGameElement& first, const rts::core::model::IGameElement& second) {
+            sim.select(first.entityId());
+            sim.send(command::SelectCommand(second.getPosition(), second.getPosition(), true));
+        }
+
+        render::UpdateHudSelection hud() {
             const auto lock = sim.world().acquireReadLock();
             m_ui.syncWithWorld();
             m_ui.render();
@@ -99,10 +115,21 @@ namespace {
         void choose(const BuildingType type) {
             m_router.dispatch(command::BuildMenuSelectCommand(static_cast<int>(type)));
         }
+        // Whether the site under the mouse is shown as free. Needs a building that was chosen.
+        bool showsFreeSite(const Vector2D& at) {
+            m_router.dispatch(command::MouseMoveCommand(at - m_camera.position()));
+            hud();
+            for (const auto& item : m_queue.commands()) {
+                const auto* rect = std::get_if<render::DrawRect>(&item.data);
+                if (rect && item.zOrder == 50) return rect->border_color == 0x44EE44FFu;
+            }
+            expect(false, "a chosen building shows its site");
+            return false;
+        }
 
         SimHarness sim;
         std::shared_ptr<Building> hall, barracks;
-        std::shared_ptr<rts::core::model::Unit> worker;
+        std::shared_ptr<Unit> worker;
 
     private:
         // Whatever locks a button is to be seen in its window, and nothing is red without reason.
@@ -202,6 +229,126 @@ namespace {
         expectShown(shown(locked.lines), "필요 건물: 본진!", "a barracks without a hall");
         expectShown(shown(locked.costs), "150! | 20초", "a barracks without a hall");
     }
+
+    // Trains the first unit on the card, once by its button and once by the key, and takes one back.
+    // Each time the queue on the card has to follow, and `other` must not notice.
+    void expectCardWorks(Card& card, const Building& other, const std::string& unit, const std::string& what) {
+        const auto before = card.hud();
+        expect(before.selectedCount == 2 && before.takesOrders, what + ": two are selected");
+        expect(!before.trainOptions.empty() && before.trainOptions[0].tooltip.title == unit &&
+                   !before.trainOptions[0].locked, what + ": the card offers the unit \"" + unit + "\"");
+        if (before.trainOptions.empty()) return;
+
+        const int type = before.trainOptions[0].unitTypeId;
+        card.sim.send(command::TrainUnitCommand(-1, type));
+        const auto byButton = card.hud();
+        expect(byButton.trainQueueCount == 1 && byButton.trainQueue[0].unitTypeId == type,
+               what + ": the button trains what it says");
+        card.sim.send(command::TrainUnitCommand(-1, -1));
+        const auto byKey = card.hud();
+        expect(byKey.trainQueueCount == 2 && byKey.trainQueue[1].unitTypeId == type, what + ": and so does the key");
+        card.sim.send(command::CancelProductionCommand(-1));
+        expect(card.hud().trainQueueCount == 1, what + ": cancelling takes the last one back");
+        expect(other.trainQueueSize() == 0, what + ": the other building trains nothing");
+        expect(rts::core::world::refusalEvents(card.sim.world()).empty(), what + ": nothing is refused");
+    }
+
+    void testSeveralBuildings() {
+        for (const bool hallFirst : { true, false }) {
+            Card card;
+            card.have(5000, 5000);
+            if (hallFirst) card.selectBoth(*card.hall, *card.barracks);
+            else card.selectBoth(*card.barracks, *card.hall);
+            expectCardWorks(card, *card.barracks, "일꾼", hallFirst ? "hall, then barracks" : "barracks, then hall");
+        }
+        {
+            // Older than the barracks, but not the player's.
+            Card card;
+            card.have(5000, 5000);
+            const auto enemyHall = card.sim.buildings(TeamId::Enemy, BuildingType::TownHall).front();
+            card.selectBoth(*enemyHall, *card.barracks);
+            expectCardWorks(card, *enemyHall, "전사", "an enemy hall with a barracks");
+        }
+        {
+            Card card;
+            card.have(5000, 5000);
+            card.selectBoth(*card.hall, *card.barracks);
+            card.hall->takeDamage(card.hall->getMaxHp() * 2.0f, nullptr);
+            card.sim.send(command::TrainUnitCommand(-1, -1));
+            expect(card.barracks->trainQueueSize() == 1, "a fallen hall leaves the order to the barracks");
+        }
+        {
+            Card card;
+            card.have(5000, 5000);
+            card.selected(*card.barracks);
+            card.sim.send(command::TrainUnitCommand(-1, -1));
+            expect(card.barracks->trainQueueSize() == 1 && card.hall->trainQueueSize() == 0,
+                   "a building that is not selected takes no orders");
+        }
+    }
+
+    // Two workers, one of them on an island. The site is free for the one that would go there, so
+    // its colour and the answer to the order are the same, whoever was picked first.
+    void testSeveralWorkers() {
+        for (const bool olderIsStuck : { true, false }) {
+            for (const bool olderFirst : { true, false }) {
+                const std::string what = std::string(olderIsStuck ? "older" : "younger") + " worker on the island, " +
+                                         (olderFirst ? "older" : "younger") + " one picked first";
+                Card card;
+                card.have(5000, 5000);
+                const auto younger = std::make_shared<Unit>(rts::UnitType::Worker);
+                {
+                    const auto lock = card.sim.world().acquireWriteLock();
+                    const Vector2D island { 1200.0f, 1200.0f }, shore { 1200.0f, 600.0f };
+                    card.worker->setPosition(olderIsStuck ? island : shore);
+                    younger->setPosition(olderIsStuck ? shore : island);
+                    younger->setTeamId(TeamId::Player);
+                    card.sim.world().addElement(younger);
+                    const auto cell = card.sim.world().gridTransform().worldToGrid(island);
+                    std::vector<rts::core::path::GridPos> water;
+                    for (int dy = -3; dy <= 3; ++dy) {
+                        for (int dx = -3; dx <= 3; ++dx) {
+                            if (std::max(std::abs(dx), std::abs(dy)) == 3) water.push_back({ cell.x + dx, cell.y + dy });
+                        }
+                    }
+                    card.sim.world().blockTiles(water);
+                }
+                if (olderFirst) card.selectBoth(*card.worker, *younger);
+                else card.selectBoth(*younger, *card.worker);
+                expect(card.hud().selectedCount == 2, what + ": two are selected");
+
+                const Vector2D site { 640.0f, 640.0f };
+                card.choose(BuildingType::Barracks);
+                expect(card.showsFreeSite(site) == !olderIsStuck, what + ": the site has the wrong colour");
+                card.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), site));
+                const auto& refusals = rts::core::world::refusalEvents(card.sim.world());
+                const auto wasSent = [](const Unit& unit) { return isValid(unit.buildTargetId()); };
+                expect(wasSent(*card.worker) == !olderIsStuck && !wasSent(*younger),
+                       what + ": the wrong worker went");
+                expect(refusals.size() == (olderIsStuck ? 1u : 0u), what + ": the order gets another answer");
+            }
+        }
+        {
+            // Older than the worker that stands next to it.
+            Card card;
+            card.have(5000, 5000);
+            const auto builder = std::make_shared<Unit>(rts::UnitType::Worker);
+            const auto warrior = std::make_shared<Unit>(rts::UnitType::Warrior);
+            {
+                const auto lock = card.sim.world().acquireWriteLock();
+                warrior->setPosition({ 1200.0f, 600.0f });
+                builder->setPosition({ 1300.0f, 600.0f });
+                for (const auto& unit : { warrior, builder }) {
+                    unit->setTeamId(TeamId::Player);
+                    card.sim.world().addElement(unit);
+                }
+            }
+            card.selectBoth(*warrior, *builder);
+            card.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), Vector2D { 640.0f, 640.0f }));
+            expect(isValid(builder->buildTargetId()) && !isValid(card.worker->buildTargetId()),
+                   "a warrior leaves the building to the worker picked with it");
+        }
+    }
 }
 
 int main() {
@@ -213,6 +360,8 @@ int main() {
     testTraining();
     testBuildingsThatCannotTrain();
     testBuildings();
+    testSeveralBuildings();
+    testSeveralWorkers();
 
     if (g_failures != 0) {
         std::cerr << "[rts_command_card] " << g_failures << " check(s) failed\n";
