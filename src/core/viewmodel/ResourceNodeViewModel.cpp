@@ -39,9 +39,9 @@ namespace rts::core::viewmodel {
         const auto pos    = m_node->getPosition();
         const bool isGold = m_node->type() == model::ResourceNode::ResourceType::Gold;
 
-        // 선택 링
+        // 선택 링. 그림(5) 위에 두면 원의 색이 덮인다.
         if (m_node->state().selected) {
-            out.emplace(core::render::RenderLayer::World, 8,
+            out.emplace(core::render::RenderLayer::World, 4,
                 core::render::DrawCircle{
                     .cx = pos.x, .cy = pos.y, .radius = 38.f,
                     .border_color = 0xFFFFD700u,

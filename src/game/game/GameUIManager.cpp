@@ -962,7 +962,6 @@ namespace rts::core::manager {
     void GameUIManager::render() {
         m_renderQueue.clear();
 
-        // The renderer draws in emission order, so the ground comes before everything on it.
         if (m_terrain) {
             m_renderQueue.emplace(
                 core::render::RenderLayer::World, -100, core::render::DrawTerrain { m_terrain });
@@ -1286,8 +1285,7 @@ namespace rts::core::manager {
             }
         }
 
-        // The renderer draws in this order: the line lies on the ground, and the flag further down
-        // stands above whatever is there.
+        // The line lies on the ground, and the flag further down stands above whatever is there.
         const auto rallies = shownRallies();
         for (const auto& [from, to] : rallies) {
             m_renderQueue.emplace(core::render::RenderLayer::World, 4, core::render::DrawDashedLine {
@@ -1426,6 +1424,9 @@ namespace rts::core::manager {
                 }
             );
         }
+
+        // Flashes lie above every unit, whoever emitted them first.
+        m_renderQueue.sort();
     }
 
     void GameUIManager::syncWithWorld() {
