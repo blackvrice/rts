@@ -85,7 +85,9 @@ namespace rts::core::sim {
     //                    끝까지라도 갔다. 본진이 무너지면 짐 없는 일꾼도 다른 본진으로 나른다.
     //   v29 (2026-12-27) 스스로 고르는 자원은 언제나 처음 정한 곳(명령한 자원, 바닥난 자원, 본진)에서
     //                    640px 안이다. 전에는 고른 자원이 꽉 차 있으면 거기서 다시 640px를 찾았다.
-    inline constexpr std::uint32_t kSimVersion = 29;
+    //   v30 (2026-12-27) 건물이나 자원에 붙어 선 유닛은 먼저 트인 칸으로 곧게 나가고, 거기서부터 길을 간다.
+    //                    전에는 길을 찾지 못해 이동·공격·순찰 명령을 받아도 그 자리에 서 있었다.
+    inline constexpr std::uint32_t kSimVersion = 30;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
