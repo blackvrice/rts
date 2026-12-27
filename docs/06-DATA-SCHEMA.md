@@ -299,20 +299,25 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 
 ### `strings/ko.json`
 
-화면에 나오는 문구입니다. 지금은 명령이 거절된 이유와 거기에 쓰는 건물 이름, 공격 경보(`alert.*`), 저장과 불러오기의 결과(`save.*`), 메뉴(`menu.*`), 일시정지(`pause.*`), 결과 화면의 안내(`result.*`)가 있습니다. HUD의 영어 문구는 아직 코드에 있습니다.
+화면에 나오는 문구입니다. 지금은 명령이 거절된 이유, 명령 버튼의 설명 창(`command.*`, `tooltip.*`), 유닛과 건물의 이름, 공격 경보(`alert.*`), 저장과 불러오기의 결과(`save.*`), 메뉴(`menu.*`), 일시정지(`pause.*`), 결과 화면의 안내(`result.*`)가 있습니다. 버튼의 이름표를 비롯한 HUD의 영어 문구는 아직 코드와 `displayName`에 있습니다.
 
 ```jsonc
 {
   "strings": {
     "refusal.gold": "금이 {gold} 부족합니다",
     "refusal.missing_building": "{building}부터 지어야 합니다",
+    "command.build": "건설",           // command.<명령>: 설명 창의 제목
+    "command.build.about": "지을 건물을 고릅니다\nB 키는 ...",  // 그 아래의 설명. \n 으로 줄을 나눈다
+    "tooltip.needs": "필요 건물: {building}",
+    "unit.warrior": "전사",            // unit.<id>
     "building.barracks": "병영"        // building.<id>
   }
 }
 ```
 
-- `{gold}`, `{wood}`, `{building}`은 화면에 나올 때 채워집니다 `[code: refusalText]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
-- 없는 키는 키 그대로 화면에 나옵니다. 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
+- `{gold}`, `{wood}`, `{building}`, `{seconds}`, `{key}`는 화면에 나올 때 채워집니다 `[code: fillIn]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
+- 설명 창은 줄을 저절로 나누지 않습니다. 한 줄은 한글 20자 안팎까지 들어갑니다(가장 좁은 화면에서 332px).
+- 없는 키는 키 그대로 화면에 나옵니다. 설명 창의 유닛과 건물 이름만 `displayName`으로 대신합니다. 유닛을 추가하면 `unit.<id>`, 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
 
 ---

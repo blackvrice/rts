@@ -3,12 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <ranges>
+#include <string_view>
 #include <utility>
 
 #include "core/command/UICommandBus.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/model/PlayerSlot.hpp"
-#include "core/render/RenderCommand.hpp"
 
 namespace rts::platform::interforyta {
     using namespace hud;
@@ -159,6 +160,7 @@ namespace rts::platform::interforyta {
                           const core::render::UpdateMinimap& minimap, const std::string& notice,
                           const TextureRegion& liveSprite, const int idleWorkers) {
         m_mouse = mouse;
+        m_tooltip.reset();
         if (m_mouse.leftPressed) {
             m_heldId.clear();
         }
@@ -186,6 +188,10 @@ namespace rts::platform::interforyta {
         drawCommandCard(canvas, panels.command, selection);
         if (idleWorkers > 0) {
             drawIdleWorkers(canvas, panels.idleWorkers, idleWorkers);
+        }
+        // Always over the command card, wherever the button is: clear of the notice and of the other buttons.
+        if (m_tooltip) {
+            drawTooltip(canvas, *m_tooltip, {panels.command.min.x, panels.console.min.y - 10.0f}, panels.command.width());
         }
 
         if (m_mouse.leftReleased) {
@@ -389,9 +395,11 @@ namespace rts::platform::interforyta {
                 const Box box = cellAt(i, producesY);
                 const Button state = button("produce" + std::to_string(i), box);
                 drawCell(box, option.iconKey, option.locked, state.hovered && !option.locked, 0.0f);
+                if (state.hovered) {
+                    m_tooltip = option.tooltip;
+                }
                 if (state.clicked) {
-                    activate({option.label, option.iconKey, "", CommandButton::Kind::SelectTrain, {},
-                              option.unitTypeId, option.locked});
+                    activate(trainButton(option));
                 }
             }
         }
@@ -416,6 +424,27 @@ namespace rts::platform::interforyta {
         }
     }
 
+    HudOverlay::CommandButton HudOverlay::trainButton(const core::render::HudTrainOption& option) {
+        return {option.label, option.iconKey, option.tooltip.hotkey, CommandButton::Kind::SelectTrain, {},
+                option.unitTypeId, option.locked, &option.tooltip};
+    }
+
+    core::render::HudTooltip HudOverlay::tooltipOf(const CommandButton& command) {
+        if (command.tooltip) {
+            return *command.tooltip;
+        }
+        // The texts go by the name of the icon. The two buttons that cancel share theirs.
+        const auto& registry = core::data::DataRegistry::global();
+        const std::string key = command.kind == CommandButton::Kind::CloseBuildMenu
+            ? "command.close_build_menu" : command.iconKey;
+        core::render::HudTooltip tooltip{.title = registry.text(key), .hotkey = command.hotkey};
+        const std::string about = registry.text(key + ".about");
+        for (const auto line : std::views::split(about, '\n')) {
+            tooltip.lines.push_back({std::string(std::string_view(line))});
+        }
+        return tooltip;
+    }
+
     std::vector<HudOverlay::CommandButton> HudOverlay::commandButtons(
         const core::render::UpdateHudSelection& selection) const {
         using Action = core::command::GameplayInputAction;
@@ -434,8 +463,7 @@ namespace rts::platform::interforyta {
                 // One button per trainable unit.
                 if (selection.producesUnits) {
                     for (const auto& option : selection.trainOptions) {
-                        commands.push_back({option.label, option.iconKey, "", Kind::SelectTrain, {},
-                                            option.unitTypeId, option.locked});
+                        commands.push_back(trainButton(option));
                     }
                 }
                 commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
@@ -443,8 +471,8 @@ namespace rts::platform::interforyta {
             case HudSelectionKind::Worker:
                 if (selection.buildMenuOpen) {
                     for (const auto& option : selection.buildOptions) {
-                        commands.push_back({option.label, option.iconKey, "", Kind::SelectBuild, {},
-                                            option.buildingTypeId, option.locked});
+                        commands.push_back({option.label, option.iconKey, option.tooltip.hotkey, Kind::SelectBuild,
+                                            {}, option.buildingTypeId, option.locked, &option.tooltip});
                     }
                     commands.push_back({"Cancel", "command.cancel", "Esc", Kind::CloseBuildMenu});
                 } else {
@@ -496,6 +524,9 @@ namespace rts::platform::interforyta {
                            command.label, UiCanvas::Align::Center);
             canvas.hudText({min.x + 6.0f, min.y + 4.0f}, command.locked ? kTextDim : kWarning, command.hotkey);
 
+            if (state.hovered) {
+                m_tooltip = tooltipOf(command);
+            }
             if (state.clicked) {
                 activate(command);
             }

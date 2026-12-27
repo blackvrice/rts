@@ -1,7 +1,5 @@
 #include "game/game/OrderNotice.hpp"
 
-#include <string_view>
-
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 
@@ -31,12 +29,6 @@ namespace rts::core::manager {
             }
             return "";
         }
-
-        void fill(std::string& text, const std::string_view placeholder, const std::string& value) {
-            if (const auto at = text.find(placeholder); at != std::string::npos) {
-                text.replace(at, placeholder.size(), value);
-            }
-        }
     }
 
     std::string refusalText(const world::OrderRefusal& refusal) {
@@ -45,11 +37,11 @@ namespace rts::core::manager {
         }
         const auto& registry = data::DataRegistry::global();
         std::string text = registry.text(textKey(refusal));
-        fill(text, "{shortage}", registry.text(shortageKey(refusal)));  // has the amounts to fill in
-        fill(text, "{gold}", std::to_string(refusal.missingGold));
-        fill(text, "{wood}", std::to_string(refusal.missingWood));
+        data::fillIn(text, "{shortage}", registry.text(shortageKey(refusal)));  // has the amounts to fill in
+        data::fillIn(text, "{gold}", std::to_string(refusal.missingGold));
+        data::fillIn(text, "{wood}", std::to_string(refusal.missingWood));
         const auto building = registry.typeIdFor(refusal.missingBuilding);
-        fill(text, "{building}", registry.text("building." + std::string(building.str())));
+        data::fillIn(text, "{building}", registry.text("building." + std::string(building.str())));
         return text;
     }
 

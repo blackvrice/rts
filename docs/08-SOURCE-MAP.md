@@ -44,6 +44,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색 검사 |
+| `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -95,7 +96,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -190,6 +191,10 @@ tests/rts_buildings.cpp
     건물 수리(값 · 속도 · 자원 부족 · 거절 · 예약 · 동맹 · 저장과 리플레이), 짓다 만 건물 이어 짓기,
     건물 막대와 배치 자리의 색. 필요한 도우미를 스스로 갖는다.
 
+tests/rts_command_card.cpp
+    훈련 · 건설 버튼의 설명 창: 이름, 비용, 시간, 필요 건물, 단축키, 빨간 항목과 버튼 잠금이 맞는지.
+    그리기(HudWidgets::drawTooltip)는 보지 않는다.
+
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
     월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
@@ -252,6 +257,7 @@ external/json/       nlohmann/json 단일 헤더
 | 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
 | 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
 | 명령이 거절된 이유가 화면에 나오는 곳 | `world::emitRefusal` → `GameUIManager::renderNotice` → `UpdateHudNotice` → `HudOverlay::draw` |
+| 명령 버튼의 설명 창 | 훈련 · 건설: `CommandTooltip.cpp` → `HudTrainOption` / `HudBuildOption` 의 `tooltip`. 나머지: `strings/ko.json` 의 `command.*` → `HudOverlay::tooltipOf`. 그리기는 `HudWidgets::drawTooltip` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
 | 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |

@@ -706,6 +706,12 @@ namespace rts::core::data {
         return it == m_texts.end() ? key : it->second;
     }
 
+    void fillIn(std::string& text, const std::string_view placeholder, const std::string& value) {
+        if (const auto at = text.find(placeholder); at != std::string::npos) {
+            text.replace(at, placeholder.size(), value);
+        }
+    }
+
     // ----- Registry-backed free functions declared in the *StaticData headers -----
     UnitStaticData unitStaticDataFor(const ::rts::UnitType type) {
         return DataRegistry::global().unit(type);
