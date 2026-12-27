@@ -1409,20 +1409,98 @@ namespace {
             expect(game.countAt(*last) == 6, "the crew goes to a gold far from home");
             expect(game.sim.tickUntil(someoneAt(game, *game.gold), 1800), "and moves to a free one closer to home");
         }
-        {
-            // An empty mine sends its crew on, however far.
-            GoldCrew game(3);
-            const auto far = game.addGold({ 1500.0f, 1400.0f });
+    }
+
+    // Design doc 14, bug AK: whoever stood at a mine when it ran out was done working.
+    void testCrewLeavesAnEmptyMine() {
+        using rts::core::model::Vector2D;
+        // The crew works at the only mine around. The others appear right before somebody takes the
+        // last of that, so nobody has gone to them on its own.
+        const auto runsOut = [](GoldCrew& game, const std::vector<Vector2D>& others,
+                                const std::optional<Vector2D>& queued = std::nullopt) {
             game.sim.send(command::AttackCommand(game.gold->getPosition()));
-            expect(game.sim.tickUntil([&] {
-                return std::ranges::any_of(game.crew, [](const auto& w) { return w->isReturningCargo(); });
-            }, 600), "a worker is on its way home");
+            if (queued) game.sim.send(command::AttackCommand(*queued, true));
+            const auto carries = [](const auto& w) { return w->isReturningCargo(); };
+            const auto isAboutToTake = [](const auto& w) { return isMining(*w) && w->runtimeState().gatherProgressSeconds > 1.4f; };
+            game.sim.tick(SimHarness::secondsToTicks(4.0f));
+            expect(game.sim.tickUntil([&] { return std::ranges::any_of(game.crew, isAboutToTake); },
+                                      SimHarness::secondsToTicks(30.0f)), "somebody mines");
             {
                 const auto lock = game.sim.world().acquireWriteLock();
-                game.gold->setRemaining(0);
+                game.gold->setRemaining(10);
             }
-            expect(game.sim.tickUntil(someoneAt(game, *far), 600), "with the mine empty, it goes to the next one");
+            std::vector<std::shared_ptr<ResourceNode>> nodes;
+            for (const auto& at : others) nodes.push_back(game.addGold(at));
+            expect(game.sim.tickUntil([&] { return game.gold->isDepleted(); }, 10) &&
+                   std::ranges::any_of(game.crew, carries) && !std::ranges::all_of(game.crew, carries),
+                   "the mine runs out with some there and some on their way home");
+            return nodes;
+        };
+        {
+            GoldCrew game(6);
+            const auto next = runsOut(game, { { 520.0f, 640.0f } }).front();
+            const auto later = game.work(8.0f);
+            expect(later.mostIdle == 0 && game.countAt(*next) == 6, "the whole crew goes on at the next one (" +
+                   std::to_string(game.countAt(*next)) + " of 6, up to " + std::to_string(later.mostIdle) + " idle)");
+            expect(later.income >= 60, "and keeps the gold coming (" + std::to_string(later.income) + ")");
         }
+        {
+            // 600 px from the mine, but 920 px from the hall. The other one is close to both.
+            GoldCrew game(6);
+            const auto nodes = runsOut(game, { { 320.0f, 1240.0f }, { 900.0f, 400.0f } });
+            expect(game.countAt(*nodes[0]) == 6, "the next one is the closest to the mine (" +
+                   std::to_string(game.countAt(*nodes[0])) + " of 6)");
+        }
+        {
+            // Nothing around the mine, but at home.
+            GoldCrew game(6);
+            const auto home = game.gold;
+            game.gold = game.addGold({ 320.0f, 1400.0f });
+            game.sim.send(command::MoveCommand({ 320.0f, 1250.0f }));
+            game.sim.tick(SimHarness::secondsToTicks(10.0f));
+            runsOut(game, {});
+            expect(game.countAt(*home) == 6, "from a mine far away they come home (" +
+                   std::to_string(game.countAt(*home)) + " of 6)");
+        }
+        {
+            // The next one could be in the base of an enemy. It is up to the player to send them there.
+            GoldCrew game(6);
+            const auto far = runsOut(game, { { 1500.0f, 1400.0f } }).front();
+            const auto later = game.work(8.0f);
+            expect(game.countAt(*far) == 0 && game.idle() == 6, "with nothing close by they stop (" +
+                   std::to_string(game.idle()) + " of 6)");
+            expect(later.income > 0 && std::ranges::all_of(game.crew, [](const auto& w) {
+                return w->runtimeState().carryingAmount == 0;
+            }), "and have brought home what they had");
+        }
+        {
+            GoldCrew game(6);
+            const auto ordered = game.addGold({ 1400.0f, 640.0f });
+            game.sim.tick();
+            runsOut(game, { { 520.0f, 640.0f } }, ordered->getPosition());
+            game.sim.tick(SimHarness::secondsToTicks(8.0f));
+            expect(game.countAt(*ordered) == 6, "queued orders come first (" +
+                   std::to_string(game.countAt(*ordered)) + " of 6)");
+        }
+    }
+
+    // One of two town halls falls. Those without cargo stopped working, those with cargo did not.
+    void testCrewChangesTownHalls() {
+        GoldCrew game(6);
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            game.sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                BuildingType::TownHall, rts::core::model::Vector2D { 640.0f, 640.0f }, TeamId::Player));
+        }
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        game.sim.tick(SimHarness::secondsToTicks(5.0f));
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            game.hall->takeDamage(1e6f, nullptr);
+        }
+        const auto after = game.work(20.0f);
+        expect(after.mostIdle == 0 && after.income >= 100, "the crew brings its gold to the other town hall (" +
+               std::to_string(after.income) + ", up to " + std::to_string(after.mostIdle) + " idle)");
     }
 
     // Orders behind others (Shift) and workers that come out of the town hall follow the same rule.
@@ -4006,6 +4084,8 @@ int main() {
     testWorkerGetsAwayFromTheEdge({ 120.0f, 736.0f }, { 40.0f, 720.0f }, { 512.0f, 512.0f });
     testWorkerGetsAwayFromTheEdge({ 120.0f, 754.0f }, { 50.0f, 702.0f }, { 512.0f, 672.0f });
     testSlotTakenWhileAway();
+    testCrewLeavesAnEmptyMine();
+    testCrewChangesTownHalls();
     testEveryWayToGatherSharesPlaces();
     testSaveKeepsTurns();
     testClicksCountOnThePicture();

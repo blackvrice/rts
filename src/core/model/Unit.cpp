@@ -1329,8 +1329,13 @@ namespace rts::core::model {
             gatherState().phase == GatherPhase::MoveToResource ||
             gatherState().phase == GatherPhase::Gathering ||
             gatherState().phase == GatherPhase::WaitForSlot;
-        if (!canGather() || (needsResource && !resource)) {
+        if (!canGather()) {
             endWork();
+            return;
+        }
+        if (needsResource && (!resource || resource->isDepleted())) {
+            mutableGather().phase = GatherPhase::NeedNewResource;
+            m_animationAction = ActionType::Idle;
             return;
         }
 
@@ -1339,13 +1344,9 @@ namespace rts::core::model {
                 mutableGather().phase = GatherPhase::NeedNewDropOff;
                 mutableGather().targetDropOffId = ecs::InvalidEntityId;
             } else {
-                endWork();
+                // Starts over from its resource, for another building.
+                mutableGather().phase = GatherPhase::NeedNewResource;
             }
-            return;
-        }
-
-        if (needsResource && resource->isDepleted()) {
-            endWork();
             return;
         }
 
@@ -1601,6 +1602,12 @@ namespace rts::core::model {
 
     ecs::EntityId Unit::targetResourceId() const noexcept {
         return gatherState().targetResourceId;
+    }
+
+    void Unit::setNextResource(const ResourceNode& resource) {
+        if (isReturningCargo()) {
+            mutableGather().targetResourceId = resource.entityId();
+        }
     }
 
     void Unit::redirectToDropOff(Building* newDropOff) {

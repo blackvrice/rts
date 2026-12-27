@@ -42,8 +42,8 @@ namespace rts::core::manager {
         // Credits resources that workers finished dropping off this tick.
         void applyReadyResourceDeliveries(world::GameWorld& world) const;
 
-        // Re-targets workers whose drop-off died, and those that came home to find their node
-        // empty or their slot taken.
+        // Re-targets workers whose drop-off died, whose node is used up, or who came home to
+        // find their slot taken. Those with nothing to do close by stop.
         void handleGatherRedirects(world::GameWorld& world) const;
 
         // Recomputes every player's food capacity/usage and army size from live

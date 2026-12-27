@@ -80,7 +80,10 @@ namespace rts::core::sim {
     //                    금을 두고 놀았다.
     //   v27 (2026-12-26) 채집하는 일꾼은 오가는 동안에도 캐는 동안에도 다른 유닛과 부딪히지 않는다.
     //                    자리가 나기를 기다리는 일꾼끼리만 서로 비켜 선다.
-    inline constexpr std::uint32_t kSimVersion = 27;
+    //   v28 (2026-12-27) 캐던 자원이 바닥나면 일꾼 모두가 그 자원이나 본진에서 640px 안의 같은 자원으로
+    //                    간다. 없으면 멈춘다. 전에는 그 앞에 있던 일꾼이 놀고, 짐을 나르던 일꾼은 맵
+    //                    끝까지라도 갔다. 본진이 무너지면 짐 없는 일꾼도 다른 본진으로 나른다.
+    inline constexpr std::uint32_t kSimVersion = 28;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
