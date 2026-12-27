@@ -67,7 +67,8 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    더 빠른 유닛은 달아나는가, 쫓는 도중에 저장해도 같은가
        tests/rts_seats.cpp          대칭 맵의 두 AI 가 똑같이 하는가, 유닛이 집결지 쪽으로 나오고 강을 건너뛰지 않는가,
                                    건물과 집결 자리가 방향을 돌리면 그대로 돌아가는가, 넷이 하면 저마다 가까운 적을 치는가
-       tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가
+       tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가,
+                                   병영이 놀지 않는가, 목재가 남으면 목재를 쓰는 유닛을 더 뽑는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
               rts_seats / rts_ai
 

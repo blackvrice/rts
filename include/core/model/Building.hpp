@@ -106,6 +106,8 @@ namespace rts::core::model {
         // Invalid when there is no such entry.
         type::TypeId trainQueueAt(int i) const noexcept;
         float trainProgress() const noexcept;
+        // Seconds until the unit in training comes out; 0 without one.
+        float trainTimeLeft() const noexcept;
 
         void setRally(const Rally& rally) { m_rally = rally; }
         const std::optional<Rally>& rally() const noexcept { return m_rally; }

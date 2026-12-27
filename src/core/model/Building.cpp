@@ -123,6 +123,10 @@ namespace rts::core::model {
         return m_trainTimer / trainTime;
     }
 
+    float Building::trainTimeLeft() const noexcept {
+        return m_trainQueue.empty() ? 0.f : std::max(0.f, currentTrainTime() - m_trainTimer);
+    }
+
     Building::RuntimeState Building::runtimeState() const {
         return RuntimeState {
             .trainQueue = std::vector<type::TypeId>(m_trainQueue.begin(), m_trainQueue.end()),

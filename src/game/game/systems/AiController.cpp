@@ -41,6 +41,9 @@ namespace rts::core::manager {
         constexpr int   kAiArmyValuePerTier = 300;
         // A kind may be this many ahead of the rarest one before it has to wait for it.
         constexpr int   kAiMixSlack = 2;
+        // Wood to spare: at least this much, and half as much again as there is gold. Soldiers cost
+        // mostly gold, so it would only pile up.
+        constexpr int   kAiSpareWood = 200;
         // One worker in three cuts wood. The dearest units cost about a third as much wood as gold.
         constexpr int   kAiWoodShare = 3;
         // With this much of one resource and less than that of the other, a worker changes over.
@@ -316,7 +319,7 @@ namespace rts::core::manager {
             return registry.unitOrDefault(unit).countsAsArmy && registry.unitOrDefault(unit).attacksAir;
         };
         int antiAirValue = 0;
-        std::vector<std::shared_ptr<model::Building>> idle;
+        std::vector<std::shared_ptr<model::Building>> ready;
         for (const auto& element : world.getElements()) {
             const auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (!building || building->getTeamId() != m_playerId || !building->isComplete() ||
@@ -333,7 +336,12 @@ namespace rts::core::manager {
                 workerCount += registry.unitOrDefault(queued).canGather ? 1 : 0;
                 antiAirValue += hitsAir(queued) ? valueOf(queued) : 0;
             }
-            if (building->trainQueueSize() == 0) idle.push_back(building);
+            // The next one is ordered before the building stands empty until the next look at it.
+            // Peoples with quick, cheap soldiers would lose the most by that.
+            if (building->trainQueueSize() == 0 ||
+                (building->trainQueueSize() == 1 && building->trainTimeLeft() <= kAiProduceInterval)) {
+                ready.push_back(building);
+            }
         }
         int enemyAirValue = 0;
         for (const auto& element : world.getElements()) {
@@ -353,11 +361,26 @@ namespace rts::core::manager {
         // While the enemy has more in the air than it could answer, those who can come first.
         const bool needsAntiAir = enemyAirValue > antiAirValue;
 
+        auto resources = world.playerResources(m_playerId);
+        const bool spareWood = resources.wood >= kAiSpareWood && resources.wood * 2 > resources.gold * 3;
+        const auto woodPercent = [&registry](const type::TypeId unit) {
+            const auto cost = registry.unitOrDefault(unit).cost();
+            return cost.wood * 100 / std::max(1, cost.gold + cost.wood);
+        };
+
         // The kind there is least of, in the order the race lists its buildings. A map of
         // TypeId goes by index, which depends on the order the data was read in.
         const auto rarestOf = [&](const std::vector<type::TypeId>& units) {
+            int mostWood = 0;
+            for (const auto unit : units) {
+                if (have.contains(unit) && registry.unitOrDefault(unit).countsAsArmy) {
+                    mostWood = std::max(mostWood, woodPercent(unit));
+                }
+            }
             const auto rank = [&](const type::TypeId unit) {
-                return std::pair { needsAntiAir && !hitsAir(unit), have.at(unit) };
+                // With wood to spare there may be more of the kind that takes the most of it.
+                const int lead = spareWood && woodPercent(unit) == mostWood ? kAiMixSlack : 0;
+                return std::pair { needsAntiAir && !hitsAir(unit), have.at(unit) - lead };
             };
             type::TypeId rarest {};
             for (const auto unit : units) {
@@ -374,8 +397,7 @@ namespace rts::core::manager {
             soldiers.insert(soldiers.end(), produces.begin(), produces.end());
         }
 
-        auto resources = world.playerResources(m_playerId);
-        for (const auto& building : idle) {
+        for (const auto& building : ready) {
             // 병력을 생산하지 않는 건물은 경제 건물이다 — 일꾼 상한을 적용하고
             // 집결점을 주지 않는다. "타운홀인가"가 아니라 "무엇을 생산하는가"로 가른다.
             const bool army = building->producesArmy();

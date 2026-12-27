@@ -247,7 +247,8 @@ namespace {
     }
 
     // The computer trains all that its buildings list: workers up to six, and of the soldiers
-    // the kind it has fewest of.
+    // the kind it has fewest of. Lookouts take wood and warriors do not, so with wood to spare
+    // there may be two lookouts more.
     void testComputerTrainsIt() {
         SimHarness sim(matchConfig());
         sim.tick(SimHarness::secondsToTicks(60.0f));
@@ -257,7 +258,7 @@ namespace {
         const auto warriors = sim.units(TeamId::Enemy, rts::UnitType::Warrior);
         expect(diggers.size() == 6 && sim.units(TeamId::Enemy, rts::UnitType::Worker).empty(),
                "the computer trains its workers, and no built-in ones (" + std::to_string(diggers.size()) + ")");
-        expect(lookouts.size() >= 2 && lookouts.size() >= warriors.size() && lookouts.size() <= warriors.size() + 1,
+        expect(!warriors.empty() && lookouts.size() >= warriors.size() && lookouts.size() <= warriors.size() + 3,
                "and all its soldiers in turn (" + std::to_string(lookouts.size()) + " lookouts, " +
                std::to_string(warriors.size()) + " warriors)");
         // 20 from the town hall are not enough for that.

@@ -98,7 +98,9 @@ namespace rts::core::sim {
     //                    셋 이상이 하는 경기에서 모두 첫 참가자에게 몰렸다. ADR-0021
     //   v35 (2026-12-27) AI 의 병력이 받은 공격과 방어 명령을 끝까지 따른다. 전에는 길찾기 차례를 기다리는
     //                    유닛을 쉬는 유닛으로 보고 다음 틱에 집결지로 돌려보냈다.
-    inline constexpr std::uint32_t kSimVersion = 35;
+    //   v36 (2026-12-28) AI 가 건물이 비기 전에 다음 유닛을 예약하고, 목재가 남으면 목재를 더 쓰는 유닛을 먼저
+    //                    뽑는다. 전에는 건물이 놀고 목재가 쌓였다. 값싸고 빨리 나오는 휴먼이 더 손해를 봤다.
+    inline constexpr std::uint32_t kSimVersion = 36;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

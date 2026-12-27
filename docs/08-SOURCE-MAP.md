@@ -51,7 +51,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_air.cpp` | 비행 유닛의 검사 |
 | `tests/rts_chase.cpp` | 달아나는 적을 쫓는 유닛의 검사 |
 | `tests/rts_seats.cpp` | 어느 자리에서 시작해도 같게 노는지, AI 가 가까운 적부터 치는지의 검사 |
-| `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지의 검사 |
+| `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -120,7 +120,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 나올 쪽(`exitPoint`)과 빈자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
 | `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색(적 쪽부터), 건설 명령 |
-| `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 가장 적은 유닛, 상대가 날면 대공 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
+| `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 목재가 남으면 목재를 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v10). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
@@ -229,7 +229,8 @@ tests/rts_seats.cpp
 
 tests/rts_ai.cpp
     AI 의 병력: 공격할 때 한 기도 빠지지 않고 떠나는지 · 도중에 건물을 부순 뒤에도 이어서 가는지 ·
-    공격하기에 모자란 병력은 집결지에 모이는지.
+    공격하기에 모자란 병력은 집결지에 모이는지 · 병영이 비지 않고 하나만 미리 예약하는지 ·
+    목재가 남으면 궁수를 조금 더 뽑는지.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
