@@ -27,7 +27,7 @@ namespace rts::core::manager {
     // Scripted opponent for one AI player slot: puts up the buildings of its race one after
     // another and houses before the supply runs out, trains workers to a cap and a mix of
     // soldiers for waves, sends idle workers to gather, answers enemy threats near its
-    // buildings, and launches attack waves at the first enemy Town Hall. One instance per AI
+    // buildings, and launches attack waves at the nearest enemy Town Hall. One instance per AI
     // slot (roadmap M3 replaces the script with real strategy/difficulty).
     class AiController {
     public:
@@ -81,7 +81,9 @@ namespace rts::core::manager {
                            ProductionSystem& production, const data::BuildingStaticData& data) const;
         // Sends a worker to every site whose builder died or was called away.
         void resumeSites(world::GameWorld& world, MovementSystem& movement) const;
-        // Staging point 35% of the way from our hall toward the first enemy hall.
+        // The enemy hall nearest to ours: where the waves go and what our base faces.
+        std::shared_ptr<model::Building> targetHall(const world::GameWorld& world) const;
+        // Staging point 35% of the way from our hall toward that one.
         model::Vector2D rallyPoint(const world::GameWorld& world) const;
         // A worker that can be spared for building: an idle one first, one with cargo last.
         static std::shared_ptr<model::Unit> findBuilder(const world::GameWorld& world, int teamId);

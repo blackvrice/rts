@@ -3,6 +3,7 @@
 // No place on the map is better than another (docs/01 chapter 8): a map turned by half a circle
 // plays the same from both of its ends. Units come out of the side of a building that faces their
 // rally point, and the AI builds towards the enemy, not towards one corner of the screen.
+// Nor is any place in the list of players: every AI attacks the enemy nearest to it.
 
 #include <algorithm>
 #include <array>
@@ -22,6 +23,7 @@
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
+#include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
 #include "sim/SimHarness.hpp"
@@ -338,6 +340,138 @@ namespace {
             }
         }
     }
+
+    // A town hall for each of four players, one in each corner. seats[c] is the player in corner c;
+    // the corners go clockwise from the top left.
+    using Seats = std::array<int, 4>;
+    std::array<Vector2D, 4> cornersOf(const int width, const int height) {
+        const float right = static_cast<float>(width * kTile) - 320.0f;
+        const float bottom = static_cast<float>(height * kTile) - 320.0f;
+        return {{ { 320.0f, 320.0f }, { right, 320.0f }, { right, bottom }, { 320.0f, bottom } }};
+    }
+
+    std::string fourCorners(const int width, const int height, const Seats& seats, const int soldiers = 0,
+                            const json& blocked = json::array()) {
+        json buildings = json::array(), units = json::array();
+        const auto corners = cornersOf(width, height);
+        for (int player = 1; player <= 4; ++player) {  // in the order of the players, as in any map
+            const auto corner = static_cast<std::size_t>(std::ranges::find(seats, player) - seats.begin());
+            const auto [x, y] = corners[corner];
+            buildings.push_back({ { "type", "town_hall" }, { "team", player }, { "x", x }, { "y", y } });
+            for (int i = 0; i < soldiers; ++i) {
+                units.push_back({ { "type", "warrior" }, { "team", player },
+                                  { "x", x - 100.0f + 50.0f * static_cast<float>(i % 5) },
+                                  { "y", y + 100.0f + 50.0f * static_cast<float>(i / 5) } });
+            }
+        }
+        return save("corners.json", width, height,
+                    { { "buildings", buildings }, { "units", units }, { "blockedTiles", blocked } });
+    }
+
+    rts::core::app::MatchConfig fourPlayers(const std::string& mapPath, const Seats& alliances = { 1, 2, 3, 4 }) {
+        using rts::core::model::PlayerController;
+        rts::core::app::MatchConfig config;
+        config.mapPath = mapPath;
+        config.recordReplay = false;
+        for (int id = 1; id <= 4; ++id) {
+            config.players.push_back({ id, alliances[static_cast<std::size_t>(id - 1)], PlayerController::Ai,
+                                       rts::core::model::defaultPlayerColor(id), false });
+        }
+        return config;
+    }
+
+    // Whom each corner attacks, as corners; -1 for nobody.
+    std::array<int, 4> targetsOf(SimHarness& sim, const Seats& seats) {
+        const auto lock = sim.world().acquireReadLock();
+        std::array<int, 4> targets { -1, -1, -1, -1 };
+        for (std::size_t corner = 0; corner < 4; ++corner) {
+            const auto own = rts::core::manager::queries::findMainBuilding(sim.world(), seats[corner]);
+            const auto target = own ? rts::core::manager::queries::findNearestEnemyMainBuilding(
+                sim.world(), seats[corner], own->getPosition()) : nullptr;
+            if (target) targets[corner] = static_cast<int>(std::ranges::find(seats, target->getTeamId()) - seats.begin());
+        }
+        return targets;
+    }
+
+    void destroyHall(SimHarness& sim, const int player) {
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            const auto hall = rts::core::manager::queries::findMainBuilding(sim.world(), player);
+            hall->takeDamage(hall->getMaxHp() * 2.0f, nullptr);
+        }
+        sim.tick();
+    }
+
+    void testEveryoneAttacksTheNearestEnemy() {
+        const auto expectTargets = [](const std::array<int, 4>& targets, const std::array<int, 4>& expected,
+                                      const std::string& what) {
+            std::string shown;
+            for (const int target : targets) shown += " " + std::to_string(target);
+            expect(targets == expected, what + " (the corners attack" + shown + ")");
+        };
+        Seats seats { 1, 2, 3, 4 };
+        do {
+            const std::string who = "players " + std::to_string(seats[0]) + std::to_string(seats[1]) +
+                                    std::to_string(seats[2]) + std::to_string(seats[3]) + " clockwise: ";
+            // Two are equally near in a square. Everybody goes clockwise, so nobody has two against it.
+            SimHarness square(fourPlayers(fourCorners(120, 120, seats)));
+            expectTargets(targetsOf(square, seats), { 1, 2, 3, 0 }, who + "everybody attacks the next corner");
+            SimHarness wide(fourPlayers(fourCorners(140, 110, seats)));
+            expectTargets(targetsOf(wide, seats), { 3, 2, 1, 0 }, who + "above and below are nearer on a wide map");
+            SimHarness tall(fourPlayers(fourCorners(110, 140, seats)));
+            expectTargets(targetsOf(tall, seats), { 1, 0, 3, 2 }, who + "the sides are nearer on a tall map");
+        } while (std::ranges::next_permutation(seats).found);
+
+        seats = { 3, 1, 4, 2 };
+        SimHarness sim(fourPlayers(fourCorners(120, 120, seats)));
+        destroyHall(sim, seats[1]);
+        expectTargets(targetsOf(sim, seats), { 3, -1, 3, 0 }, "without the next corner it is the one on the other side");
+        destroyHall(sim, seats[3]);
+        expectTargets(targetsOf(sim, seats), { 2, -1, 0, -1 }, "the last two attack each other");
+
+        // Allies of the corner next to them.
+        SimHarness teams(fourPlayers(fourCorners(120, 120, { 1, 2, 3, 4 }), { 1, 1, 2, 2 }));
+        expectTargets(targetsOf(teams, { 1, 2, 3, 4 }), { 3, 2, 1, 0 }, "nobody attacks an ally");
+
+        // The top left corner is an island: the others can only walk to each other.
+        json water = json::array();
+        for (int i = 0; i <= 45; ++i) {
+            for (const int offset : { 0, 1 }) {
+                water.push_back({ 45 + offset, i });
+                water.push_back({ i, 45 + offset });
+            }
+        }
+        water.push_back({ 46, 46 });
+        SimHarness island(fourPlayers(fourCorners(120, 120, { 1, 2, 3, 4 }, 0, water)));
+        expectTargets(targetsOf(island, { 1, 2, 3, 4 }), { 1, 2, 3, 2 }, "nobody walks to the island, and it has its nearest one");
+    }
+
+    // The same through the AI itself: enough soldiers for a wave stand ready in every corner.
+    void testWavesGoToTheNearestEnemy() {
+        const auto corners = cornersOf(120, 120);
+        for (const Seats& seats : { Seats { 1, 2, 3, 4 }, Seats { 2, 1, 4, 3 }, Seats { 4, 2, 1, 3 } }) {
+            SimHarness sim(fourPlayers(fourCorners(120, 120, seats, 10)));
+            sim.tick(SimHarness::secondsToTicks(4.0f));
+            const auto lock = sim.world().acquireReadLock();
+            for (std::size_t corner = 0; corner < 4; ++corner) {
+                const Vector2D own = corners[corner];
+                const Vector2D next = corners[(corner + 1) % 4];
+                const float length = distance(own, next);
+                const Vector2D way { (next.x - own.x) / length, (next.y - own.y) / length };
+                int there = 0;  // on the way to that hall or to the rally point before it
+                const auto soldiers = sim.units(seats[corner], unitId("warrior"));
+                for (const auto& soldier : soldiers) {
+                    const auto goal = soldier->finalTargetWorld();
+                    const Vector2D trip { goal.x - own.x, goal.y - own.y };
+                    if (trip.x * way.x + trip.y * way.y > 0.25f * length &&
+                        std::abs(trip.x * way.y - trip.y * way.x) < 200.0f) ++there;
+                }
+                expect(soldiers.size() == 10 && there == 10,
+                       "all soldiers of player " + std::to_string(seats[corner]) + " in corner " + std::to_string(corner) +
+                       " go to the next corner (" + std::to_string(there) + " of " + std::to_string(soldiers.size()) + ")");
+            }
+        }
+    }
 }
 
 int main() {
@@ -351,6 +485,8 @@ int main() {
     testNobodyComesOutBeyondARiver();
     testBasesFaceTheFront();
     testRallySpotsTurnWithTheWay();
+    testEveryoneAttacksTheNearestEnemy();
+    testWavesGoToTheNearestEnemy();
     // On a square map the halls stand on a diagonal, where two places are often equally near.
     testBothEndsPlayAlike("top left and bottom right", twoEnds(120, 120, false));
     testBothEndsPlayAlike("bottom left and top right", twoEnds(120, 120, true));

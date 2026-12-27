@@ -1,8 +1,11 @@
 #include "game/game/systems/GameplayQueries.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <limits>
 #include <optional>
+#include <utility>
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/DataRegistry.hpp"
@@ -261,18 +264,41 @@ namespace rts::core::manager::queries {
         return nullptr;
     }
 
-    std::shared_ptr<model::Building> findFirstEnemyMainBuilding(
-        const world::GameWorld& world, const int playerId) {
+    std::shared_ptr<model::Building> findNearestEnemyMainBuilding(
+        const world::GameWorld& world, const int playerId, const model::Vector2D& from) {
+        const auto regionAt = [&world](const model::Vector2D& point) {
+            const auto cell = world.gridTransform().worldToGrid(point);
+            return world.terrainRegion(cell.x, cell.y);
+        };
+        const int ownRegion = regionAt(from);
+        const auto start = walk::toFixed(from);
+        const auto look = walk::toFixed(middleOfMap(world)) - start;
+
+        std::shared_ptr<model::Building> nearest;
+        std::pair<bool, std::array<std::int32_t, 3>> nearestRank;
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
-            if (building &&
-                building->isMainBuilding() &&
-                world.areEnemies(playerId, building->getTeamId()) &&
-                building->getAction() != model::ActionType::Dead) {
-                return building;
+            if (!building ||
+                !building->isMainBuilding() ||
+                !world.areEnemies(playerId, building->getTeamId()) ||
+                building->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const auto position = building->getPosition();
+            const std::pair rank { regionAt(position) != ownRegion,
+                                   walk::nearnessRank(walk::toFixed(position), start, look) };
+            if (!nearest || rank < nearestRank) {
+                nearestRank = rank;
+                nearest = std::move(building);
             }
         }
-        return nullptr;
+        return nearest;
+    }
+
+    model::Vector2D middleOfMap(const world::GameWorld& world) {
+        const float tile = world.gridTransform().tileSize;
+        return { static_cast<float>(world.gridWidth()) * tile * 0.5f,
+                 static_cast<float>(world.gridHeight()) * tile * 0.5f };
     }
 
     int countMainBuildings(const world::GameWorld& world, const int teamId) {

@@ -120,10 +120,14 @@ namespace rts::core::manager::queries {
     std::shared_ptr<model::Building> findArmyProducer(
         const world::GameWorld& world, int teamId, bool requireComplete = false);
 
-    // First live main building owned by any enemy of playerId, in world element
-    // order (the AI's default attack/rally target).
-    std::shared_ptr<model::Building> findFirstEnemyMainBuilding(
-        const world::GameWorld& world, int playerId);
+    // The live main building of an enemy of playerId that is nearest to `from`, one that can be
+    // walked to before any other (the AI's attack/rally target). Of equally near ones the one
+    // on the left hand of whoever looks at the middle of the map: with a base in each corner
+    // everybody then attacks somebody else.
+    std::shared_ptr<model::Building> findNearestEnemyMainBuilding(
+        const world::GameWorld& world, int playerId, const model::Vector2D& from);
+
+    model::Vector2D middleOfMap(const world::GameWorld& world);
 
     int countMainBuildings(const world::GameWorld& world, int teamId);
 

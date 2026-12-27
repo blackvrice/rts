@@ -29,12 +29,6 @@ namespace rts::core::manager {
                                            return world.isTileBlocked(cell.x, cell.y);
                                        });
         }
-
-        sim::FixedVec2 middleOf(const world::GameWorld& world) {
-            const float tile = world.gridTransform().tileSize;
-            return walk::toFixed({ static_cast<float>(world.gridWidth()) * tile * 0.5f,
-                                   static_cast<float>(world.gridHeight()) * tile * 0.5f });
-        }
     }
 
     type::TypeId ProductionSystem::defaultUnitFor(const type::TypeId building) {
@@ -52,7 +46,7 @@ namespace rts::core::manager {
 
     model::Vector2D ProductionSystem::exitPoint(const world::GameWorld& world, const model::Building& building) {
         const auto center = walk::toFixed(building.getPosition());
-        const auto way = (building.rally() ? walk::toFixed(building.rally()->point) : middleOf(world)) - center;
+        const auto way = walk::toFixed(building.rally() ? building.rally()->point : queries::middleOfMap(world)) - center;
 
         // A straight line from the center leaves the walls, widened by the exit distance, on the
         // side where it uses up the smaller part of the way.
@@ -86,7 +80,7 @@ namespace rts::core::manager {
         const world::GameWorld& world, const model::Vector2D& anchor, const bool flying) {
         const auto& tf = world.gridTransform();
         const auto exit = walk::toFixed(anchor);
-        const auto look = middleOf(world) - exit;
+        const auto look = walk::toFixed(queries::middleOfMap(world)) - exit;
         const auto origin = tf.worldToGrid(anchor);
 
         constexpr int kMaxRadius = 6;

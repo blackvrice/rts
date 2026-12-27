@@ -123,12 +123,17 @@ namespace rts::core::manager {
         return value;
     }
 
+    std::shared_ptr<model::Building> AiController::targetHall(const world::GameWorld& world) const {
+        const auto ownHall = queries::findMainBuilding(world, m_playerId);
+        return ownHall ? queries::findNearestEnemyMainBuilding(world, m_playerId, ownHall->getPosition()) : nullptr;
+    }
+
     model::Vector2D AiController::rallyPoint(const world::GameWorld& world) const {
         const auto ownHall = queries::findMainBuilding(world, m_playerId);
-        const auto targetHall = queries::findFirstEnemyMainBuilding(world, m_playerId);
-        if (ownHall && targetHall) {
+        const auto target = targetHall(world);
+        if (ownHall && target) {
             const auto a = ownHall->getPosition();
-            const auto b = targetHall->getPosition();
+            const auto b = target->getPosition();
             return { a.x * 0.65f + b.x * 0.35f, a.y * 0.65f + b.y * 0.35f };
         }
         return ownHall ? ownHall->getPosition() : model::Vector2D{ 0.0f, 0.0f };
@@ -555,7 +560,7 @@ namespace rts::core::manager {
         }
         m_waveTimer = 0.f;
 
-        auto target = queries::findFirstEnemyMainBuilding(world, m_playerId);
+        const auto target = targetHall(world);
         if (!target) {
             return;
         }

@@ -94,7 +94,9 @@ namespace rts::core::sim {
     //                    한 틱을 서 있어서, 16px 칸에서 16~31% 느렸다.
     //   v33 (2026-12-27) 자리가 결과를 바꾸지 않는다. 훈련한 유닛은 집결지 쪽(없으면 맵 가운데 쪽)으로
     //                    나오고, AI 는 적 쪽에 건물을 짓는다. 전에는 늘 남쪽과 왼쪽 위였다. ADR-0020
-    inline constexpr std::uint32_t kSimVersion = 33;
+    //   v34 (2026-12-27) AI 가 자기 본진에서 가장 가까운 적의 본진을 친다. 전에는 목록의 첫 적을 쳐서,
+    //                    셋 이상이 하는 경기에서 모두 첫 참가자에게 몰렸다. ADR-0021
+    inline constexpr std::uint32_t kSimVersion = 34;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

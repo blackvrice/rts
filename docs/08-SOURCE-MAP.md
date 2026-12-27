@@ -50,7 +50,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
 | `tests/rts_air.cpp` | 비행 유닛의 검사 |
 | `tests/rts_chase.cpp` | 달아나는 적을 쫓는 유닛의 검사 |
-| `tests/rts_seats.cpp` | 어느 자리에서 시작해도 같게 노는지의 검사 |
+| `tests/rts_seats.cpp` | 어느 자리에서 시작해도 같게 노는지, AI 가 가까운 적부터 치는지의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -223,7 +223,8 @@ tests/rts_chase.cpp
 
 tests/rts_seats.cpp
     시작 자리: 대칭 맵의 두 AI 가 48초 동안 똑같이 하는지 · 유닛이 집결지 쪽(없으면 맵 가운데 쪽)으로 나오는지 ·
-    강 건너로 나오지 않는지 · AI 의 건물과 집결 자리가 방향을 돌리면 그대로 돌아가는지.
+    강 건너로 나오지 않는지 · AI 의 건물과 집결 자리가 방향을 돌리면 그대로 돌아가는지 ·
+    네 명 경기에서 누가 어디에 앉아도 저마다 가까운 적을 치는지(동맹, 섬, 탈락한 적은 빼고).
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

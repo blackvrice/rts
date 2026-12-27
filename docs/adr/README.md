@@ -44,3 +44,4 @@
 | [0018](0018-flyers-attack-from-a-distance.md) | 비행 유닛은 모두 떨어져서 공격한다. 천마 기사는 창을 던진다 | Accepted | 2026-12-27 |
 | [0019](0019-chasing-units-strike.md) | 시작한 공격은 끝까지 간다. 빠른 유닛은 달아나는 적을 맞힌다 | Accepted | 2026-12-27 |
 | [0020](0020-no-better-starting-place.md) | 더 좋은 시작 자리는 없다. 방향은 화면이 아니라 갈 곳이 정한다 | Accepted | 2026-12-27 |
+| [0021](0021-ai-attacks-the-nearest-enemy.md) | AI는 자기 본진에서 가장 가까운 적을 친다 | Accepted | 2026-12-27 |

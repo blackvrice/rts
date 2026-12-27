@@ -66,7 +66,7 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        tests/rts_chase.cpp          빠른 유닛이 달아나는 적을 맞히는가, 서 있는 적보다 자주 때리지는 않는가,
                                    더 빠른 유닛은 달아나는가, 쫓는 도중에 저장해도 같은가
        tests/rts_seats.cpp          대칭 맵의 두 AI 가 똑같이 하는가, 유닛이 집결지 쪽으로 나오고 강을 건너뛰지 않는가,
-                                   건물과 집결 자리가 방향을 돌리면 그대로 돌아가는가
+                                   건물과 집결 자리가 방향을 돌리면 그대로 돌아가는가, 넷이 하면 저마다 가까운 적을 치는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
               rts_seats
 
