@@ -7,13 +7,16 @@
 
 namespace rts::core::manager {
     namespace {
+        const char* shortageKey(const world::OrderRefusal& refusal) {
+            return refusal.missingWood <= 0 ? "refusal.gold"
+                 : refusal.missingGold <= 0 ? "refusal.wood" : "refusal.gold_and_wood";
+        }
+
         const char* textKey(const world::OrderRefusal& refusal) {
             using Reason = world::RefusalReason;
             switch (refusal.reason) {
                 case Reason::None:              break;
-                case Reason::NotEnoughResources:
-                    return refusal.missingWood <= 0 ? "refusal.gold"
-                         : refusal.missingGold <= 0 ? "refusal.wood" : "refusal.gold_and_wood";
+                case Reason::NotEnoughResources: return shortageKey(refusal);
                 case Reason::SupplyFull:        return "refusal.supply_full";
                 case Reason::MissingBuilding:   return "refusal.missing_building";
                 case Reason::MissingUpgrade:    return "refusal.missing_upgrade";
@@ -23,6 +26,8 @@ namespace rts::core::manager {
                 case Reason::BlockedSite:       return "refusal.blocked_site";
                 case Reason::SiteOutOfReach:    return "refusal.site_out_of_reach";
                 case Reason::NothingToGather:   return "refusal.nothing_to_gather";
+                case Reason::NothingToRepair:   return "refusal.nothing_to_repair";
+                case Reason::RepairStopped:     return "refusal.repair_stopped";
             }
             return "";
         }
@@ -40,6 +45,7 @@ namespace rts::core::manager {
         }
         const auto& registry = data::DataRegistry::global();
         std::string text = registry.text(textKey(refusal));
+        fill(text, "{shortage}", registry.text(shortageKey(refusal)));  // has the amounts to fill in
         fill(text, "{gold}", std::to_string(refusal.missingGold));
         fill(text, "{wood}", std::to_string(refusal.missingWood));
         const auto building = registry.typeIdFor(refusal.missingBuilding);

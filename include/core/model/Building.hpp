@@ -95,6 +95,8 @@ namespace rts::core::model {
         // Advances construction by dt; returns true on the tick it completes.
         bool advanceConstruction(float dt);
         bool isComplete() const noexcept { return m_completed; }
+        // There is something for a worker to do here: finish the building, or repair it.
+        bool needsWork() const noexcept { return m_hp > 0.f && (!m_completed || m_hp < m_maxHp); }
         float buildProgress01() const noexcept;
         bool trainUnit(UnitType type);
         // Returns the cancelled unit type so callers can refund its cost, or nullopt

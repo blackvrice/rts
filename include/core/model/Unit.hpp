@@ -300,8 +300,12 @@ namespace rts::core::model {
         // Waits at the resource for its turn when every slot there is taken.
         void gather(ResourceNode* resource, Building* dropOff);
         void build(int, const Vector2D&) override {}
-        // Sends this worker to construct an existing (under-construction) building site.
+        // Sends this worker to finish a construction site, or to repair a finished building.
         void buildAt(Building* site);
+        // The building of that order, or InvalidEntityId.
+        ecs::EntityId buildTargetId() const noexcept { return buildState().targetSiteId; }
+        // Has arrived there and swings its hammer.
+        bool isAtBuildTarget() const noexcept;
         void cast(int, const Vector2D&) override {}
         void setSelected(bool selected) override;
 

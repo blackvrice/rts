@@ -23,13 +23,13 @@ namespace rts::core::render {
 
     struct DrawRect {
         model::Rect rect;
-        uint32_t border_color;
-        uint32_t color;
+        uint32_t border_color;  // 0xRRGGBBAA
+        uint32_t color;         // 0xRRGGBBAA
     };
 
     struct DrawText {
         model::Vector2D pos;
-        uint32_t color;
+        uint32_t color;  // 0xRRGGBBAA
         font::FontId fontId;
         int size;
         std::string text;
@@ -59,8 +59,8 @@ namespace rts::core::render {
         float cx;      // center x
         float cy;      // center y
         float radius;
-        uint32_t border_color;
-        uint32_t color;
+        uint32_t border_color;  // 0xAARRGGBB, unlike the other commands
+        uint32_t color;         // 0xAARRGGBB
     };
 
     struct DrawDashedLine {

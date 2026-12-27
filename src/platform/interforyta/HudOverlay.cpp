@@ -451,6 +451,7 @@ namespace rts::platform::interforyta {
                     commands = {move, stop, hold,
                                 {"Gather", "command.gather", "G", Kind::Action, Action::Gather},
                                 {"Build", "command.build", "B", Kind::OpenBuildMenu, Action::Build},
+                                {"Repair", "command.repair", "R", Kind::Action, Action::Repair},
                                 attackMove};
                 }
                 break;

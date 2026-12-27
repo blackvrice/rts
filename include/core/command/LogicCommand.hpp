@@ -349,16 +349,16 @@ namespace rts::core::command {
 
     class RepairCommand final : public LogicCommand {
     public:
-        RepairCommand(int workerId, int targetId)
-            : m_workerId(workerId), m_targetId(targetId) {
+        explicit RepairCommand(core::model::Vector2D target, bool append = false)
+            : m_target(target), m_append(append) {
         }
 
-        int workerId() const noexcept { return m_workerId; }
-        int targetId() const noexcept { return m_targetId; }
+        core::model::Vector2D target() const noexcept { return m_target; }
+        bool append() const noexcept { return m_append; }
 
     private:
-        int m_workerId;
-        int m_targetId;
+        core::model::Vector2D m_target;
+        bool m_append;
     };
 
     // =========================================================

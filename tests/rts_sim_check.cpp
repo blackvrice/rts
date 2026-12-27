@@ -539,7 +539,7 @@ int validateData(const std::string& dir) {
         { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingWood = 1 },
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
-         r <= static_cast<int>(RefusalReason::NothingToGather); ++r) {
+         r <= static_cast<int>(RefusalReason::RepairStopped); ++r) {
         refusals.push_back({ .reason = static_cast<RefusalReason>(r) });
     }
     for (const auto& refusal : refusals) {

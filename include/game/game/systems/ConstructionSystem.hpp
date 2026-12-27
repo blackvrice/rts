@@ -4,8 +4,10 @@
 
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 
 namespace rts::core::model {
+    class Building;
     class Unit;
 }
 
@@ -21,8 +23,8 @@ namespace rts::core::manager {
     class MovementSystem;
     class ProductionSystem;
 
-    // Building placement and construction orders. Stateless: everything it needs
-    // lives in the world or is passed in.
+    // Building placement, construction orders and repairs. Stateless: everything it
+    // needs lives in the world or is passed in.
     class ConstructionSystem {
     public:
         // Checks the whole w x h footprint (top-left origin in tiles) is walkable and free.
@@ -58,5 +60,16 @@ namespace rts::core::manager {
                                        model::Unit& worker,
                                        int buildingTypeId,
                                        const model::Vector2D& position);
+
+        // Sends the worker to finish a building of its player, or to repair it. Returns why
+        // not when that is refused, and then leaves what the worker was doing alone.
+        static world::OrderRefusal orderWorkerTo(world::GameWorld& world, MovementSystem& movement,
+                                                 model::Unit& worker, model::Building& building);
+
+        // Repairs what the workers have reached and takes the price of it from their player
+        // (tick pass). Whoever cannot pay on stops, and the player is told. Runs before
+        // anybody attacks in this tick: a building completed just now has full health then,
+        // so its builders are done and do not begin a repair that nobody ordered.
+        static void repairBuildings(world::GameWorld& world, float dt);
     };
 }

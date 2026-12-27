@@ -43,6 +43,7 @@ CMakeLists.txt       빌드 정의
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
+| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -105,11 +106,11 @@ core/replay/ReplayLog.cpp          9 KB
 | `game/game/systems/` | 역할 |
 |---|---|
 | `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼, 훈련 · 건설이 거절될 이유 |
-| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
+| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 수리 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
 | `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
-| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
+| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
 | `AiController` | AI 플레이어 한 명의 빌드오더 · 생산 · 방어 · 공격 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
@@ -184,6 +185,10 @@ tests/rts_sim_check.cpp
 tests/rts_sim_scenarios.cpp
     게임 규칙 시나리오: 채집 · 생산 · 건설 · 공격 이동으로 승리 · 전투 중 세이브/로드 ·
     리플레이 재생 · 4인 개인전 · 2대2 동맹. 근접 유닛의 건물 공격 버그는 보고만 한다.
+
+tests/rts_buildings.cpp
+    건물 수리(값 · 속도 · 자원 부족 · 거절 · 예약 · 동맹 · 저장과 리플레이), 짓다 만 건물 이어 짓기,
+    건물 막대와 배치 자리의 색. 필요한 도우미를 스스로 갖는다.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

@@ -70,7 +70,8 @@ namespace rts::core::manager {
             AttackMove,
             Patrol,
             Gather,
-            Build
+            Build,
+            Repair
         };
 
         void issueWorldOrder(const core::model::Vector2D& screenPosition);

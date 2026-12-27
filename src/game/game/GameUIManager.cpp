@@ -667,6 +667,9 @@ namespace rts::core::manager {
                 m_logicBus.push(std::make_unique<command::BuildCommand>(
                     static_cast<int>(m_pendingBuildType), worldPos));
                 break;
+            case WorldOrderMode::Repair:
+                m_logicBus.push(std::make_unique<command::RepairCommand>(worldPos, m_shift));
+                break;
         }
 
         m_worldOrderMode = WorldOrderMode::Attack;
@@ -859,8 +862,14 @@ namespace rts::core::manager {
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
                 break;
+            case command::GameplayInputAction::Repair: {
+                const auto lock = m_world.acquireReadLock();
+                if (selectedBuilder()) {
+                    m_worldOrderMode = WorldOrderMode::Repair;
+                }
+                break;
+            }
             case command::GameplayInputAction::ReturnResource:
-            case command::GameplayInputAction::Repair:
             case command::GameplayInputAction::UseAbility:
                 // These need selected unit, target, or ability ids that the HUD does not provide yet.
                 break;
@@ -1045,6 +1054,11 @@ namespace rts::core::manager {
                 selection.action = actionText(gameElement->getAction());
 
                 if (auto unit = std::dynamic_pointer_cast<core::model::Unit>(element)) {
+                    const auto workplace = std::dynamic_pointer_cast<core::model::Building>(
+                        m_world.resolve(unit->buildTargetId()));
+                    if (workplace && workplace->isComplete()) {
+                        selection.action = "Repairing";
+                    }
                     selection.hp = unit->getHp();
                     selection.maxHp = unit->getMaxHp();
                     selection.hasCombatStats = true;
@@ -1167,8 +1181,8 @@ namespace rts::core::manager {
                 50,  // above world sprites so the ghost reads clearly
                 core::render::DrawRect {
                     .rect = core::model::Rect{ topLeft, bottomRight },
-                    .border_color = placeable ? 0xFF44EE44u : 0xFFEE2222u,
-                    .color        = placeable ? 0x4044EE44u : 0x40EE2222u
+                    .border_color = placeable ? 0x44EE44FFu : 0xEE2222FFu,
+                    .color        = placeable ? 0x44EE4440u : 0xEE222240u
                 });
         }
 
@@ -1178,7 +1192,8 @@ namespace rts::core::manager {
             cursorKey = "drag";
         } else if (m_worldOrderMode == WorldOrderMode::Move ||
                    m_worldOrderMode == WorldOrderMode::Patrol ||
-                   m_worldOrderMode == WorldOrderMode::Gather) {
+                   m_worldOrderMode == WorldOrderMode::Gather ||
+                   m_worldOrderMode == WorldOrderMode::Repair) {
             cursorKey = "move";
         } else if (m_worldOrderMode == WorldOrderMode::AttackMove) {
             // Attack-move is an armed order (A then right-click): always show the

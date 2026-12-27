@@ -103,6 +103,7 @@
     "command.hold":             { "texture": "UI Elements/UI Elements/Icons/Icon_05.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
     "command.gather":           { "texture": "UI Elements/UI Elements/Icons/Icon_01.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
     "command.build":            { "texture": "UI Elements/UI Elements/Icons/Icon_06.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.repair":           { "texture": "Terrain/Resources/Tools/Tool_01.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
     "command.attack_move":      { "texture": "UI Elements/UI Elements/Icons/Icon_04.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
     "command.patrol":           { "texture": "UI Elements/UI Elements/Icons/Icon_08.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
     "command.cancel":           { "texture": "UI Elements/UI Elements/Icons/Icon_12.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
