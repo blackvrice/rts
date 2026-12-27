@@ -126,13 +126,13 @@ flies in place facing right: both feathered wings sweep down in one strong beat 
 **받은 뒤에 고친 것**
 
 - 몸이 8도트(화면 16px)나 오르내려서 **4도트로 줄였습니다**(`--bob 4`). 게임도 비행 유닛을 위아래로 4px씩 흔듭니다.
-- 날개와 천에 튄 회색과 살색 도트를 둘레의 색으로 바꾸고, 넷째와 다섯째 장에서 천 위에 놓인 날개의 끊긴 테두리를 그렸습니다. 모두 114도트이고 첫 장은 기준 그림과 똑같습니다.
+- 날개와 천에 튄 회색과 살색 도트를 둘레의 색으로 바꾸고, 넷째와 다섯째 장에서 천 위에 놓인 날개의 끊긴 테두리를 그렸습니다. 모두 111도트이고 첫 장은 기준 그림과 똑같습니다.
 
 ```powershell
 py scripts/sprite_sheet.py make fly art/pegasus/pegasus_fly_raw.png fly.png --still art/pegasus/pegasus_still.png --palette pegasus --bob 4
 ```
 
-`art/pegasus/pegasus_fly.png`는 이 결과에서 위의 114도트를 고친 것입니다.
+`art/pegasus/pegasus_fly.png`는 이 결과에서 위의 111도트를 고친 것입니다.
 
 **잰 결과**
 
