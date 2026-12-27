@@ -277,6 +277,8 @@ namespace rts::core::model {
         const Vector2D& patrolDestination() const noexcept;
         ResourceNode::ResourceType targetGatherType() const noexcept;
         ecs::EntityId targetResourceId() const noexcept;
+        // Where a worker with cargo goes after it has brought that home.
+        void setNextResource(const ResourceNode& resource);
         // Brings the cargo to another building, on the way as well as when the old one is gone.
         void redirectToDropOff(Building* newDropOff);
         void attackMoveEngage(IGameElement* target);

@@ -22,6 +22,36 @@ namespace rts::core::manager {
         sim::Fixed distance(const model::Vector2D& a, const model::Vector2D& b) {
             return (walk::toFixed(a) - walk::toFixed(b)).length();
         }
+
+        std::shared_ptr<model::ResourceNode> findNearby(
+            const world::GameWorld& world, const model::Unit& worker,
+            const model::ResourceNode::ResourceType type, const model::Vector2D& point) {
+            auto resource = queries::findResourceNear(world, type, point, worker);
+            return resource && EconomySystem::isNearby(*resource, point) ? resource : nullptr;
+        }
+
+        // Where a worker goes on when the resource at `point` is used up. Around there first, then
+        // around its town hall. Any farther it could end up in the base of an enemy.
+        std::shared_ptr<model::ResourceNode> findNextResource(
+            const world::GameWorld& world, const model::Unit& worker, const model::Vector2D& point) {
+            const auto type = worker.targetGatherType();
+            if (auto next = findNearby(world, worker, type, point)) {
+                return next;
+            }
+            const auto dropOff = queries::findClosestDropOffFor(world, worker);
+            return dropOff ? findNearby(world, worker, type, dropOff->getPosition()) : nullptr;
+        }
+
+        // Where a worker goes when somebody took its slot at `last` while it was away. Another one
+        // will do when it is close to that, or closer to the worker. If not, it takes turns.
+        std::shared_ptr<model::ResourceNode> findFreeSlot(
+            const world::GameWorld& world, const model::Unit& worker,
+            const std::shared_ptr<model::ResourceNode>& last) {
+            const auto free = queries::findClosestAvailableResource(world, last->type(), worker);
+            const auto at = worker.getPosition();
+            return free && (EconomySystem::isNearby(*free, last->getPosition()) ||
+                            distance(free->getPosition(), at) < distance(last->getPosition(), at)) ? free : last;
+        }
     }
 
     bool EconomySystem::isNearby(const model::ResourceNode& resource, const model::Vector2D& point) {
@@ -67,8 +97,8 @@ namespace rts::core::manager {
     bool EconomySystem::gatherNear(
         world::GameWorld& world, model::Unit& worker,
         const model::ResourceNode::ResourceType type, const model::Vector2D& point) const {
-        const auto resource = queries::findResourceNear(world, type, point, worker);
-        return resource && isNearby(*resource, point) && gatherAt(world, worker, *resource);
+        const auto resource = findNearby(world, worker, type, point);
+        return resource && gatherAt(world, worker, *resource);
     }
 
     void EconomySystem::applyReadyResourceDeliveries(world::GameWorld& world) const {
@@ -116,20 +146,31 @@ namespace rts::core::manager {
                 } else {
                     worker->stop();
                 }
-            } else if (worker->isNeedingResourceRedirect()) {
-                const auto last = std::dynamic_pointer_cast<model::ResourceNode>(
-                    world.resolve(worker->targetResourceId()));
-                const auto closest = queries::findClosestAvailableResource(
-                    world, worker->targetGatherType(), *worker);
-                // Another one will do when it is close to the last one, or closer to home.
-                const auto at = worker->getPosition();
-                const bool takesTurns = last && !last->isDepleted() &&
-                    !(closest && isNearby(*closest, last->getPosition())) &&
-                    !(closest && distance(closest->getPosition(), at) < distance(last->getPosition(), at));
-                const auto& next = takesTurns ? last : closest;
-                if (!next || !gatherAt(world, *worker, *next)) {
-                    worker->stop();
+            }
+
+            const auto last = std::dynamic_pointer_cast<model::ResourceNode>(
+                world.resolve(worker->targetResourceId()));
+            const bool canGoOn = last && !last->isDepleted();
+            if (worker->getAction() != model::ActionType::Gather ||
+                (canGoOn && !worker->isNeedingResourceRedirect())) {
+                continue;
+            }
+
+            // An empty resource is gone after this tick, and nobody would know where it was. So
+            // everybody who works there gets the next one now, even those on their way home.
+            std::shared_ptr<model::ResourceNode> next;
+            if (canGoOn) {
+                next = findFreeSlot(world, *worker, last);
+            } else if (last && !worker->hasQueuedOrders()) {  // those start once it has nothing to do
+                next = findNextResource(world, *worker, last->getPosition());
+            }
+
+            if (worker->isReturningCargo()) {
+                if (next) {
+                    worker->setNextResource(*next);
                 }
+            } else if (!next || !gatherAt(world, *worker, *next)) {
+                worker->stop();
             }
         }
     }
