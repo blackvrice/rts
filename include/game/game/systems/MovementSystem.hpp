@@ -71,6 +71,9 @@ namespace rts::core::manager {
         void issuePatrol(world::GameWorld& world,
                          model::Unit& unit,
                          const model::Vector2D& target);
+        // Has an order, but no path for it yet: only a few are made per tick. The unit looks idle
+        // until then, and nothing else may be started for it.
+        [[nodiscard]] bool isAboutToLeave(const model::Unit& unit) const;
         void cancelQueuedPath(model::Unit& unit);
         void cancelQueuedPaths(const SelectionSystem::SelectedList& selected);
         // Drops all queued path state (for a match restart, when every unit is gone).

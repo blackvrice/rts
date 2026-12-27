@@ -129,7 +129,12 @@ marine   원거리 딜러(저가형). archer와 역할이 겹친다 — 정리 �
 각 유닛은 하나의 `ActionType`을 갖습니다: `Idle · Move · Attack · Stop · Hold · Patrol ·
 Gather · Build · Cast · Dead` `[code]`
 
-명령 큐를 지원하므로 Shift로 이동→채집→공격을 연결할 수 있습니다.
+명령 큐를 지원하므로 Shift로 이동→채집→공격을 연결할 수 있습니다 `[code: UnitOrderSystem::handleQueuedOrders]`.
+
+- 예약한 명령은 앞 명령이 끝난 뒤에 시작합니다. 경로를 기다리는 유닛은 멈춰 있어도 명령이 끝난 것이 아닙니다.
+- 공격 이동은 도중에 적과 싸워도 목적지까지 간 뒤에 끝납니다.
+- 순찰은 끝이 없으므로, 예약한 명령이 있으면 다음에 돌아설 곳에서 끝납니다.
+- 정지와 홀드, `Shift` 없이 내린 새 명령은 예약을 모두 지웁니다.
 
 ---
 

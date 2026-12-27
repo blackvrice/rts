@@ -475,10 +475,12 @@ namespace rts::core::model {
     }
 
     void Unit::finishMove() {
-        if (m_action == ActionType::Patrol && m_patrolActive) {
+        if (m_action != ActionType::Patrol) {
+            m_attackMoveActive = false;
+        } else if (m_orderQueue.empty()) {
             advancePatrolDestination();
         } else {
-            m_attackMoveActive = false;
+            clearPatrolOrder();  // it would go on forever, and the next order would never begin
         }
         m_action = ActionType::Idle;
         m_animationAction = ActionType::Idle;

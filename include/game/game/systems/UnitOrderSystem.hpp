@@ -49,7 +49,7 @@ namespace rts::core::manager {
         void stop(const SelectionSystem::SelectedList& selected);
         void hold(const SelectionSystem::SelectedList& selected);
 
-        // Starts the next queued order for every idle unit that has one (tick pass).
+        // Starts the next queued order for every unit that is done with the one before (tick pass).
         void handleQueuedOrders(world::GameWorld& world);
 
     private:
@@ -63,10 +63,11 @@ namespace rts::core::manager {
                                        const SelectionSystem::SelectedList& selected,
                                        const model::Vector2D& target);
         // Appends one order to every selected unit's queue (gatherersOnly skips
-        // units that cannot gather), starting it immediately if the unit is idle.
+        // units that cannot gather), starting it immediately if the unit has nothing to do.
         void enqueueOrderForSelected(world::GameWorld& world,
                                      const SelectionSystem::SelectedList& selected,
                                      const model::UnitOrder& order, bool gatherersOnly);
+        [[nodiscard]] bool isDone(const model::Unit& unit) const;
         void issueNextQueuedOrder(world::GameWorld& world, model::Unit& unit);
 
         MovementSystem& m_movement;
