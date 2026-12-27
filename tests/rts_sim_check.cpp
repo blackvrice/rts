@@ -520,6 +520,12 @@ int validateData(const std::string& dir) {
             problem("건물 '" + sid + "' 의 이름 building." + sid + " 이 strings/ko.json 에 없습니다");
         }
     }
+    for (const char* fire : { "effect.fire.1", "effect.fire.2", "effect.fire.3" }) {
+        const auto* clip = registry.sprite(fire);
+        if (!clip || clip->fps <= 0.0f) {
+            problem(std::string("손상된 건물의 불 ") + fire + " 이 animations.json 에 없거나 움직이지 않습니다");
+        }
+    }
     if (mainBuildings == 0) {
         problem("isMainBuilding 인 건물이 하나도 없습니다 — 패배 판정이 성립하지 않습니다");
     }

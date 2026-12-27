@@ -49,6 +49,7 @@ namespace rts::core::render {
         int sourceH { 0 };
         int frameCount { 1 };
         float framesPerSecond { 0.0f };
+        float clockOffset { 0.0f };  // seconds this picture is ahead of the animation clock
         bool trimTransparent { false };
         bool showInHud { false };
         float rotation { 0.0f };
