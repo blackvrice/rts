@@ -279,6 +279,8 @@ namespace rts::core::model {
         const Vector2D& patrolDestination() const noexcept;
         ResourceNode::ResourceType targetGatherType() const noexcept;
         ecs::EntityId targetResourceId() const noexcept;
+        // The site it works on or walks to while its action is Build.
+        ecs::EntityId buildSiteId() const noexcept { return buildState().targetSiteId; }
         // Brings the cargo to another building, on the way as well as when the old one is gone.
         void redirectToDropOff(Building* newDropOff);
         void attackMoveEngage(IGameElement* target);

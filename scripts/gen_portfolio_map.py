@@ -52,10 +52,13 @@ buildings = [
     # Player base, bottom-left.
     {"type": "town_hall", "team": "player", "x": 560,  "y": 3360},
     {"type": "barracks",  "team": "player", "x": 900,  "y": 3360},
+    {"type": "house",     "team": "player", "x": 760,  "y": 3240},
     # Enemy base, top-right (the assault objective).
     {"type": "town_hall", "team": "enemy",  "x": 3440, "y": 620},
     {"type": "barracks",  "team": "enemy",  "x": 3060, "y": 620},
     {"type": "barracks",  "team": "enemy",  "x": 3440, "y": 980},
+    {"type": "house",     "team": "enemy",  "x": 3216, "y": 512},
+    {"type": "house",     "team": "enemy",  "x": 3216, "y": 608},
 ]
 
 units = [
@@ -72,8 +75,8 @@ units = [
     {"type": "archer",  "team": "player", "x": 720,  "y": 3600},
     {"type": "archer",  "team": "player", "x": 800,  "y": 3600},
     {"type": "archer",  "team": "player", "x": 880,  "y": 3600},
-    {"type": "marine",  "team": "player", "x": 1000, "y": 3520},
-    {"type": "marine",  "team": "player", "x": 1064, "y": 3520},
+    {"type": "knight",  "team": "player", "x": 1000, "y": 3520},
+    {"type": "knight",  "team": "player", "x": 1064, "y": 3520},
     # Enemy scouting patrol near the centre (first contact, ~1:20 beat).
     {"type": "warrior", "team": "enemy", "x": 2200, "y": 1640},
     {"type": "archer",  "team": "enemy", "x": 2264, "y": 1640},
@@ -89,9 +92,9 @@ units = [
     {"type": "archer",  "team": "enemy", "x": 3260, "y": 900},
     {"type": "archer",  "team": "enemy", "x": 3340, "y": 900},
     {"type": "archer",  "team": "enemy", "x": 3420, "y": 900},
-    {"type": "marine",  "team": "enemy", "x": 3560, "y": 900},
-    {"type": "marine",  "team": "enemy", "x": 3624, "y": 900},
-    {"type": "marine",  "team": "enemy", "x": 3688, "y": 900},
+    {"type": "knight",  "team": "enemy", "x": 3560, "y": 900},
+    {"type": "mage",    "team": "enemy", "x": 3624, "y": 900},
+    {"type": "mage",    "team": "enemy", "x": 3688, "y": 900},
 ]
 
 resources = [
@@ -133,7 +136,7 @@ def footprint_tiles(width_t, height_t, px, py):
 
 
 # --- Validation: no entity footprint should sit on a blocked tile -----------
-FOOT = {"town_hall": (4, 4), "barracks": (3, 3),
+FOOT = {"town_hall": (4, 4), "barracks": (3, 3), "house": (2, 2),
         "gold": (2, 2), "wood": (2, 2)}
 problems = []
 for e in buildings + resources:

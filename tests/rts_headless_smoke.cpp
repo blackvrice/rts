@@ -102,7 +102,7 @@ namespace {
         const auto portfolio = rts::core::map::loadMap(dataPath("maps/portfolio.tmx"));
         expect(portfolio.width == 256 && portfolio.height == 256, "portfolio.tmx is 256x256");
         expect(portfolio.tileSize == 16.0f, "portfolio.tmx tile size is 16");
-        expect(portfolio.buildings.size() == 5, "portfolio.tmx loads 5 buildings");
+        expect(portfolio.buildings.size() == 8, "portfolio.tmx loads 8 buildings");
         expect(portfolio.units.size() == 28, "portfolio.tmx loads 28 units");
         expect(portfolio.resources.size() == 31, "portfolio.tmx loads 31 resources");
         expect(portfolio.blockedTiles.size() > 1000, "portfolio.tmx loads collision tiles");
@@ -566,7 +566,7 @@ namespace {
             const auto lock = world.acquireReadLock();
             expect(world.gridWidth() == 256 && world.gridHeight() == 256,
                    "portfolio.tmx default match initializes 256x256 terrain");
-            expect(world.getElements().size() == 64,
+            expect(world.getElements().size() == 67,
                    "portfolio.tmx default match spawns the full entity roster");
         }
 
@@ -788,7 +788,7 @@ namespace {
         const rts::core::command::BuildMenuSelectCommand pickBarracks(rts::core::type::TypeId::intern("barracks"));
         const rts::core::command::GameplayInputCommand buildKey(rts::core::command::GameplayInputAction::Build);
 
-        setGold(100);
+        setGold(rts::core::data::buildingStaticDataFor(rts::core::model::BuildingType::Barracks).goldCost - 50);
         uiRouter.dispatch(buildKey);
         expect(renderFrame().notice.empty(), "the build key without a worker says nothing");
 
@@ -805,7 +805,9 @@ namespace {
         logicRouter.dispatch(rts::core::command::BuildCommand(
             rts::core::type::TypeId::intern("town_hall"), { 3000.0f, 3000.0f }));
         const auto fromSimulation = renderFrame();
-        expect(fromSimulation.notice == "금이 300 부족합니다" && fromSimulation.sounds == 1,
+        const int missing = rts::core::data::buildingStaticDataFor(rts::core::model::BuildingType::TownHall).goldCost -
+                            rts::core::data::buildingStaticDataFor(rts::core::model::BuildingType::Barracks).goldCost + 50;
+        expect(fromSimulation.notice == "금이 " + std::to_string(missing) + " 부족합니다" && fromSimulation.sounds == 1,
                "an order refused by the simulation is shown too");
         expect(renderFrame().sounds == 0, "a refusal of the simulation sounds once");
 

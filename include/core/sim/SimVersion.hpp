@@ -76,7 +76,10 @@ namespace rts::core::sim {
     //   v25 (2026-12-26) 참가자가 종족을 갖는다. 종족마다 지을 수 있는 건물이 다르고, 맵의 유닛과
     //                    건물이 그 종족의 것으로 바뀐다. worldHash 에 종족이 들어간다(첫 종족은 빼서
     //                    휴먼끼리의 경기는 해시가 그대로다).
-    inline constexpr std::uint32_t kSimVersion = 25;
+    //   v26 (2026-12-27) 휴먼과 오크가 docs/15 의 유닛과 건물을 갖는다. 인구 상한은 160 이다. AI 가
+    //                    집과 상위 건물을 짓고 유닛을 섞어 뽑는다. 쉬는 유닛이 일하러 가는 일꾼에게
+    //                    비켜 준다. 전에는 밀어내서 건설 명령을 받은 일꾼이 제자리에 멈췄다.
+    inline constexpr std::uint32_t kSimVersion = 26;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

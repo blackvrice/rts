@@ -339,6 +339,17 @@ namespace rts::core::data {
                 d.domain        = movementDomainFromString(e.value("domain", std::string{}), d.domain);
                 d.attacksGround = e.value("attacksGround", d.attacksGround);
                 d.attacksAir    = e.value("attacksAir", d.attacksAir);
+                if (e.contains("splash")) {
+                    const auto& zones = e["splash"];
+                    d.splash = { zones.value("inner", 0.0f), zones.value("mid", 0.0f), zones.value("outer", 0.0f) };
+                    // The falloff looks at the zones from the inside out.
+                    if (d.splash.inner < 0.0f || d.splash.inner > d.splash.mid || d.splash.mid > d.splash.outer) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' splash must be 0 <= inner <= mid <= outer, "
+                                                                      "entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                }
                 // 능력 플래그 — 씨드 기본값 위에 덮어쓴다 (docs/06-DATA-SCHEMA.md)
                 d.canGather           = e.value("canGather", d.canGather);
                 d.canBuild            = e.value("canBuild", d.canBuild);

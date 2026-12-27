@@ -112,6 +112,7 @@ data/
 | `countsAsArmy` | bool | `true` | 병력 수 집계와 AI 전투 판단에 포함된다 |
 | `armorType` | enum str | `light` | |
 | `goldCost` / `woodCost` / `foodCost` | int | 0 | |
+| `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
 
 이미 있는 유닛의 항목은 부분만 적어도 됩니다. **새 id의 유닛이 안 적은 필드는 위 표의 기본값입니다.**
 
@@ -120,13 +121,13 @@ data/
 코드를 고치지 않고 데이터만으로 됩니다.
 
 1. `units.json`에 새 `id`로 항목을 넣는다.
-2. 맵의 `units`(`"type"`, Tiled 맵은 `kind`)나 `buildings.json`의 `produces`에 그 id를 적는다. `produces`의 첫 유닛이 T 키와 AI가 뽑는 유닛이다.
+2. 맵의 `units`(`"type"`, Tiled 맵은 `kind`)나 `buildings.json`의 `produces`에 그 id를 적는다. `produces`의 첫 유닛이 T 키로 뽑는 유닛이다. AI는 `produces`에서 가장 적은 유닛을 뽑는다.
 3. `animations.json`에 그림을 넣는다. 다른 유닛의 그림을 빌리려면 `unitSpriteSets`에 `"새 id": "그림 셋"` 한 줄이면 된다.
    버튼 그림은 `command.train.<id>`이고, 없으면 기본 아이콘이 나온다.
 
 그림이 없는 유닛은 팀 색의 원판으로 그려지고, `data_validate` 테스트가 실패합니다.
 맵, `produces`, 세이브, 리플레이에 있는 **모르는 유닛 id는 로그를 남기고 건너뜁니다.** 다른 유닛으로 바뀌지 않습니다.
-원거리 유닛의 투사체는 그림 셋이 `archer`인 유닛만 화살이고, 나머지는 노란 점입니다. `splash`는 JSON에서 읽지 않습니다.
+원거리 유닛의 투사체는 그림 셋이 `archer`인 유닛만 화살이고, 나머지는 노란 점입니다.
 
 ### 목표 스키마 `[목표]`
 
@@ -171,7 +172,7 @@ data/
 4. 시간은 초가 아니라 틱.
      0.75초는 22.5틱이다. 반올림 지점이 애매해진다. 틱으로 쓰면 애매함이 없다.
 5. 거리는 전부 타일.
-     현재 archer의 range 286(월드)은 타일로 몇인지 데이터만 봐서는 모른다.
+     현재 archer의 range 230(월드)은 타일로 몇인지 데이터만 봐서는 모른다.
      -> 타일 기준으로 통일하고 엔진이 logicTilePixels를 곱한다.
 6. 부동소수를 없앤다.
      백분율·밀리 단위 정수로 표현한다. 결정론 규약과 맞춘다.
@@ -216,7 +217,7 @@ data/
 | `buildTimeSeconds` | number | 20 | |
 | `goldCost` / `woodCost` | int | 0 | |
 | `produces` | string[] | `[]` | 유닛 id. 데이터에만 있는 유닛도 된다. 비면 생산 건물이 아님 |
-| `providesSupply` | int | 0 | |
+| `providesSupply` | int | 0 | 합이 160을 넘어도 상한은 160이다(`kMaxFoodCapacity`) |
 | `isDropOff` | bool | false | 자원 반납 지점 |
 | `isMainBuilding` | bool | false | 이걸 모두 잃으면 패배한다 |
 | `requirements` | string[] | `[]` | 완성된 선행 건물의 id. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
@@ -234,7 +235,7 @@ data/
 4. 처음부터 서 있게 하려면 맵의 `buildings`(`"type"`, Tiled 맵은 `kind`)에 그 id를 적는다.
 
 - **건설 메뉴의 차례**는 종족의 `buildings`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다.
-- **AI**는 병력을 뽑는 건물이 없을 때 이 차례에서 병력을 뽑고 지금 지을 수 있는 첫 건물을 짓습니다. 다른 건물은 아직 짓지 않습니다.
+- **AI**는 이 차례에서 병력을 뽑는 건물을 하나씩 짓습니다. 인구가 모자라면 `providesSupply`가 있고 본진이 아닌 첫 건물을 짓습니다. 그 밖의 건물은 짓지 않습니다.
 - 그림이 없는 건물은 차지하는 땅만큼 팀 색의 사각형으로 그려집니다. 그림이나 `ko.json`의 이름이 없으면 `data_validate` 테스트가 실패합니다.
 - 맵, `requirements`, 세이브, 리플레이에 있는 **모르는 건물 id는 로그를 남기고 건너뜁니다.**
 
@@ -249,12 +250,12 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
     {
       "id": "human",                      // 필수. 첫 종족은 맵이 쓰는 id의 주인이다
       "displayName": "Human",             // 로비의 버튼
-      "buildings": ["town_hall", "barracks"]
+      "buildings": ["town_hall", "house", "barracks", "archery", "monastery"]
     },
     {
       "id": "orc",
       "displayName": "Orc",
-      "buildings": ["orc_town_hall", "orc_barracks"],
+      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery"],
       "standIns": { "town_hall": "orc_town_hall", "worker": "orc_worker" }
     }
   ]

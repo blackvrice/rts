@@ -186,6 +186,11 @@ namespace rts::core::manager {
         // Those that wait for a slot stand all around the resource. They are pushed aside, and
         // do not push back.
         const bool hasTurn = atWork && !unit.isWaitingToGather();
+        // Those with nothing to do get out of the way of work as well. Four idle workers used to
+        // hold one of them back: they pushed it as far as it walked, and its site stayed empty.
+        const auto yields = [hasTurn](const model::Unit& other) {
+            return hasTurn && (other.isWaitingToGather() || other.getAction() == model::ActionType::Idle);
+        };
 
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
@@ -197,7 +202,7 @@ namespace rts::core::manager {
                 otherUnit.get() == &unit ||
                 otherUnit->getAction() == model::ActionType::Dead ||
                 (atWork && otherUnit->hasWorkRoute()) ||
-                (hasTurn && otherUnit->isWaitingToGather())) {
+                yields(*otherUnit)) {
                 ++otherOrdinal;
                 continue;
             }

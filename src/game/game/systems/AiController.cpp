@@ -1,6 +1,11 @@
 #include "game/game/systems/AiController.hpp"
 
+#include <algorithm>
+#include <map>
 #include <optional>
+#include <set>
+#include <unordered_set>
+#include <vector>
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/DataRegistry.hpp"
@@ -17,16 +22,34 @@
 
 namespace rts::core::manager {
     namespace {
-        constexpr float kAiProduceInterval = 5.0f;   // train workers/warriors cadence
+        constexpr float kAiProduceInterval = 5.0f;   // build and train cadence
         constexpr float kAiGatherInterval = 3.0f;     // assign idle workers cadence
         constexpr float kAiDefenseInterval = 1.0f;    // tactical threat scan cadence
         constexpr float kAiWaveInterval = 45.0f;       // send a wave even if undersized
         constexpr int   kAiMaxWorkers = 6;             // economy worker cap
-        constexpr int   kAiWaveArmySize = 6;           // launch once this many idle soldiers mass
+        // Armies are measured by what they cost, not by heads: a champion is worth four warriors.
+        constexpr int   kAiWaveArmyValue = 450;        // launch once idle soldiers worth this much mass
         constexpr float kAiDefenseRadius = 420.0f;
         // Soldiers this close to the rally point count as gathered. Must cover the
         // whole crowd standing around it, or the outer ones are re-sent every tick.
         constexpr float kAiRallyRadius = 256.0f;
+        // A house goes up while there is still room for this much food: the biggest unit
+        // takes 8, and the others go on training while the house is being built.
+        constexpr int   kAiSupplyMargin = 10;
+        // Army it wants for each building that trains one before it puts up the next one.
+        constexpr int   kAiArmyValuePerTier = 300;
+        // A kind may be this many ahead of the rarest one before it has to wait for it.
+        constexpr int   kAiMixSlack = 2;
+        // One worker in three cuts wood. The dearest units cost about a third as much wood as gold.
+        constexpr int   kAiWoodShare = 3;
+
+        // Whether paying `cost` leaves what is set aside. A resource the cost does not
+        // touch is no reason to wait: soldiers that need no wood come when the wood is gone.
+        bool leaves(const model::PlayerResourceState& have, const model::Cost& cost,
+                    const model::Cost& reserved) {
+            return (cost.gold == 0 || have.gold - cost.gold >= reserved.gold) &&
+                   (cost.wood == 0 || have.wood - cost.wood >= reserved.wood);
+        }
     }
 
     void AiController::reset() {
@@ -57,23 +80,30 @@ namespace rts::core::manager {
         m_lastFeedbackState = m_state;
     }
 
-    std::shared_ptr<model::Unit> AiController::findIdleWorker(
+    std::shared_ptr<model::Unit> AiController::findBuilder(
         const world::GameWorld& world, const int teamId) {
+        std::shared_ptr<model::Unit> gathering;
+        std::shared_ptr<model::Unit> carrying;
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (unit &&
-                unit->getTeamId() == teamId &&
-                unit->canGather() &&
-                unit->getAction() == model::ActionType::Idle) {
+            if (!unit || unit->getTeamId() != teamId || !unit->canBuild()) {
+                continue;
+            }
+            if (unit->getAction() == model::ActionType::Idle) {
                 return unit;
             }
+            if (unit->getAction() == model::ActionType::Gather) {
+                auto& kept = unit->isReturningCargo() ? carrying : gathering;
+                if (!kept) kept = unit;
+            }
         }
-        return nullptr;
+        return gathering ? gathering : carrying;
     }
 
-    int AiController::countCombatUnits(
+    int AiController::armyValue(
         const world::GameWorld& world, const int teamId, const bool idleOnly) {
-        int count = 0;
+        const auto& registry = data::DataRegistry::global();
+        int value = 0;
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
             if (unit &&
@@ -81,10 +111,11 @@ namespace rts::core::manager {
                 unit->countsAsArmy() &&
                 unit->getAction() != model::ActionType::Dead &&
                 (!idleOnly || unit->getAction() == model::ActionType::Idle)) {
-                ++count;
+                const auto cost = registry.unitOrDefault(unit->typeId()).cost();
+                value += cost.gold + cost.wood;
             }
         }
-        return count;
+        return value;
     }
 
     model::Vector2D AiController::rallyPoint(const world::GameWorld& world) const {
@@ -98,54 +129,99 @@ namespace rts::core::manager {
         return ownHall ? ownHall->getPosition() : model::Vector2D{ 0.0f, 0.0f };
     }
 
-    bool AiController::tryStartBarracks(world::GameWorld& world, ProductionSystem& production) const {
-        if (queries::findArmyProducer(world, m_playerId)) {
-            return false;
-        }
-        auto worker = findIdleWorker(world, m_playerId);
-        auto townHall = queries::findMainBuilding(world, m_playerId);
-        if (!worker || !townHall) {
-            return false;
+    const data::BuildingStaticData* AiController::nextBuilding(const world::GameWorld& world) const {
+        const auto& registry = data::DataRegistry::global();
+        // Sites count as well: what is on its way must not be ordered twice.
+        std::set<type::TypeId> owned;
+        int supply = 0;
+        int armyBuildings = 0;
+        for (const auto& element : world.getElements()) {
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != m_playerId ||
+                building->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            owned.insert(building->typeId());
+            supply += registry.buildingOrDefault(building->typeId()).providesSupply;
+            armyBuildings += building->producesArmy() ? 1 : 0;
         }
 
-        // The first building of its race that trains an army and can go up now.
-        const auto& registry = data::DataRegistry::global();
-        const data::BuildingStaticData* chosen = nullptr;
-        for (const auto id : queries::raceOf(world, m_playerId).buildings) {
-            const auto* candidate = registry.building(id);
-            if (candidate && registry.producesArmy(*candidate) &&
-                queries::hasBuildingRequirements(world, m_playerId, *candidate)) {
-                chosen = candidate;
-                break;
+        // The first building of its race that does the job and can go up now.
+        const auto firstOf = [&](const auto& wanted) -> const data::BuildingStaticData* {
+            for (const auto id : queries::raceOf(world, m_playerId).buildings) {
+                const auto* candidate = registry.building(id);
+                if (candidate && wanted(*candidate) &&
+                    queries::hasBuildingRequirements(world, m_playerId, *candidate)) {
+                    return candidate;
+                }
+            }
+            return nullptr;
+        };
+        const auto unownedArmyBuilding = [&](const data::BuildingStaticData& building) {
+            return registry.producesArmy(building) && !owned.contains(building.typeId);
+        };
+
+        if (armyBuildings == 0) {
+            return firstOf(unownedArmyBuilding);
+        }
+
+        const auto resources = world.playerResources(m_playerId);
+        if (supply < model::kMaxFoodCapacity && supply - resources.foodUsed < kAiSupplyMargin) {
+            const auto* house = firstOf([](const data::BuildingStaticData& building) {
+                return building.providesSupply > 0 && !building.isMainBuilding;
+            });
+            if (house) return house;
+        }
+
+        const auto* next = firstOf(unownedArmyBuilding);
+        if (!next) {
+            return nullptr;
+        }
+        // Soldiers first, or an early attack finds nobody at home. With money to spare it
+        // does not wait for them.
+        const auto cost = next->cost();
+        const bool rich = resources.gold >= cost.gold * 2 && resources.wood >= cost.wood * 2;
+        const bool defended =
+            armyValue(world, m_playerId, false) >= kAiArmyValuePerTier * armyBuildings;
+        return rich || defended ? next : nullptr;
+    }
+
+    void AiController::startBuilding(
+        world::GameWorld& world, MovementSystem& movement, ProductionSystem& production,
+        const data::BuildingStaticData& data) const {
+        const auto builder = findBuilder(world, m_playerId);
+        const auto hall = queries::findMainBuilding(world, m_playerId);
+        if (!builder || !hall) {
+            return;
+        }
+        if (const auto site = ConstructionSystem::findBuildSiteNear(
+                world, hall->getPosition(), data, *builder)) {
+            ConstructionSystem::orderWorkerToBuild(world, production, movement, *builder, data.typeId, *site);
+        }
+    }
+
+    void AiController::resumeSites(world::GameWorld& world, MovementSystem& movement) const {
+        std::vector<std::shared_ptr<model::Building>> sites;
+        std::unordered_set<ecs::EntityId> attended;  // only looked up, so its order does not matter
+        for (const auto& element : world.getElements()) {
+            if (const auto building = std::dynamic_pointer_cast<model::Building>(element);
+                building && building->getTeamId() == m_playerId && !building->isComplete() &&
+                building->getAction() != model::ActionType::Dead) {
+                sites.push_back(building);
+            } else if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                       unit && unit->getTeamId() == m_playerId &&
+                       unit->getAction() == model::ActionType::Build) {
+                attended.insert(unit->buildSiteId());
             }
         }
-        if (!chosen) {
-            return false;
+        for (const auto& site : sites) {
+            if (attended.contains(site->entityId())) continue;
+            const auto builder = findBuilder(world, m_playerId);
+            if (!builder) return;
+            builder->clearOrderQueue();
+            movement.cancelQueuedPath(*builder);
+            builder->buildAt(site.get());
         }
-        const auto& data = *chosen;
-
-        auto resources = world.playerResources(m_playerId);
-        if (!resources.canAfford(data.cost())) {
-            return false;
-        }
-
-        const auto sitePos = ConstructionSystem::findBuildSiteNear(
-            world, townHall->getPosition(), data, *worker);
-        if (!sitePos) {
-            return false;
-        }
-
-        auto site = std::make_shared<model::Building>(
-            data.typeId, *sitePos, m_playerId);
-        site->beginConstruction(data.buildTimeSeconds, data.maxHp * 0.1f);
-        site->setRally({ .point = rallyPoint(world) });
-        production.registerBuildingSpawn(*site);
-        world.addElement(site);
-        resources.pay(data.cost());
-        world.setPlayerResources(m_playerId, resources);
-        worker->buildAt(site.get());
-        world::emitEffect(world, world::EffectType::ConstructionDust, *sitePos, 72.0f, 0.65f);
-        return true;
     }
 
     void AiController::emitStateFeedback(world::GameWorld& world) {
@@ -168,8 +244,8 @@ namespace rts::core::manager {
             return;
         }
 
-        updateBuildOrder(world, production);
-        updateProduction(world, dt);
+        updateBuildOrder(world);
+        updateProduction(world, movement, production, dt);
         updateWorkers(world, dt);
         // Passive mode (MatchConfig debug switch) skips the offensive passes so
         // the enemy never sorties or waves against the player.
@@ -179,15 +255,14 @@ namespace rts::core::manager {
         }
     }
 
-    void AiController::updateBuildOrder(world::GameWorld& world, ProductionSystem& production) {
+    void AiController::updateBuildOrder(world::GameWorld& world) {
         const auto barracks = queries::findArmyProducer(world, m_playerId);
-        const int combat = countCombatUnits(world, m_playerId, false);
+        const int army = armyValue(world, m_playerId, false);
         if (!barracks) {
-            m_state = combat > 0 ? BuildOrderState::Rebuild : BuildOrderState::BuildBarracks;
-            tryStartBarracks(world, production);
-        } else if (combat >= kAiWaveArmySize) {
+            m_state = army > 0 ? BuildOrderState::Rebuild : BuildOrderState::BuildBarracks;
+        } else if (army >= kAiWaveArmyValue) {
             m_state = BuildOrderState::Attack;
-        } else if (combat > 0 ||
+        } else if (army > 0 ||
                    queries::findArmyProducer(world, m_playerId, true)) {
             m_state = BuildOrderState::ProduceArmy;
         } else {
@@ -196,56 +271,116 @@ namespace rts::core::manager {
         emitStateFeedback(world);
     }
 
-    void AiController::updateProduction(world::GameWorld& world, const float dt) {
+    void AiController::updateProduction(
+        world::GameWorld& world, MovementSystem& movement, ProductionSystem& production, const float dt) {
         m_produceTimer += dt;
         if (m_produceTimer < kAiProduceInterval) {
             return;
         }
         m_produceTimer = 0.f;
 
-        auto resources = world.playerResources(m_playerId);
-
-        int workerCount = 0;
-        for (const auto& element : world.getElements()) {
-            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (unit && unit->getTeamId() == m_playerId &&
-                unit->canGather() && unit->getAction() != model::ActionType::Dead) {
-                ++workerCount;
+        resumeSites(world, movement);
+        model::Cost reserved {};
+        if (const auto* next = nextBuilding(world)) {
+            if (world.playerResources(m_playerId).canAfford(next->cost())) {
+                startBuilding(world, movement, production, *next);
+            } else {
+                // Only what it still has to save for is set aside. A building that has no
+                // place or no worker must not keep the soldiers waiting.
+                reserved = next->cost();
             }
         }
+        trainUnits(world, reserved);
+    }
 
-        // Train from idle production buildings, paying from the enemy pool. Workers
-        // grow the economy up to a cap; barracks keep warriors coming for waves.
+    void AiController::trainUnits(world::GameWorld& world, const model::Cost& reserved) const {
+        const auto& registry = data::DataRegistry::global();
+        int workerCount = 0;
+        model::Cost nextWorker {};
+        std::map<type::TypeId, int> have;  // soldiers of each kind it can train, those in training too
+        std::vector<std::shared_ptr<model::Building>> idle;
         for (const auto& element : world.getElements()) {
-            auto building = std::dynamic_pointer_cast<model::Building>(element);
-            if (!building ||
-                building->getTeamId() != m_playerId ||
-                !building->isComplete() ||
-                building->getAction() == model::ActionType::Dead ||
-                building->trainQueueSize() > 0) {
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != m_playerId || !building->isComplete() ||
+                building->getAction() == model::ActionType::Dead) {
                 continue;
             }
+            for (const auto unit : registry.buildingOrDefault(building->typeId()).produces) {
+                have.try_emplace(unit, 0);
+                if (registry.unitOrDefault(unit).canGather) nextWorker = registry.unitOrDefault(unit).cost();
+            }
+            for (int i = 0; i < building->trainQueueSize(); ++i) {
+                ++have[building->trainQueueAt(i)];
+                workerCount += registry.unitOrDefault(building->trainQueueAt(i)).canGather ? 1 : 0;
+            }
+            if (building->trainQueueSize() == 0) idle.push_back(building);
+        }
+        for (const auto& element : world.getElements()) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!unit || unit->getTeamId() != m_playerId || unit->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            workerCount += unit->canGather() ? 1 : 0;
+            if (const auto kind = have.find(unit->typeId()); kind != have.end()) ++kind->second;
+        }
 
+        // The kind there is least of, in the order the race lists its buildings. A map of
+        // TypeId goes by index, which depends on the order the data was read in.
+        const auto rarestOf = [&](const std::vector<type::TypeId>& units) {
+            type::TypeId rarest {};
+            for (const auto unit : units) {
+                if (const auto kind = have.find(unit); kind != have.end() &&
+                    registry.unitOrDefault(unit).countsAsArmy &&
+                    (!rarest.valid() || kind->second < have.at(rarest))) {
+                    rarest = unit;
+                }
+            }
+            return rarest;
+        };
+        std::vector<type::TypeId> soldiers;
+        for (const auto id : queries::raceOf(world, m_playerId).buildings) {
+            const auto& produces = registry.buildingOrDefault(id).produces;
+            soldiers.insert(soldiers.end(), produces.begin(), produces.end());
+        }
+
+        auto resources = world.playerResources(m_playerId);
+        for (const auto& building : idle) {
             // 병력을 생산하지 않는 건물은 경제 건물이다 — 일꾼 상한을 적용하고
             // 집결점을 주지 않는다. "타운홀인가"가 아니라 "무엇을 생산하는가"로 가른다.
-            if (!building->producesArmy()) {
-                if (workerCount >= kAiMaxWorkers) continue;
-            } else {
-                building->setRally({ .point = rallyPoint(world) });
-            }
-            const auto unit = ProductionSystem::defaultUnitFor(building->typeId());
-            const auto* unitData = core::data::DataRegistry::global().unit(unit);
+            const bool army = building->producesArmy();
+            const auto unit = army ? rarestOf(registry.buildingOrDefault(building->typeId()).produces)
+                                   : ProductionSystem::defaultUnitFor(building->typeId());
+            const auto* unitData = registry.unit(unit);
             if (!unitData) continue;  // the building trains nothing
 
             const auto cost = unitData->cost();
+            if (army) {
+                building->setRally({ .point = rallyPoint(world) });
+                auto kept = reserved;
+                // The hall trains one worker at a time. Without this the barracks would have
+                // spent the gold for the next one before it is done.
+                if (workerCount < kAiMaxWorkers) {
+                    kept.gold += nextWorker.gold;
+                    kept.wood += nextWorker.wood;
+                }
+                // Cheap soldiers would eat up all the gold before the dear ones ever get
+                // their turn. So a kind that is well ahead leaves enough for the rarest one.
+                if (const auto rarest = rarestOf(soldiers);
+                    rarest.valid() && have.at(unit) > have.at(rarest) + kAiMixSlack) {
+                    const auto next = registry.unitOrDefault(rarest).cost();
+                    kept.gold += next.gold;
+                    kept.wood += next.wood;
+                }
+                if (!leaves(resources, cost, kept)) continue;
+            } else if (workerCount >= kAiMaxWorkers) {
+                continue;
+            }
             if (resources.canAfford(cost) && building->trainUnit(unit)) {
                 resources.pay(cost);
-                if (unitData->canGather) {
-                    ++workerCount;
-                }
+                ++have[unit];
+                workerCount += unitData->canGather ? 1 : 0;
             }
         }
-
         world.setPlayerResources(m_playerId, resources);
     }
 
@@ -256,6 +391,17 @@ namespace rts::core::manager {
         }
         m_gatherTimer = 0.f;
 
+        int gathering = 0;
+        int onWood = 0;
+        for (const auto& element : world.getElements()) {
+            const auto worker = std::dynamic_pointer_cast<model::Unit>(element);
+            if (worker && worker->getTeamId() == m_playerId &&
+                worker->getAction() == model::ActionType::Gather) {
+                ++gathering;
+                onWood += worker->targetGatherType() == model::ResourceNode::ResourceType::Wood ? 1 : 0;
+            }
+        }
+
         for (const auto& element : world.getElements()) {
             auto worker = std::dynamic_pointer_cast<model::Unit>(element);
             if (!worker ||
@@ -265,15 +411,11 @@ namespace rts::core::manager {
                 continue;
             }
 
-            auto resource = queries::findClosestAvailableResource(
-                world,
-                world.playerResources(m_playerId).wood < 120
-                    ? model::ResourceNode::ResourceType::Wood
-                    : model::ResourceNode::ResourceType::Gold,
-                *worker);
+            using enum model::ResourceNode::ResourceType;
+            const bool wood = (onWood + 1) * kAiWoodShare <= gathering + 1;
+            auto resource = queries::findClosestAvailableResource(world, wood ? Wood : Gold, *worker);
             if (!resource) {
-                resource = queries::findClosestAvailableResource(
-                    world, model::ResourceNode::ResourceType::Wood, *worker);
+                resource = queries::findClosestAvailableResource(world, wood ? Gold : Wood, *worker);
             }
             if (!resource) {
                 continue;
@@ -282,6 +424,8 @@ namespace rts::core::manager {
             auto dropOff = queries::findClosestDropOffFor(world, *worker);
             if (dropOff) {
                 worker->gather(resource.get(), dropOff.get());
+                ++gathering;
+                onWood += worker->targetGatherType() == Wood ? 1 : 0;
             }
         }
     }
@@ -334,23 +478,14 @@ namespace rts::core::manager {
     void AiController::updateWaves(world::GameWorld& world, MovementSystem& movement, const float dt) {
         m_waveTimer += dt;
 
-        int idleSoldiers = 0;
-        for (const auto& element : world.getElements()) {
-            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (unit &&
-                unit->getTeamId() == m_playerId &&
-                unit->countsAsArmy() &&
-                unit->getAction() == model::ActionType::Idle) {
-                ++idleSoldiers;
-            }
-        }
+        const int idleArmy = armyValue(world, m_playerId, true);
 
         // Attack once a real force has massed, or after the timeout so a stalled
         // economy still eventually pressures the player.
-        const bool massReady = idleSoldiers >= kAiWaveArmySize;
+        const bool massReady = idleArmy >= kAiWaveArmyValue;
         const bool timedOut = m_waveTimer >= kAiWaveInterval;
-        if ((!massReady && !timedOut) || idleSoldiers == 0) {
-            if (idleSoldiers > 0) {
+        if ((!massReady && !timedOut) || idleArmy == 0) {
+            if (idleArmy > 0) {
                 const auto rally = rallyPoint(world);
                 for (const auto& element : world.getElements()) {
                     auto unit = std::dynamic_pointer_cast<model::Unit>(element);

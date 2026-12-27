@@ -3,7 +3,8 @@
     "refusal.gold": "금이 {gold} 부족합니다",
     "refusal.wood": "목재가 {wood} 부족합니다",
     "refusal.gold_and_wood": "금이 {gold}, 목재가 {wood} 부족합니다",
-    "refusal.supply_full": "인구가 가득 찼습니다. 본진이 더 필요합니다",
+    "refusal.supply_full": "인구가 가득 찼습니다. 집을 더 지어야 합니다",
+    "refusal.supply_capped": "인구가 상한에 닿았습니다",
     "refusal.missing_building": "{building}부터 지어야 합니다",
     "refusal.missing_upgrade": "연구가 먼저 필요합니다",
     "refusal.queue_full": "생산 대기열이 가득 찼습니다",
@@ -37,8 +38,14 @@
     "result.hint": "Enter: 다시 하기      Esc: 메뉴",
     "result.replay_hint": "Esc: 메뉴",
     "building.town_hall": "본진",
+    "building.house": "민가",
     "building.barracks": "병영",
+    "building.archery": "궁수 훈련소",
+    "building.monastery": "왕립 학당",
     "building.orc_town_hall": "족장 천막",
-    "building.orc_barracks": "투기장"
+    "building.orc_house": "가죽 움막",
+    "building.orc_barracks": "투기장",
+    "building.orc_archery": "북 제단",
+    "building.orc_monastery": "늑대 우리"
   }
 }

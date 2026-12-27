@@ -54,7 +54,8 @@ namespace rts::core::world {
     enum class RefusalReason : std::uint8_t {
         None,
         NotEnoughResources,
-        SupplyFull,
+        SupplyFull,    // more houses help
+        SupplyCapped,  // they do not: the most a player can have
         MissingBuilding,
         MissingUpgrade,
         QueueFull,

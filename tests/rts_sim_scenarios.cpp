@@ -276,6 +276,60 @@ namespace {
                "a building under construction takes no training orders, and no gold");
     }
 
+    // Four idle workers stand 50 px apart, as at the start of the portfolio map. The one sent to
+    // build was pushed back by the others as far as it walked, and the site stayed empty for good.
+    void testIdleWorkersLetABuilderOut() {
+        SimHarness sim(testMap("sim_economy.json"));
+        std::shared_ptr<rts::core::model::Unit> builder;
+        const rts::core::model::Vector2D corner { 700.0f, 1100.0f };
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& offset : { rts::core::model::Vector2D { 0.0f, 0.0f }, { 50.0f, 0.0f }, { 0.0f, 60.0f }, { 50.0f, 60.0f } }) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition(corner + offset);
+                worker->setTeamId(TeamId::Player);
+                sim.world().addElement(worker);
+                if (!builder) builder = worker;
+            }
+            auto resources = sim.economy(TeamId::Player);
+            resources.gold = resources.wood = 1000;
+            sim.world().setPlayerResources(TeamId::Player, resources);
+        }
+        sim.tick(SimHarness::secondsToTicks(2.0f));  // until they stand still
+        sim.select(builder->entityId());
+        const rts::core::model::Vector2D site { 1300.0f, 1200.0f };  // straight through the other three
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), site));
+        const bool started = sim.tickUntil([&] {
+            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
+            return !barracks.empty() && barracks.back()->getHp() > barracks.back()->getMaxHp() * 0.12f;
+        }, SimHarness::secondsToTicks(12.0f));
+        expect(started, "a worker between idle ones gets out and builds (it is at " +
+               std::to_string(builder->getPosition().x) + ", " + std::to_string(builder->getPosition().y) + ")");
+    }
+
+    // docs/15 chapter 5: every house gives 16, but nobody has more than 160.
+    void testHousesRaiseTheSupplyUpToTheLimit() {
+        SimHarness sim(testMap("sim_economy.json"));
+        const auto capacityWith = [&sim](const int more) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                for (int i = 0; i < more; ++i) {
+                    sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                        rts::test::buildingId("house"),
+                        rts::core::model::Vector2D { 200.0f + 80.0f * static_cast<float>(i), 1700.0f }, TeamId::Player));
+                }
+            }
+            sim.tick();
+            return sim.economy(TeamId::Player).foodCapacity;
+        };
+        const int before = capacityWith(0);
+        expect(before == 20, "a town hall gives 20 (" + std::to_string(before) + ")");
+        expect(capacityWith(1) == 36, "a house gives 16 more");
+        const int full = capacityWith(9);
+        expect(full == rts::core::model::kMaxFoodCapacity, "ten houses do not go past the limit (" +
+               std::to_string(full) + ")");
+    }
+
     // Design doc 14, bug AF: with more units than the cap, nothing could be built, not even
     // the town hall that raises the cap again.
     void testBuildingsNeedNoSupply() {
@@ -328,13 +382,13 @@ namespace {
             hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
         }
 
-        void setResources(const int gold, const int wood, const int foodUsed = 1) {
+        void setResources(const int gold, const int wood, const int foodUsed = 1, const int foodCapacity = 20) {
             const auto lock = sim.world().acquireWriteLock();
             auto resources = sim.economy(TeamId::Player);
             resources.gold = gold;
             resources.wood = wood;
             resources.foodUsed = foodUsed;
-            resources.foodCapacity = 20;
+            resources.foodCapacity = foodCapacity;
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
 
@@ -403,7 +457,10 @@ namespace {
         const command::TrainUnitCommand train(-1);
         scene.setResources(5000, 5000, 20);
         scene.expectRefusal("supply", scene.hall, train, RefusalReason::SupplyFull,
-                            "인구가 가득 찼습니다. 본진이 더 필요합니다");
+                            "인구가 가득 찼습니다. 집을 더 지어야 합니다");
+        scene.setResources(5000, 5000, 160, 160);
+        scene.expectRefusal("supply at its limit", scene.hall, train, RefusalReason::SupplyCapped,
+                            "인구가 상한에 닿았습니다");
         scene.expectRefusal("a unit of the barracks in the town hall", scene.hall,
                             command::TrainUnitCommand(-1, rts::test::unitId("warrior")),
                             RefusalReason::NotTrainedHere, "이 건물에서는 훈련할 수 없습니다");
@@ -2172,8 +2229,11 @@ namespace {
     // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which is too
     // short-sighted to notice it on its own. Everyone else is gone.
     struct ShotFromAfar {
+        // The archer shoots from 260 px, and the warrior lives long enough to get there. Neither
+        // is so in the game: these checks are about who goes after whom, not about the balance.
         ChangedData shortSighted {
-            "units.json", R"({ "units": [ { "id": "warrior", "acquisitionRange": 220 } ] })" };
+            "units.json", R"({ "units": [ { "id": "warrior", "acquisitionRange": 220, "maxHp": 120, "moveSpeed": 120 },
+                                          { "id": "archer", "attackRange": 286, "attackDamage": 9 } ] })" };
         SimHarness sim;
         std::shared_ptr<rts::core::model::Unit> warrior;
         std::shared_ptr<rts::core::model::Unit> archer;
@@ -2712,8 +2772,9 @@ namespace {
         const auto fromEast = orderWarriorAt(sim, { 900.0f, 1100.0f }, spot);
         expect(fromWest && fromEast, "the map has a warrior on either side of the spot");
         if (!fromWest || !fromEast) return;
+        // They meet after 2.6 s. The slower they walk, the longer they take to settle (5.3 s at 100 px/s).
         const bool atRest = sim.tickUntil([&] { return !isMoving(*fromWest) && !isMoving(*fromEast); },
-                                          SimHarness::secondsToTicks(5.0f));
+                                          SimHarness::secondsToTicks(6.0f));
         const auto a = fromWest->getPosition();
         const auto b = fromEast->getPosition();
         const float apart = std::hypot(a.x - b.x, a.y - b.y);
@@ -3056,6 +3117,7 @@ namespace {
                 rts::core::model::Vector2D { 960.0f, 704.0f }, ResourceNode::ResourceType::Gold, 500));
             auto economy = sim.world().playerResources(TeamId::Player);
             economy.gold = 150;
+            economy.wood = 200;
             sim.world().setPlayerResources(TeamId::Player, economy);
         }
         sim.select(workerId);
@@ -3067,7 +3129,7 @@ namespace {
         expect(sim.tickUntil([&] {
             const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
             return !barracks.empty() && barracks.back()->isComplete();
-        }, SimHarness::secondsToTicks(35.0f)), "and builds a barracks there");
+        }, SimHarness::secondsToTicks(40.0f)), "and builds a barracks there");
     }
 
     void testSaveLoadKeepsWorkRoute() {
@@ -3844,6 +3906,8 @@ int main() {
     testTrainWorker();
     testBuildBarracks();
     testRefusedBuildLeavesTheWorkerAlone();
+    testIdleWorkersLetABuilderOut();
+    testHousesRaiseTheSupplyUpToTheLimit();
     testUnfinishedBuildingsDoNotTrain();
     testBuildingsNeedNoSupply();
     testRefusalsForCost();

@@ -1,7 +1,8 @@
 // tests/rts_races.cpp
 //
-// Humans and orcs, with the shipped data: who can build and train what, what a map gives to a
-// player of another race, and that the race survives saves, replays, restarts and the lobby.
+// Humans and orcs, with the shipped data: who can build and train what and how strong it is, what
+// a map gives to a player of another race, how the computer plays them, and that the race survives
+// saves, replays, restarts and the lobby.
 
 #include <algorithm>
 #include <filesystem>
@@ -60,12 +61,16 @@ namespace {
         "buildings": [
             { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
             { "type": "barracks", "team": "player", "x": 640, "y": 256 },
+            { "type": "house", "team": "player", "x": 900, "y": 256 },
+            { "type": "archery", "team": "player", "x": 640, "y": 480 },
+            { "type": "monastery", "team": "player", "x": 900, "y": 480 },
             { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 } ],
         "units": [
             { "type": "worker", "team": "player", "x": 500, "y": 700 },
             { "type": "warrior", "team": "player", "x": 560, "y": 700 },
             { "type": "archer", "team": "player", "x": 620, "y": 700 },
-            { "type": "marine", "team": "player", "x": 680, "y": 700 },
+            { "type": "knight", "team": "player", "x": 680, "y": 700 },
+            { "type": "mage", "team": "player", "x": 740, "y": 700 },
             { "type": "worker", "team": "enemy", "x": 1500, "y": 1700 } ],
         "resources": [ { "type": "gold", "x": 256, "y": 520 }, { "type": "gold", "x": 1700, "y": 1450 } ] })";
     const Vector2D kSite { 640.0f, 900.0f };
@@ -139,8 +144,9 @@ namespace {
     }
 
     void testMapsBringTheRaceItsOwn() {
-        const std::string humans = "town_hall barracks worker warrior archer marine ";
-        const std::string orcs = "orc_town_hall orc_barracks orc_worker orc_warrior orc_shaman orc_warrior ";
+        const std::string humans = "town_hall barracks house archery monastery worker warrior archer knight mage ";
+        const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery "
+                                 "orc_worker orc_warrior orc_shaman orc_wolf orc_shaman ";
         SimHarness plain(matchConfig());
         expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "town_hall worker ",
                "without a choice everybody is human: " + belongings(plain, TeamId::Player));
@@ -167,18 +173,197 @@ namespace {
         expect(count(sim, TeamId::Player, "barracks") == 0 && sim.economy(TeamId::Player).gold == 2000,
                "an order for the building of another race does nothing and costs nothing");
         sim.send(command::BuildCommand(buildingId("orc_barracks"), kSite));
-        expect(count(sim, TeamId::Player, "orc_barracks") == 2 && sim.economy(TeamId::Player).gold == 1850,
+        const int left = 2000 - registry().buildingOrDefault(buildingId("orc_barracks")).goldCost;
+        expect(count(sim, TeamId::Player, "orc_barracks") == 2 && sim.economy(TeamId::Player).gold == left,
                "orcs build an arena");
 
         selectFirst<Building>(sim, "orc_barracks");
         sim.send(command::TrainUnitCommand(-1, unitId("warrior")));
-        expect(sim.economy(TeamId::Player).gold == 1850, "nobody trains a human there");
-        sim.send(command::TrainUnitCommand(-1, unitId("orc_shaman")));
-        sim.send(command::TrainUnitCommand(-1));
-        sim.tick(SimHarness::secondsToTicks(20.0f));
-        const auto lock = sim.world().acquireReadLock();
-        expect(sim.units(TeamId::Player, unitId("orc_shaman")).size() == 2 &&
-               sim.units(TeamId::Player, unitId("orc_warrior")).size() == 3, "it trains shamans and warriors");
+        sim.send(command::TrainUnitCommand(-1, unitId("orc_wolf")));
+        expect(sim.economy(TeamId::Player).gold == left, "nobody trains a human there, or what another building trains");
+    }
+
+    // Each player starts with everything its race builds. Every unit in the lists can be bought
+    // there, comes out after the time in the data, and takes the supply in the data.
+    void testBuildingsTrainWhatTheyList() {
+        for (const auto& race : registry().races()) {
+            SimHarness sim(matchConfig(race.typeId));
+            sim.tick();  // counts the supply
+            const int supply = sim.economy(TeamId::Player).foodUsed;
+            int food = 0;
+            float longest = 0.0f;
+            std::vector<TypeId> ordered;
+            const auto numberOf = [&sim](const TypeId id) {
+                const auto lock = sim.world().acquireReadLock();
+                return sim.units(TeamId::Player, id).size();
+            };
+            std::vector<std::size_t> before;
+            for (const auto building : race.buildings) {
+                float seconds = 0.0f;
+                for (const auto unit : registry().buildingOrDefault(building).produces) {
+                    before.push_back(numberOf(unit));
+                    selectFirst<Building>(sim, std::string(building.str()).c_str());
+                    sim.send(command::TrainUnitCommand(-1, unit));
+                    ordered.push_back(unit);
+                    food += registry().unitOrDefault(unit).foodCost;
+                    seconds += registry().unitOrDefault(unit).buildTimeSeconds;
+                }
+                longest = std::max(longest, seconds);
+            }
+            expect(ordered.size() == 5, race.displayName + " have a worker and four kinds of soldiers");
+            sim.tick(SimHarness::secondsToTicks(longest + 1.0f));
+            for (std::size_t i = 0; i < ordered.size(); ++i) {
+                expect(numberOf(ordered[i]) == before[i] + 1, std::string(ordered[i].str()) + " comes out");
+            }
+            expect(sim.economy(TeamId::Player).foodUsed == supply + food, race.displayName + " pay their supply");
+        }
+    }
+
+    // docs/15 chapter 3.3: one hit point can add a blow, and that turns a fight around.
+    void testBlowsUntilAFirstWarriorFalls() {
+        const auto blows = [](const char* attacker, const char* victim) {
+            const Unit striker(unitId(attacker));
+            Unit struck(unitId(victim));
+            int count = 0;
+            while (struck.getAction() != rts::core::model::ActionType::Dead && count < 100) {
+                struck.takeDamage(striker.getAttackDamage() * rts::core::data::damageMultiplier(
+                    striker.getWeaponType(), struck.getArmorType()), nullptr);
+                ++count;
+            }
+            return count;
+        };
+        const auto check = [&blows](const char* attacker, const char* victim, const int planned) {
+            const int needed = blows(attacker, victim);
+            expect(needed == planned, std::string(attacker) + " fells " + victim + " with " + std::to_string(needed) +
+                   " blows, not the planned " + std::to_string(planned));
+        };
+        check("warrior", "warrior", 13);
+        check("warrior", "orc_warrior", 19);
+        check("orc_warrior", "warrior", 10);
+        check("orc_warrior", "orc_warrior", 14);
+    }
+
+    // docs/15 chapter 4.1: what an army costs with its supply and its time in the barracks.
+    float fullCost(const TypeId id) {
+        const auto& unit = registry().unitOrDefault(id);
+        return static_cast<float>(unit.goldCost + unit.woodCost + 5 * unit.foodCost) + 0.8f * unit.buildTimeSeconds;
+    }
+
+    using Army = std::vector<std::pair<const char*, int>>;
+
+    // Rows of nine as the battles of the plan were measured: melee in front, the kinds of one
+    // line taking turns. `ahead` is the way to the enemy. How they stand decides a lot.
+    std::vector<std::shared_ptr<Unit>> lineUp(SimHarness& sim, const int team, Army army, const float ahead) {
+        std::vector<std::shared_ptr<Unit>> placed;
+        float back = 250.0f;
+        for (const bool ranged : { false, true }) {
+            std::vector<TypeId> line;
+            for (bool more = true; more;) {
+                more = false;
+                for (auto& [id, left] : army) {
+                    if (left == 0 || (registry().unitOrDefault(unitId(id)).attackRange > 120.0f) != ranged) continue;
+                    line.push_back(unitId(id));
+                    more = --left > 0 || more;
+                }
+            }
+            for (std::size_t first = 0; first < line.size(); first += 9, back += 64.0f) {
+                const auto inRow = std::min<std::size_t>(9, line.size() - first);
+                for (std::size_t i = 0; i < inRow; ++i) {
+                    auto unit = std::make_shared<Unit>(line[first + i]);
+                    const float y = 1280.0f + 64.0f * (static_cast<float>(i) - static_cast<float>(inRow - 1) / 2.0f);
+                    unit->setPosition({ 1280.0f - ahead * back, y });
+                    unit->setTeamId(team);
+                    sim.world().addElement(unit);
+                    placed.push_back(unit);
+                }
+            }
+        }
+        return placed;
+    }
+
+    // Late armies of the same cost, in two sizes and with the sides swapped. No race may win that
+    // clearly: the plan allows 20 % on average (chapter 4.2). A single battle swings much more.
+    void testLateArmiesAreEven() {
+        const std::pair<Army, Army> battles[] = {
+            { { { "warrior", 7 }, { "knight", 4 }, { "archer", 7 }, { "mage", 5 } },
+              { { "orc_warrior", 4 }, { "orc_champion", 3 }, { "orc_wolf", 2 }, { "orc_shaman", 4 } } },
+            { { { "warrior", 10 }, { "knight", 6 }, { "archer", 11 }, { "mage", 6 } },
+              { { "orc_warrior", 6 }, { "orc_champion", 4 }, { "orc_wolf", 3 }, { "orc_shaman", 6 } } }
+        };
+        const auto costOf = [](const Army& army) {
+            float cost = 0.0f;
+            for (const auto& [id, number] : army) cost += fullCost(unitId(id)) * static_cast<float>(number);
+            return cost;
+        };
+        const auto left = [](const std::vector<std::shared_ptr<Unit>>& army) {
+            float now = 0.0f, whole = 0.0f;
+            for (const auto& unit : army) {
+                const float value = fullCost(unit->typeId());
+                whole += value;
+                if (unit->getAction() != rts::core::model::ActionType::Dead) now += value * unit->getHp() / unit->getMaxHp();
+            }
+            return now / whole;
+        };
+        const auto path = (g_dir / "field.json").string();
+        std::ofstream(path) << R"({ "width": 160, "height": 160, "tileSize": 16, "resources": [], "units": [],
+            "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 2300 },
+                           { "type": "town_hall", "team": "enemy", "x": 2300, "y": 200 } ] })";
+        float lead = 0.0f;
+        for (const auto& [humans, orcs] : battles) {
+            expect(std::abs(costOf(humans) / costOf(orcs) - 1.0f) < 0.06f, "the two armies cost the same (" +
+                   std::to_string(costOf(humans)) + " and " + std::to_string(costOf(orcs)) + ")");
+            for (const bool swapped : { false, true }) {
+                auto config = matchConfig();
+                config.mapPath = path;
+                SimHarness sim(config);
+                std::vector<std::shared_ptr<Unit>> west, east;
+                {
+                    const auto lock = sim.world().acquireWriteLock();
+                    west = lineUp(sim, TeamId::Player, swapped ? orcs : humans, 1.0f);
+                    east = lineUp(sim, TeamId::Enemy, swapped ? humans : orcs, -1.0f);
+                    for (const auto& unit : west) unit->attackMove({ 1530.0f, unit->getPosition().y });
+                    for (const auto& unit : east) unit->attackMove({ 1030.0f, unit->getPosition().y });
+                }
+                // The last ones may walk past each other out of sight, so the time is limited.
+                sim.tickUntil([&] { return left(west) == 0.0f || left(east) == 0.0f; },
+                              SimHarness::secondsToTicks(60.0f));
+                lead += (left(swapped ? east : west) - left(swapped ? west : east)) / 4.0f;
+            }
+        }
+        std::cout << "[rts_races] late armies: humans lead by " << static_cast<int>(lead * 100.0f) << " %\n";
+        expect(std::abs(lead) <= 0.2f, "neither race wins by much (" + std::to_string(lead) + ")");
+    }
+
+    // A player with a town hall only: a house goes up at once, the higher buildings wait for the
+    // first one.
+    void testHigherBuildingsComeLater() {
+        for (const auto& race : registry().races()) {
+            const auto path = (g_dir / "bare.json").string();
+            std::ofstream(path) << R"({ "width": 64, "height": 64, "tileSize": 32, "resources": [],
+                "startResources": { "player": { "gold": 2000, "wood": 1000 }, "enemy": { "gold": 0, "wood": 0 } },
+                "buildings": [ { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
+                               { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 } ],
+                "units": [ { "type": "worker", "team": "player", "x": 500, "y": 700 } ] })";
+            auto config = matchConfig(race.typeId);
+            config.mapPath = path;
+            SimHarness sim(config);
+            const auto own = [&race](const char* humanId) { return race.standInFor(buildingId(humanId)); };
+            const auto builds = [&](const char* humanId, const Vector2D& at) {
+                selectFirst<Unit>(sim, std::string(race.standInFor(unitId("worker")).str()).c_str());
+                sim.send(command::BuildCommand(own(humanId), at));
+                const auto lock = sim.world().acquireReadLock();
+                return !sim.buildings(TeamId::Player, own(humanId)).empty();
+            };
+            expect(!builds("archery", { 900.0f, 500.0f }) && !builds("monastery", { 900.0f, 700.0f }),
+                   race.displayName + " cannot start with the higher buildings");
+            expect(builds("house", { 600.0f, 300.0f }), race.displayName + " can start with a house");
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<Building>(own("barracks"), Vector2D { 700.0f, 900.0f }, TeamId::Player));
+            }
+            expect(builds("archery", { 900.0f, 500.0f }) && builds("monastery", { 900.0f, 700.0f }),
+                   race.displayName + " build them next to their barracks");
+        }
     }
 
     // The computer without barracks builds the one of its race, and its army comes from there.
@@ -193,6 +378,74 @@ namespace {
                                       : has.find("orc_") != std::string::npos;
             expect(ownArmy && !foreign, "the computer raises an army of its race: " + has);
         }
+    }
+
+    // In a long match the computer raises houses in time and every building of its race, and
+    // trains all of its kinds. It used to stop at the supply of its town hall with one kind.
+    void testComputerReachesTheHigherUnits() {
+        for (const auto& race : registry().races()) {
+            const auto path = (g_dir / "rich.json").string();
+            std::ofstream(path) << R"({ "width": 128, "height": 128, "tileSize": 16,
+                "startResources": { "player": { "gold": 0, "wood": 0 }, "enemy": { "gold": 400, "wood": 300 } },
+                "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 200 },
+                               { "type": "town_hall", "team": "enemy", "x": 1500, "y": 1500 } ],
+                "units": [ { "type": "worker", "team": "enemy", "x": 1400, "y": 1600 },
+                           { "type": "worker", "team": "enemy", "x": 1460, "y": 1600 },
+                           { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 } ],
+                "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
+                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "wood", "x": 1400, "y": 1760 },
+                               { "type": "wood", "x": 1500, "y": 1760 } ] })";
+            auto config = matchConfig({}, race.typeId);
+            config.mapPath = path;  // passive, so that nobody dies and the match goes on
+            SimHarness sim(config);
+            std::vector<TypeId> missing;
+            const bool all = sim.tickUntil([&] {
+                missing.clear();
+                for (const auto building : race.buildings) {
+                    const auto& data = registry().buildingOrDefault(building);
+                    if (!data.isMainBuilding && sim.buildings(TeamId::Enemy, building).empty()) missing.push_back(building);
+                    for (const auto unit : data.produces) {
+                        if (sim.units(TeamId::Enemy, unit).empty()) missing.push_back(unit);
+                    }
+                }
+                return missing.empty();
+            }, SimHarness::secondsToTicks(420.0f));
+            std::string names;
+            for (const auto id : missing) names += " " + std::string(id.str());
+            expect(all, "the computer gets to everything " + race.displayName + " have within 7 minutes, but not to" + names);
+            expect(sim.economy(TeamId::Enemy).foodCapacity > 36, "with more than one house (" +
+                   std::to_string(sim.economy(TeamId::Enemy).foodCapacity) + " supply)");
+        }
+    }
+
+    // The builder dies on the way. The site used to stay as it was, and with it the whole plan.
+    void testComputerFinishesWhatItStarted() {
+        SimHarness sim(matchConfig(human(), orc()));
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            auto second = std::make_shared<Unit>(unitId("orc_worker"));
+            second->setPosition({ 1560.0f, 1700.0f });
+            second->setTeamId(TeamId::Enemy);
+            sim.world().addElement(second);
+        }
+        std::shared_ptr<Unit> builder;
+        const bool started = sim.tickUntil([&] {
+            for (const auto& unit : sim.all<Unit>([](const Unit& u) {
+                     return u.getTeamId() == TeamId::Enemy && u.getAction() == rts::core::model::ActionType::Build; })) {
+                builder = unit;
+            }
+            return builder != nullptr;
+        }, SimHarness::secondsToTicks(20.0f));
+        expect(started, "the computer starts its first building");
+        if (!started) return;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            builder->takeDamage(1000.0f, nullptr);
+        }
+        expect(sim.tickUntil([&] {
+            const auto barracks = sim.buildings(TeamId::Enemy, buildingId("orc_barracks"));
+            return !barracks.empty() && barracks.front()->isComplete();
+        }, SimHarness::secondsToTicks(60.0f)), "another worker finishes it");
     }
 
     void testSavesKeepTheRace() {
@@ -290,7 +543,9 @@ namespace {
                     }
                 }
             }
-            expect(menu == (orcs ? "Chief Tent, Arena, " : "Town Hall, Barracks, "), "the menu is the race's: " + menu);
+            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, "
+                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, "),
+                   "the menu is the race's: " + menu);
 
             logicBus.clear();
             uiRouter.dispatch(command::GameplayInputCommand(command::GameplayInputAction::Build));
@@ -361,7 +616,13 @@ int main() {
     testRacesShareNothing();
     testMapsBringTheRaceItsOwn();
     testWorkersBuildTheirOwn();
+    testBuildingsTrainWhatTheyList();
+    testBlowsUntilAFirstWarriorFalls();
+    testLateArmiesAreEven();
+    testHigherBuildingsComeLater();
     testComputerPlaysItsRace();
+    testComputerReachesTheHigherUnits();
+    testComputerFinishesWhatItStarted();
     testSavesKeepTheRace();
     testReplaysKeepTheRace();
     testMenuShowsTheRace();

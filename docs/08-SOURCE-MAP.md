@@ -46,7 +46,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
 | `tests/rts_data_units.cpp` | 데이터에만 있는 유닛의 검사 |
 | `tests/rts_data_buildings.cpp` | 데이터에만 있는 건물의 검사 |
-| `tests/rts_races.cpp` | 휴먼과 오크의 검사 |
+| `tests/rts_races.cpp` | 휴먼과 오크의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -114,7 +114,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
 | `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령 |
-| `AiController` | AI 플레이어 한 명의 빌드오더 · 생산 · 방어 · 공격 |
+| `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 다음 단계) · 생산(`trainUnits`: 가장 적은 유닛) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v10). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |

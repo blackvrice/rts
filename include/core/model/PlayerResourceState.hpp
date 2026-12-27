@@ -14,6 +14,10 @@ namespace rts::core::model {
         int food { 0 };
     };
 
+    // No more than this however many houses stand. Four players at the cap are about
+    // 380 units, which is what the simulation is measured for (docs/15 5장).
+    constexpr int kMaxFoodCapacity = 160;
+
     struct PlayerResourceState {
         int gold { 1500 };
         int wood { 520 };

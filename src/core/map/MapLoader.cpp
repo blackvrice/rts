@@ -193,8 +193,7 @@ namespace rts::core::map {
 
         // One of each unit per team in a spaced row (110px columns).
         const type::TypeId row[] = {
-            type::TypeId::intern("worker"), type::TypeId::intern("warrior"),
-            type::TypeId::intern("archer"), type::TypeId::intern("marine")
+            type::TypeId::intern("worker"), type::TypeId::intern("warrior"), type::TypeId::intern("archer")
         };
         float x = 240.f;
         for (const auto type : row) { m.units.push_back({ type, model::TeamId::Player, { x, 460.f } }); x += 110.f; }

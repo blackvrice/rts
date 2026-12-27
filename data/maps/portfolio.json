@@ -27,6 +27,12 @@
       "y": 3360
     },
     {
+      "type": "house",
+      "team": "player",
+      "x": 760,
+      "y": 3240
+    },
+    {
       "type": "town_hall",
       "team": "enemy",
       "x": 3440,
@@ -43,6 +49,18 @@
       "team": "enemy",
       "x": 3440,
       "y": 980
+    },
+    {
+      "type": "house",
+      "team": "enemy",
+      "x": 3216,
+      "y": 512
+    },
+    {
+      "type": "house",
+      "team": "enemy",
+      "x": 3216,
+      "y": 608
     }
   ],
   "units": [
@@ -113,13 +131,13 @@
       "y": 3600
     },
     {
-      "type": "marine",
+      "type": "knight",
       "team": "player",
       "x": 1000,
       "y": 3520
     },
     {
-      "type": "marine",
+      "type": "knight",
       "team": "player",
       "x": 1064,
       "y": 3520
@@ -197,19 +215,19 @@
       "y": 900
     },
     {
-      "type": "marine",
+      "type": "knight",
       "team": "enemy",
       "x": 3560,
       "y": 900
     },
     {
-      "type": "marine",
+      "type": "mage",
       "team": "enemy",
       "x": 3624,
       "y": 900
     },
     {
-      "type": "marine",
+      "type": "mage",
       "team": "enemy",
       "x": 3688,
       "y": 900

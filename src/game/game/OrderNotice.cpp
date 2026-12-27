@@ -14,6 +14,7 @@ namespace rts::core::manager {
                     return refusal.missingWood <= 0 ? "refusal.gold"
                          : refusal.missingGold <= 0 ? "refusal.wood" : "refusal.gold_and_wood";
                 case Reason::SupplyFull:        return "refusal.supply_full";
+                case Reason::SupplyCapped:      return "refusal.supply_capped";
                 case Reason::MissingBuilding:   return "refusal.missing_building";
                 case Reason::MissingUpgrade:    return "refusal.missing_upgrade";
                 case Reason::QueueFull:         return "refusal.queue_full";

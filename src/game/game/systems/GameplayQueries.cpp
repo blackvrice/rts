@@ -323,7 +323,11 @@ namespace rts::core::manager::queries {
                          .missingGold = std::max(0, cost.gold - have.gold),
                          .missingWood = std::max(0, cost.wood - have.wood) };
             }
-            if (!have.hasSupplyFor(cost)) return { .reason = world::RefusalReason::SupplyFull };
+            if (!have.hasSupplyFor(cost)) {
+                return { .reason = have.foodCapacity >= model::kMaxFoodCapacity
+                                       ? world::RefusalReason::SupplyCapped
+                                       : world::RefusalReason::SupplyFull };
+            }
             return {};
         }
     }

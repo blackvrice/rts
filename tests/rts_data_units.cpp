@@ -55,7 +55,10 @@ namespace {
           "moveSpeed": 105, "buildTimeSeconds": 2, "goldCost": 90, "woodCost": 15, "foodCost": 3 },
         { "id": "digger", "displayName": "Digger", "maxHp": 60, "attackDamage": 3, "buildTimeSeconds": 2,
           "canGather": true, "canBuild": true, "autoAcquiresTargets": false, "countsAsArmy": false,
-          "goldCost": 40, "foodCost": 1 } ] })";
+          "goldCost": 40, "foodCost": 1 },
+        { "id": "bomber", "maxHp": 50, "attackDamage": 40, "attackRange": 250, "attackCooldown": 1,
+          "weaponType": "normal", "splash": { "inner": 40, "mid": 70, "outer": 100 } },
+        { "id": "inside_out", "maxHp": 50, "splash": { "inner": 40, "mid": 30, "outer": 100 } } ] })";
     constexpr const char* kBuildings = R"({ "buildings": [
         { "id": "barracks", "produces": ["pikeman", "nobody", "warrior"] },
         { "id": "town_hall", "produces": ["digger", "worker"] } ] })";
@@ -126,8 +129,8 @@ namespace {
         }
         expect(count(sim, TeamId::Player, "warrior") == 1, "an unknown unit is left out, not turned into a warrior");
         sim.tick();
-        // Two pikemen and a warrior.
-        expect(sim.economy(TeamId::Player).foodUsed == 7, "it takes as much supply as its data says (" +
+        const int warrior = rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).foodCost;
+        expect(sim.economy(TeamId::Player).foodUsed == 2 * 3 + warrior, "it takes as much supply as its data says (" +
                std::to_string(sim.economy(TeamId::Player).foodUsed) + ")");
 
         const auto tiled = rts::core::map::loadMap((g_dir / "map.tmx").string());
@@ -143,9 +146,11 @@ namespace {
         sim.tick();
         {
             const auto& economy = sim.economy(TeamId::Player);
-            const int warrior = rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).goldCost;
-            expect(economy.gold == 1000 - 2 * 90 - warrior && economy.wood == 1000 - 2 * 15, "training costs its price");
-            expect(economy.foodUsed == 7 + 2 * 3 + 1, "and its supply while it is made");
+            const auto warrior = rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).cost();
+            expect(economy.gold == 1000 - 2 * 90 - warrior.gold && economy.wood == 1000 - 2 * 15 - warrior.wood,
+                   "training costs its price");
+            // Two pikemen and a warrior stand on the map, and as many are being made.
+            expect(economy.foodUsed == 2 * (2 * 3 + warrior.food), "and its supply while it is made");
         }
         sim.send(command::CancelProductionCommand(-1));
         sim.send(command::CancelProductionCommand(-1));
@@ -241,24 +246,55 @@ namespace {
                "one on a warrior selects warriors only");
     }
 
-    // The computer trains what comes first in its buildings.
+    // The computer trains all that its buildings list: workers up to six, and of the soldiers
+    // the kind it has fewest of.
     void testComputerTrainsIt() {
         SimHarness sim(matchConfig());
-        sim.tick(SimHarness::secondsToTicks(30.0f));
+        sim.tick(SimHarness::secondsToTicks(60.0f));
         const auto lock = sim.world().acquireReadLock();
         const auto diggers = sim.units(TeamId::Enemy, unitId("digger"));
         const auto pikemen = sim.units(TeamId::Enemy, unitId("pikeman"));
-        // One of each at a time, until the 20 of the town hall are full: 5 * 1 + 5 * 3.
-        expect(diggers.size() == 5 && pikemen.size() == 5 && sim.economy(TeamId::Enemy).foodUsed == 20,
-               "the computer trains its workers and its army (" + std::to_string(diggers.size()) + " and " +
-               std::to_string(pikemen.size()) + ")");
-        expect(sim.units(TeamId::Enemy, rts::UnitType::Worker).empty() &&
-               sim.units(TeamId::Enemy, rts::UnitType::Warrior).empty(), "and no built-in units in their place");
+        const auto warriors = sim.units(TeamId::Enemy, rts::UnitType::Warrior);
+        expect(diggers.size() == 6 && sim.units(TeamId::Enemy, rts::UnitType::Worker).empty(),
+               "the computer trains its workers, and no built-in ones (" + std::to_string(diggers.size()) + ")");
+        expect(pikemen.size() >= 2 && pikemen.size() >= warriors.size() && pikemen.size() <= warriors.size() + 1,
+               "and all its soldiers in turn (" + std::to_string(pikemen.size()) + " pikemen, " +
+               std::to_string(warriors.size()) + " warriors)");
+        // 20 from the town hall are not enough for that.
+        expect(!sim.buildings(TeamId::Enemy, rts::test::buildingId("house")).empty(), "for which it puts up a house");
         bool gathers = false;
         for (const auto& digger : diggers) {
             gathers = gathers || digger->getAction() == rts::core::model::ActionType::Gather;
         }
         expect(gathers, "its new workers go to work");
+    }
+
+    // `splash` in units.json. Only the marine of the code had one, and nothing could change it.
+    void testSplashComesFromTheData() {
+        SimHarness sim(matchConfig());
+        std::vector<std::shared_ptr<Unit>> row;  // the target, and enemies 60 and 90 and 110 px beside it
+        std::shared_ptr<Unit> friendBeside;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            const auto add = [&sim](const char* id, const int team, const float x, const float y) {
+                auto unit = std::make_shared<Unit>(unitId(id));
+                unit->setPosition({ x, y });
+                unit->setTeamId(team);
+                sim.world().addElement(unit);
+                return unit;
+            };
+            for (const float y : { 1000.0f, 1060.0f, 910.0f, 1110.0f }) row.push_back(add("digger", TeamId::Enemy, 1000.0f, y));
+            friendBeside = add("digger", TeamId::Player, 1060.0f, 1000.0f);
+            add("bomber", TeamId::Player, 800.0f, 1000.0f)->attack(row.front().get());
+        }
+        sim.tickUntil([&row] { return row.front()->getHp() < row.front()->getMaxHp(); }, SimHarness::secondsToTicks(3.0f));
+        const auto lost = [](const Unit& unit) { return unit.getMaxHp() - unit.getHp(); };
+        expect(lost(*row[0]) == 40.0f && lost(*row[1]) == 20.0f && lost(*row[2]) == 10.0f && lost(*row[3]) == 0.0f,
+               "all of it within inner, half within mid, a quarter within outer (" + std::to_string(lost(*row[0])) + ", " +
+               std::to_string(lost(*row[1])) + ", " + std::to_string(lost(*row[2])) + ", " + std::to_string(lost(*row[3])) + ")");
+        expect(lost(*friendBeside) == 0.0f, "friends are not hurt");
+        expect(!rts::core::data::DataRegistry::global().unit(unitId("inside_out")),
+               "zones that do not grow outwards are an error, not a unit");
     }
 
     // The button of the barracks carries the unit all the way to the order.
@@ -354,6 +390,7 @@ int main() {
     testReplaysTrainIt();
     testDoubleClickTellsItApart();
     testComputerTrainsIt();
+    testSplashComesFromTheData();
     testButtonsTrainIt();
     testItShowsWithoutArt();
 

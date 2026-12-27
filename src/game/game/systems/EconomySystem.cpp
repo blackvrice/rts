@@ -1,5 +1,6 @@
 #include "game/game/systems/EconomySystem.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -137,7 +138,7 @@ namespace rts::core::manager {
     void EconomySystem::recomputeSupply(world::GameWorld& world) {
         // Recompute population economy from live state each tick so it self-corrects
         // for deaths, cancels and spawns, per player slot:
-        //   capacity = sum of providesSupply over completed buildings
+        //   capacity = sum of providesSupply over completed buildings, up to kMaxFoodCapacity
         //   foodUsed = food of live units + food of units still in training queues
         //   army     = count of live units whose data sets countsAsArmy
         struct Tally {
@@ -174,7 +175,7 @@ namespace rts::core::manager {
 
         for (const auto& [playerId, counts] : tally) {
             auto resources = world.playerResources(playerId);
-            resources.foodCapacity = counts.capacity;
+            resources.foodCapacity = std::min(counts.capacity, model::kMaxFoodCapacity);
             resources.foodUsed = counts.used;
             resources.army = counts.army;
             world.setPlayerResources(playerId, resources);
