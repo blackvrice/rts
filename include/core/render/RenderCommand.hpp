@@ -147,12 +147,26 @@ namespace rts::core::render {
         std::uint32_t entityGeneration { 0 };
     };
 
+    // What the window over the command card says while the mouse is on a button.
+    struct HudTooltip {
+        struct Item {
+            std::string text;
+            bool missing { false };  // the player lacks it, so it is shown in red
+            std::string iconKey {};  // data/animations.json sprite key in front of the text; may be empty
+        };
+        std::string title {};
+        std::string hotkey {};       // the button shows it in its corner too
+        std::vector<Item> costs {};  // side by side
+        std::vector<Item> lines {};  // one below the other
+    };
+
     // One constructible building shown in a worker's build submenu.
     struct HudBuildOption {
         int buildingTypeId { -1 };
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
+        HudTooltip tooltip {};
     };
 
     // One trainable unit shown in a production building's command card.
@@ -161,6 +175,7 @@ namespace rts::core::render {
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
+        HudTooltip tooltip {};
     };
 
     // One unit currently queued inside a selected production building.

@@ -196,6 +196,7 @@ add_executable(RTS
         include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
+        include/game/game/CommandTooltip.hpp
         include/game/login/LoginScene.hpp
         src/game/login/LoginScene.cpp
         include/game/login/LoginLogicManager.hpp
@@ -241,6 +242,7 @@ add_executable(RTS
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
+        src/game/game/CommandTooltip.cpp
         src/game/game/GameLogicManager.cpp
         include/core/factory/SceneFacotry.hpp
         include/core/model/Key.hpp
@@ -371,6 +373,7 @@ if(BUILD_TESTING)
                 src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
+                src/game/game/CommandTooltip.cpp
                 src/game/game/GameLogicManager.cpp
                 src/game/game/systems/AttackRoutePlanner.cpp
                 src/game/game/systems/GiveWay.cpp
@@ -429,6 +432,14 @@ if(BUILD_TESTING)
                 RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
         target_link_libraries(rts_buildings PRIVATE rts_sim)
         add_test(NAME rts_buildings COMMAND rts_buildings)
+
+        # What the command card says about its buttons.
+        add_executable(rts_command_card tests/rts_command_card.cpp)
+        target_include_directories(rts_command_card PRIVATE tests)
+        target_compile_definitions(rts_command_card PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_command_card PRIVATE rts_sim)
+        add_test(NAME rts_command_card COMMAND rts_command_card)
 
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)

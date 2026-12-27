@@ -43,6 +43,7 @@
 #include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/model/Projectile.hpp"
 #include "core/world/GameWorld.hpp"
+#include "game/game/CommandTooltip.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
@@ -1088,10 +1089,12 @@ namespace rts::core::manager {
                     }
                     // Production list: one entry per unit, locked while an order for it is refused.
                     for (const auto ut : bdata.produces) {
+                        const auto refusal = queries::trainRefusal(m_world, *building, ut);
+                        auto tooltip = trainTooltip(m_world, *building, ut, refusal);
+                        if (ut == bdata.produces.front()) tooltip.hotkey = "T";  // trains the default unit
                         selection.trainOptions.push_back(
                             { static_cast<int>(ut), core::data::unitStaticDataFor(ut).displayName,
-                              queries::trainRefusal(m_world, *building, ut).refused(),
-                              trainCommandIconKey(ut) });
+                              refusal.refused(), trainCommandIconKey(ut), std::move(tooltip) });
                     }
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
                     selection.hp = resource->remaining();
@@ -1110,10 +1113,12 @@ namespace rts::core::manager {
                 core::model::BuildingType::Barracks
             };
             for (const auto bt : buildable) {
+                const auto refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), bt);
+                auto tooltip = buildTooltip(m_world, m_world.localPlayerId(), bt, refusal);
+                if (bt == m_pendingBuildType) tooltip.hotkey = "B";  // arms the last one chosen
                 selection.buildOptions.push_back(
                     { static_cast<int>(bt), core::data::buildingStaticDataFor(bt).displayName,
-                      queries::buildRefusal(m_world, m_world.localPlayerId(), bt).refused(),
-                      buildCommandIconKey(bt) });
+                      refusal.refused(), buildCommandIconKey(bt), std::move(tooltip) });
             }
         }
         // The submenu goes away with the worker it belongs to.

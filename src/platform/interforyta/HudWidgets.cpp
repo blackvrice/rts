@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "core/data/DataRegistry.hpp"
 #include "core/data/SpriteData.hpp"
 #include "core/render/RenderCommand.hpp"
 
@@ -94,6 +95,48 @@ namespace rts::platform::interforyta::hud {
         canvas.frame(inner.min, inner.max, kPanelHigh);
         canvas.hudText({box.min.x + 12.0f, box.min.y + 8.0f}, kTextDim, title);
         canvas.horizontalLine(box.min.x + 8.0f, box.max.x - 8.0f, box.min.y + 30.0f, {70, 120, 132, 180});
+    }
+
+    void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomLeft,
+                     const float width) {
+        constexpr float kPadding = 14.0f, kTitleSize = 18.0f, kTextSize = 15.0f;
+        constexpr float kTitleRow = 30.0f, kCostRow = 28.0f, kLineRow = 22.0f, kIcon = 28.0f;
+        constexpr float kCostColumns = 4.0f;
+        const auto& registry = core::data::DataRegistry::global();
+        const float height = kPadding * 2.0f + kTitleRow + (tooltip.costs.empty() ? 0.0f : kCostRow) +
+                             kLineRow * static_cast<float>(tooltip.lines.size());
+        const Box box{{bottomLeft.x, bottomLeft.y - height}, {bottomLeft.x + width, bottomLeft.y}};
+        canvas.fill(box.min, box.max, kPanelDark);
+        canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
+
+        const float left = box.min.x + kPadding;
+        float y = box.min.y + kPadding;
+        canvas.hudText({left, y}, kTextMain, tooltip.title, UiCanvas::Align::Left, kTitleSize);
+        if (!tooltip.hotkey.empty()) {
+            std::string hotkey = registry.text("tooltip.hotkey");
+            core::data::fillIn(hotkey, "{key}", tooltip.hotkey);
+            canvas.hudText({box.max.x - kPadding, y + 2.0f}, kWarning, hotkey, UiCanvas::Align::Right, kTextSize);
+        }
+        y += kTitleRow;
+
+        float x = left;
+        for (const auto& cost : tooltip.costs) {
+            const auto* icon = registry.sprite(cost.iconKey);
+            if (icon) {
+                // The art fills the middle three quarters of its frame, so the frame reaches into the padding.
+                const Vector2D min{x - 4.0f, y - 4.0f};
+                drawSpriteClip(canvas, *icon, {min, {min.x + kIcon, min.y + kIcon}});
+            }
+            canvas.hudText({icon ? x + kIcon : x, y + 3.0f}, cost.missing ? kDanger : kTextMain, cost.text,
+                           UiCanvas::Align::Left, kTextSize);
+            x += (width - kPadding * 2.0f) / kCostColumns;
+        }
+        y += tooltip.costs.empty() ? 0.0f : kCostRow;
+
+        for (const auto& line : tooltip.lines) {
+            canvas.hudText({left, y}, line.missing ? kDanger : kTextDim, line.text, UiCanvas::Align::Left, kTextSize);
+            y += kLineRow;
+        }
     }
 
     void drawGameMenu(UiCanvas& canvas, const core::render::UpdateGameMenu& menu) {

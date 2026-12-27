@@ -477,6 +477,11 @@ int validateData(const std::string& dir) {
         const auto* d = registry.unit(id);
         if (!d) { problem("유닛 '" + sid + "' 가 열거되었지만 조회되지 않습니다"); continue; }
 
+        // 훈련 버튼의 설명 창에 나오는 이름.
+        if (registry.text("unit." + sid) == "unit." + sid) {
+            problem("유닛 '" + sid + "' 의 이름 unit." + sid + " 이 strings/ko.json 에 없습니다");
+        }
+
         // 스프라이트셋이 실제 클립을 가리키는가. 이 검사가 marine 버그를 잡는다.
         const std::string set = registry.unitSpriteSet(sid);
         if (!registry.sprite("unit." + set + ".blue.idle")) {
@@ -552,15 +557,22 @@ int validateData(const std::string& dir) {
     std::vector<std::string> keys {
         "menu.title", "menu.volume", "menu.surrender_question",
         "pause.title", "pause.hint", "result.hint", "result.replay_hint",
-        "alert.unit", "alert.building"
+        "alert.unit", "alert.building",
+        "tooltip.hotkey", "tooltip.time", "tooltip.needs"
     };
+    // 비용이 없는 명령 버튼의 설명 창 (HudOverlay::tooltipOf).
+    for (const std::string command : { "move", "stop", "hold", "attack_move", "patrol", "gather", "build",
+                                       "repair", "cancel", "close_build_menu" }) {
+        keys.push_back("command." + command);
+        keys.push_back("command." + command + ".about");
+    }
     using rts::core::manager::GameMenu;
     for (int c = 0; c <= static_cast<int>(GameMenu::Choice::Back); ++c) {
         keys.emplace_back(GameMenu::textKey(static_cast<GameMenu::Choice>(c)));
     }
     for (const auto& key : keys) {
         if (const auto text = registry.text(key); text.empty() || text == key) {
-            problem("메뉴 문구가 strings/ko.json 에 없습니다: '" + key + "'");
+            problem("문구가 strings/ko.json 에 없습니다: '" + key + "'");
         }
     }
     using rts::core::world::SaveNotice;
