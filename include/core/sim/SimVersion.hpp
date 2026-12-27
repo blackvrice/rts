@@ -88,7 +88,9 @@ namespace rts::core::sim {
     //                    근접과 공성 유닛은 비행 유닛을 치지 못하고, 폭발은 노린 층에만 퍼진다.
     //                    하늘로 가는 투사체의 층이 worldHash 에 들어간다.
     //   v30 (2026-12-27) 천마 기사가 창을 던진다(사거리 180, 관통). 전에는 붙어서 찔렀다. ADR-0018
-    inline constexpr std::uint32_t kSimVersion = 30;
+    //   v31 (2026-12-27) 쫓는 유닛이 달아나는 적을 맞힌다. 사거리에 닿는 틱에 공격을 시작하고, 시작한
+    //                    공격은 64px 더 멀어져도 맞으며, 후딜은 쫓는 동안에도 흐른다. ADR-0019
+    inline constexpr std::uint32_t kSimVersion = 31;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

@@ -2,9 +2,9 @@
   "_comment": "리팩터링 회귀 기준값. 갱신 규칙은 tests/golden/README.md 참조.",
   "map": "<default>",
   "ticks": 90,
-  "simVersion": 30,
+  "simVersion": 31,
   "recordedAt": "2026-12-27",
-  "recordedBy": "60c9746 + flying units (same hashes)",
+  "recordedBy": "2ceaea7 + chasing units strike (same hashes)",
   "note": "의도적으로 게임을 바꾼 커밋에서만 갱신한다. 리팩터링 커밋에서는 절대 갱신하지 않는다.",
   "hashes": {
     "0": "0xcda630604493ff20",

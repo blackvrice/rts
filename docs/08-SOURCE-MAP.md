@@ -49,6 +49,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_races.cpp` | 휴먼과 오크의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
 | `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
 | `tests/rts_air.cpp` | 비행 유닛의 검사 |
+| `tests/rts_chase.cpp` | 달아나는 적을 쫓는 유닛의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -213,6 +214,10 @@ tests/rts_air.cpp
     우클릭한 근접 유닛 · 층마다의 폭발 · 그림을 따르는 클릭 · 땅을 차지하지 않는지 · 세이브/로드와 리플레이 ·
     컴퓨터의 대공 생산과 방어 · 그림의 순서와 화살의 각도 · 천마 기사가 떨어져서 창을 던지는지, 창의 그림과 높이 ·
     날갯짓이 유닛마다 어긋나는지.
+
+tests/rts_chase.cpp
+    달아나는 적을 쫓는 유닛: 빠른 유닛이 따라잡아 때리는지 · 서 있는 적보다 자주 때리지 않는지 · 더 빠른 유닛은 달아나는지 ·
+    시작한 공격이 64px까지 맞는지(홀드 포함) · 맞는 순간이 화면에 보이는지 · 쫓는 도중의 세이브/로드.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

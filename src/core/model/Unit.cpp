@@ -420,15 +420,10 @@ namespace rts::core::model {
         // friends that are well again.
         IGameElement* target = attackTarget();
         const bool healed = isHealing() && isBetweenSwings() && !canHealTarget(target);
-        if (!target || target->getAction() == ActionType::Dead || healed || !isInWeaponRange(*target)) {
+        if (!target || target->getAction() == ActionType::Dead || healed || !fightsInPlace(*target)) {
             m_attackTargetId = ecs::InvalidEntityId;
             m_animationAction = ActionType::Hold;
-            // Losing the target cancels a wind-up, but not the recovery from the last hit.
-            if (m_attackPhase == AttackPhase::PreCast) {
-                m_attackPhase = AttackPhase::Ready;
-            } else if (m_attackPhase == AttackPhase::Cooldown) {
-                recoverFromSwing(dt);
-            }
+            breakOffSwing(dt);
             return;
         }
 
@@ -696,6 +691,14 @@ namespace rts::core::model {
         return distanceToBody(target) <= weaponReach(target);
     }
 
+    bool Unit::fightsInPlace(const IGameElement& target) const {
+        // Two tiles. A blow lands this far beyond weapon range when the target walked away during
+        // the wind-up: enough for any unit on foot, except out of the slow aim of a catapult.
+        constexpr sim::Fixed kFollowThrough = sim::Fixed::fromInt(64);
+        const sim::Fixed beyond = m_attackPhase == AttackPhase::PreCast ? kFollowThrough : sim::Fixed {};
+        return distanceToBody(target) <= weaponReach(target) + beyond;
+    }
+
     sim::Fixed Unit::chaseStopDistance(const IGameElement& target) const {
         // Aim slightly inside weapon range. Stopping exactly on the edge let
         // rounding leave the unit a hair outside it, frozen for good.
@@ -706,9 +709,9 @@ namespace rts::core::model {
     void Unit::updateAttack(const float dt, const world::GridTransform& tf) {
         if (hasAttackRoute()) {
             const IGameElement* target = attackTarget();
-            if (target && target->getAction() != ActionType::Dead && !isInWeaponRange(*target)) {
+            if (target && target->getAction() != ActionType::Dead && !fightsInPlace(*target)) {
                 m_animationAction = ActionType::Move;
-                m_attackPhase = AttackPhase::Ready;
+                breakOffSwing(dt);
                 if (walkToward(tf.gridToWorldCenter(m_gridPath.front()), dt)) {
                     m_gridPath.pop_front();
                 }
@@ -734,10 +737,10 @@ namespace rts::core::model {
         m_moveTarget = targetPos;
         m_finalTargetWorld = targetPos;
 
-        if (!isInWeaponRange(*target)) {
+        if (!fightsInPlace(*target)) {
             m_animationAction = ActionType::Move;
-            // Chasing cancels any wind-up; the swing re-arms once back in range.
-            m_attackPhase = AttackPhase::Ready;
+            const bool recovering = m_attackPhase == AttackPhase::Cooldown;
+            breakOffSwing(dt);
 
             // Head for the nearest point of the body, not its center: attackers of a
             // building then spread along the wall instead of crowding toward one line.
@@ -750,7 +753,12 @@ namespace rts::core::model {
                 distanceToBody(*target) - chaseStopDistance(*target));
             const sim::FixedVec2 next = sim::stepToward(position, nearest, step);
             m_position = { next.x.toFloat(), next.y.toFloat() };
-            return;
+            // The swing begins with the arrival, not in the next tick: a target that walks away
+            // would be out of range again by then, and a faster unit would run at its heels
+            // without ever striking. Only the tick that ends a recovery is no time to begin one.
+            if (recovering || !isInWeaponRange(*target)) {
+                return;
+            }
         }
 
         swingAt(*target, dt);
@@ -788,6 +796,16 @@ namespace rts::core::model {
             case AttackPhase::Cooldown:
                 recoverFromSwing(dt);
                 break;
+        }
+    }
+
+    void Unit::breakOffSwing(const float dt) {
+        // This cancels a wind-up, but not the recovery from the last blow: a unit must not
+        // strike a target that walks away more often than one that stands.
+        if (m_attackPhase == AttackPhase::Cooldown) {
+            recoverFromSwing(dt);
+        } else {
+            m_attackPhase = AttackPhase::Ready;
         }
     }
 

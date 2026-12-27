@@ -280,7 +280,7 @@ namespace {
                 return true;
             case rts::core::model::ActionType::Attack: {
                 const auto* target = unit.attackTarget();
-                return target && unit.isInWeaponRange(*target);
+                return target && unit.fightsInPlace(*target);
             }
             default:
                 return false;
@@ -583,7 +583,7 @@ namespace {
         int& cellsLeft) {
         const auto* target = unit.attackTarget();
         if (!target || target->getAction() == rts::core::model::ActionType::Dead ||
-            unit.isInWeaponRange(*target)) {
+            unit.fightsInPlace(*target)) {
             return true;
         }
 

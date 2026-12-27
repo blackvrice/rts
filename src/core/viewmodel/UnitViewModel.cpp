@@ -118,6 +118,8 @@ namespace rts::core::viewmodel {
     }
 
     void UnitViewModel::followSwing(const model::Unit& unit, const ViewSyncContext& ctx) {
+        const bool stands = m_action == model::ActionType::Idle || m_action == model::ActionType::Hold;
+        const bool chases = unit.getAction() == model::ActionType::Attack && m_action == model::ActionType::Move;
         if (const auto swing = unit.swing()) {
             m_swing = swing;
             m_swingKey = unit.spriteActionKey();
@@ -127,17 +129,19 @@ namespace rts::core::viewmodel {
                 const float side = target->getPosition().x - unit.getPosition().x;
                 if (std::abs(side) > 1.0f) m_facingLeft = side < 0.0f;
             }
-        } else if (!m_swing || !m_swing->landed ||
-                   (m_action != model::ActionType::Idle && m_action != model::ActionType::Hold)) {
+        } else if (!m_swing || !m_swing->landed || !(stands || chases)) {
             m_swing.reset();
             return;
         }
 
         // Losing its target ends the attack at once, and a killing blow would vanish the moment
         // it lands. So a unit that then stands still plays the rest of it by the view's own time.
+        // One that runs after its target shows only the blow itself, or its feet would slide.
+        constexpr float kShownOnTheRun = 0.2f;
+        const float shown = chases ? std::min(kShownOnTheRun, m_swing->length) : m_swing->length;
         const float ticks = static_cast<float>(ctx.tick - m_swingTick) + std::clamp(ctx.tickAlpha, 0.0f, 1.0f);
         m_swingSeconds = m_swing->elapsed + ticks * sim::kFixedDeltaSeconds;
-        if (ctx.tick != m_swingTick && m_swingSeconds >= m_swing->length) {
+        if (ctx.tick != m_swingTick && m_swingSeconds >= shown) {
             m_swing.reset();
         }
     }

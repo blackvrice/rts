@@ -213,6 +213,9 @@ namespace rts::core::model {
         sim::Fixed distanceToBody(const IGameElement& target) const;
         // Weapon range is measured to the edge of the target's body.
         bool isInWeaponRange(const IGameElement& target) const;
+        // Strikes from where it stands instead of walking up to the target: it is in weapon range,
+        // or left it during the wind-up and will still be hit.
+        bool fightsInPlace(const IGameElement& target) const;
         // How close to that edge a chase walks before it stops to attack.
         sim::Fixed chaseStopDistance(const IGameElement& target) const;
 
@@ -402,8 +405,10 @@ namespace rts::core::model {
         bool canEngage(const IGameElement* target) const {
             return canAttackTarget(target) || canHealTarget(target);
         }
-        // One tick of the attack cycle on a target in weapon range.
+        // One tick of the attack cycle, for a unit that fights in place.
         void swingAt(IGameElement& target, float dt);
+        // One tick without anyone in reach.
+        void breakOffSwing(float dt);
         void recoverFromSwing(float dt);
         // Without a grid transform the unit cannot follow a route and walks straight.
         void updateGather(float dt, const world::GridTransform* tf);
@@ -482,7 +487,8 @@ namespace rts::core::model {
 
         // Attack swing phases (Epic 4.3): Ready -> PreCast (wind-up) -> [FirePoint:
         // damage lands] -> Cooldown (recovery) -> Ready. A move/stop during PreCast
-        // cancels the swing; after the fire point the hit is already committed.
+        // cancels the swing; after the fire point the hit is already committed. A target that
+        // walks away cancels it only when it gets far enough (see fightsInPlace).
         float attackRange = 64.f;
         float attackCooldown = 0.8f;
         float attackTimer = 0.f;        // counts down the current attack phase
