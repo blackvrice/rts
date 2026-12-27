@@ -30,6 +30,7 @@
 #include "core/sim/SimClock.hpp"
 #include "core/sim/SimVersion.hpp"
 #include "core/type/TypeId.hpp"
+#include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/tech/TechTreeValidator.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/AttackAlerts.hpp"
@@ -800,6 +801,103 @@ namespace {
     }
 
     // The menu (Esc) and the Pause key, from the key to the simulation and back to the screen.
+    // Rectangles take 0xRRGGBBAA. The bars were written as 0xAARRGGBB and all came out pink.
+    void testColoursOfBuildings() {
+        namespace command = rts::core::command;
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        const auto rects = [](const render::RenderQueue& queue) {
+            std::vector<render::DrawRect> result;
+            for (const auto& item : queue.commands()) {
+                if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) result.push_back(*rect);
+            }
+            return result;
+        };
+        // The colour that stands out: 'r', 'g', 'b', or 'y' for red and green together.
+        const auto hue = [](const std::uint32_t c) {
+            const int r = static_cast<int>(c >> 24), g = static_cast<int>(c >> 16 & 0xFF),
+                      b = static_cast<int>(c >> 8 & 0xFF);
+            if (r > 200 && g > 150 && b < 100) return 'y';
+            return r > g && r > b ? 'r' : g > b ? 'g' : b > g ? 'b' : ' ';
+        };
+        const auto barsOf = [&](const std::shared_ptr<model::Building>& building) {
+            render::RenderQueue queue;
+            rts::core::viewmodel::BuildingViewModel(building).buildRenderCommands(queue);
+            return rects(queue);
+        };
+
+        const auto barracks = std::make_shared<model::Building>(model::BuildingType::Barracks,
+                                                                model::Vector2D { 400.0f, 400.0f }, 1);
+        for (const auto& [share, colour] : { std::pair { 1.0f, 'g' }, { 0.4f, 'y' }, { 0.1f, 'r' } }) {
+            barracks->setHp(barracks->getMaxHp() * share);
+            const auto bars = barsOf(barracks);
+            expect(bars.size() == 2 && (bars[0].color & 0xFF) == 0xFF && (bars[1].color & 0xFF) == 0xFF,
+                   "a health bar and what is left of it are opaque");
+            expect(bars.size() == 2 && hue(bars[0].color) == ' ' && hue(bars[1].color) == colour,
+                   "a health bar goes from green over yellow to red on a grey ground");
+        }
+
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = dataPath("maps/portfolio.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        rts::core::ecs::EntityId workerId {};
+        model::Vector2D hallAt {}, workerAt {};
+        {
+            const auto lock = world.acquireWriteLock();
+            auto resources = world.playerResources(world.localPlayerId());
+            resources.gold = 1000;
+            world.setPlayerResources(world.localPlayerId(), resources);
+            for (const auto& element : world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                const auto building = std::dynamic_pointer_cast<model::Building>(element);
+                if (unit && unit->canBuild() && unit->getTeamId() == world.localPlayerId()) {
+                    workerId = unit->entityId();
+                    workerAt = unit->getPosition();
+                } else if (building && building->isMainBuilding() && building->getTeamId() == world.localPlayerId()) {
+                    hallAt = building->getPosition();
+                }
+            }
+        }
+        logicRouter.dispatch(command::SelectEntityCommand(workerId.index, workerId.generation));
+        uiRouter.dispatch(command::BuildMenuSelectCommand(static_cast<int>(model::BuildingType::Barracks)));
+        // The footprint under the cursor, the only rectangle that a view model did not draw.
+        const auto ghostAt = [&](const model::Vector2D& at) {
+            uiRouter.dispatch(command::MouseMoveCommand(at - camera.position()));
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            render::DrawRect ghost {};
+            for (const auto& item : renderQueue.commands()) {
+                const auto* rect = std::get_if<render::DrawRect>(&item.data);
+                if (rect && item.zOrder == 50) ghost = *rect;
+            }
+            return ghost;
+        };
+        const auto isGhost = [&](const render::DrawRect& ghost, const char colour) {
+            return hue(ghost.color) == colour && hue(ghost.border_color) == colour &&
+                   (ghost.border_color & 0xFF) == 0xFF && (ghost.color & 0xFF) > 0 && (ghost.color & 0xFF) < 0x80;
+        };
+        expect(isGhost(ghostAt(hallAt), 'r'), "a taken site is red and see-through");
+        bool green = false;
+        for (float x = -480.0f; x <= 480.0f && !green; x += 96.0f) {
+            for (float y = -480.0f; y <= 480.0f && !green; y += 96.0f) {
+                green = isGhost(ghostAt({ workerAt.x + x, workerAt.y + y }), 'g');
+            }
+        }
+        expect(green, "a free site is green and see-through");
+    }
+
     void testMenuAndPause() {
         namespace command = rts::core::command;
         namespace render = rts::core::render;
@@ -1488,6 +1586,7 @@ int main() {
     testCameraBoundsFollowPortfolioMap();
     testBlockedTilesReachTheRenderer();
     testRefusalsReachTheScreen();
+    testColoursOfBuildings();
     testMenuAndPause();
     testAttackAlertsCountPlacesAndTime();
     testAttackAlarmReachesTheScreen();

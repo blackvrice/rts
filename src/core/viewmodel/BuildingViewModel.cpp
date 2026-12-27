@@ -74,16 +74,16 @@ namespace rts::core::viewmodel {
                     model::Vector2D{barX, barY},
                     model::Vector2D{barX + barW, barY + barH}
                 },
-                .border_color = 0xFF000000u,
-                .color        = 0xFF222222u
+                .border_color = 0x000000FFu,
+                .color        = 0x222222FFu
             });
 
         // HP bar fill
         const float ratio = m_building->getMaxHp() > 0.f
             ? m_building->getHp() / m_building->getMaxHp() : 0.f;
-        const uint32_t fillColor = ratio > 0.5f ? 0xFF44EE44u
-                                 : ratio > 0.25f ? 0xFFFFAA00u
-                                 :                 0xFFEE2222u;
+        const uint32_t fillColor = ratio > 0.5f ? 0x44EE44FFu
+                                 : ratio > 0.25f ? 0xFFAA00FFu
+                                 :                 0xEE2222FFu;
         if (ratio > 0.f) {
             out.emplace(render::RenderLayer::World, 10,
                 render::DrawRect{
@@ -105,8 +105,8 @@ namespace rts::core::viewmodel {
                         model::Vector2D{barX, progY},
                         model::Vector2D{barX + barW, progY + 4.f}
                     },
-                    .border_color = 0xFF000000u,
-                    .color        = 0xFF1A1A1Au
+                    .border_color = 0x000000FFu,
+                    .color        = 0x1A1A1AFFu
                 });
             const float buildW = barW * m_building->buildProgress01();
             if (buildW > 0.f) {
@@ -117,7 +117,7 @@ namespace rts::core::viewmodel {
                             model::Vector2D{barX + buildW, progY + 4.f}
                         },
                         .border_color = 0x00000000u,
-                        .color        = 0xFF33CCFFu  // cyan = construction
+                        .color        = 0x33CCFFFFu  // cyan = construction
                     });
             }
         }
@@ -132,8 +132,8 @@ namespace rts::core::viewmodel {
                         model::Vector2D{barX, progY},
                         model::Vector2D{barX + barW, progY + 4.f}
                     },
-                    .border_color = 0xFF000000u,
-                    .color        = 0xFF1A1A1Au
+                    .border_color = 0x000000FFu,
+                    .color        = 0x1A1A1AFFu
                 });
             if (progW > 0.f) {
                 out.emplace(render::RenderLayer::World, 11,
@@ -143,7 +143,7 @@ namespace rts::core::viewmodel {
                             model::Vector2D{barX + progW, progY + 4.f}
                         },
                         .border_color = 0x00000000u,
-                        .color        = 0xFFFFD700u
+                        .color        = 0xFFD700FFu
                     });
             }
         }

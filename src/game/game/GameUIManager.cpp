@@ -1181,8 +1181,8 @@ namespace rts::core::manager {
                 50,  // above world sprites so the ghost reads clearly
                 core::render::DrawRect {
                     .rect = core::model::Rect{ topLeft, bottomRight },
-                    .border_color = placeable ? 0xFF44EE44u : 0xFFEE2222u,
-                    .color        = placeable ? 0x4044EE44u : 0x40EE2222u
+                    .border_color = placeable ? 0x44EE44FFu : 0xEE2222FFu,
+                    .color        = placeable ? 0x44EE4440u : 0xEE222240u
                 });
         }
 
