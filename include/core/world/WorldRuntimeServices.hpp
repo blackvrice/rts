@@ -62,12 +62,14 @@ namespace rts::core::world {
         NotTrainedHere,
         BlockedSite,
         SiteOutOfReach,
-        NothingToGather
+        NothingToGather,
+        NothingToRepair,
+        RepairStopped  // a repair under way: the resources ran out
     };
 
     struct OrderRefusal {
         RefusalReason reason { RefusalReason::None };
-        int missingGold { 0 };  // both only for NotEnoughResources
+        int missingGold { 0 };  // both only for NotEnoughResources and RepairStopped
         int missingWood { 0 };
         model::BuildingType missingBuilding {};  // only for MissingBuilding
 

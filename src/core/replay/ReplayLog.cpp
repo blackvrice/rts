@@ -220,6 +220,10 @@ namespace rts::core::replay {
         if (const auto* g = dynamic_cast<const cmd::GatherCommand*>(&c)) {
             return json{ { "t", "gather" }, { "x", g->target().x }, { "y", g->target().y } };
         }
+        if (const auto* r = dynamic_cast<const cmd::RepairCommand*>(&c)) {
+            return json{ { "t", "repair" }, { "x", r->target().x }, { "y", r->target().y },
+                         { "append", r->append() } };
+        }
         if (const auto* b = dynamic_cast<const cmd::BuildCommand*>(&c)) {
             return json{ { "t", "build" },
                          { "bt", typeIdJson<model::BuildingType>(b->buildingTypeId()) },
@@ -285,6 +289,9 @@ namespace rts::core::replay {
         }
         if (t == "gather") {
             return std::make_unique<cmd::GatherCommand>(vec("x", "y"));
+        }
+        if (t == "repair") {
+            return std::make_unique<cmd::RepairCommand>(vec("x", "y"), j.value("append", false));
         }
         if (t == "build") {
             return std::make_unique<cmd::BuildCommand>(

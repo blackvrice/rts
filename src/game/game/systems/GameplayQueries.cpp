@@ -108,6 +108,24 @@ namespace rts::core::manager::queries {
         return bestTarget;
     }
 
+    std::shared_ptr<model::Building> findBuildingToWorkOn(
+        const world::GameWorld& world, const int teamId, const model::Vector2D& point) {
+        std::shared_ptr<model::Building> best;
+        std::optional<ClickHit> bestHit;
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != teamId || !building->needsWork()) {
+                continue;
+            }
+            const auto hit = clickHit(*building, point);
+            if (hit.isCommandTarget() && (!bestHit || hit < *bestHit)) {
+                bestHit = hit;
+                best = std::move(building);
+            }
+        }
+        return best;
+    }
+
     std::vector<std::shared_ptr<model::Building>> dropOffsOf(
         const world::GameWorld& world, const int teamId) {
         std::vector<std::shared_ptr<model::Building>> dropOffs;

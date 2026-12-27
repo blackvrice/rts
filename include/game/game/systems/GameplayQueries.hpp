@@ -73,6 +73,11 @@ namespace rts::core::manager::queries {
         const model::Vector2D& target,
         const SelectionSystem::SelectedList& selected);
 
+    // The team's building at a clicked point that has something to do for a worker. Units in
+    // front of it do not matter.
+    std::shared_ptr<model::Building> findBuildingToWorkOn(
+        const world::GameWorld& world, int teamId, const model::Vector2D& point);
+
     // Live, finished buildings of the team that take resources.
     std::vector<std::shared_ptr<model::Building>> dropOffsOf(const world::GameWorld& world, int teamId);
     // Where a worker has to go to drop its cargo off there.

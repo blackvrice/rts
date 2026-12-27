@@ -180,6 +180,9 @@ namespace rts::core::manager {
         onOrder<command::GatherCommand>([this](const auto& own, const auto& cmd) {
             m_orders.gather(m_world, own, cmd);
         });
+        onOrder<command::RepairCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.repair(m_world, own, cmd);
+        });
         onOrder<command::PatrolCommand>([this](const auto& own, const auto& cmd) {
             m_orders.patrol(m_world, own, cmd);
         });
@@ -248,6 +251,7 @@ namespace rts::core::manager {
         m_world.advanceTick();
         world::updateRuntimeServices(m_world, dt);
         m_movement.update(m_world, dt, m_collision);
+        ConstructionSystem::repairBuildings(m_world, dt);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
         m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);

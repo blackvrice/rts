@@ -9,11 +9,28 @@
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 
 namespace rts::core::manager {
+    namespace {
+        struct SplitSelection {
+            SelectionSystem::SelectedList builders;
+            SelectionSystem::SelectedList others;
+        };
+
+        SplitSelection splitBuilders(const SelectionSystem::SelectedList& selected) {
+            SplitSelection split;
+            for (const auto& weak : selected) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+                (unit && unit->canBuild() ? split.builders : split.others).push_back(weak);
+            }
+            return split;
+        }
+    }
+
     void UnitOrderSystem::move(
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
         const command::MoveCommand& cmd) {
@@ -67,6 +84,21 @@ namespace rts::core::manager {
             world::emitSound(world, world::SoundCue::MoveOrder, cmd.target(), 48.0f);
             m_movement.issueMove(world, selected, cmd.target());
             return;
+        }
+
+        // Builders take care of a building of their own, and the rest goes there.
+        const auto ownBuilding = std::dynamic_pointer_cast<model::Building>(target);
+        if (ownBuilding && ownBuilding->getTeamId() == attackerTeam && ownBuilding->needsWork()) {
+            const auto [builders, others] = splitBuilders(selected);
+            if (!builders.empty()) {
+                workOn(world, builders, *ownBuilding, cmd.append());
+                if (cmd.append()) {
+                    queueMoveOrderForSelected(world, others, target->getPosition());
+                } else {
+                    m_movement.issueMove(world, others, target->getPosition());
+                }
+                return;
+            }
         }
 
         // Shift-append: queue the smart action behind any existing orders so the
@@ -162,6 +194,56 @@ namespace rts::core::manager {
         m_economy.issueGather(world, selected, *resource);
         world::emitSound(world, world::SoundCue::ResourceGather,
                          resource->getPosition(), 46.0f);
+    }
+
+    void UnitOrderSystem::repair(
+        world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+        const command::RepairCommand& cmd) {
+        const auto builders = splitBuilders(selected).builders;
+        if (builders.empty()) {
+            return;
+        }
+        const int team = world.localPlayerId();
+        const auto building = queries::findBuildingToWorkOn(world, team, cmd.target());
+        if (!building) {
+            world::emitRefusal(world, team, { .reason = world::RefusalReason::NothingToRepair });
+            return;
+        }
+        workOn(world, builders, *building, cmd.append());
+    }
+
+    void UnitOrderSystem::workOn(
+        world::GameWorld& world, const SelectionSystem::SelectedList& builders,
+        model::Building& building, const bool append) {
+        if (append) {
+            enqueueOrderForSelected(
+                world, builders,
+                model::UnitOrder { .type = model::OrderType::Build, .targetEntityId = building.entityId() },
+                /*gatherersOnly=*/false);
+        } else {
+            bool sent = false;
+            world::OrderRefusal refusal;
+            for (const auto& weak : builders) {
+                const auto worker = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+                if (!worker || worker->getAction() == model::ActionType::Dead) {
+                    continue;
+                }
+                if (const auto why = ConstructionSystem::orderWorkerTo(world, m_movement, *worker, building);
+                    why.refused()) {
+                    refusal = why;
+                } else {
+                    worker->clearOrderQueue();
+                    sent = true;
+                }
+            }
+            if (!sent) {
+                if (refusal.refused()) {
+                    world::emitRefusal(world, building.getTeamId(), refusal);
+                }
+                return;
+            }
+        }
+        world::emitSound(world, world::SoundCue::ConstructionComplete, building.getPosition(), 38.0f);
     }
 
     void UnitOrderSystem::stop(const SelectionSystem::SelectedList& selected) {
@@ -309,6 +391,19 @@ namespace rts::core::manager {
                     if (unit.canGather() && resource && m_economy.gatherAt(world, unit, *resource)) {
                         return;
                     }
+                    break;
+                }
+                case model::OrderType::Build: {
+                    const auto building = std::dynamic_pointer_cast<model::Building>(
+                        world.resolve(order->targetEntityId));
+                    if (!building || !building->needsWork()) {
+                        break;  // destroyed, or others have done it
+                    }
+                    const auto refusal = ConstructionSystem::orderWorkerTo(world, m_movement, unit, *building);
+                    if (!refusal.refused()) {
+                        return;
+                    }
+                    world::emitRefusal(world, unit.getTeamId(), refusal);
                     break;
                 }
                 default:

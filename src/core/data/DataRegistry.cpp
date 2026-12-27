@@ -295,6 +295,7 @@ namespace rts::core::data {
         m_sprites["command.hold"] = commandClip("UI Elements/UI Elements/Icons/Icon_05.png");
         m_sprites["command.gather"] = commandClip("UI Elements/UI Elements/Icons/Icon_01.png");
         m_sprites["command.build"] = commandClip("UI Elements/UI Elements/Icons/Icon_06.png");
+        m_sprites["command.repair"] = commandClip("Terrain/Resources/Tools/Tool_01.png", true);
         m_sprites["command.attack_move"] = commandClip("UI Elements/UI Elements/Icons/Icon_04.png");
         m_sprites["command.patrol"] = commandClip("UI Elements/UI Elements/Icons/Icon_08.png");
         m_sprites["command.cancel"] = commandClip("UI Elements/UI Elements/Icons/Icon_12.png");

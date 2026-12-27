@@ -1494,8 +1494,7 @@ namespace rts::core::model {
         clearGatherState(true);
         clearAttackMoveOrder();
         clearPatrolOrder();
-        if (!canBuild() || !site || site->isComplete() ||
-            site->getAction() == ActionType::Dead) {
+        if (!canBuild() || !site || !site->needsWork()) {
             clearBuildTarget();
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
@@ -1513,7 +1512,7 @@ namespace rts::core::model {
 
     void Unit::updateBuild(const float dt, const world::GridTransform* tf) {
         auto* site = resolveBuilding(buildState().targetSiteId);
-        if (!canBuild() || !site || site->getAction() == ActionType::Dead || site->isComplete()) {
+        if (!canBuild() || !site || !site->needsWork()) {
             endWork();
             return;
         }
@@ -1522,11 +1521,16 @@ namespace rts::core::model {
         if (walkToWork(*site, kBuildReach, dt, tf)) {
             // In range: pour work into the site. Construction completes inside
             // advanceConstruction once accumulated progress reaches build time.
+            // Repairs have to be paid for, so ConstructionSystem does them.
             m_animationAction = ActionType::Attack;
             if (site->advanceConstruction(dt)) {
                 endWork();
             }
         }
+    }
+
+    bool Unit::isAtBuildTarget() const noexcept {
+        return m_action == ActionType::Build && m_animationAction == ActionType::Attack;
     }
 
     bool Unit::isNeedingResourceRedirect() const noexcept {

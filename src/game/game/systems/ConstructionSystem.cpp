@@ -1,6 +1,7 @@
 #include "game/game/systems/ConstructionSystem.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 
@@ -16,6 +17,51 @@
 #include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace rts::core::manager {
+    namespace {
+        // From no health to full: this part of what the building cost, and this many times
+        // as long as it took to build. Both for one worker; more of them are faster, not dearer.
+        constexpr int kRepairCostPercent = 35;
+        constexpr int kRepairTimeFactor = 2;
+
+        // The price of the first `hp` points of health. What a repair costs is the difference
+        // between two of these, so nothing has to be remembered from one tick to the next and
+        // it adds up to the same in any number of steps.
+        model::Cost repairPriceUpTo(const model::Building& building, const sim::Fixed hp) {
+            const auto cost = data::buildingStaticDataFor(building.buildingType()).cost();
+            const std::int64_t maxHp = std::max(1, sim::Fixed::fromFloat(building.getMaxHp()).raw());
+            const auto upTo = [&](const std::int64_t whole) {
+                const std::int64_t repair = (whole * kRepairCostPercent + 99) / 100;
+                return static_cast<int>(repair * hp.raw() / maxHp);
+            };
+            return { .gold = upTo(cost.gold), .wood = upTo(cost.wood) };
+        }
+
+        model::Cost repairPrice(const model::Building& building, const sim::Fixed from, const sim::Fixed to) {
+            const auto before = repairPriceUpTo(building, from);
+            const auto after = repairPriceUpTo(building, to);
+            return { .gold = after.gold - before.gold, .wood = after.wood - before.wood };
+        }
+
+        // Whether the owner can pay for the next step. With nothing left there is no going on,
+        // even though the next piece of gold may only be due in some ticks. What is missing is
+        // counted for the whole repair, because that is what the player wants done.
+        world::OrderRefusal repairShortage(const world::GameWorld& world, const model::Building& building,
+                                           const model::Cost& step, const world::RefusalReason reason) {
+            const auto have = world.playerResources(building.getTeamId());
+            const auto rest = repairPrice(building, sim::Fixed::fromFloat(building.getHp()),
+                                          sim::Fixed::fromFloat(building.getMaxHp()));
+            const auto isShort = [](const int owned, const int due, const int left) {
+                return left > 0 && owned < std::max(due, 1);
+            };
+            if (!isShort(have.gold, step.gold, rest.gold) && !isShort(have.wood, step.wood, rest.wood)) {
+                return {};
+            }
+            return { .reason = reason,
+                     .missingGold = std::max(0, rest.gold - have.gold),
+                     .missingWood = std::max(0, rest.wood - have.wood) };
+        }
+    }
+
     bool ConstructionSystem::canPlaceBuilding(
         const world::GameWorld& world, const int originX, const int originY, const int w, const int h) {
         for (int dy = 0; dy < h; ++dy) {
@@ -148,5 +194,68 @@ namespace rts::core::manager {
         worker.clearOrderQueue();
         movement.cancelQueuedPath(worker);
         worker.buildAt(site.get());
+    }
+
+    world::OrderRefusal ConstructionSystem::orderWorkerTo(
+        world::GameWorld& world, MovementSystem& movement, model::Unit& worker, model::Building& building) {
+        if (!worker.canBuild() || building.getTeamId() != worker.getTeamId() || !building.needsWork()) {
+            return { .reason = world::RefusalReason::NothingToRepair };
+        }
+        if (building.isComplete()) {  // a site was paid for when it was laid out
+            if (const auto shortage = repairShortage(
+                    world, building, {}, world::RefusalReason::NotEnoughResources); shortage.refused()) {
+                return shortage;
+            }
+        }
+        if (!canReachSite(world, worker, building.getPosition(),
+                          data::buildingStaticDataFor(building.buildingType()))) {
+            return { .reason = world::RefusalReason::SiteOutOfReach };
+        }
+        movement.cancelQueuedPath(worker);
+        worker.buildAt(&building);
+        return {};
+    }
+
+    void ConstructionSystem::repairBuildings(world::GameWorld& world, const float dt) {
+        for (const auto& element : world.getElements()) {
+            const auto worker = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!worker || worker->getAction() != model::ActionType::Build) {
+                continue;
+            }
+            const auto building = std::dynamic_pointer_cast<model::Building>(
+                world.resolve(worker->buildTargetId()));
+            if (!building || !building->isComplete()) {
+                continue;
+            }
+            if (!building->needsWork()) {
+                worker->stop();
+                continue;
+            }
+            if (!worker->isAtBuildTarget()) {
+                continue;
+            }
+
+            const auto buildTime = data::buildingStaticDataFor(building->buildingType()).buildTimeSeconds;
+            const auto fullRepair = sim::Fixed::fromFloat(std::max(buildTime, 1.0f)) *
+                                    sim::Fixed::fromInt(kRepairTimeFactor);
+            const auto from = sim::Fixed::fromFloat(building->getHp());
+            const auto full = sim::Fixed::fromFloat(building->getMaxHp());
+            const auto to = std::min(from + full * sim::Fixed::fromFloat(dt) / fullRepair, full);
+            const auto price = repairPrice(*building, from, to);
+            const int team = building->getTeamId();
+            if (const auto shortage = repairShortage(
+                    world, *building, price, world::RefusalReason::RepairStopped); shortage.refused()) {
+                worker->stop();
+                world::emitRefusal(world, team, shortage);
+                continue;
+            }
+            auto resources = world.playerResources(team);
+            resources.pay(price);
+            world.setPlayerResources(team, resources);
+            building->setHp(to == full ? building->getMaxHp() : to.toFloat());
+            if (!building->needsWork()) {
+                worker->stop();
+            }
+        }
     }
 }

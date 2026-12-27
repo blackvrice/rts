@@ -9,9 +9,11 @@ namespace rts::core::command {
     class GatherCommand;
     class MoveCommand;
     class PatrolCommand;
+    class RepairCommand;
 }
 
 namespace rts::core::model {
+    class Building;
     class Unit;
     struct UnitOrder;
 }
@@ -25,7 +27,7 @@ namespace rts::core::manager {
     class MovementSystem;
 
     // Player orders for the selected units (move, smart right-click, attack-move,
-    // patrol, gather, stop, hold) and Shift-queued order chains. Callers hold the
+    // patrol, gather, repair, stop, hold) and Shift-queued order chains. Callers hold the
     // world write lock, have already rejected input (replay / match over) and pass
     // only what the local player owns as `selected`.
     class UnitOrderSystem {
@@ -35,8 +37,9 @@ namespace rts::core::manager {
 
         void move(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                   const command::MoveCommand& cmd);
-        // Smart right-click: resource -> gather, enemy -> attack, friendly or
-        // empty ground -> move. Shift appends to the order queue instead.
+        // Smart right-click: resource -> gather, enemy -> attack, own building that is
+        // unfinished or damaged -> builders work on it, friendly or empty ground -> move.
+        // Shift appends to the order queue instead.
         // For a selected building this and move() set the rally point, wherever the click lands.
         void attack(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                     const command::AttackCommand& cmd);
@@ -46,6 +49,8 @@ namespace rts::core::manager {
                     const command::PatrolCommand& cmd);
         void gather(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                     const command::GatherCommand& cmd);
+        void repair(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+                    const command::RepairCommand& cmd);
         void stop(const SelectionSystem::SelectedList& selected);
         void hold(const SelectionSystem::SelectedList& selected);
 
@@ -58,6 +63,10 @@ namespace rts::core::manager {
         bool rallySelectedBuildings(world::GameWorld& world,
                                     const SelectionSystem::SelectedList& selected,
                                     const model::Vector2D& point);
+        // Sends the builders to finish or repair the building, or queues that behind what they do.
+        // The player hears why when not one of them can.
+        void workOn(world::GameWorld& world, const SelectionSystem::SelectedList& builders,
+                    model::Building& building, bool append);
         void clearSelectedUnitOrderQueues(const SelectionSystem::SelectedList& selected);
         void queueMoveOrderForSelected(world::GameWorld& world,
                                        const SelectionSystem::SelectedList& selected,
