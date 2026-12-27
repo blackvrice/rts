@@ -42,6 +42,10 @@ namespace rts::core::manager {
         constexpr int   kAiMixSlack = 2;
         // One worker in three cuts wood. The dearest units cost about a third as much wood as gold.
         constexpr int   kAiWoodShare = 3;
+        // With this much of one resource and less than that of the other, a worker changes over.
+        // Else the gold piles up while everything that needs wood waits.
+        constexpr int   kAiPlenty = 400;
+        constexpr int   kAiShort = 100;
 
         // Whether paying `cost` leaves what is set aside. A resource the cost does not
         // touch is no reason to wait: soldiers that need no wood come when the wood is gone.
@@ -402,19 +406,31 @@ namespace rts::core::manager {
             }
         }
 
+        using enum model::ResourceNode::ResourceType;
+        // At most half of them on wood, and never fewer than the usual share.
+        const auto resources = world.playerResources(m_playerId);
+        std::optional<model::ResourceNode::ResourceType> scarce;
+        if (resources.gold >= kAiPlenty && resources.wood < kAiShort && (onWood + 1) * 2 <= gathering) {
+            scarce = Wood;
+        } else if (resources.wood >= kAiPlenty && resources.gold < kAiShort && onWood * kAiWoodShare > gathering) {
+            scarce = Gold;
+        }
+
         for (const auto& element : world.getElements()) {
             auto worker = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!worker ||
-                worker->getTeamId() != m_playerId ||
-                !worker->canGather() ||
-                worker->getAction() != model::ActionType::Idle) {
+            if (!worker || worker->getTeamId() != m_playerId || !worker->canGather()) {
+                continue;
+            }
+            // One that carries something brings it home first.
+            const bool changesOver = scarce && worker->getAction() == model::ActionType::Gather &&
+                                     worker->targetGatherType() != *scarce && !worker->isReturningCargo();
+            if (worker->getAction() != model::ActionType::Idle && !changesOver) {
                 continue;
             }
 
-            using enum model::ResourceNode::ResourceType;
-            const bool wood = (onWood + 1) * kAiWoodShare <= gathering + 1;
+            const bool wood = changesOver ? *scarce == Wood : (onWood + 1) * kAiWoodShare <= gathering + 1;
             auto resource = queries::findClosestAvailableResource(world, wood ? Wood : Gold, *worker);
-            if (!resource) {
+            if (!resource && !changesOver) {
                 resource = queries::findClosestAvailableResource(world, wood ? Gold : Wood, *worker);
             }
             if (!resource) {
@@ -424,6 +440,11 @@ namespace rts::core::manager {
             auto dropOff = queries::findClosestDropOffFor(world, *worker);
             if (dropOff) {
                 worker->gather(resource.get(), dropOff.get());
+                if (changesOver) {
+                    onWood += wood ? 1 : -1;
+                    scarce.reset();  // one at a time
+                    continue;
+                }
                 ++gathering;
                 onWood += worker->targetGatherType() == Wood ? 1 : 0;
             }

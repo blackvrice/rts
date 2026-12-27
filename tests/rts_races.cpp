@@ -64,6 +64,9 @@ namespace {
             { "type": "house", "team": "player", "x": 900, "y": 256 },
             { "type": "archery", "team": "player", "x": 640, "y": 480 },
             { "type": "monastery", "team": "player", "x": 900, "y": 480 },
+            { "type": "workshop", "team": "player", "x": 1160, "y": 256 },
+            { "type": "house", "team": "player", "x": 1160, "y": 480 },
+            { "type": "house", "team": "player", "x": 1160, "y": 700 },
             { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 } ],
         "units": [
             { "type": "worker", "team": "player", "x": 500, "y": 700 },
@@ -71,6 +74,10 @@ namespace {
             { "type": "archer", "team": "player", "x": 620, "y": 700 },
             { "type": "knight", "team": "player", "x": 680, "y": 700 },
             { "type": "mage", "team": "player", "x": 740, "y": 700 },
+            { "type": "pikeman", "team": "player", "x": 800, "y": 700 },
+            { "type": "cavalry", "team": "player", "x": 860, "y": 700 },
+            { "type": "ballista", "team": "player", "x": 920, "y": 700 },
+            { "type": "catapult", "team": "player", "x": 980, "y": 700 },
             { "type": "worker", "team": "enemy", "x": 1500, "y": 1700 } ],
         "resources": [ { "type": "gold", "x": 256, "y": 520 }, { "type": "gold", "x": 1700, "y": 1450 } ] })";
     const Vector2D kSite { 640.0f, 900.0f };
@@ -144,9 +151,11 @@ namespace {
     }
 
     void testMapsBringTheRaceItsOwn() {
-        const std::string humans = "town_hall barracks house archery monastery worker warrior archer knight mage ";
-        const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery "
-                                 "orc_worker orc_warrior orc_shaman orc_wolf orc_shaman ";
+        const std::string humans = "town_hall barracks house archery monastery workshop house house "
+                                   "worker warrior archer knight mage pikeman cavalry ballista catapult ";
+        const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery orc_workshop "
+                                 "orc_house orc_house orc_worker orc_warrior orc_shaman orc_wolf orc_shaman "
+                                 "orc_slinger orc_wolf orc_ram orc_ram ";
         SimHarness plain(matchConfig());
         expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "town_hall worker ",
                "without a choice everybody is human: " + belongings(plain, TeamId::Player));
@@ -210,7 +219,9 @@ namespace {
                 }
                 longest = std::max(longest, seconds);
             }
-            expect(ordered.size() == 5, race.displayName + " have a worker and four kinds of soldiers");
+            // docs/17 chapter 3, without the flyers and those that need an ability.
+            expect(ordered.size() == (race.typeId == orc() ? 8u : 9u), race.displayName + " have " +
+                   std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + 1.0f));
             for (std::size_t i = 0; i < ordered.size(); ++i) {
                 expect(numberOf(ordered[i]) == before[i] + 1, std::string(ordered[i].str()) + " comes out");
@@ -220,7 +231,9 @@ namespace {
     }
 
     // docs/15 chapter 3.3: one hit point can add a blow, and that turns a fight around.
-    void testBlowsUntilAFirstWarriorFalls() {
+    // docs/17 chapters 2.3 and 2.4: arrows do little to a machine, and siege weapons little to
+    // everything else.
+    void testBlowsUntilTheFirstFalls() {
         const auto blows = [](const char* attacker, const char* victim) {
             const Unit striker(unitId(attacker));
             Unit struck(unitId(victim));
@@ -241,6 +254,62 @@ namespace {
         check("warrior", "orc_warrior", 19);
         check("orc_warrior", "warrior", 10);
         check("orc_warrior", "orc_warrior", 14);
+
+        check("archer", "catapult", 21);
+        check("warrior", "catapult", 16);
+        check("catapult", "orc_ram", 2);
+        check("catapult", "warrior", 3);
+        check("pikeman", "orc_wolf", 11);
+        check("pikeman", "orc_warrior", 15);
+    }
+
+    // A catapult takes down barracks from farther away than a tower will reach (300, docs/14
+    // chapter 4.3), and its stone hits what stands next to the target. The ram has to walk up.
+    void testSiegeBreaksBuildings() {
+        for (const auto* machine : { "catapult", "orc_ram" }) {
+            const bool thrown = std::string(machine) == "catapult";
+            SimHarness sim(matchConfig());
+            std::shared_ptr<Building> target;
+            std::shared_ptr<Unit> attacker, beside, away;
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                const auto add = [&sim](const char* id, const int team, const Vector2D& at) {
+                    auto unit = std::make_shared<Unit>(unitId(id));
+                    unit->setPosition(at);
+                    unit->setTeamId(team);
+                    sim.world().addElement(unit);
+                    return unit;
+                };
+                target = std::make_shared<Building>(buildingId("barracks"), Vector2D { 1500.0f, 1000.0f }, TeamId::Enemy);
+                sim.world().addElement(target);
+                attacker = add(machine, TeamId::Player, { 900.0f, 1000.0f });
+                attacker->attack(target.get());
+                // Out of sight of the catapult, and soldiers, whom the computer does not send to work.
+                beside = add("warrior", TeamId::Enemy, { 1500.0f, 1500.0f });
+                away = add("warrior", TeamId::Enemy, { 1560.0f, 1500.0f });
+            }
+            const float whole = target->getMaxHp();
+            sim.tickUntil([&] { return target->getHp() < whole; }, SimHarness::secondsToTicks(20.0f));
+            const float wall = target->getPosition().x - target->bodyHalfExtents().x.toFloat();
+            const float gap = wall - attacker->getPosition().x;
+            expect(thrown ? gap > 340.0f && gap <= 360.0f : gap <= 80.0f, std::string(machine) + " hits the barracks from " +
+                   std::to_string(gap) + " px");
+            expect(sim.tickUntil([&] { return target->getAction() == rts::core::model::ActionType::Dead; },
+                                 SimHarness::secondsToTicks(40.0f)),
+                   std::string(machine) + " brings them down within 40 seconds");
+
+            if (!thrown) continue;
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                attacker->attack(beside.get());
+            }
+            sim.tickUntil([&] { return beside->getHp() < beside->getMaxHp(); }, SimHarness::secondsToTicks(20.0f));
+            // 56 x 0.7, half of that 60 px away, and one less for the armor.
+            const auto lost = [](const Unit& unit) { return unit.getMaxHp() - unit.getHp(); };
+            expect(std::abs(lost(*beside) - 38.2f) < 0.1f && std::abs(lost(*away) - 18.6f) < 0.1f,
+                   "the stone hurts the one it hits (" + std::to_string(lost(*beside)) + ") and the one beside it (" +
+                   std::to_string(lost(*away)) + ")");
+        }
     }
 
     // docs/15 chapter 4.1: what an army costs with its supply and its time in the barracks.
@@ -285,10 +354,14 @@ namespace {
     // clearly: the plan allows 20 % on average (chapter 4.2). A single battle swings much more.
     void testLateArmiesAreEven() {
         const std::pair<Army, Army> battles[] = {
-            { { { "warrior", 7 }, { "knight", 4 }, { "archer", 7 }, { "mage", 5 } },
-              { { "orc_warrior", 4 }, { "orc_champion", 3 }, { "orc_wolf", 2 }, { "orc_shaman", 4 } } },
-            { { { "warrior", 10 }, { "knight", 6 }, { "archer", 11 }, { "mage", 6 } },
-              { { "orc_warrior", 6 }, { "orc_champion", 4 }, { "orc_wolf", 3 }, { "orc_shaman", 6 } } }
+            { { { "warrior", 7 }, { "pikeman", 3 }, { "archer", 7 }, { "cavalry", 2 }, { "knight", 4 }, { "mage", 3 },
+                { "ballista", 1 }, { "catapult", 1 } },
+              { { "orc_warrior", 4 }, { "orc_slinger", 3 }, { "orc_shaman", 4 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
+                { "orc_champion", 2 }, { "orc_ram", 1 } } },
+            { { { "warrior", 10 }, { "pikeman", 5 }, { "archer", 10 }, { "cavalry", 2 }, { "knight", 5 }, { "mage", 4 },
+                { "ballista", 1 }, { "catapult", 1 } },
+              { { "orc_warrior", 5 }, { "orc_slinger", 5 }, { "orc_shaman", 6 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
+                { "orc_champion", 3 }, { "orc_ram", 1 } } }
         };
         const auto costOf = [](const Army& army) {
             float cost = 0.0f;
@@ -354,15 +427,22 @@ namespace {
                 const auto lock = sim.world().acquireReadLock();
                 return !sim.buildings(TeamId::Player, own(humanId)).empty();
             };
-            expect(!builds("archery", { 900.0f, 500.0f }) && !builds("monastery", { 900.0f, 700.0f }),
+            expect(!builds("archery", { 900.0f, 500.0f }) && !builds("monastery", { 900.0f, 700.0f }) &&
+                   !builds("workshop", { 1200.0f, 500.0f }),
                    race.displayName + " cannot start with the higher buildings");
             expect(builds("house", { 600.0f, 300.0f }), race.displayName + " can start with a house");
             {
                 const auto lock = sim.world().acquireWriteLock();
                 sim.world().addElement(std::make_shared<Building>(own("barracks"), Vector2D { 700.0f, 900.0f }, TeamId::Player));
             }
+            expect(!builds("workshop", { 1200.0f, 500.0f }), race.displayName + " need more than barracks for machines");
             expect(builds("archery", { 900.0f, 500.0f }) && builds("monastery", { 900.0f, 700.0f }),
                    race.displayName + " build them next to their barracks");
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<Building>(own("archery"), Vector2D { 1200.0f, 900.0f }, TeamId::Player));
+            }
+            expect(builds("workshop", { 1200.0f, 500.0f }), race.displayName + " build machines next to the second one");
         }
     }
 
@@ -416,6 +496,39 @@ namespace {
             expect(sim.economy(TeamId::Enemy).foodCapacity > 36, "with more than one house (" +
                    std::to_string(sim.economy(TeamId::Enemy).foodCapacity) + " supply)");
         }
+    }
+
+    // Two workers in six cut wood. When the gold piles up and the wood is gone a third one joins
+    // them; it used to wait for ages for the wood of its machines with thousands of gold in hand.
+    void testComputerMovesWorkersToWhatIsScarce() {
+        const auto woodcutters = [](const int gold, const int wood) {
+            const auto path = (g_dir / "stock.json").string();
+            std::ofstream(path) << R"({ "width": 128, "height": 128, "tileSize": 16,
+                "startResources": { "player": { "gold": 0, "wood": 0 }, "enemy": { "gold": )" << gold << R"(, "wood": )" << wood << R"( } },
+                "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 200 },
+                               { "type": "town_hall", "team": "enemy", "x": 1500, "y": 1500 } ],
+                "units": [ { "type": "worker", "team": "enemy", "x": 1400, "y": 1600 },
+                           { "type": "worker", "team": "enemy", "x": 1430, "y": 1660 },
+                           { "type": "worker", "team": "enemy", "x": 1460, "y": 1600 },
+                           { "type": "worker", "team": "enemy", "x": 1490, "y": 1660 },
+                           { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 },
+                           { "type": "worker", "team": "enemy", "x": 1550, "y": 1660 } ],
+                "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
+                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "wood", "x": 1400, "y": 1760 },
+                               { "type": "wood", "x": 1500, "y": 1760 } ] })";
+            auto config = matchConfig();
+            config.mapPath = path;
+            SimHarness sim(config);
+            sim.tick(SimHarness::secondsToTicks(10.0f));
+            const auto lock = sim.world().acquireReadLock();
+            return sim.all<Unit>([](const Unit& u) {
+                return u.getTeamId() == TeamId::Enemy && u.getAction() == rts::core::model::ActionType::Gather &&
+                       u.targetGatherType() == rts::core::model::ResourceNode::ResourceType::Wood;
+            }).size();
+        };
+        const auto even = woodcutters(0, 0), rich = woodcutters(5000, 0), wooden = woodcutters(0, 5000);
+        expect(even == 2 && rich == 3 && wooden == 2, "workers on wood: " + std::to_string(even) + " usually, " +
+               std::to_string(rich) + " with much gold, " + std::to_string(wooden) + " with much wood");
     }
 
     // The builder dies on the way. The site used to stay as it was, and with it the whole plan.
@@ -543,8 +656,8 @@ namespace {
                     }
                 }
             }
-            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, "
-                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, "),
+            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, "
+                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, Workshop, "),
                    "the menu is the race's: " + menu);
 
             logicBus.clear();
@@ -617,11 +730,13 @@ int main() {
     testMapsBringTheRaceItsOwn();
     testWorkersBuildTheirOwn();
     testBuildingsTrainWhatTheyList();
-    testBlowsUntilAFirstWarriorFalls();
+    testBlowsUntilTheFirstFalls();
+    testSiegeBreaksBuildings();
     testLateArmiesAreEven();
     testHigherBuildingsComeLater();
     testComputerPlaysItsRace();
     testComputerReachesTheHigherUnits();
+    testComputerMovesWorkersToWhatIsScarce();
     testComputerFinishesWhatItStarted();
     testSavesKeepTheRace();
     testReplaysKeepTheRace();

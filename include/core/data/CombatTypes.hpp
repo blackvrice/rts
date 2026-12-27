@@ -29,8 +29,9 @@ namespace rts::core::data {
     }
 
     // WeaponType x ArmorType effectiveness multiplier applied to attack damage.
-    // Warcraft-style: pierce shreds light, siege batters fortified (buildings),
-    // normal is weak into fortified, magic favors heavy.
+    // Warcraft-style: pierce shreds light, siege batters fortified (buildings and
+    // machines) and is weak against everybody else, normal is weak into fortified,
+    // magic favors heavy.
     constexpr float damageMultiplier(const WeaponType weapon, const ArmorType armor) noexcept {
         switch (weapon) {
             case WeaponType::Normal:
@@ -51,10 +52,10 @@ namespace rts::core::data {
                 break;
             case WeaponType::Siege:
                 switch (armor) {
-                    case ArmorType::Unarmored: return 1.00f;
-                    case ArmorType::Light:     return 1.00f;
-                    case ArmorType::Heavy:     return 1.00f;
-                    case ArmorType::Fortified: return 1.50f;  // strong vs buildings
+                    case ArmorType::Unarmored: return 0.70f;
+                    case ArmorType::Light:     return 0.70f;
+                    case ArmorType::Heavy:     return 0.70f;
+                    case ArmorType::Fortified: return 2.00f;  // strong vs buildings and machines
                 }
                 break;
             case WeaponType::Magic:

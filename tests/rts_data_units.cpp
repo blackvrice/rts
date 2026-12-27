@@ -49,9 +49,9 @@ namespace {
         }
     }
 
-    // The barracks train a pikeman first, the town hall a digger, which works like a worker.
+    // The barracks train a lookout first, the town hall a digger, which works like a worker.
     constexpr const char* kUnits = R"({ "units": [
-        { "id": "pikeman", "displayName": "Pikeman", "maxHp": 135, "attackDamage": 17, "attackRange": 96,
+        { "id": "lookout", "displayName": "Lookout", "maxHp": 135, "attackDamage": 17, "attackRange": 96,
           "moveSpeed": 105, "buildTimeSeconds": 2, "goldCost": 90, "woodCost": 15, "foodCost": 3 },
         { "id": "digger", "displayName": "Digger", "maxHp": 60, "attackDamage": 3, "buildTimeSeconds": 2,
           "canGather": true, "canBuild": true, "autoAcquiresTargets": false, "countsAsArmy": false,
@@ -60,7 +60,7 @@ namespace {
           "weaponType": "normal", "splash": { "inner": 40, "mid": 70, "outer": 100 } },
         { "id": "inside_out", "maxHp": 50, "splash": { "inner": 40, "mid": 30, "outer": 100 } } ] })";
     constexpr const char* kBuildings = R"({ "buildings": [
-        { "id": "barracks", "produces": ["pikeman", "nobody", "warrior"] },
+        { "id": "barracks", "produces": ["lookout", "nobody", "warrior"] },
         { "id": "town_hall", "produces": ["digger", "worker"] } ] })";
     constexpr const char* kMap = R"({ "width": 64, "height": 64, "tileSize": 32,
         "startResources": { "player": { "gold": 1000, "wood": 1000 }, "enemy": { "gold": 1000, "wood": 1000 } },
@@ -70,17 +70,17 @@ namespace {
             { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 },
             { "type": "barracks", "team": "enemy", "x": 1300, "y": 1700 } ],
         "units": [
-            { "type": "pikeman", "team": "player", "x": 500, "y": 700 },
+            { "type": "lookout", "team": "player", "x": 500, "y": 700 },
             { "type": "nobody", "team": "player", "x": 560, "y": 700 },
             { "type": "warrior", "team": "player", "x": 620, "y": 700 },
-            { "type": "pikeman", "team": "player", "x": 680, "y": 700 } ],
+            { "type": "lookout", "team": "player", "x": 680, "y": 700 } ],
         "resources": [
             { "type": "gold", "x": 256, "y": 520 }, { "type": "gold", "x": 1700, "y": 1450 } ] })";
     constexpr const char* kTiledMap = R"(<?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" orientation="orthogonal" renderorder="right-down" width="64" height="64" tilewidth="32" tileheight="32" infinite="0" nextlayerid="2" nextobjectid="2">
  <objectgroup id="1" name="objects">
   <object id="1" class="unit" x="400" y="300">
-   <properties><property name="kind" value="pikeman"/><property name="team" value="player"/></properties>
+   <properties><property name="kind" value="lookout"/><property name="team" value="player"/></properties>
    <point/>
   </object>
  </objectgroup>
@@ -117,14 +117,14 @@ namespace {
         SimHarness sim(matchConfig());
         {
             const auto lock = sim.world().acquireReadLock();
-            const auto pikemen = sim.units(TeamId::Player, unitId("pikeman"));
-            expect(pikemen.size() == 2, "the map places the unit it names");
-            expect(!pikemen.empty() && pikemen.front()->getMaxHp() == 135.0f &&
-                   pikemen.front()->getAttackDamage() == 17.0f && pikemen.front()->displayName() == "Pikeman",
+            const auto lookouts = sim.units(TeamId::Player, unitId("lookout"));
+            expect(lookouts.size() == 2, "the map places the unit it names");
+            expect(!lookouts.empty() && lookouts.front()->getMaxHp() == 135.0f &&
+                   lookouts.front()->getAttackDamage() == 17.0f && lookouts.front()->displayName() == "Lookout",
                    "with the numbers and the name of its data");
             // A new unit used to start as a copy of the warrior.
-            expect(!pikemen.empty() && pikemen.front()->getArmor() == 0.0f &&
-                   pikemen.front()->getArmorType() == rts::core::data::ArmorType::Light,
+            expect(!lookouts.empty() && lookouts.front()->getArmor() == 0.0f &&
+                   lookouts.front()->getArmorType() == rts::core::data::ArmorType::Light,
                    "what its data leaves out is not the warrior's");
         }
         expect(count(sim, TeamId::Player, "warrior") == 1, "an unknown unit is left out, not turned into a warrior");
@@ -134,13 +134,13 @@ namespace {
                std::to_string(sim.economy(TeamId::Player).foodUsed) + ")");
 
         const auto tiled = rts::core::map::loadMap((g_dir / "map.tmx").string());
-        expect(tiled.units.size() == 1 && tiled.units.front().type == unitId("pikeman"), "a Tiled map places it too");
+        expect(tiled.units.size() == 1 && tiled.units.front().type == unitId("lookout"), "a Tiled map places it too");
     }
 
     void testBarracksTrainIt() {
         SimHarness sim(matchConfig());
         sim.select(buildingOf(sim, BuildingType::Barracks));
-        sim.send(command::TrainUnitCommand(-1, unitId("pikeman")));
+        sim.send(command::TrainUnitCommand(-1, unitId("lookout")));
         sim.send(command::TrainUnitCommand(-1));  // the T key: the first unit of the building
         sim.send(command::TrainUnitCommand(-1, unitId("warrior")));
         sim.tick();
@@ -149,7 +149,7 @@ namespace {
             const auto warrior = rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).cost();
             expect(economy.gold == 1000 - 2 * 90 - warrior.gold && economy.wood == 1000 - 2 * 15 - warrior.wood,
                    "training costs its price");
-            // Two pikemen and a warrior stand on the map, and as many are being made.
+            // Two lookouts and a warrior stand on the map, and as many are being made.
             expect(economy.foodUsed == 2 * (2 * 3 + warrior.food), "and its supply while it is made");
         }
         sim.send(command::CancelProductionCommand(-1));
@@ -158,9 +158,9 @@ namespace {
                "a cancelled one is paid back");
 
         sim.tick(SimHarness::secondsToTicks(1.5f));
-        expect(count(sim, TeamId::Player, "pikeman") == 2, "it takes its own time");
+        expect(count(sim, TeamId::Player, "lookout") == 2, "it takes its own time");
         sim.tick(SimHarness::secondsToTicks(1.0f));
-        expect(count(sim, TeamId::Player, "pikeman") == 3 && count(sim, TeamId::Player, "warrior") == 1,
+        expect(count(sim, TeamId::Player, "lookout") == 3 && count(sim, TeamId::Player, "warrior") == 1,
                "the unit that comes out is the one that was ordered");
 
         const auto refusals = [&sim] {
@@ -177,20 +177,20 @@ namespace {
     void testSavesKeepIt() {
         SimHarness sim(matchConfig());
         sim.select(buildingOf(sim, BuildingType::Barracks));
-        sim.send(command::TrainUnitCommand(-1, unitId("pikeman")));
-        sim.send(command::TrainUnitCommand(-1, unitId("pikeman")));
+        sim.send(command::TrainUnitCommand(-1, unitId("lookout")));
+        sim.send(command::TrainUnitCommand(-1, unitId("lookout")));
         sim.tick(SimHarness::secondsToTicks(1.0f));
         sim.send(command::SaveGameCommand());
         const auto saved = sim.worldHash();
         constexpr int kOn = 120;
         sim.tick(kOn);
         const auto later = sim.worldHash();
-        expect(count(sim, TeamId::Player, "pikeman") == 4, "both come out after the save");
+        expect(count(sim, TeamId::Player, "lookout") == 4, "both come out after the save");
 
         sim.send(command::LoadGameCommand());
-        expect(sim.worldHash() == saved && count(sim, TeamId::Player, "pikeman") == 2, "a load brings the units back");
+        expect(sim.worldHash() == saved && count(sim, TeamId::Player, "lookout") == 2, "a load brings the units back");
         sim.tick(kOn);
-        expect(sim.worldHash() == later && count(sim, TeamId::Player, "pikeman") == 4, "and those in production");
+        expect(sim.worldHash() == later && count(sim, TeamId::Player, "lookout") == 4, "and those in production");
 
         // The unit has left the data since: what is left of the match has no stand-in for it.
         const auto path = (g_dir / "quicksave.json").string();
@@ -199,12 +199,12 @@ namespace {
             std::ifstream in(path);
             text.assign(std::istreambuf_iterator<char>(in), {});
         }
-        for (std::size_t at = 0; (at = text.find("\"pikeman\"", at)) != std::string::npos;) {
+        for (std::size_t at = 0; (at = text.find("\"lookout\"", at)) != std::string::npos;) {
             text.replace(at, 9, "\"nobody\"");
         }
         std::ofstream(path) << text;
         sim.send(command::LoadGameCommand());
-        expect(count(sim, TeamId::Player, "pikeman") == 0 && count(sim, TeamId::Player, "warrior") == 1,
+        expect(count(sim, TeamId::Player, "lookout") == 0 && count(sim, TeamId::Player, "warrior") == 1,
                "a saved unit the data no longer has is left out");
         sim.tick(kOn);
         expect(count(sim, TeamId::Player, "warrior") == 1, "also from the production queue");
@@ -215,17 +215,17 @@ namespace {
         sim.send(command::ToggleRecordCommand());  // restarts the match and records
         sim.select(buildingOf(sim, BuildingType::Barracks));
         sim.send(command::TrainUnitCommand(-1, unitId("warrior")));
-        sim.send(command::TrainUnitCommand(-1, unitId("pikeman")));
+        sim.send(command::TrainUnitCommand(-1, unitId("lookout")));
         constexpr int kTicks = 450;
         sim.tick(kTicks);
         const auto recorded = sim.worldHash();
-        const auto pikemen = count(sim, TeamId::Player, "pikeman");
+        const auto lookouts = count(sim, TeamId::Player, "lookout");
         sim.send(command::ToggleRecordCommand());  // stop and save
-        expect(pikemen == 3, "the match has trained one");
+        expect(lookouts == 3, "the match has trained one");
 
         sim.send(command::PlayReplayCommand());
         sim.tick(kTicks);
-        expect(sim.worldHash() == recorded && count(sim, TeamId::Player, "pikeman") == 3, "the replay trains it again");
+        expect(sim.worldHash() == recorded && count(sim, TeamId::Player, "lookout") == 3, "the replay trains it again");
     }
 
     // A double-click takes all units of a kind. A new unit used to be of the warrior's.
@@ -240,7 +240,7 @@ namespace {
             }
             return ids;
         };
-        expect(selectedAfter({ 500.0f, 700.0f }) == std::vector<std::string> { "pikeman", "pikeman" },
+        expect(selectedAfter({ 500.0f, 700.0f }) == std::vector<std::string> { "lookout", "lookout" },
                "a double-click on a new unit selects its kind");
         expect(selectedAfter({ 620.0f, 700.0f }) == std::vector<std::string> { "warrior" },
                "one on a warrior selects warriors only");
@@ -253,12 +253,12 @@ namespace {
         sim.tick(SimHarness::secondsToTicks(60.0f));
         const auto lock = sim.world().acquireReadLock();
         const auto diggers = sim.units(TeamId::Enemy, unitId("digger"));
-        const auto pikemen = sim.units(TeamId::Enemy, unitId("pikeman"));
+        const auto lookouts = sim.units(TeamId::Enemy, unitId("lookout"));
         const auto warriors = sim.units(TeamId::Enemy, rts::UnitType::Warrior);
         expect(diggers.size() == 6 && sim.units(TeamId::Enemy, rts::UnitType::Worker).empty(),
                "the computer trains its workers, and no built-in ones (" + std::to_string(diggers.size()) + ")");
-        expect(pikemen.size() >= 2 && pikemen.size() >= warriors.size() && pikemen.size() <= warriors.size() + 1,
-               "and all its soldiers in turn (" + std::to_string(pikemen.size()) + " pikemen, " +
+        expect(lookouts.size() >= 2 && lookouts.size() >= warriors.size() && lookouts.size() <= warriors.size() + 1,
+               "and all its soldiers in turn (" + std::to_string(lookouts.size()) + " lookouts, " +
                std::to_string(warriors.size()) + " warriors)");
         // 20 from the town hall are not enough for that.
         expect(!sim.buildings(TeamId::Enemy, rts::test::buildingId("house")).empty(), "for which it puts up a house");
@@ -335,15 +335,15 @@ namespace {
         expect(selection.trainOptions.size() == 2, "the barracks have a button for every known unit they train");
         if (selection.trainOptions.empty()) return;
         const auto& option = selection.trainOptions.front();
-        expect(option.unit == unitId("pikeman") && option.label == "Pikeman" && !option.locked,
+        expect(option.unit == unitId("lookout") && option.label == "Lookout" && !option.locked,
                "the first one is for the new unit, under its own name");
 
         uiRouter.dispatch(command::TrainMenuSelectCommand(option.unit));
         command::LogicCommandPtr sent;
         while (logicBus.tryPop(sent)) logicRouter.dispatch(*sent);
-        expect(barracks->trainQueueSize() == 1 && barracks->trainQueueAt(0) == unitId("pikeman"), "a click trains it");
+        expect(barracks->trainQueueSize() == 1 && barracks->trainQueueAt(0) == unitId("lookout"), "a click trains it");
         const auto queue = shown().trainQueue;
-        expect(queue.size() == 1 && queue.front().label == "Pikeman", "and shows it in the queue");
+        expect(queue.size() == 1 && queue.front().label == "Lookout", "and shows it in the queue");
     }
 
     // There is no picture for these units, and nothing on the screen would look like a bug of the game.
@@ -363,7 +363,7 @@ namespace {
             }
             return result;
         };
-        expect(drawn("pikeman") == std::pair { 1, 0 }, "a unit without art is drawn as a disc");
+        expect(drawn("lookout") == std::pair { 1, 0 }, "a unit without art is drawn as a disc");
         expect(drawn("warrior") == std::pair { 0, 1 }, "one with art is not");
     }
 }

@@ -79,7 +79,10 @@ namespace rts::core::sim {
     //   v26 (2026-12-27) 휴먼과 오크가 docs/15 의 유닛과 건물을 갖는다. 인구 상한은 160 이다. AI 가
     //                    집과 상위 건물을 짓고 유닛을 섞어 뽑는다. 쉬는 유닛이 일하러 가는 일꾼에게
     //                    비켜 준다. 전에는 밀어내서 건설 명령을 받은 일꾼이 제자리에 멈췄다.
-    inline constexpr std::uint32_t kSimVersion = 26;
+    //   v27 (2026-12-27) 휴먼과 오크에 땅의 유닛 7종과 기계 건물이 생겼다(docs/17). 공성 무기는
+    //                    건물과 기계에 2.0배, 나머지에 0.7배다(전에는 1.5와 1.0, 쓰는 유닛이 없었다). AI 가
+    //                    모자란 자원으로 일꾼을 옮긴다.
+    inline constexpr std::uint32_t kSimVersion = 27;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

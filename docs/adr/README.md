@@ -38,3 +38,4 @@
 | [0012](0012-interforyta-renderer.md) | SFML 과 Dear ImGui 를 Interforyta(GraphicsUI) 로 교체 | Accepted | 2026-12-23 |
 | [0013](0013-merge-diverged-lines.md) | 갈라진 두 개발 갈래를 하나로 합친다 | Accepted | 2026-12-23 |
 | [0014](0014-races.md) | 참가자마다 종족을 고른다. 맵은 첫 종족의 id로 적는다 | Accepted | 2026-12-26 |
+| [0015](0015-siege-and-machines.md) | 공성 무기와 기계를 넣는다. 공성은 건물과 기계만 잘 부순다 | Accepted | 2026-12-27 |

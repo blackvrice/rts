@@ -250,12 +250,12 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
     {
       "id": "human",                      // 필수. 첫 종족은 맵이 쓰는 id의 주인이다
       "displayName": "Human",             // 로비의 버튼
-      "buildings": ["town_hall", "house", "barracks", "archery", "monastery"]
+      "buildings": ["town_hall", "house", "barracks", "archery", "monastery", "workshop"]
     },
     {
       "id": "orc",
       "displayName": "Orc",
-      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery"],
+      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery", "orc_workshop"],
       "standIns": { "town_hall": "orc_town_hall", "worker": "orc_worker" }
     }
   ]
@@ -379,6 +379,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 이 값이 있으면 게임은 `fps`를 쓰지 않고 유닛의 실제 공격에 맞춥니다. 그 앞의 프레임은 준비 시간에,
 그 프레임부터는 회복 시간에 고르게 나눕니다. 그래서 공격 속도를 바꿔도 피해가 들어갈 때 무기가 닿습니다.
 `0`이면 닿는 모습으로 시작하는 시트이므로 준비하는 동안 마지막 프레임을 보여 줍니다.
+기계처럼 그림이 한 장뿐이면 공격 클립도 한 프레임으로 두고 `0`을 적습니다.
 없으면 다른 동작처럼 화면 시계로 돕니다. 유닛의 공격 클립에는 꼭 적습니다(일꾼은 `attack.knife`).
 `rts_sim_scenarios`가 모든 유닛을 확인합니다.
 

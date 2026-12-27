@@ -65,7 +65,8 @@ namespace rts::core::manager {
                               ProductionSystem& production, float dt);
         // Trains from every idle building. `reserved` is what the next building costs.
         void trainUnits(world::GameWorld& world, const model::Cost& reserved) const;
-        // Sends this player's idle workers to gather, two on gold for each one on wood.
+        // Sends this player's idle workers to gather, two on gold for each one on wood, and moves
+        // some of them over when one of the two piles up and the other runs out.
         void updateWorkers(world::GameWorld& world, float dt);
         void updateDefense(world::GameWorld& world, MovementSystem& movement, float dt);
         // Launches an attack wave once enough idle soldiers have massed, or after a
