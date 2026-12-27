@@ -262,7 +262,7 @@ namespace rts::core::manager {
         // them stop validating (and recycled slots bump generation).
         m_world.pruneDeadEntities();
         for (auto& ai : m_ais) {
-            ai.update(m_world, m_movement, m_production, dt, m_config.enemyAiPassive);
+            ai.update(m_world, m_movement, m_production, m_economy, dt, m_config.enemyAiPassive);
         }
         MatchRules::checkVictoryDefeat(m_world);
         // A surrender decides the match between two ticks, so this asks for the result and

@@ -1,6 +1,7 @@
 #include "game/game/systems/AiController.hpp"
 
 #include <optional>
+#include <utility>
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/UnitStaticData.hpp"
@@ -10,12 +11,15 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
 
 namespace rts::core::manager {
     namespace {
+        using ResourceType = model::ResourceNode::ResourceType;
+
         constexpr float kAiProduceInterval = 5.0f;   // train workers/warriors cadence
         constexpr float kAiGatherInterval = 3.0f;     // assign idle workers cadence
         constexpr float kAiDefenseInterval = 1.0f;    // tactical threat scan cadence
@@ -148,7 +152,7 @@ namespace rts::core::manager {
 
     void AiController::update(
         world::GameWorld& world, MovementSystem& movement, ProductionSystem& production,
-        const float dt, const bool passive) {
+        const EconomySystem& economy, const float dt, const bool passive) {
         if (world.gameResult() != world::GameResult::InProgress) {
             return;
         }
@@ -158,7 +162,7 @@ namespace rts::core::manager {
 
         updateBuildOrder(world, production);
         updateProduction(world, dt);
-        updateWorkers(world, dt);
+        updateWorkers(world, economy, dt);
         // Passive mode (MatchConfig debug switch) skips the offensive passes so
         // the enemy never sorties or waves against the player.
         if (!passive) {
@@ -235,7 +239,7 @@ namespace rts::core::manager {
         world.setPlayerResources(m_playerId, resources);
     }
 
-    void AiController::updateWorkers(world::GameWorld& world, const float dt) {
+    void AiController::updateWorkers(world::GameWorld& world, const EconomySystem& economy, const float dt) {
         m_gatherTimer += dt;
         if (m_gatherTimer < kAiGatherInterval) {
             return;
@@ -251,23 +255,28 @@ namespace rts::core::manager {
                 continue;
             }
 
-            auto resource = queries::findClosestAvailableResource(
-                world,
-                world.playerResources(m_playerId).wood < 120
-                    ? model::ResourceNode::ResourceType::Wood
-                    : model::ResourceNode::ResourceType::Gold,
-                *worker);
-            if (!resource) {
-                resource = queries::findClosestAvailableResource(
-                    world, model::ResourceNode::ResourceType::Wood, *worker);
-            }
-            if (!resource) {
+            const auto dropOff = queries::findClosestDropOffFor(world, *worker);
+            if (!dropOff) {
                 continue;
             }
 
-            auto dropOff = queries::findClosestDropOffFor(world, *worker);
-            if (dropOff) {
-                worker->gather(resource.get(), dropOff.get());
+            const auto home = dropOff->getPosition();
+            const auto [wanted, other] = world.playerResources(m_playerId).wood < 120
+                ? std::pair { ResourceType::Wood, ResourceType::Gold }
+                : std::pair { ResourceType::Gold, ResourceType::Wood };
+            auto resource = queries::findClosestAvailableResource(world, wanted, *worker);
+            if (!resource || !EconomySystem::isNearby(*resource, home)) {
+                // One gold mine keeps all workers of the script busy, even when they take turns.
+                // That beats the way to the next base, where they would also be killed.
+                if (economy.gatherNear(world, *worker, ResourceType::Gold, home)) {
+                    continue;
+                }
+                if (!resource) {
+                    resource = queries::findClosestAvailableResource(world, other, *worker);
+                }
+            }
+            if (resource) {
+                economy.gatherAt(world, *worker, *resource);
             }
         }
     }

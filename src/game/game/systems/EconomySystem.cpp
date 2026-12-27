@@ -22,10 +22,10 @@ namespace rts::core::manager {
         sim::Fixed distance(const model::Vector2D& a, const model::Vector2D& b) {
             return (walk::toFixed(a) - walk::toFixed(b)).length();
         }
+    }
 
-        bool isNearby(const std::shared_ptr<model::ResourceNode>& resource, const model::Vector2D& point) {
-            return resource && distance(resource->getPosition(), point) <= kNearbyResource;
-        }
+    bool EconomySystem::isNearby(const model::ResourceNode& resource, const model::Vector2D& point) {
+        return distance(resource.getPosition(), point) <= kNearbyResource;
     }
 
     void EconomySystem::issueGather(
@@ -60,7 +60,7 @@ namespace rts::core::manager {
         }
         const auto other = resource.hasRoomFor(worker) ? nullptr : queries::findAvailableResourceNear(
             world, resource.type(), resource.getPosition(), worker);
-        worker.gather(isNearby(other, resource.getPosition()) ? other.get() : &resource, dropOff.get());
+        worker.gather(other && isNearby(*other, resource.getPosition()) ? other.get() : &resource, dropOff.get());
         return true;
     }
 
@@ -68,7 +68,7 @@ namespace rts::core::manager {
         world::GameWorld& world, model::Unit& worker,
         const model::ResourceNode::ResourceType type, const model::Vector2D& point) const {
         const auto resource = queries::findResourceNear(world, type, point, worker);
-        return isNearby(resource, point) && gatherAt(world, worker, *resource);
+        return resource && isNearby(*resource, point) && gatherAt(world, worker, *resource);
     }
 
     void EconomySystem::applyReadyResourceDeliveries(world::GameWorld& world) const {
@@ -124,7 +124,7 @@ namespace rts::core::manager {
                 // Another one will do when it is close to the last one, or closer to home.
                 const auto at = worker->getPosition();
                 const bool takesTurns = last && !last->isDepleted() &&
-                    !isNearby(closest, last->getPosition()) &&
+                    !(closest && isNearby(*closest, last->getPosition())) &&
                     !(closest && distance(closest->getPosition(), at) < distance(last->getPosition(), at));
                 const auto& next = takesTurns ? last : closest;
                 if (!next || !gatherAt(world, *worker, *next)) {
