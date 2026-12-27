@@ -422,6 +422,14 @@ if(BUILD_TESTING)
         target_link_libraries(rts_sim_scenarios PRIVATE rts_sim)
         add_test(NAME rts_sim_scenarios COMMAND rts_sim_scenarios)
 
+        # Repairs, sites that their builder left, and what buildings show.
+        add_executable(rts_buildings tests/rts_buildings.cpp)
+        target_include_directories(rts_buildings PRIVATE tests)
+        target_compile_definitions(rts_buildings PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_buildings PRIVATE rts_sim)
+        add_test(NAME rts_buildings COMMAND rts_buildings)
+
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)
         target_link_libraries(rts_sim_check PRIVATE rts_sim)
@@ -476,7 +484,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

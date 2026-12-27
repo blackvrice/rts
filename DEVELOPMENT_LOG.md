@@ -3999,7 +3999,7 @@ PR 59 의 Codex 리뷰(P2)가 찾은 문제입니다. 자원이 바닥나 옮겨
 
 ### 검증
 
-- `rts_sim_scenarios`: `testWorkersRepair`(시간, 값, 여럿, 나눠서, 흠집, 목재), `testRepairsStopWithoutGold`, `testRefusedRepairs`, `testWorkersFinishAnAbandonedSite`,
+- `rts_buildings`: `testWorkersRepair`(시간, 값, 여럿, 나눠서, 흠집, 목재), `testRepairsStopWithoutGold`, `testRefusedRepairs`, `testWorkersFinishAnAbandonedSite`,
   `testRightClickOnOwnBuildings`, `testQueuedRepairs`, `testRepairedBuildingCanFall`, `testAlliesRepairTheirOwn`, `testSaveAndReplayKeepRepairs`.
 - 새 규칙을 열여덟 가지로 하나씩 망가뜨린 사본을 테스트가 모두 잡았습니다.
 - 골든 해시의 값은 그대로이고 `simVersion` 만 올렸습니다. 세 맵의 AI 대전 5400 · 9000틱 해시도 31 과 같습니다(AI 는 수리하지 않습니다). CTest 7/7 (Debug, Release),
@@ -4022,9 +4022,18 @@ PR 59 의 Codex 리뷰(P2)가 찾은 문제입니다. 자원이 바닥나 옮겨
 
 ### 검증
 
-- `rts_headless_smoke`: `testColoursOfBuildings`. 고치기 전 코드에서는 8곳이 실패합니다. CTest 7/7 (Debug, Release), `rts_sim_check` 5400틱 18가지 통과, AI 대전 해시 그대로.
+- `rts_buildings`: `testColoursOfBuildings`. 고치기 전 코드에서는 8곳이 실패합니다. CTest 7/7 (Debug, Release), `rts_sim_check` 5400틱 18가지 통과, AI 대전 해시 그대로.
 - `RTS.exe`(Debug): 체력 40%는 노랑, 13%는 빨강이고 수리하면 차오르는 것, 배치 색 둘, 금이 떨어지면 "수리를 멈췄습니다. 금이 80 부족합니다"가 나오는 것을 화면으로 확인. 종료 코드 0.
 
 ### 남은 일
 
 - 자원 위에 남은 양을 적는 글자(`ResourceNodeViewModel`)도 같은 실수로 금은 완전히 투명하고 나무는 반투명입니다. 고치면 맵의 모든 자원에 숫자가 새로 나타나므로, 보여 줄지 정한 뒤에 고칩니다.
+
+## 2026-12-27 - 건물 테스트를 `rts_buildings` 로 나누기 (PR 62 리뷰)
+
+Codex 의 지적대로, 80 KB 가 넘는 테스트 파일에 새 테스트를 더한 것이 코딩 규칙(docs/09 8장)에 어긋났습니다. 수리와 색 테스트를 `tests/rts_buildings.cpp` 로 옮기고 CTest 를 하나
+더했습니다(모두 8개). `rts_sim_scenarios.cpp` 와 `rts_headless_smoke.cpp` 는 이 PR 전과 똑같습니다. 게임 코드는 바뀌지 않았습니다.
+
+- 함께 쓰던 도우미를 헤더로 빼지 않고 새 파일에 필요한 것만 두었습니다. `feat/orc-warrior-still` 이 `rts_sim_scenarios.cpp` 의 그 부분을 많이 바꿔서, 옮기면 합칠 때 충돌이 커집니다.
+- 옮긴 뒤에도 수리 규칙을 망가뜨린 열여덟 가지를 모두 잡습니다. CTest 8/8 (Debug, Release), `rts_sim_check` 5400틱 18가지 통과, AI 대전 해시 그대로.
+- 남은 일: `rts_sim_scenarios.cpp` 는 여전히 235 KB 입니다. 오크 브랜치를 합친 뒤에 주제별로 나누는 것이 좋습니다.

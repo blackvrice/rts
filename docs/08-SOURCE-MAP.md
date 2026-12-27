@@ -43,6 +43,7 @@ CMakeLists.txt       빌드 정의
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
+| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -184,6 +185,10 @@ tests/rts_sim_check.cpp
 tests/rts_sim_scenarios.cpp
     게임 규칙 시나리오: 채집 · 생산 · 건설 · 공격 이동으로 승리 · 전투 중 세이브/로드 ·
     리플레이 재생 · 4인 개인전 · 2대2 동맹. 근접 유닛의 건물 공격 버그는 보고만 한다.
+
+tests/rts_buildings.cpp
+    건물 수리(값 · 속도 · 자원 부족 · 거절 · 예약 · 동맹 · 저장과 리플레이), 짓다 만 건물 이어 짓기,
+    건물 막대와 배치 자리의 색. 필요한 도우미를 스스로 갖는다.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
