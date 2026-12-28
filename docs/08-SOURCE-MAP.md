@@ -43,7 +43,8 @@ CMakeLists.txt       빌드 정의
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
-| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 무엇이 무엇 위에 그려지는지, 불러온 뒤 남는 그림이 없는지 검사 |
+| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
+| `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이 검사 |
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받는지 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
@@ -191,6 +192,9 @@ tests/rts_buildings.cpp
     건물 수리(값 · 속도 · 자원 부족 · 거절 · 예약 · 동맹 · 저장과 리플레이), 짓다 만 건물 이어 짓기,
     건물 막대와 배치 자리의 색. 필요한 도우미를 스스로 갖는다.
 
+tests/rts_drawing.cpp
+    게임이 자리를 화면에 옮기는 방법: 그리는 순서, 화살의 높이와 모양, 불꽃과 먼지의 높이.
+
 tests/rts_command_card.cpp
     훈련 · 건설 버튼의 설명 창: 이름, 비용, 시간, 필요 건물, 단축키, 빨간 항목과 버튼 잠금이 맞는지.
     그리기(HudWidgets::drawTooltip)는 보지 않는다.
@@ -263,6 +267,7 @@ external/json/       nlohmann/json 단일 헤더
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |
 | 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |
+| 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다 |
 | 스프라이트 키 → 텍스처 | `DataRegistry::sprite` → `UnitViewModel` → `SceneRenderer` |
 | 사운드 재생 경로 | 로직 → `RenderQueue(PlaySound)` → 렌더러 → `AudioCommandBus` → `AudioThread` |
 | 맵 로딩 | `core/map/MapLoader.cpp` → `GameLogicManager::setupInitialWorld` |

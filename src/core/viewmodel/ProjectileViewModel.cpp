@@ -24,7 +24,8 @@ namespace rts::core::viewmodel {
         if (!m_proj || m_proj->expired()) return;
 
         // 보간된 좌표로 그린다 (docs/02-ARCHITECTURE.md 7.1).
-        const auto pos = m_interp.render();
+        auto pos = m_interp.render();
+        pos.y -= kFlightHeight;
         if (!m_proj->texturePath().empty()) {
             constexpr float kProjectileSpriteSize = 42.0f;
             out.emplace(
@@ -39,6 +40,7 @@ namespace rts::core::viewmodel {
                     .frameCount = 1,
                     .framesPerSecond = 0.0f,
                     .trimTransparent = true,
+                    .centered = true,
                     .rotation = m_proj->angleDeg()
                 });
             return;

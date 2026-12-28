@@ -226,12 +226,17 @@ namespace rts::core::manager {
                 ? std::min(static_cast<int>(progress * es.frameCount), es.frameCount - 1)
                 : 0;
             const float size = effect.radius * (1.0f + (effect.age / duration) * 0.35f);
+            // Blows and shots are at the height of the chest; dust and blasts stay on the ground.
+            const bool raised = effect.type == core::world::EffectType::AttackFlash ||
+                effect.type == core::world::EffectType::HitSpark;
+            const float centerY = effect.position.y -
+                (raised ? core::viewmodel::ProjectileViewModel::kFlightHeight : 0.0f);
             queue.emplace(
                 core::render::RenderLayer::World,
                 85,
                 core::render::DrawSprite {
                     .x = effect.position.x - size,
-                    .y = effect.position.y - size,
+                    .y = centerY - size,
                     .w = size * 2.0f,
                     .h = size * 2.0f,
                     .texturePath = es.path,
