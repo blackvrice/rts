@@ -152,7 +152,7 @@ namespace rts::core::world {
         void setPlayerResources(int playerId, const model::PlayerResourceState& resources);
 
         GameResult gameResult() const noexcept { return m_gameResult; }
-        void setGameResult(GameResult result) noexcept;
+        void setGameResult(GameResult result);
 
         // What the players did until the match was decided. The simulation goes on after that,
         // and these calls then change nothing. Lost units are counted by pruneDeadEntities.
@@ -160,6 +160,8 @@ namespace rts::core::world {
         void setRecord(MatchRecord record) { m_record = std::move(record); }
         void recordGathered(int playerId, int gold, int wood);
         void recordTrained(int playerId);
+        // Call it every tick once the army sizes are up to date; it keeps one in kArmySampleTicks.
+        void recordArmies();
 
         // True while a replay is being played back: the UI reads this (like
         // gameResult) to ignore live player input so the viewer can only watch.
@@ -246,6 +248,7 @@ namespace rts::core::world {
         sim::TickCount m_currentTick { 0 };
         GameResult m_gameResult { GameResult::InProgress };
         MatchRecord m_record;
+        void sampleArmies();
         bool m_replayActive { false };
         mutable std::shared_mutex m_mutex;
     };

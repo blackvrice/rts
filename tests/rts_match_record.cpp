@@ -5,10 +5,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include <process.h>
 
 #include <nlohmann/json.hpp>
 
@@ -36,6 +39,8 @@ namespace {
     namespace command = rts::core::command;
     namespace render = rts::core::render;
 
+    using Armies = std::map<int, std::vector<int>>;
+
     int g_failures = 0;
 
     void expect(const bool condition, const std::string& message) {
@@ -55,11 +60,12 @@ namespace {
         expect(got == wanted, what + ": " + shown(got) + " instead of " + shown(wanted));
     }
 
-    // Keeps its saves in a folder of its own.
+    // Keeps its saves in a folder of its own, also when two builds run this test at once.
     class Match {
     public:
         explicit Match(const char* map)
-            : m_dir((std::filesystem::temp_directory_path() / "rts_match_record").string()), sim(config(map, m_dir)) {
+            : m_dir((std::filesystem::temp_directory_path() / ("rts_match_record_" + std::to_string(_getpid()))).string()),
+              sim(config(map, m_dir)) {
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
@@ -229,7 +235,8 @@ namespace {
         const PlayerRecord all { .goldGathered = 1, .woodGathered = 2, .unitsTrained = 3, .unitsLost = 4 };
         {
             const auto lock = match.sim.world().acquireWriteLock();
-            match.sim.world().setRecord({ .players = { { 1, all }, { 2, { .unitsLost = 5 } } }, .endTick = 77 });
+            match.sim.world().setRecord({ .players = { { 1, all }, { 2, { .unitsLost = 5 } } },
+                                          .army = { { 1, { 6, 7, 8 } }, { 2, { 9 } } }, .endTick = 77 });
         }
         const auto written = match.record();
         match.sim.send(command::SaveGameCommand());
@@ -250,8 +257,51 @@ namespace {
         expect(!match.record().complete, "saving it again does not make it whole");
     }
 
+    // Sizes in the first tick, every five seconds after it, and at the end.
+    void testArmies() {
+        Match match("sim_combat.json");
+        // The living army of both sides, counted here. The enemy's warrior falls early in this map.
+        const auto living = [&] {
+            const auto lock = match.sim.world().acquireReadLock();
+            const auto of = [&](const int player) {
+                return static_cast<int>(match.sim.units(player, rts::UnitType::Warrior).size() +
+                                        match.sim.units(player, rts::UnitType::Archer).size());
+            };
+            return std::pair { of(TeamId::Player), of(TeamId::Enemy) };
+        };
+        match.sim.tick(1);
+        expect(match.record().army == Armies { { 1, { 8 } }, { 2, { 1 } } }, "the first tick has the armies of the map");
+        match.sim.tick(149);
+        expect(match.record().army[1].size() == 1, "nothing is added before five seconds");
+        {
+            const auto lock = match.sim.world().acquireWriteLock();
+            match.sim.units(TeamId::Player, rts::UnitType::Archer).front()->takeDamage(10000.0f, nullptr);
+        }
+        match.sim.tick(1);
+        const auto second = living();
+        expect(second.first == 7, "an archer is gone");
+        expect(match.record().army == Armies { { 1, { 8, 7 } }, { 2, { 1, second.second } } }, "five seconds later there is a second entry");
+        match.sim.tick(10);
+        {
+            const auto lock = match.sim.world().acquireWriteLock();
+            match.sim.units(TeamId::Player, rts::UnitType::Archer).front()->takeDamage(10000.0f, nullptr);
+        }
+        match.sim.tick(1);
+        match.decide(GameResult::Victory);
+        const auto end = match.record();
+        expect(end.army == Armies { { 1, { 8, 7, 6 } }, { 2, { 1, second.second, living().second } } }, "the end has its own entry");
+        match.sim.tick(300);
+        expect(match.record() == end, "no armies are recorded after the end");
+
+        // Workers are no army.
+        Match economy("sim_economy.json");
+        economy.sim.tick(1);
+        expect(economy.record().army[1] == std::vector<int> { 0 }, "workers do not count");
+    }
+
     struct Screen {
         render::DrawRect band {};
+        std::vector<render::DrawRect> rects {};  // the others: the graph and its lines
         std::vector<render::DrawText> texts {};
 
         bool has(const std::string& text) const {
@@ -277,7 +327,10 @@ namespace {
         rts::core::manager::renderResultScreen(queue, match.sim.world(), size);
         Screen screen;
         for (const auto& item : queue.commands()) {
-            if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) screen.band = *rect;
+            if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) {
+                if (rect->rect.width() == size.x) screen.band = *rect;
+                else screen.rects.push_back(*rect);
+            }
             if (const auto* text = std::get_if<render::DrawText>(&item.data)) screen.texts.push_back(*text);
         }
         return screen;
@@ -291,12 +344,133 @@ namespace {
             const auto& a = screen.texts[i];
             expect(a.pos.y > screen.band.rect.top() &&
                    a.pos.y + static_cast<float>(a.size) * 1.3f < screen.band.rect.bottom(), what + ": the band holds " + a.text);
-            expect(a.pos.x > 80.0f && a.pos.x < size.x - 80.0f, what + ": the screen holds " + a.text);
+            expect(a.pos.x >= 80.0f && a.pos.x <= size.x - 80.0f, what + ": the screen holds " + a.text);
             for (std::size_t j = i + 1; j < screen.texts.size(); ++j) {
                 const auto& b = screen.texts[j];
-                const bool sameLine = std::abs(a.pos.y - b.pos.y) < 24.0f;
-                expect(!sameLine || std::abs(a.pos.x - b.pos.x) >= 100.0f, what + ": " + a.text + " and " + b.text + " touch");
+                const bool sameLine = std::abs(a.pos.y - b.pos.y) < (a.size == 16 && b.size == 16 ? 16.0f : 24.0f);
+                // The numbers at the graph are short.
+                const float room = a.size == 16 || b.size == 16 ? 60.0f : 100.0f;
+                expect(!sameLine || std::abs(a.pos.x - b.pos.x) >= room, what + ": " + a.text + " and " + b.text + " touch");
             }
+        }
+        if (screen.rects.empty()) return;
+        const auto& plot = screen.rects.front().rect;
+        expect(plot.top() > screen.band.rect.top() && plot.bottom() + 30.0f < screen.band.rect.bottom() &&
+               plot.right() <= size.x - 80.0f, what + ": the band holds the graph");
+        for (const auto& line : screen.rects) {
+            expect(line.rect.left() >= plot.left() && line.rect.right() <= plot.right() + 2.0f &&
+                   line.rect.top() >= plot.top() && line.rect.bottom() <= plot.bottom() + 2.0f, what + ": a line leaves the graph");
+        }
+        for (const auto& text : screen.texts) {
+            const bool beside = text.pos.x + 12.0f < plot.left() || text.pos.y >= plot.bottom() ||
+                                text.pos.y + static_cast<float>(text.size) * 1.3f <= plot.top();
+            expect(beside, what + ": " + text.text + " is off the graph");
+        }
+    }
+
+    // The level parts and the steps of one colour, as { left, top, right, bottom } in the graph:
+    // 0..100 from left to right and from the bottom up.
+    std::vector<std::vector<int>> linesOf(const Screen& screen, const std::uint32_t color) {
+        std::vector<std::vector<int>> lines;
+        if (screen.rects.empty()) return lines;
+        const auto& plot = screen.rects.front().rect;
+        const auto x = [&](const float at) { return static_cast<int>(std::lround((at - plot.left()) * 100.0f / plot.width())); };
+        const auto y = [&](const float at) { return static_cast<int>(std::lround((plot.bottom() - at) * 100.0f / plot.height())); };
+        for (const auto& r : screen.rects) {
+            if (r.color == color) {
+                lines.push_back({ x(r.rect.left()), y(r.rect.top()), x(r.rect.right() - 2.0f), y(r.rect.bottom() - 2.0f) });
+            }
+        }
+        return lines;
+    }
+
+    void testTheGraph() {
+        const Vector2D large { 1920.0f, 1080.0f }, small { 1280.0f, 720.0f };
+        using Lines = std::vector<std::vector<int>>;
+        const auto set = [](Match& match, const Armies& army, const rts::core::sim::TickCount end, const bool complete = true) {
+            const auto lock = match.sim.world().acquireWriteLock();
+            match.sim.world().setGameResult(GameResult::Victory);
+            match.sim.world().setRecord({ .army = army, .endTick = end, .complete = complete });
+        };
+        const auto colorOf = [](const Screen& screen, const std::string& title) {
+            const auto at = std::ranges::find_if(screen.texts, [&](const auto& t) { return t.text == title; });
+            return at == screen.texts.end() ? 0u : at->color;
+        };
+        {
+            Match match("sim_combat.json");
+            // Entries at 0, 5, 10 and 15 seconds, and the end after 20.
+            set(match, { { 1, { 0, 5, 5, 10, 10 } }, { 2, { 10, 10, 10, 10, 0 } } }, 600);
+            const auto screen = draw(match, large);
+            const auto mine = colorOf(screen, "나"), theirs = colorOf(screen, "상대");
+            expect(mine != theirs && screen.has("시간에 따른 병력"), "the graph has a title, and the titles the colours of the lines");
+            expect(linesOf(screen, mine) == Lines { { 0, 0, 25, 0 }, { 25, 50, 25, 0 }, { 25, 50, 75, 50 },
+                                                   { 75, 100, 75, 50 }, { 75, 100, 100, 100 } }, "the player's army grows in steps");
+            expect(linesOf(screen, theirs) == Lines { { 0, 100, 100, 100 }, { 100, 100, 100, 0 } }, "the enemy's falls at the end");
+            expect(screen.has("10") && screen.has("0:00") && screen.has("0:20"), "the axes have their numbers");
+            expectFits(screen, large, "a graph");
+            expectFits(draw(match, small), small, "a graph on a small screen");
+
+            // An end between two entries: 600 ticks and a bit.
+            set(match, { { 1, { 1, 1, 1, 1, 2, 2 } }, { 2, { 0, 0, 0, 0, 0, 0 } } }, 660);
+            const auto uneven = draw(match, large);
+            expect(linesOf(uneven, mine) == Lines { { 0, 50, 91, 50 }, { 91, 100, 91, 50 }, { 91, 100, 100, 100 } },
+                   "the last part is shorter");
+
+            // An hour: fewer lines than entries, from the first to the last of them.
+            const rts::core::sim::TickCount hour = 3600 * 30;
+            std::vector<int> saw(721);
+            for (std::size_t i = 0; i < saw.size(); ++i) saw[i] = static_cast<int>(i % 7);
+            set(match, { { 1, saw }, { 2, std::vector<int>(721, 1) } }, hour);
+            const auto lengthy = draw(match, large);
+            const auto lines = linesOf(lengthy, mine);
+            expect(lines.size() < 400 && lines.size() > 100, "a long match draws " + std::to_string(lines.size()) + " lines");
+            expect(!lines.empty() && lines.front()[0] == 0 && lines.back()[2] == 100, "a long match fills the graph");
+            expectFits(lengthy, large, "an hour");
+
+            // No graph rather than a wrong or an empty one. The table stays.
+            const auto expectNone = [&](const std::string& what) {
+                const auto none = draw(match, large);
+                expect(none.rects.empty() && !none.has("시간에 따른 병력"), what + ": no graph");
+                expect(none.has("모은 금"), what + ": but the table");
+            };
+            set(match, { { 1, { 5, 5, 5 } }, { 2, { 5, 5, 5 } } }, 600);
+            expectNone("a save without the first armies");
+            set(match, {}, 600);
+            expectNone("no armies at all");
+            set(match, { { 1, { 0, 0, 0, 0, 0 } }, { 2, { 0, 0, 0, 0, 0 } } }, 600);
+            expectNone("nobody had an army");
+            set(match, { { 1, { 5 } }, { 2, { 5 } } }, 0);
+            expectNone("over before it began");
+            set(match, { { 1, { 5, 5, 5, 5, 5 } }, { 2, { 5, 5, 5, 5, 5 } } }, 600);
+            expect(draw(match, { 780.0f, 600.0f }).rects.empty(), "no graph where it has no room");
+        }
+        {
+            Match match("sim_ffa4.json");
+            set(match, { { 1, { 1, 2 } }, { 2, { 2, 3 } }, { 3, { 3, 4 } }, { 4, { 4, 5 } } }, 90);
+            for (const auto& size : { large, small }) expectFits(draw(match, size), size, "four players and a graph");
+            const auto screen = draw(match, small);
+            std::vector<std::uint32_t> colors;
+            for (const auto* title : { "나", "상대 1", "상대 2", "상대 3" }) colors.push_back(colorOf(screen, title));
+            const auto last = linesOf(screen, colors[3]);
+            expect(!last.empty() && last.front()[1] == 80, "the fourth player's line has the colour of its title");
+            std::ranges::sort(colors);
+            expect(std::ranges::adjacent_find(colors) == colors.end(), "four colours");
+        }
+        {
+            // A real match has the entries the graph asks for, whenever it ends, also after a load.
+            for (const int ticks : { 1, 150, 151, 152, 301 }) {
+                Match match("sim_combat.json");
+                match.sim.tick(ticks);
+                match.sim.send(command::SaveGameCommand());
+                match.sim.send(command::LoadGameCommand());
+                match.sim.tick(20);
+                match.decide(GameResult::Victory);
+                expect(!draw(match, large).rects.empty(), "a graph after " + std::to_string(ticks + 20) + " ticks");
+            }
+            Match match("sim_combat.json");
+            match.sim.tick(151);
+            match.decide(GameResult::Victory);
+            expect(!draw(match, large).rects.empty(), "a graph when the end is an entry too");
         }
     }
 
@@ -316,7 +490,7 @@ namespace {
             }
             const auto screen = draw(match, large);
             expect(screen.has("승리") && screen.has("경기 시간 1:05"), "the result and the time");
-            expect(screen.row("나") == Row { "나", "상대" }, "one column for each side");
+            expect(screen.row("나") == Row { "나", "상대", "시간에 따른 병력" }, "one column for each side, and the graph");
             expect(screen.row("모은 금") == Row { "모은 금", "1200", "900" }, "gold");
             expect(screen.row("모은 목재") == Row { "모은 목재", "340", "80" }, "wood");
             expect(screen.row("훈련한 유닛") == Row { "훈련한 유닛", "12", "7" }, "trained");
@@ -370,6 +544,8 @@ int main() {
     testABattle();
     testNothingIsGatheredAfterTheEnd();
     testSaving();
+    testArmies();
+    testTheGraph();
     testTheScreen();
 
     if (g_failures != 0) {

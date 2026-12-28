@@ -88,7 +88,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | `rts_buildings` | 테스트 실행 파일 | CTest. 건물 수리와 이어 짓기, 건물이 보여 주는 색 |
 | `rts_drawing` | 테스트 실행 파일 | CTest. 그리는 순서, 화살과 불꽃의 높이 |
 | `rts_command_card` | 테스트 실행 파일 | CTest. 명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것 |
-| `rts_match_record` | 테스트 실행 파일 | CTest. 결과 화면의 숫자와 표 |
+| `rts_match_record` | 테스트 실행 파일 | CTest. 결과 화면의 숫자, 표, 병력 그래프 |
 | `rts_sim_check` | 테스트 실행 파일 | CTest. 결정론 회귀 · 골든 해시 |
 | `[목표]` `rts_unit_tests` | 테스트 실행 파일 | L1 단위 테스트 ([10](10-TESTING.md)) |
 

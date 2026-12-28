@@ -260,6 +260,7 @@ namespace rts::core::manager {
         m_economy.handleGatherRedirects(m_world);
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
+        m_world.recordArmies();
         m_world.updateFog();
         m_feedback.capture(m_world);
         // Destroy EntityIds of units/buildings that died this tick so handles to

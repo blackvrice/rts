@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <vector>
 
 #include "core/sim/SimClock.hpp"
 
@@ -15,10 +16,15 @@ namespace rts::core::world {
         bool operator==(const PlayerRecord&) const = default;
     };
 
+    // Five seconds between two entries of MatchRecord::army.
+    inline constexpr sim::TickCount kArmySampleTicks = 5 * sim::kLogicTickHz;
+
     // The numbers of the result screen. No game rule reads them, so they stay out of worldHash.
     // They are saved, or a loaded match would end with half of them.
     struct MatchRecord {
         std::map<int, PlayerRecord> players {};  // by slot id
+        // Army units by slot id: in the first tick, every kArmySampleTicks after it, and at the end.
+        std::map<int, std::vector<int>> army {};
         sim::TickCount endTick { 0 };            // when the match was decided; 0 while it runs
         bool complete { true };                  // false after loading a save made before there were records
 
