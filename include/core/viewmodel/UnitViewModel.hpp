@@ -5,6 +5,7 @@
 #include <core/model/Vector2D.hpp>
 
 #include "core/model/IGameElement.hpp"
+#include "core/viewmodel/HitFlash.hpp"
 #include "core/viewmodel/TickInterpolator.hpp"
 
 namespace rts::core::model {
@@ -40,6 +41,7 @@ namespace rts::core::viewmodel {
 
         TickInterpolator m_interp {};  // 틱 간 보간 (02-ARCHITECTURE 7.1)
 
+        HitFlash m_flash {};
         float m_hpRatio = 1.f;
         model::ActionType m_action = model::ActionType::Idle;
         bool m_facingLeft = false;  // sprite mirrored to face left when moving left

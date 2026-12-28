@@ -268,6 +268,7 @@ add_executable(RTS
         include/core/model/IViewModel.hpp
         include/core/viewmodel/ViewSyncContext.hpp
         include/core/viewmodel/TickInterpolator.hpp
+        include/core/viewmodel/HitFlash.hpp
         include/core/model/UnitPanelViewModel.hpp
         include/core/viewmodel/UnitViewModel.hpp
         src/core/model/Unit.cpp

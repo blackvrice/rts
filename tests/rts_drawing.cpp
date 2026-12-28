@@ -1,7 +1,7 @@
 // tests/rts_drawing.cpp
 //
 // Where the game draws what the rules know only by its place on the ground: what lies over what, and
-// how high shots and flashes are.
+// how high shots and flashes are, and what turns white when it is hit.
 
 #include <cmath>
 #include <cstddef>
@@ -31,7 +31,10 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/sim/SimClock.hpp"
+#include "core/viewmodel/BuildingViewModel.hpp"
+#include "core/viewmodel/HitFlash.hpp"
 #include "core/viewmodel/ProjectileViewModel.hpp"
+#include "core/viewmodel/UnitViewModel.hpp"
 #include "core/viewmodel/ViewSyncContext.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
@@ -304,6 +307,76 @@ namespace {
             expect(low.size() == 1 && above(low[0], from, 0.0f), std::string(texture) + " stays on the ground");
         }
     }
+
+    void testWhatIsHitTurnsWhite() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace viewmodel = rts::core::viewmodel;
+        using viewmodel::HitFlash;
+        {
+            HitFlash flash;
+            const auto at = [&](const rts::core::sim::TickCount tick, const float alpha, const float hp) {
+                flash.update({ .tick = tick, .tickAlpha = alpha }, hp);
+                return flash.strength();
+            };
+            expect(at(100, 0.0f, 50.0f) == 0.0f, "someone hurt before we saw them was not hit now");
+            expect(at(101, 0.0f, 40.0f) == 1.0f, "white at once");
+            const float later = at(101, 0.5f, 40.0f), next = at(102, 0.0f, 40.0f);
+            expect(later < 1.0f && next < later && next > 0.0f, "it fades from frame to frame");
+            expect(at(102, 0.0f, 40.0f) == next, "a pause holds it");
+            expect(at(105, 0.0f, 40.0f) == 0.0f, "it is over soon");
+            expect(at(120, 0.0f, 45.0f) == 0.0f, "healing is no hit");
+
+            // A blow in every tick, for four seconds.
+            int white = 0, flashes = 0;
+            for (int i = 0; i < 120; ++i) {
+                const float now = at(200 + i, 0.0f, 45.0f - static_cast<float>(i) * 0.1f);
+                white += now > 0.0f;
+                flashes += now == 1.0f;
+            }
+            expect(flashes == 10 && white == 40, "in the thick of a fight the picture stays to be seen: " +
+                   std::to_string(flashes) + " flashes, " + std::to_string(white) + " white ticks");
+        }
+
+        command::LogicCommandBus bus;
+        command::LogicCommandRouter router;
+        rts::core::world::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.mapPath = testMap("sim_economy.json");
+        rts::core::manager::GameLogicManager logic(bus, router, world, config);
+        const auto whitenessOf = [](const viewmodel::IViewModel& view) {
+            render::RenderQueue queue;
+            view.buildRenderCommands(queue);
+            for (const auto& item : queue.commands()) {
+                if (const auto* sprite = std::get_if<render::DrawSprite>(&item.data)) return sprite->whiteness;
+            }
+            return -1.0f;
+        };
+        const auto check = [&](auto& target, auto&& view, const std::string& name) {
+            view.update({ .tick = 1, .tickAlpha = 1.0f });
+            expect(whitenessOf(view) == 0.0f, name + " looks as it always does");
+            const auto hash = world.worldHash();
+            view.update({ .tick = 2, .tickAlpha = 0.0f });
+            expect(world.worldHash() == hash, name + ": the match knows nothing of it");
+            target.takeDamage(20.0f, nullptr);
+            view.update({ .tick = 3, .tickAlpha = 0.0f });
+            const float white = whitenessOf(view);
+            view.update({ .tick = 8, .tickAlpha = 0.0f });
+            expect(white > 0.0f && white < 1.0f && whitenessOf(view) == 0.0f, name + " turns white and back");
+            return white;
+        };
+        float unitWhite = 0.0f, hallWhite = 0.0f;
+        for (const auto& element : world.getElements()) {
+            if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element); unit && unitWhite == 0.0f) {
+                unitWhite = check(*unit, viewmodel::UnitViewModel(unit), "a unit");
+            }
+            if (const auto hall = std::dynamic_pointer_cast<model::Building>(element); hall && hallWhite == 0.0f) {
+                hallWhite = check(*hall, viewmodel::BuildingViewModel(hall), "a building");
+            }
+        }
+        expect(unitWhite > hallWhite && hallWhite > 0.0f, "a building is large and flashes less");
+    }
 }
 
 int main() {
@@ -313,6 +386,7 @@ int main() {
     }
     testWhatLiesOverWhat();
     testShotsFlyAtTheHeightOfTheBow();
+    testWhatIsHitTurnsWhite();
 
     if (g_failures != 0) {
         std::cerr << "[rts_drawing] " << g_failures << " check(s) failed\n";
