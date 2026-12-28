@@ -57,6 +57,8 @@
     "hud.hp": "체력 {hp} / {max}",
     "hud.remaining": "남은 양 {hp} / {max}",
     "hud.range": "사거리 {range}",
+    "hud.strong": "강함: {units}",
+    "hud.weak": "약함: {units}",
     "hud.produces": "생산",
     "hud.queue": "대기열 {count} / {capacity}",
     "hud.training": "훈련 중: {count}",
@@ -96,12 +98,20 @@
     "tooltip.time": "{seconds}초",
     "tooltip.needs": "필요 건물: {building}",
     "unit.worker": "일꾼",
+    "unit.worker.about": "자원을 캐고 건물을 짓고 고칩니다. 싸움에는 약합니다",
     "unit.warrior": "전사",
+    "unit.warrior.about": "앞에서 버티는 근접 유닛입니다",
     "unit.archer": "궁수",
+    "unit.archer.about": "멀리서 쏩니다. 건물에는 피해가 적습니다",
     "unit.marine": "해병",
+    "unit.marine.about": "조금 떨어져 쏩니다. 건물에는 피해가 적습니다",
     "resource.gold": "금광",
+    "resource.gold.about": "일꾼이 금을 캐서 본진으로 나릅니다",
     "resource.wood": "나무",
+    "resource.wood.about": "일꾼이 목재를 베어 본진으로 나릅니다",
     "building.town_hall": "본진",
-    "building.barracks": "병영"
+    "building.town_hall.about": "일꾼을 훈련하고 자원을 받습니다",
+    "building.barracks": "병영",
+    "building.barracks.about": "싸울 유닛을 훈련합니다"
   }
 }

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/data/CombatTypes.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerResourceState.hpp"
@@ -71,6 +72,41 @@ namespace rts::core::manager {
     std::string buildingName(const model::BuildingType type) {
         const auto& data = data::DataRegistry::global().building(type);
         return nameOf("building." + std::string(data.typeId.str()), data.displayName);
+    }
+
+    std::string unitAbout(const ::rts::UnitType type) {
+        const auto& data = data::DataRegistry::global().unit(type);
+        return nameOf("unit." + std::string(data.typeId.str()) + ".about", "");
+    }
+
+    std::string buildingAbout(const model::BuildingType type) {
+        const auto& data = data::DataRegistry::global().building(type);
+        return nameOf("building." + std::string(data.typeId.str()) + ".about", "");
+    }
+
+    Matchups unitMatchups(const ::rts::UnitType type) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& own = registry.unit(type);
+        Matchups result;
+        // Those who do not fight lose to all who do, whatever the table says.
+        if (!own.countsAsArmy) {
+            return result;
+        }
+        for (const auto id : registry.unitTypeIds()) {
+            const auto other = registry.unitEnumFor(id);
+            const auto* data = registry.unit(id);
+            if (!other || !data->countsAsArmy) {
+                continue;
+            }
+            // Each blow against the blow that comes back. Equal for a unit and its own kind.
+            const float dealt = data::damageMultiplier(own.weaponType, data->armorType);
+            const float taken = data::damageMultiplier(data->weaponType, own.armorType);
+            if (dealt != taken) {
+                auto& names = dealt > taken ? result.strongAgainst : result.weakAgainst;
+                names += (names.empty() ? "" : ", ") + unitName(*other);
+            }
+        }
+        return result;
     }
 
     render::HudTooltip trainTooltip(const world::GameWorld& world, const model::Building& building,

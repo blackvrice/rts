@@ -116,6 +116,17 @@ namespace {
         render::HudTrainOption train(const std::size_t index) { return selected(*barracks).trainOptions.at(index); }
         render::HudBuildOption build(const std::size_t index) { return selected(*worker).buildOptions.at(index); }
 
+        // The resources whose picture is sent to the panel by the last frame.
+        std::string pictureInTheHud() const {
+            std::string found;
+            for (const auto& item : m_queue.commands()) {
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (!sprite || !sprite->showInHud) continue;
+                found += sprite->texturePath.contains("/Gold/") ? "gold" : sprite->texturePath.contains("/Wood/") ? "wood" : "?";
+            }
+            return found;
+        }
+
         void choose(const BuildingType type) {
             m_router.dispatch(command::BuildMenuSelectCommand(static_cast<int>(type)));
         }
@@ -160,6 +171,7 @@ namespace {
 
     // Runs before the game data is loaded, while there are no texts yet.
     void testTypesWithoutAName() {
+        expect(rts::core::manager::unitAbout(rts::UnitType::Worker).empty(), "a type without a description says nothing");
         const rts::core::world::GameWorld world;
         const Building barracks(BuildingType::Barracks, {}, TeamId::Player);
         expectShown(rts::core::manager::trainTooltip(world, barracks, rts::UnitType::Warrior, {}).title, "Warrior",
@@ -439,10 +451,67 @@ namespace {
         expect(!nothing.hasPrimaryUnit && nothing.primaryName.empty(), "nothing is selected");
     }
 
+    // The unit that the first one hits until one of them is dead. They start in reach of the archer.
+    bool wins(const rts::UnitType first, const rts::UnitType second) {
+        Card card;
+        const auto one = std::make_shared<Unit>(first), other = std::make_shared<Unit>(second);
+        {
+            const auto lock = card.sim.world().acquireWriteLock();
+            one->setPosition({ 1200.0f, 600.0f });
+            other->setPosition({ 1400.0f, 600.0f });
+            one->setTeamId(TeamId::Player);
+            other->setTeamId(TeamId::Enemy);
+            card.sim.world().addElement(one);
+            card.sim.world().addElement(other);
+        }
+        const bool over = card.sim.tickUntil([&] { return one->getHp() <= 0.0f || other->getHp() <= 0.0f; }, 1800);
+        expect(over, "a duel comes to an end");
+        return one->getHp() > 0.0f;
+    }
+
+    // What a unit is for and whom it beats. The second comes from the damage table, so it is held
+    // against real fights.
+    void testTheRoleOfAUnit() {
+        Card card;
+        const auto& registry = rts::core::data::DataRegistry::global();
+        const auto role = [&](const rts::UnitType type) {
+            const auto unit = std::make_shared<Unit>(type);
+            {
+                const auto lock = card.sim.world().acquireWriteLock();
+                unit->setPosition({ 1200.0f, 600.0f + 100.0f * static_cast<float>(type) });
+                unit->setTeamId(TeamId::Player);
+                card.sim.world().addElement(unit);
+            }
+            const auto panel = card.selected(*unit);
+            expect(!panel.about.empty() && !hasLatinLetters(panel.about), panel.primaryName + " says what it is for");
+            return "+" + panel.strongAgainst + " -" + panel.weakAgainst;
+        };
+        expectShown(role(rts::UnitType::Warrior), "+궁수, 해병 -", "the warrior");
+        expectShown(role(rts::UnitType::Archer), "+ -전사", "the archer");
+        expectShown(role(rts::UnitType::Marine), "+ -전사", "the marine");
+        // Beaten by everyone, which its description says.
+        expectShown(role(rts::UnitType::Worker), "+ -", "the worker");
+        for (const auto type : { rts::UnitType::Archer, rts::UnitType::Marine }) {
+            expect(wins(rts::UnitType::Warrior, type) && !wins(type, rts::UnitType::Warrior),
+                   "the warrior beats the " + registry.unit(type).displayName);
+        }
+
+        const auto hall = card.selected(*card.hall), barracks = card.selected(*card.barracks);
+        expect(!hall.about.empty() && !barracks.about.empty() && hall.about != barracks.about, "a building says what it is for");
+        expect(hall.strongAgainst.empty() && hall.weakAgainst.empty(), "a building has no matchups");
+        const auto& mine = *card.sim.resources(rts::core::model::ResourceNode::ResourceType::Gold).front();
+        expectShown(card.selected(mine).about, registry.text("resource.gold.about"), "the gold mine");
+        const auto& tree = *card.sim.resources(rts::core::model::ResourceNode::ResourceType::Wood).front();
+        expectShown(card.selected(tree).about, registry.text("resource.wood.about"), "the wood");
+        expect(card.pictureInTheHud() == "wood", "the panel shows the picture of the wood");
+        card.selected(mine);
+        expect(card.pictureInTheHud() == "gold", "the panel shows the picture of the gold mine");
+    }
+
     // A key that is missing from data/strings shows up on the screen as it is, and most of them are used
     // by the renderer, which no test can run. So this reads the keys from the code.
     void testEveryKeyHasItsText() {
-        const std::regex key(R"re("((hud|state|lobby|result|menu|pause|alert|resource|tooltip)\.[a-z_]+)")re");
+        const std::regex key(R"re("((hud|state|lobby|result|menu|pause|alert|resource|tooltip)\.[a-z_]+(\.about)?)")re");
         std::set<std::string> found;
         for (const auto& entry : std::filesystem::recursive_directory_iterator(RTS_SOURCE_DIR)) {
             if (entry.path().extension() != ".cpp") continue;
@@ -536,6 +605,7 @@ int main() {
     testBarracksThatTrainTogether();
     testSeveralWorkers();
     testThePanelIsTranslated();
+    testTheRoleOfAUnit();
     testEveryKeyHasItsText();
 
     if (g_failures != 0) {

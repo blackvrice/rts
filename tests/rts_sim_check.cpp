@@ -482,6 +482,10 @@ int validateData(const std::string& dir) {
             problem("유닛 '" + sid + "' 의 이름 unit." + sid + " 이 strings/ko.json 에 없습니다");
         }
 
+        if (registry.text("unit." + sid + ".about") == "unit." + sid + ".about") {
+            problem("유닛 '" + sid + "' 의 설명 unit." + sid + ".about 이 strings/ko.json 에 없습니다");
+        }
+
         // 스프라이트셋이 실제 클립을 가리키는가. 이 검사가 marine 버그를 잡는다.
         const std::string set = registry.unitSpriteSet(sid);
         if (!registry.sprite("unit." + set + ".blue.idle")) {
@@ -518,6 +522,9 @@ int validateData(const std::string& dir) {
         // 거절 이유("병영부터 지어야 합니다")에 쓰는 이름.
         if (registry.text("building." + sid) == "building." + sid) {
             problem("건물 '" + sid + "' 의 이름 building." + sid + " 이 strings/ko.json 에 없습니다");
+        }
+        if (registry.text("building." + sid + ".about") == "building." + sid + ".about") {
+            problem("건물 '" + sid + "' 의 설명 building." + sid + ".about 이 strings/ko.json 에 없습니다");
         }
     }
     for (const char* fire : { "effect.fire.1", "effect.fire.2", "effect.fire.3" }) {

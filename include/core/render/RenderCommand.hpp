@@ -194,6 +194,10 @@ namespace rts::core::render {
         bool hasPrimaryUnit {};
         std::string primaryName {};
         std::string action {};  // what it does now; empty for a resource
+        std::string about {};  // what it is for
+        // Names of the fighting units that it beats and that beat it; empty when there are none.
+        std::string strongAgainst {};
+        std::string weakAgainst {};
         float hp {};
         float maxHp {};
         bool hasCombatStats {};

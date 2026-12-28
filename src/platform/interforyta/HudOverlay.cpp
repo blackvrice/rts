@@ -26,8 +26,8 @@ namespace rts::platform::interforyta {
         constexpr const char* kButtonPressed = "UI Elements/UI Elements/Buttons/SmallBlueSquareButton_Pressed.png";
         constexpr const char* kAvatar = "UI Elements/UI Elements/Human Avatars/Avatars_01.png";
         constexpr const char* kSwords = "UI Elements/UI Elements/Swords/Swords.png";
-        constexpr const char* kAttackIcon = "UI Elements/UI Elements/Icons/Icon_04.png";
-        constexpr const char* kArmorIcon = "UI Elements/UI Elements/Icons/Icon_05.png";
+        constexpr const char* kAttackIcon = "UI Elements/UI Elements/Icons/Icon_05.png";
+        constexpr const char* kArmorIcon = "UI Elements/UI Elements/Icons/Icon_06.png";
         constexpr const char* kDefaultCommandIcon = "command.default";
         constexpr const char* kIdleWorkerSprite = "unit.pawn.blue.idle";
         constexpr float kMargin = 16.0f;
@@ -374,6 +374,16 @@ namespace rts::platform::interforyta {
             canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim,
                            text("hud.range", {{"{range}", formatRounded(selection.attackRange)}}));
         }
+
+        // HUD ADJUST: under the numbers that this kind of selection has.
+        const float aboutY = isResource ? 56.0f : selection.hasCombatStats ? 114.0f : 86.0f;
+        line(aboutY, kTextMain, selection.about);
+        const std::string strong = selection.strongAgainst.empty() ? std::string{}
+            : text("hud.strong", {{"{units}", selection.strongAgainst}});
+        const std::string weak = selection.weakAgainst.empty() ? std::string{}
+            : text("hud.weak", {{"{units}", selection.weakAgainst}});
+        line(aboutY + 24.0f, kGas, strong);
+        canvas.hudText({info.x + (strong.empty() ? 0.0f : 200.0f), info.y + aboutY + 24.0f}, kWarning, weak);
 
         if (selection.kind == HudSelectionKind::Building) {
             drawProduction(canvas, status, info, selection);

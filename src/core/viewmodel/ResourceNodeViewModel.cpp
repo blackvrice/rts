@@ -67,7 +67,8 @@ namespace rts::core::viewmodel {
                     .sourceW = clip->sourceW, .sourceH = clip->sourceH,
                     .frameCount = clip->frameCount,
                     .framesPerSecond = clip->fps,
-                    .trimTransparent = clip->trim
+                    .trimTransparent = clip->trim,
+                    .showInHud = m_node->state().selected
                 });
         }
 
