@@ -10,6 +10,7 @@ namespace rts::core::data {
 }
 
 namespace rts::core::render {
+    struct HudTooltip;
     struct UpdateGameMenu;
     struct UpdateMinimap;
 }
@@ -67,6 +68,9 @@ namespace rts::platform::interforyta::hud {
                              std::string_view label, float ratio, UiColor color);
     // A small stat icon, or a coloured swatch when the texture is missing.
     void drawStatIcon(UiCanvas& canvas, const Vector2D& position, TextureAsset* icon, UiColor fallback);
+
+    // As tall as its lines need, up from `bottomLeft`.
+    void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomLeft, float width);
 
     // The menu over a match, or the title alone while the match is only paused.
     void drawGameMenu(UiCanvas& canvas, const core::render::UpdateGameMenu& menu);

@@ -85,6 +85,11 @@ namespace rts::core::manager::queries {
         const model::Vector2D& target,
         const SelectionSystem::SelectedList& selected);
 
+    // The team's building at a clicked point that has something to do for a worker. Units in
+    // front of it do not matter.
+    std::shared_ptr<model::Building> findBuildingToWorkOn(
+        const world::GameWorld& world, int teamId, const model::Vector2D& point);
+
     // Live, finished buildings of the team that take resources.
     std::vector<std::shared_ptr<model::Building>> dropOffsOf(const world::GameWorld& world, int teamId);
     // Where a worker has to go to drop its cargo off there.
@@ -171,8 +176,16 @@ namespace rts::core::manager::queries {
     // The same for putting up a building, before a site is chosen.
     world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, type::TypeId building);
 
-    std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected);
-    std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected);
+    // Of several selected, the one that puts up a building. It is the first in the world and not the
+    // first the player picked: the HUD, which sees only the world, colours the site for the same one.
+    std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, int playerId);
+
+    // The first selected building of the world, whose buttons the HUD shows, and every other selected
+    // one of its type. They train as one: a unit goes to the shortest queue, and cancelling takes the
+    // last one out of the longest. Those two are null when no building is selected.
+    std::vector<std::shared_ptr<model::Building>> selectedProducers(const world::GameWorld& world, int playerId);
+    std::shared_ptr<model::Building> nextToTrain(const world::GameWorld& world, int playerId);
+    std::shared_ptr<model::Building> nextToCancel(const world::GameWorld& world, int playerId);
 
     // The team's gatherers that stand around without an order, by ascending entity index.
     std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, int teamId);

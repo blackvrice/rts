@@ -16,6 +16,7 @@
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/game/systems/StandingCrowd.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
+#include "game/game/systems/WayOut.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -136,7 +137,8 @@ namespace rts::core::manager {
             const path::IGridQuery& grid = world.gridQuery();
             const Fixed tile = Fixed::fromFloat(transform.tileSize);
             const FixedVec2 position = toFixed(unit.getPosition());
-            const path::GridPos start = transform.worldToGrid(unit.getPosition());
+            const std::optional<path::GridPos> exit = findWayOut(world, unit.getPosition(), target.getPosition());
+            const path::GridPos start = exit.value_or(transform.worldToGrid(unit.getPosition()));
             const FixedVec2 targetCenter = toFixed(target.getPosition());
             const FixedVec2 half = target.bodyHalfExtents();
             const Fixed reach = unit.chaseStopDistance(target);
@@ -192,8 +194,8 @@ namespace rts::core::manager {
             const auto targetLow = cellOf(targetCenter - aroundTarget);
             const auto targetHigh = cellOf(targetCenter + aroundTarget);
             const GridRegion region = GridRegion::between(
-                { std::min(unitLow.x, targetLow.x), std::min(unitLow.y, targetLow.y) },
-                { std::max(unitHigh.x, targetHigh.x), std::max(unitHigh.y, targetHigh.y) });
+                { std::min({ unitLow.x, targetLow.x, start.x }), std::min({ unitLow.y, targetLow.y, start.y }) },
+                { std::max({ unitHigh.x, targetHigh.x, start.x }), std::max({ unitHigh.y, targetHigh.y, start.y }) });
             const auto crowded = crowdedCells(transform, region, crowd.standing, ownRadius, grazeAllowance);
 
             const auto extraCost = [&](const path::GridPos cell) {
@@ -342,6 +344,11 @@ namespace rts::core::manager {
             dynamic_cast<const model::Building*>(&target) != nullptr &&
             planner.distanceToTarget(planner.position) <= planner.reach + Fixed::fromInt(kMaxStartDistance) &&
             !chaseCrossesTerrain(world, unit, target);
-        return queueing ? planner.toFreeSpot() : planner.toWeaponRange(maxWalk, cellsLeft);
+        auto route = queueing ? planner.toFreeSpot() : planner.toWeaponRange(maxWalk, cellsLeft);
+        if (route && planner.exit) {
+            // Routes leave out their first cell. Here that one is not where the unit stands.
+            route->cells.insert(route->cells.begin(), *planner.exit);
+        }
+        return route;
     }
 }

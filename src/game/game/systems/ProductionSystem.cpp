@@ -159,6 +159,7 @@ namespace rts::core::manager {
             unit->setPosition(*position);
             unit->setTeamId(spawn.team);
             world.addElement(unit);
+            world.recordTrained(spawn.team);
             world::emitSound(world, world::SoundCue::ProductionComplete,
                              *position, spawn.team == world.localPlayerId() ? 62.0f : 34.0f);
             world::emitEffect(world, world::EffectType::ConstructionDust,

@@ -69,7 +69,6 @@ This document is a quick orientation map for future AI agents working in this re
 
 ## Game Layer
 
-- `include/game/login` and `src/game/login` contain the login scene, UI manager, and logic manager.
 - `include/game/lobby` and `src/game/lobby` contain the lobby scene, UI manager, and logic manager.
 - `include/game/game` and `src/game/game` contain the main gameplay scene, UI manager, and logic manager.
 - `include/game/game/systems` and `src/game/game/systems` contain the gameplay systems. `GameLogicManager` only coordinates them: it routes `LogicCommand`s (`registerCommandHandlers`), runs them in a fixed per-tick order (`tick`), and owns match lifecycle, save/load orchestration and replay. Reordering systems in `tick` changes replay hashes.

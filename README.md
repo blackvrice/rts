@@ -109,7 +109,7 @@ $cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.
 | 입력 | 동작 |
 |---|---|
 | 좌클릭 / 드래그 / Shift | 선택 / 다중 선택 / 명령 큐잉 |
-| 우클릭 | 상황 명령 (이동 · 공격 · 채집 · 반납). 건물을 골랐으면 집결지(본진에서 자원을 찍으면 새 일꾼이 바로 채집) |
+| 우클릭 | 상황 명령 (이동 · 공격 · 채집 · 수리). 건물을 골랐으면 집결지(본진에서 자원을 찍으면 새 일꾼이 바로 채집) |
 | `A` | Attack-Move |
 | `M` `S` `H` `P` `G` `B` `R` | Move / Stop / Hold / Patrol / Gather / Build / Repair |
 | `Ctrl` + 1~9 / 1~9 | 컨트롤 그룹 지정 / 선택 |
@@ -117,6 +117,7 @@ $cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.
 | `F3` | Tick · WorldHash 오버레이 |
 | `Esc` | 명령 취소, 메뉴 (계속 · 저장 · 불러오기 · 설정 · 항복) |
 | `Pause` | 일시정지 |
+| `+` / `-` | 게임 속도 (0.5 · 1 · 1.5 · 2배) |
 | `Space` | 마지막으로 공격 경보가 울린 곳 보기 |
 | `F5` / `F9` | 퀵세이브 / 퀵로드 |
 | `F6` / `F7` | 리플레이 기록 / 재생 |

@@ -50,7 +50,7 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
 
 추가됨 (2026-11-04, 2026-12-23 통합):
        tests/rts_sim_scenarios.cpp  게임플레이 시나리오 (채집~승리, 세이브/로드, 리플레이, 4인 · 동맹)
-       tests/sim/SimHarness.hpp     시나리오용 하네스. 새 규칙 테스트는 여기에 추가한다
+       tests/sim/SimHarness.hpp     시나리오용 하네스
        CTest: rts_sim_scenarios / data_validate
 
 추가됨 (2026-12-26):
@@ -80,11 +80,28 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
               rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_ai
 
+추가됨 (2026-12-27):
+       tests/rts_buildings.cpp      건물 수리와 이어 짓기, 건물이 보여 주는 색과 불
+       CTest: rts_buildings
+       tests/rts_drawing.cpp        그리는 순서, 화살과 불꽃의 높이
+       CTest: rts_drawing
+       tests/rts_command_card.cpp   명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것,
+                                    화면의 이름과 문구
+       CTest: rts_command_card
+       tests/rts_match_record.cpp   결과 화면의 숫자, 표, 병력 그래프
+       CTest: rts_match_record
+       tests/rts_game_speed.cpp     게임 속도. 실제 틱 스레드의 간격을 재므로 혼자 돈다
+       CTest: rts_game_speed
+       tests/rts_lobby.cpp          로비: 첫 화면의 버튼, 이어 하기, 맵 목록과 기억하기, 화면의 자리와 맵 그림
+       CTest: rts_lobby
+       rts_sim_scenarios.cpp 는 80 KB 를 훨씬 넘었다. 새 규칙 테스트는 이처럼 주제별 파일을 새로
+       만들어 SimHarness 로 쓴다 (docs/09 8장)
+
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선
 ```
 
-CTest 는 모두 18개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
+CTest 는 모두 25개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지

@@ -10,9 +10,10 @@
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/ConversionSystem.hpp"
-#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
+#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 
@@ -41,6 +42,20 @@ namespace rts::core::manager {
             if (!node || node->isOpenTo(world.localPlayerId()) || !hasGatherer(selected)) return false;
             world::emitRefusal(world, world.localPlayerId(), { .reason = world::RefusalReason::NeedsExtractor });
             return true;
+        }
+
+        struct SplitSelection {
+            SelectionSystem::SelectedList builders;
+            SelectionSystem::SelectedList others;
+        };
+
+        SplitSelection splitBuilders(const SelectionSystem::SelectedList& selected) {
+            SplitSelection split;
+            for (const auto& weak : selected) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+                (unit && unit->canBuild() ? split.builders : split.others).push_back(weak);
+            }
+            return split;
         }
     }
 
@@ -97,6 +112,21 @@ namespace rts::core::manager {
             world::emitSound(world, world::SoundCue::MoveOrder, cmd.target(), 48.0f);
             m_movement.issueMove(world, selected, cmd.target());
             return;
+        }
+
+        // Builders take care of a building of their own, and the rest goes there.
+        const auto ownBuilding = std::dynamic_pointer_cast<model::Building>(target);
+        if (ownBuilding && ownBuilding->getTeamId() == attackerTeam && ownBuilding->needsWork()) {
+            const auto [builders, others] = splitBuilders(selected);
+            if (!builders.empty()) {
+                workOn(world, builders, *ownBuilding, cmd.append());
+                if (cmd.append()) {
+                    queueMoveOrderForSelected(world, others, target->getPosition());
+                } else {
+                    m_movement.issueMove(world, others, target->getPosition());
+                }
+                return;
+            }
         }
 
         reachThroughMine(world, target);
@@ -213,6 +243,56 @@ namespace rts::core::manager {
                          resource->getPosition(), 46.0f);
     }
 
+    void UnitOrderSystem::repair(
+        world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+        const command::RepairCommand& cmd) {
+        const auto builders = splitBuilders(selected).builders;
+        if (builders.empty()) {
+            return;
+        }
+        const int team = world.localPlayerId();
+        const auto building = queries::findBuildingToWorkOn(world, team, cmd.target());
+        if (!building) {
+            world::emitRefusal(world, team, { .reason = world::RefusalReason::NothingToRepair });
+            return;
+        }
+        workOn(world, builders, *building, cmd.append());
+    }
+
+    void UnitOrderSystem::workOn(
+        world::GameWorld& world, const SelectionSystem::SelectedList& builders,
+        model::Building& building, const bool append) {
+        if (append) {
+            enqueueOrderForSelected(
+                world, builders,
+                model::UnitOrder { .type = model::OrderType::Build, .targetEntityId = building.entityId() },
+                /*gatherersOnly=*/false);
+        } else {
+            bool sent = false;
+            world::OrderRefusal refusal;
+            for (const auto& weak : builders) {
+                const auto worker = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+                if (!worker || worker->getAction() == model::ActionType::Dead) {
+                    continue;
+                }
+                if (const auto why = ConstructionSystem::orderWorkerTo(world, m_movement, *worker, building);
+                    why.refused()) {
+                    refusal = why;
+                } else {
+                    worker->clearOrderQueue();
+                    sent = true;
+                }
+            }
+            if (!sent) {
+                if (refusal.refused()) {
+                    world::emitRefusal(world, building.getTeamId(), refusal);
+                }
+                return;
+            }
+        }
+        world::emitSound(world, world::SoundCue::ConstructionComplete, building.getPosition(), 38.0f);
+    }
+
     void UnitOrderSystem::stop(world::GameWorld& world, const SelectionSystem::SelectedList& selected) {
         m_movement.cancelQueuedPaths(selected);
         for (const auto& weak : selected) {
@@ -303,7 +383,7 @@ namespace rts::core::manager {
             });
 
             // Shift-clicking while idle should still begin the first queued waypoint.
-            if (unit->getAction() == model::ActionType::Idle) {
+            if (isDone(*unit)) {
                 issueNextQueuedOrder(world, *unit);
             }
         }
@@ -322,10 +402,14 @@ namespace rts::core::manager {
             }
             unit->enqueueOrder(order);
             // Kick off the first queued step right away when the unit is idle.
-            if (unit->getAction() == model::ActionType::Idle) {
+            if (isDone(*unit)) {
                 issueNextQueuedOrder(world, *unit);
             }
         }
+    }
+
+    bool UnitOrderSystem::isDone(const model::Unit& unit) const {
+        return unit.getAction() == model::ActionType::Idle && !m_movement.isAboutToLeave(unit);
     }
 
     void UnitOrderSystem::issueNextQueuedOrder(world::GameWorld& world, model::Unit& unit) {
@@ -359,6 +443,19 @@ namespace rts::core::manager {
                     }
                     break;
                 }
+                case model::OrderType::Build: {
+                    const auto building = std::dynamic_pointer_cast<model::Building>(
+                        world.resolve(order->targetEntityId));
+                    if (!building || !building->needsWork()) {
+                        break;  // destroyed, or others have done it
+                    }
+                    const auto refusal = ConstructionSystem::orderWorkerTo(world, m_movement, unit, *building);
+                    if (!refusal.refused()) {
+                        return;
+                    }
+                    world::emitRefusal(world, unit.getTeamId(), refusal);
+                    break;
+                }
                 default:
                     break;
             }
@@ -368,9 +465,7 @@ namespace rts::core::manager {
     void UnitOrderSystem::handleQueuedOrders(world::GameWorld& world) {
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit ||
-                unit->getAction() != model::ActionType::Idle ||
-                !unit->hasQueuedOrders()) {
+            if (!unit || !unit->hasQueuedOrders() || !isDone(*unit)) {
                 continue;
             }
 

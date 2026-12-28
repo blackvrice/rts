@@ -13,8 +13,12 @@
 #include <core/world/GameWorld.hpp>
 
 #include "game/game/systems/GiveWay.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
+#include "game/game/systems/WayOut.hpp"
 
 namespace {
+    namespace walk = rts::core::manager::walk;
+
     constexpr float kMapMinX = 0.f;
     constexpr float kMapMinY = 0.f;
     constexpr float kUnitCollisionRadius = 28.f;
@@ -71,6 +75,57 @@ namespace {
         return (dx * dx + dy * dy) < r * r;
     }
 
+    // Keeps one unit away from structures. One that is already too close to any of them, like a
+    // worker that has just done its job, or in a gap between two, may take every step that does
+    // not lead into one. Otherwise it could never leave.
+    class StructureClearance {
+    public:
+        StructureClearance(const rts::core::world::GameWorld& world, const rts::core::model::Unit& unit,
+                           const std::optional<rts::core::model::Vector2D>& from)
+            : m_world(world), m_from(from), m_radius(unit.getCollisionRadius() + kStructureClearancePadding) {
+        }
+
+        // The point of the structure that keeps the unit from standing at `p`.
+        std::optional<rts::core::model::Vector2D> blocker(const rts::core::model::IGameElement& structure,
+                                                          const FootprintRect& box,
+                                                          const rts::core::model::Vector2D& p) {
+            rts::core::model::Vector2D nearest;
+            if (!circleHitsRect(p, m_radius, box, nearest) || (isLeaving() && !isInside(structure, p))) {
+                return std::nullopt;
+            }
+            return nearest;
+        }
+
+    private:
+        bool isLeaving() {
+            if (!m_isLeaving) {
+                m_isLeaving = m_from && (rts::core::manager::needsWayOut(m_world, *m_from) || isTooClose(*m_from));
+            }
+            return *m_isLeaving;
+        }
+
+        bool isTooClose(const rts::core::model::Vector2D& p) const {
+            return std::ranges::any_of(m_world.getElements(), [&](const auto& element) {
+                const auto* structure = dynamic_cast<const rts::core::model::IGameElement*>(element.get());
+                FootprintRect box;
+                rts::core::model::Vector2D nearest;
+                return structure && structure->getAction() != rts::core::model::ActionType::Dead &&
+                       structureRect(*structure, m_world, box) && circleHitsRect(p, m_radius, box, nearest);
+            });
+        }
+
+        static bool isInside(const rts::core::model::IGameElement& structure, const rts::core::model::Vector2D& p) {
+            const auto away = walk::toFixed(p) - walk::toFixed(structure.getPosition());
+            const auto half = structure.bodyHalfExtents();
+            return away.x.abs() < half.x && away.y.abs() < half.y;
+        }
+
+        const rts::core::world::GameWorld& m_world;
+        std::optional<rts::core::model::Vector2D> m_from;
+        float m_radius;
+        std::optional<bool> m_isLeaving;  // looks at every structure, so only asked when one is close
+    };
+
     float collisionRadiusFor(const rts::core::model::IGameElement& element) {
         if (const auto* unit = dynamic_cast<const rts::core::model::Unit*>(&element)) {
             return unit->getCollisionRadius();
@@ -84,6 +139,20 @@ namespace {
             return kBuildingCollisionRadius;
         }
         return kUnitCollisionRadius;
+    }
+
+    // Workers go back and forth on the same way all the time. A push is stronger than their step,
+    // so whoever comes toward them or just stands there would hold them up for good. Instead, those
+    // that gather and all other units walk through each other and nobody minds. Only the ones that
+    // stand around until a slot is free keep apart, or the whole crowd would look like one worker.
+    // Builders walk through everybody too, but take up space at the site. So do units that are on their
+    // way to a building that converts them.
+    bool canBump(const rts::core::model::Unit& a, const rts::core::model::Unit& b) {
+        using rts::core::model::ActionType;
+        if (a.getAction() == ActionType::Gather || b.getAction() == ActionType::Gather) {
+            return a.isWaitingToGather() && b.isWaitingToGather();
+        }
+        return !a.isWalkingToSite() && !b.isWalkingToSite();
     }
 
     std::size_t elementOrdinal(
@@ -128,7 +197,8 @@ namespace rts::core::manager {
     std::optional<CollisionSystem::CollisionHit> CollisionSystem::findMoveBlocker(
         const world::GameWorld& world,
         const model::Unit& unit,
-        const model::Vector2D& pos) const {
+        const model::Vector2D& pos,
+        const std::optional<model::Vector2D> from) const {
         if (outsideWorldBounds(world, pos)) {
             return CollisionHit {};
         }
@@ -136,6 +206,7 @@ namespace rts::core::manager {
             return std::nullopt;
         }
 
+        StructureClearance clearance(world, unit, from);
         for (const auto& element : world.getElements()) {
             const auto other = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!other ||
@@ -147,13 +218,8 @@ namespace rts::core::manager {
             // Static structures block as their footprint rectangle; units as circles.
             FootprintRect box;
             if (structureRect(*other, world, box)) {
-                model::Vector2D nearest;
-                if (circleHitsRect(
-                        pos,
-                        unit.getCollisionRadius() + kStructureClearancePadding,
-                        box,
-                        nearest)) {
-                    return CollisionHit { nearest, 0.0f, true, false };
+                if (const auto nearest = clearance.blocker(*other, box, pos)) {
+                    return CollisionHit { *nearest, 0.0f, true, false };
                 }
                 continue;
             }
@@ -168,7 +234,7 @@ namespace rts::core::manager {
             const float minDistance = unit.getCollisionRadius() + collisionRadiusFor(*other);
 
             if ((dx * dx + dy * dy) < minDistance * minDistance &&
-                !(otherUnit && letsPass(world, unit, *otherUnit))) {
+                !(otherUnit && (!canBump(unit, *otherUnit) || letsPass(world, unit, *otherUnit)))) {
                 return CollisionHit {
                     otherPosition,
                     collisionRadiusFor(*other),
@@ -185,24 +251,6 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
-        // Workers go back and forth on the same route, so they meet head-on all the time.
-        // On a narrow bridge they would push each other to a standstill. A worker on a
-        // route walks through everybody instead, and other workers do not mind it.
-        if (unit.hasWorkRoute()) {
-            return std::nullopt;
-        }
-        const bool atWork = unit.getAction() == model::ActionType::Gather ||
-                            unit.getAction() == model::ActionType::Build ||
-                            unit.getAction() == model::ActionType::Train;
-        // Those that wait for a slot stand all around the resource. They are pushed aside, and
-        // do not push back.
-        const bool hasTurn = atWork && !unit.isWaitingToGather();
-        // Those with nothing to do get out of the way of work as well. Four idle workers used to
-        // hold one of them back: they pushed it as far as it walked, and its site stayed empty.
-        const auto yields = [hasTurn](const model::Unit& other) {
-            return hasTurn && (other.isWaitingToGather() || other.getAction() == model::ActionType::Idle);
-        };
-
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
 
@@ -212,9 +260,7 @@ namespace rts::core::manager {
             if (!otherUnit ||
                 otherUnit.get() == &unit ||
                 otherUnit->isFlying() != unit.isFlying() ||
-                otherUnit->getAction() == model::ActionType::Dead ||
-                (atWork && otherUnit->hasWorkRoute()) ||
-                yields(*otherUnit)) {
+                otherUnit->getAction() == model::ActionType::Dead) {
                 ++otherOrdinal;
                 continue;
             }
@@ -224,7 +270,9 @@ namespace rts::core::manager {
             const float dy = pos.y - otherPosition.y;
             const float minDistance = unit.getCollisionRadius() + otherUnit->getCollisionRadius();
             const float distSq = dx * dx + dy * dy;
-            if (distSq >= minDistance * minDistance || letsPass(world, unit, *otherUnit)) {
+            if (distSq >= minDistance * minDistance ||
+                !canBump(unit, *otherUnit) ||
+                letsPass(world, unit, *otherUnit)) {
                 ++otherOrdinal;
                 continue;
             }
@@ -263,7 +311,8 @@ namespace rts::core::manager {
     bool CollisionSystem::canApplyUnitSeparationTo(
         const world::GameWorld& world,
         const model::Unit& unit,
-        const model::Vector2D& pos) const {
+        const model::Vector2D& pos,
+        const std::optional<model::Vector2D> from) const {
         if (outsideWorldBounds(world, pos) ||
             entersBlockedTerrain(world, unit, unit.getPosition(), pos)) {
             return false;
@@ -272,6 +321,7 @@ namespace rts::core::manager {
             return true;
         }
 
+        StructureClearance clearance(world, unit, from);
         for (const auto& element : world.getElements()) {
             const auto other = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!other ||
@@ -283,15 +333,8 @@ namespace rts::core::manager {
 
             // Non-unit blockers are static structures: test against the footprint rect.
             FootprintRect box;
-            if (structureRect(*other, world, box)) {
-                model::Vector2D nearest;
-                if (circleHitsRect(
-                        pos,
-                        unit.getCollisionRadius() + kStructureClearancePadding,
-                        box,
-                        nearest)) {
-                    return false;
-                }
+            if (structureRect(*other, world, box) && clearance.blocker(*other, box, pos)) {
+                return false;
             }
         }
 

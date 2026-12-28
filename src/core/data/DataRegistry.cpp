@@ -264,6 +264,19 @@ namespace rts::core::data {
         m_sprites["building.town_hall.red"]  = buildingClip("Buildings/Red Buildings/Castle.png");
         m_sprites["building.barracks.red"]   = buildingClip("Buildings/Red Buildings/Barracks.png");
 
+        // One puff that rises and turns to smoke, from small to large.
+        auto fireClip = [](std::string texture, const int frameCount) {
+            return SpriteClip {
+                .texture = std::move(texture), .frameCount = frameCount, .fps = 10.f,
+                .sourceX = 0, .sourceY = 0, .sourceW = 64, .sourceH = 64,
+                .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 64.f,
+                .trim = false
+            };
+        };
+        m_sprites["effect.fire.1"] = fireClip("Particle FX/Fire_01.png", 8);
+        m_sprites["effect.fire.2"] = fireClip("Particle FX/Fire_02.png", 10);
+        m_sprites["effect.fire.3"] = fireClip("Particle FX/Fire_03.png", 12);
+
         for (int stage = 1; stage <= 6; ++stage) {
             m_sprites["resource.gold." + std::to_string(stage)] = SpriteClip {
                 .texture = "Terrain/Resources/Gold/Gold Stones/Gold Stone "
@@ -300,12 +313,13 @@ namespace rts::core::data {
         m_sprites["command.default"] = commandClip("UI Elements/UI Elements/Icons/Icon_12.png");
         m_sprites["command.move"] = commandClip("UI Elements/UI Elements/Icons/Icon_07.png");
         m_sprites["command.stop"] = commandClip("UI Elements/UI Elements/Icons/Icon_09.png");
-        m_sprites["command.hold"] = commandClip("UI Elements/UI Elements/Icons/Icon_05.png");
-        m_sprites["command.gather"] = commandClip("UI Elements/UI Elements/Icons/Icon_01.png");
-        m_sprites["command.build"] = commandClip("UI Elements/UI Elements/Icons/Icon_06.png");
-        m_sprites["command.attack_move"] = commandClip("UI Elements/UI Elements/Icons/Icon_04.png");
+        m_sprites["command.hold"] = commandClip("UI Elements/UI Elements/Icons/Icon_06.png");
+        m_sprites["command.gather"] = commandClip("Terrain/Resources/Tools/Tool_04.png", true);
+        m_sprites["command.build"] = commandClip("UI Elements/UI Elements/Icons/Icon_01.png");
+        m_sprites["command.repair"] = commandClip("UI Elements/UI Elements/Icons/Icon_10.png");
+        m_sprites["command.attack_move"] = commandClip("UI Elements/UI Elements/Icons/Icon_05.png");
         m_sprites["command.patrol"] = commandClip("UI Elements/UI Elements/Icons/Icon_08.png");
-        m_sprites["command.cancel"] = commandClip("UI Elements/UI Elements/Icons/Icon_12.png");
+        m_sprites["command.cancel"] = commandClip("UI Elements/UI Elements/Icons/Icon_09.png");
         m_sprites["command.train.worker"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_01.png");
         m_sprites["command.train.warrior"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_02.png");
         m_sprites["command.train.archer"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_03.png");
@@ -1087,6 +1101,12 @@ namespace rts::core::data {
     std::string DataRegistry::text(const std::string& key) const {
         const auto it = m_texts.find(key);
         return it == m_texts.end() ? key : it->second;
+    }
+
+    void fillIn(std::string& text, const std::string_view placeholder, const std::string& value) {
+        if (const auto at = text.find(placeholder); at != std::string::npos) {
+            text.replace(at, placeholder.size(), value);
+        }
     }
 
     // ----- Registry-backed free functions declared in the *StaticData headers -----

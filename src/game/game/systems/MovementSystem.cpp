@@ -28,6 +28,7 @@
 #include "game/game/systems/GiveWay.hpp"
 #include "game/game/systems/StandingCrowd.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
+#include "game/game/systems/WayOut.hpp"
 #include "game/game/systems/WorkRoutePlanner.hpp"
 
 namespace {
@@ -502,7 +503,7 @@ namespace {
             const auto pushedPosition = alongTerrain(world, unit, *push);
             // Unit-unit overlaps resolve over several ticks; requiring one push to
             // fully clear the collision would keep fully stacked units permanently stuck.
-            if (collision.canApplyUnitSeparationTo(world, unit, pushedPosition)) {
+            if (collision.canApplyUnitSeparationTo(world, unit, pushedPosition, unit.getPosition())) {
                 unit.setPosition(pushedPosition);
                 moved = true;
             }
@@ -815,11 +816,16 @@ namespace {
         }
         const Vector2D finalTarget = canStandThere ? target : transform.gridToWorldCenter(*goal);
 
-        const auto path = world.path().findPath(grid, world.collisionVersion(), start, *goal, options);
-        if (path && !path->empty()) {
-            return PathPlan { true, *path, finalTarget };
+        const auto exit = *goal == start ? std::nullopt
+                                         : rts::core::manager::findWayOut(world, unitPos, finalTarget);
+        const auto from = exit.value_or(start);
+        const auto path = world.path().findPath(grid, world.collisionVersion(), from, *goal, options);
+        PathPlan plan = path && !path->empty() ? PathPlan { true, *path, finalTarget }
+                                               : planPastUnits(world, from, *goal, finalTarget);
+        if (exit) {
+            plan.path.insert(plan.path.begin(), start);
         }
-        return planPastUnits(world, start, *goal, finalTarget);
+        return plan;
     }
 
     // Applies a resolved plan to the unit. Mutates unit state, so it must run
@@ -984,7 +990,7 @@ namespace rts::core::manager {
                     // from where it stands: attackers when stuck, others periodically.
                     unit->setPosition(previousPosition);
                 } else if (obeysCollision) {
-                    const auto hit = collision.findMoveBlocker(world, *unit, unit->getPosition());
+                    const auto hit = collision.findMoveBlocker(world, *unit, unit->getPosition(), previousPosition);
                     if (hit.has_value() && !(separatedFromUnits && hit->isUnit)) {
                         unit->setPosition(previousPosition);
                         // Units standing around were pushed there and just stay. They have
@@ -1238,6 +1244,14 @@ namespace rts::core::manager {
         } else {
             issuePathOrder(world, unit, target, PathOrderKind::Patrol);
         }
+    }
+
+    bool MovementSystem::isAboutToLeave(const model::Unit& unit) const {
+        // A replan left over from the way here is none, or a unit that arrived would wait for it.
+        return unit.pathRequest() != 0 &&
+               std::ranges::any_of(m_pathRequests, [&unit](const PathRequest& request) {
+                   return request.id == unit.pathRequest();
+               });
     }
 
     void MovementSystem::cancelQueuedPath(model::Unit& unit) {

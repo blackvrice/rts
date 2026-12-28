@@ -45,11 +45,14 @@ namespace rts::platform::interforyta {
                    const Vector2D& min, const Vector2D& max, UiColor tint = {255, 255, 255, 255});
 
         // Text of a font registered in FontManager. The baseline lies one em below `position`.
-        void text(core::font::FontId font, float size, const Vector2D& position, UiColor color, std::string_view utf8);
+        void text(core::font::FontId font, float size, const Vector2D& position, UiColor color, std::string_view utf8,
+                  Align align = Align::Left);
         static constexpr float kHudTextSize = 13.0f;
         // HUD text, small unless `size` says otherwise. `position` is the left, centre or right end of the line.
         void hudText(const Vector2D& position, UiColor color, std::string_view utf8, Align align = Align::Left,
                      float size = kHudTextSize);
+        // Small HUD text that goes on in the next line, and is cut where the box ends.
+        void hudParagraph(const Vector2D& min, const Vector2D& max, UiColor color, std::string_view utf8);
 
     private:
         void addText(graphics_ui::core::FontId font, double size, double x, double y, UiColor color,

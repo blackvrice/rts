@@ -42,9 +42,9 @@ namespace rts::core::viewmodel {
         // The building on it is drawn instead, and only the amount stays.
         const bool hidden = m_node->isBuiltOver();
 
-        // 선택 링
+        // 선택 링. 그림(5) 위에 두면 원의 색이 덮인다.
         if (m_node->state().selected && !hidden) {
-            out.emplace(core::render::RenderLayer::World, 8,
+            out.emplace(core::render::RenderLayer::World, 4,
                 core::render::DrawCircle{
                     .cx = pos.x, .cy = pos.y, .radius = 38.f,
                     .border_color = 0xFFFFD700u,
@@ -70,7 +70,8 @@ namespace rts::core::viewmodel {
                     .sourceW = clip->sourceW, .sourceH = clip->sourceH,
                     .frameCount = clip->frameCount,
                     .framesPerSecond = clip->fps,
-                    .trimTransparent = clip->trim
+                    .trimTransparent = clip->trim,
+                    .showInHud = m_node->state().selected
                 });
         }
 

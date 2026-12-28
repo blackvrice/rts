@@ -28,6 +28,8 @@ namespace rts::core::manager {
             Leave,
             VolumeDown,
             VolumeUp,
+            Slower,
+            Faster,
             Back
         };
         // What there is to choose depends on whether the match can still be played.
@@ -43,9 +45,12 @@ namespace rts::core::manager {
 
         std::optional<Choice> choiceAt(const model::Vector2D& point, Match match,
                                        const model::Vector2D& viewport) const;
-        // Everything the renderer needs. `volume` is shown on the settings page.
+        // Everything the renderer needs. `volume` and `speed` (in percent) are shown on the settings page.
         render::UpdateGameMenu view(Match match, const model::Vector2D& viewport,
-                                    const model::Vector2D& mouse, int volume) const;
+                                    const model::Vector2D& mouse, int volume, int speed) const;
+
+        // "게임 속도 1.5배"
+        static std::string speedText(int percent);
 
         // Key of the button's text in data/strings.
         static const char* textKey(Choice choice);

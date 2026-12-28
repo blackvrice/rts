@@ -17,6 +17,7 @@ data/
   resources.json    자원 노드 스탯
   animations.json   스프라이트 클립 + 유닛→스프라이트셋 매핑
   strings/ko.json   화면 문구
+  maps.json         로비에 나오는 맵의 목록
   maps/*.json       레거시 시나리오
   maps/*.tmx        레거시 Tiled 맵
 
@@ -246,7 +247,7 @@ data/
 |---|---|---|---|
 | `id` | string | — | 필수. 소문자 + 언더스코어. 전역 고유 |
 | `displayName` | string | 건물의 `id` | HUD 표시명 |
-| `portrait` | string | `""` | 비면 맵에 서 있는 그림을 쓴다 |
+| `portrait` | string | `""` | 선택 패널의 그림. 패널은 주인의 색에 맞는 게임 속 그림(`building.<id>.<blue\|red>`)을 먼저 쓰고, 그 클립이 없을 때만 이것을 씁니다. 비면 `--validate-data`가 실패합니다 |
 | `maxHp` | number | 800 | |
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
 | `sightRange` | number | 없음 | 64px 기준 타일 수. 0보다 커야 한다. 안 적으면 `footprint`의 큰 쪽 + 3칸인데, 이때는 맵의 타일 크기로 센다 |
@@ -418,6 +419,7 @@ unit.<set>.<team색>.<action>      예: unit.warrior.blue.move
 unit.<set>.<team색>.projectile    그 유닛이 쏘거나 던지는 것. 예: unit.pegasus.blue.projectile
 building.<id>.<team색>            예: building.barracks.red
 resource.<id>.<단계>              예: resource.gold.3
+effect.fire.<1~3>                 손상된 건물의 불. 작은 것부터 큰 것까지. anchor 는 불이 시작되는 바닥
 world.tileset                     잔디 타일셋. 왼쪽 위 3x3 타일(64px)이 가장자리가 있는 잔디 덩어리여야 한다
 world.water                       막힌 칸(blockedTiles)을 채우는 그림. 원래 크기로 반복된다
 ```
@@ -450,23 +452,51 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 파일이 있으면 그것이 전부이고, 없으면 코드 시드를 씁니다.
 다른 데이터 파일과 규칙이 다르므로 주의하십시오. `[현재]`
 
+유닛을 추가하면 훈련 버튼의 그림 `command.train.<id>`를, 건물을 추가하면 건설 버튼의 그림 `command.build.<id>`를 함께 넣습니다.
+없으면 버튼에 음표(`command.default`)가 나오므로 `--validate-data`가 실패로 알립니다.
+
 ### `strings/ko.json`
 
-화면에 나오는 문구입니다. 지금은 명령이 거절된 이유와 거기에 쓰는 건물 이름, 공격 경보(`alert.*`), 저장과 불러오기의 결과(`save.*`), 메뉴(`menu.*`), 일시정지(`pause.*`), 결과 화면의 안내(`result.*`)가 있습니다. HUD의 영어 문구는 아직 코드에 있습니다.
+화면에 나오는 문구는 모두 여기에 있습니다. 명령이 거절된 이유(`refusal.*`), 명령 버튼의 이름과 설명 창(`command.*`, `tooltip.*`), 유닛 · 건물 · 자원의 이름, 지금 하는 일(`state.*`), HUD의 나머지(`hud.*`), 공격 경보(`alert.*`), 저장과 불러오기의 결과(`save.*`), 메뉴(`menu.*`), 일시정지(`pause.*`), 결과 화면(`result.*`), 로비(`lobby.*`)입니다. 게임 제목 `RTS`와 개발용 F3 화면만 코드에 있습니다.
 
 ```jsonc
 {
   "strings": {
     "refusal.gold": "금이 {gold} 부족합니다",
     "refusal.missing_building": "{building}부터 지어야 합니다",
-    "building.barracks": "병영"        // building.<id>
+    "command.build": "건설",           // command.<명령>: 설명 창의 제목
+    "command.build.about": "지을 건물을 고릅니다\nB 키는 ...",  // 그 아래의 설명. \n 으로 줄을 나눈다
+    "tooltip.needs": "필요 건물: {building}",
+    "unit.warrior": "전사",            // unit.<id>
+    "building.barracks": "병영",       // building.<id>
+    "state.gather": "채집 중",         // 선택 패널에서 이름 아래
+    "hud.queue": "대기열 {count} / {capacity}"
   }
 }
 ```
 
-- `{gold}`, `{mana}`, `{building}`은 화면에 나올 때 채워집니다 `[code: refusalText]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
-- 없는 키는 키 그대로 화면에 나옵니다(건물의 이름만 `displayName`이 대신합니다). 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
+- `{gold}`, `{building}`, `{hp}`처럼 중괄호로 묶은 자리는 화면에 나올 때 채워집니다 `[code: fillIn]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
+- 설명 창은 줄을 저절로 나누지 않습니다. 한 줄은 한글 20자 안팎까지 들어갑니다(가장 좁은 화면에서 332px).
+- 없는 키는 키 그대로 화면에 나옵니다. 유닛과 건물의 이름만 `displayName`(영어)으로 대신합니다. 유닛을 추가하면 `unit.<id>`와 `unit.<id>.about`, 건물을 추가하면 `building.<id>`와 `building.<id>.about`도 추가합니다. `.about`은 선택 패널에 나오는 한 줄 설명입니다. 유닛은 한글 30자, 생산 목록이 옆에 있는 건물은 18자 안팎까지 씁니다. 상성은 적지 않습니다. 코드가 배율표에서 계산합니다. `--validate-data`가 빠진 문구를 잡고, `rts_command_card`가 `src/`의 코드에 적힌 키를 모두 찾아 문구가 있는지 봅니다.
+- 명령 버튼의 이름은 한글 여섯 자까지 들어갑니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
+
+### `maps.json`
+
+로비의 맵 고르기에 나오는 맵과 그 차례입니다 `[code: loadMapList]`. 고른 적이 없으면 첫째가 골라져 있습니다.
+
+```jsonc
+{
+  "maps": [
+    { "id": "canyon", "file": "maps/portfolio.tmx" }   // file 은 data/ 에서 본 경로
+  ]
+}
+```
+
+- 이름은 `map.<id>`, 한 줄 설명은 `map.<id>.about`으로 `strings/ko.json`에 적습니다.
+- 인원과 그림은 맵 파일에서 뽑으므로 적지 않습니다.
+- `id`가 없거나 겹치는 것, 파일이 없는 것은 목록에서 빠지고 `--validate-data`가 실패로 알립니다.
+- `id`는 플레이어의 설정 파일에 남으므로 바꾸지 않습니다. 바꾸면 지난번에 고른 맵을 잊습니다.
 
 ---
 

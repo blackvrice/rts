@@ -104,7 +104,7 @@ namespace rts::core::data {
     inline BuildingStaticData barracksStaticData() {
         return BuildingStaticData {
             .displayName = "Barracks",
-            .portrait = "Buildings/Blue Buildings/House1.png",
+            .portrait = "Buildings/Blue Buildings/Barracks.png",
             .maxHp = 800.0f,
             .footprintWidth = 3,
             .footprintHeight = 3,

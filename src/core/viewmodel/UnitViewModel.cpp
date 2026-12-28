@@ -99,6 +99,7 @@ namespace rts::core::viewmodel {
 
         m_action = unit->getAnimationAction();
         m_hpRatio = unit->getHp() / unit->getMaxHp();
+        m_flash.update(ctx, unit->getHp(), unit->getMaxHp());
         // Kept small, or the sine would lose its precision in a long match.
         m_seconds = static_cast<float>(ctx.tick % (60 * sim::kLogicTickHz)) * sim::kFixedDeltaSeconds +
                     std::clamp(ctx.tickAlpha, 0.0f, 1.0f) * sim::kFixedDeltaSeconds;
@@ -283,7 +284,8 @@ namespace rts::core::viewmodel {
                 .clockOffset = beats > 0.0f ? beats * static_cast<float>(clip->frameCount) / clip->fps : 0.0f,
                 .trimTransparent = clip->trim,
                 .showInHud = unit->state().selected,
-                .flipX = m_facingLeft
+                .flipX = m_facingLeft,
+                .whiteness = m_flash.strength() * 0.85f
             });
     }
 }

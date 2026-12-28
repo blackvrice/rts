@@ -1,18 +1,20 @@
 #include "game/game/OrderNotice.hpp"
 
-#include <string_view>
-
 #include "core/data/DataRegistry.hpp"
+#include "game/game/CommandTooltip.hpp"
 
 namespace rts::core::manager {
     namespace {
+        const char* shortageKey(const world::OrderRefusal& refusal) {
+            return refusal.missingMana <= 0 ? "refusal.gold"
+                 : refusal.missingGold <= 0 ? "refusal.mana" : "refusal.gold_and_mana";
+        }
+
         const char* textKey(const world::OrderRefusal& refusal) {
             using Reason = world::RefusalReason;
             switch (refusal.reason) {
                 case Reason::None:              break;
-                case Reason::NotEnoughResources:
-                    return refusal.missingMana <= 0 ? "refusal.gold"
-                         : refusal.missingGold <= 0 ? "refusal.mana" : "refusal.gold_and_mana";
+                case Reason::NotEnoughResources: return shortageKey(refusal);
                 case Reason::SupplyFull:        return "refusal.supply_full";
                 case Reason::SupplyCapped:      return "refusal.supply_capped";
                 case Reason::MissingBuilding:   return "refusal.missing_building";
@@ -33,14 +35,10 @@ namespace rts::core::manager {
                 case Reason::NothingToSplit:    return "refusal.nothing_to_split";
                 case Reason::TooWeakToSplit:    return "refusal.too_weak_to_split";
                 case Reason::NoRoomToSplit:     return "refusal.no_room_to_split";
+                case Reason::NothingToRepair:   return "refusal.nothing_to_repair";
+                case Reason::RepairStopped:     return "refusal.repair_stopped";
             }
             return "";
-        }
-
-        void fill(std::string& text, const std::string_view placeholder, const std::string& value) {
-            if (const auto at = text.find(placeholder); at != std::string::npos) {
-                text.replace(at, placeholder.size(), value);
-            }
         }
     }
 
@@ -50,19 +48,11 @@ namespace rts::core::manager {
         }
         const auto& registry = data::DataRegistry::global();
         std::string text = registry.text(textKey(refusal));
-        fill(text, "{gold}", std::to_string(refusal.missingGold));
-        fill(text, "{mana}", std::to_string(refusal.missingMana));
-        if (const auto* building = registry.building(refusal.missingBuilding)) {
-            // A building without a Korean name goes by the name in its data.
-            const std::string key = "building." + std::string(building->typeId.str());
-            const auto name = registry.text(key);
-            fill(text, "{building}", name == key ? building->displayName : name);
-        }
-        if (const auto* unit = registry.unit(refusal.missingUnit)) {
-            const std::string key = "unit." + std::string(unit->typeId.str());
-            const auto name = registry.text(key);
-            fill(text, "{unit}", name == key ? unit->displayName : name);
-        }
+        data::fillIn(text, "{shortage}", registry.text(shortageKey(refusal)));  // has the amounts to fill in
+        data::fillIn(text, "{gold}", std::to_string(refusal.missingGold));
+        data::fillIn(text, "{mana}", std::to_string(refusal.missingMana));
+        if (registry.building(refusal.missingBuilding)) data::fillIn(text, "{building}", buildingName(refusal.missingBuilding));
+        if (registry.unit(refusal.missingUnit)) data::fillIn(text, "{unit}", unitName(refusal.missingUnit));
         return text;
     }
 

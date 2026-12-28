@@ -269,6 +269,8 @@ namespace rts::core::model {
         // on its way to any of these.
         std::optional<WorkArea> workAhead() const;
         bool isReturningCargo() const noexcept;
+        // A builder that is not at its site yet, or a unit on its way to the building that converts it.
+        bool isWalkingToSite() const;
         bool hasWorkRoute() const noexcept;
         path::GridPos nextWorkRouteCell() const { return m_gridPath.front(); }
         // Walk `cells` first, then straight on to the job.
@@ -464,6 +466,8 @@ namespace rts::core::model {
         ecs::EntityId targetResourceId() const noexcept;
         // The site it works on or walks to while its action is Build.
         ecs::EntityId buildSiteId() const noexcept { return buildState().targetSiteId; }
+        // Where a worker with cargo goes after it has brought that home.
+        void setNextResource(const ResourceNode& resource);
         // Brings the cargo to another building, on the way as well as when the old one is gone.
         void redirectToDropOff(Building* newDropOff);
         void attackMoveEngage(IGameElement* target);
@@ -485,8 +489,12 @@ namespace rts::core::model {
         // Waits at the resource for its turn when every slot there is taken.
         void gather(ResourceNode* resource, Building* dropOff);
         void build(int, const Vector2D&) override {}
-        // Sends this worker to construct an existing (under-construction) building site.
+        // Sends this worker to finish a construction site, or to repair a finished building.
         void buildAt(Building* site);
+        // The building of that order, or InvalidEntityId.
+        ecs::EntityId buildTargetId() const noexcept { return buildState().targetSiteId; }
+        // Has arrived there and swings its hammer.
+        bool isAtBuildTarget() const noexcept;
         void cast(int, const Vector2D&) override {}
         void setSelected(bool selected) override;
 

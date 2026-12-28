@@ -4,24 +4,57 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 
+#include <cstddef>
+#include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 
 #include "core/model/PlayerSlot.hpp"
 
 namespace {
-    // 건물의 문자열 id 로 스프라이트 키를 만든다.
-    std::string buildingSpriteKey(const std::string_view buildingId, int teamId) {
-        // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
-        const std::string team = rts::core::model::usesBlueSprites(teamId) ? "blue" : "red";
-        return "building." + std::string { buildingId } + "." + team;
+    // Shares of the health at which the bar changes its colour: there the building starts to burn,
+    // and there it burns badly.
+    constexpr float kDamaged = 0.5f;
+    constexpr float kCritical = 0.25f;
+
+    // Where a fire starts, in shares of the box of the building's picture. The pictures stand at the
+    // bottom of it and differ in height, so every place is low enough to be on all of them.
+    struct Fire {
+        float x, y;
+        const char* clip;
+    };
+    constexpr Fire kFires[] {
+        { 0.33f, 0.76f, "effect.fire.2" },
+        { 0.65f, 0.66f, "effect.fire.1" },
+        // The rest only when it is about to fall.
+        { 0.45f, 0.62f, "effect.fire.3" },
+        { 0.72f, 0.80f, "effect.fire.3" },
+    };
+    constexpr std::size_t kFiresOfDamaged = 2;
+
+    std::span<const Fire> firesOf(const rts::core::model::Building& building, const float health) {
+        // A building site has little health because it is new.
+        if (!building.isComplete() || health > kDamaged) return {};
+        return std::span(kFires).first(health > kCritical ? kFiresOfDamaged : std::size(kFires));
     }
 }
 
 namespace rts::core::viewmodel {
 
+    std::string buildingSpriteKey(const model::Building& building) {
+        // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
+        const std::string team = model::usesBlueSprites(building.getTeamId()) ? "blue" : "red";
+        const auto id = building.typeId().str();
+        return "building." + std::string { id.empty() ? std::string_view { "barracks" } : id } + "." + team;
+    }
+
     BuildingViewModel::BuildingViewModel(std::shared_ptr<model::Building> building)
         : m_building(std::move(building)) {}
+
+    void BuildingViewModel::update(const ViewSyncContext& ctx) {
+        if (m_building) m_flash.update(ctx, m_building->getHp(), m_building->getMaxHp());
+    }
 
     bool BuildingViewModel::expired() const {
         return !m_building || m_building->getAction() == model::ActionType::Dead;
@@ -35,10 +68,12 @@ namespace rts::core::viewmodel {
         if (!m_building || m_building->getAction() == model::ActionType::Dead) return;
 
         const auto pos = m_building->getPosition();
+        const float health = m_building->getMaxHp() > 0.f
+            ? m_building->getHp() / m_building->getMaxHp() : 0.f;
 
-        // Selection ring
+        // Selection ring, below the picture (5): its disc would tint it.
         if (m_building->state().selected) {
-            out.emplace(render::RenderLayer::World, 8,
+            out.emplace(render::RenderLayer::World, 4,
                 render::DrawCircle{
                     .cx = pos.x, .cy = pos.y, .radius = 60.f,
                     .border_color = 0xFF00FFFFu,
@@ -47,8 +82,7 @@ namespace rts::core::viewmodel {
         }
 
         // Building sprite resolved from data (data/animations.json).
-        if (const auto* clip = core::data::DataRegistry::global().sprite(
-                buildingSpriteKey(m_building->typeId().str(), m_building->getTeamId()))) {
+        if (const auto* clip = core::data::DataRegistry::global().sprite(buildingSpriteKey(*m_building))) {
             out.emplace(render::RenderLayer::World, 5,
                 render::DrawSprite{
                     .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,
@@ -58,8 +92,35 @@ namespace rts::core::viewmodel {
                     .sourceW = clip->sourceW, .sourceH = clip->sourceH,
                     .frameCount   = clip->frameCount,
                     .framesPerSecond = clip->fps,
-                    .trimTransparent = clip->trim
+                    .trimTransparent = clip->trim,
+                    .showInHud = m_building->state().selected,
+                    .whiteness = m_flash.strength() * 0.45f  // it is large: more would dazzle
                 });
+
+            // Buildings next to each other must not flicker as one.
+            float ahead = static_cast<float>(m_building->entityId().index % 16) * 0.23f;
+            for (const auto& fire : firesOf(*m_building, health)) {
+                const auto* flame = core::data::DataRegistry::global().sprite(fire.clip);
+                if (!flame || flame->fps <= 0.f) continue;
+                // A clip is one puff that goes out: a second one, half a clip later, keeps the fire burning.
+                const float halfClip = static_cast<float>(flame->frameCount) / flame->fps * 0.5f;
+                for (const float offset : { ahead, ahead + halfClip }) {
+                    out.emplace(render::RenderLayer::World, 6,
+                        render::DrawSprite{
+                            .x = pos.x - clip->anchorX + clip->displayW * fire.x - flame->anchorX,
+                            .y = pos.y - clip->anchorY + clip->displayH * fire.y - flame->anchorY,
+                            .w = flame->displayW, .h = flame->displayH,
+                            .texturePath = flame->texture,
+                            .sourceX = flame->sourceX, .sourceY = flame->sourceY,
+                            .sourceW = flame->sourceW, .sourceH = flame->sourceH,
+                            .frameCount = flame->frameCount,
+                            .framesPerSecond = flame->fps,
+                            .clockOffset = offset,
+                            .trimTransparent = flame->trim
+                        });
+                }
+                ahead += 0.37f;
+            }
         } else {
             // A building of the data without art yet: the ground it takes up, in the team's colour.
             // Unseen, it would only be a place where nobody can walk.
@@ -87,22 +148,20 @@ namespace rts::core::viewmodel {
                     model::Vector2D{barX, barY},
                     model::Vector2D{barX + barW, barY + barH}
                 },
-                .border_color = 0xFF000000u,
-                .color        = 0xFF222222u
+                .border_color = 0x000000FFu,
+                .color        = 0x222222FFu
             });
 
         // HP bar fill
-        const float ratio = m_building->getMaxHp() > 0.f
-            ? m_building->getHp() / m_building->getMaxHp() : 0.f;
-        const uint32_t fillColor = ratio > 0.5f ? 0xFF44EE44u
-                                 : ratio > 0.25f ? 0xFFFFAA00u
-                                 :                 0xFFEE2222u;
-        if (ratio > 0.f) {
+        const uint32_t fillColor = health > kDamaged ? 0x44EE44FFu
+                                 : health > kCritical ? 0xFFAA00FFu
+                                 :                      0xEE2222FFu;
+        if (health > 0.f) {
             out.emplace(render::RenderLayer::World, 13,
                 render::DrawRect{
                     .rect = model::Rect{
                         model::Vector2D{barX, barY},
-                        model::Vector2D{barX + barW * ratio, barY + barH}
+                        model::Vector2D{barX + barW * health, barY + barH}
                     },
                     .border_color = 0x00000000u,
                     .color        = fillColor
@@ -118,8 +177,8 @@ namespace rts::core::viewmodel {
                         model::Vector2D{barX, progY},
                         model::Vector2D{barX + barW, progY + 4.f}
                     },
-                    .border_color = 0xFF000000u,
-                    .color        = 0xFF1A1A1Au
+                    .border_color = 0x000000FFu,
+                    .color        = 0x1A1A1AFFu
                 });
             const float buildW = barW * m_building->buildProgress01();
             if (buildW > 0.f) {
@@ -130,7 +189,7 @@ namespace rts::core::viewmodel {
                             model::Vector2D{barX + buildW, progY + 4.f}
                         },
                         .border_color = 0x00000000u,
-                        .color        = 0xFF33CCFFu  // cyan = construction
+                        .color        = 0x33CCFFFFu  // cyan = construction
                     });
             }
         }
@@ -145,8 +204,8 @@ namespace rts::core::viewmodel {
                         model::Vector2D{barX, progY},
                         model::Vector2D{barX + barW, progY + 4.f}
                     },
-                    .border_color = 0xFF000000u,
-                    .color        = 0xFF1A1A1Au
+                    .border_color = 0x000000FFu,
+                    .color        = 0x1A1A1AFFu
                 });
             if (progW > 0.f) {
                 out.emplace(render::RenderLayer::World, 13,
@@ -156,7 +215,7 @@ namespace rts::core::viewmodel {
                             model::Vector2D{barX + progW, progY + 4.f}
                         },
                         .border_color = 0x00000000u,
-                        .color        = 0xFFFFD700u
+                        .color        = 0xFFD700FFu
                     });
             }
         }

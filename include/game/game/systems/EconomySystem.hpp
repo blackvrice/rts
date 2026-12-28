@@ -22,6 +22,8 @@ namespace rts::core::manager {
     public:
         // Tells every resource that needs a building on it whose stands there now.
         void refreshExtractors(world::GameWorld& world) const;
+        // Whether the resource is one of those around the base at `point`.
+        static bool isNearby(const model::ResourceNode& resource, const model::Vector2D& point);
 
         // Sends every selected live worker to gather the node, as gatherAt does. Those that
         // have nowhere to bring the cargo are stopped.
@@ -35,15 +37,15 @@ namespace rts::core::manager {
         bool gatherAt(world::GameWorld& world, model::Unit& worker,
                       model::ResourceNode& resource) const;
 
-        // The same for the node of that kind closest to `point`. False when there is none close by.
+        // The same for the nodes of that kind close to `point`. False when there is none.
         bool gatherNear(world::GameWorld& world, model::Unit& worker,
                         model::ResourceNode::ResourceType type, const model::Vector2D& point) const;
 
         // Credits resources that workers finished dropping off this tick.
         void applyReadyResourceDeliveries(world::GameWorld& world) const;
 
-        // Re-targets workers whose drop-off died, and those that came home to find their node
-        // empty or their slot taken.
+        // Re-targets workers whose drop-off died, whose node is used up, or who came home to
+        // find their slot taken. Those with nothing to do close by stop.
         void handleGatherRedirects(world::GameWorld& world) const;
 
         // Recomputes every player's food capacity/usage and army size from live

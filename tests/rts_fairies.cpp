@@ -169,6 +169,7 @@ namespace {
                 expect(before.mana - after.mana == 40 && before.gold == after.gold, id + " costs 40 mana");
                 expect(before.foodUsed == 4 && after.foodUsed == 4, id + " takes the food of both");
                 expect(one && !one->canReshape(), id + " has to rest first");
+                expect(scene.sim.world().record().players.empty(), id + ": the record has nobody lost");
             }
         }
         expect(results.size() == 6 && std::ranges::all_of(results, [](const auto& entry) { return entry.second == 2; }),

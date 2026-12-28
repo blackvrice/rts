@@ -39,6 +39,7 @@ namespace rts::platform::interforyta {
             const render::UpdateGameMenu* menu = nullptr;  // only while the match stands still
             std::optional<render::DrawSprite> liveSprite;
             std::string cursor = "default";
+            float animationSpeed = 1.0f;
 
             // Menu scenes push no HUD data, so the console must not cover them.
             bool visible() const { return resources || selection; }
@@ -59,6 +60,8 @@ namespace rts::platform::interforyta {
                     state.notice = notice->text;
                 } else if (const auto* menu = std::get_if<render::UpdateGameMenu>(&command.data)) {
                     state.menu = menu;
+                } else if (const auto* animation = std::get_if<render::SetAnimationSpeed>(&command.data)) {
+                    state.animationSpeed = animation->speed;
                 } else if (const auto* cursor = std::get_if<render::UpdateHudCursor>(&command.data)) {
                     state.cursor = cursor->cursorKey;
                 } else if (const auto* sprite = std::get_if<render::DrawSprite>(&command.data);
@@ -109,7 +112,7 @@ namespace rts::platform::interforyta {
         const Vector2D origin = camera.position();
 
         const HudState hud = collectHud(queue);
-        m_scene.advanceAnimation(!hud.menu);
+        m_scene.advanceAnimation(hud.menu ? 0.0f : hud.animationSpeed);
         m_scene.begin(m_width, m_height, origin);
         m_canvas.begin(m_width, m_height);
         m_scene.drawTileGrid();
@@ -129,7 +132,8 @@ namespace rts::platform::interforyta {
                     if constexpr (std::is_same_v<T, render::DrawText>) {
                         // World labels go to the UI pass too, above every sprite but below the fog.
                         m_canvas.text(data.fontId, static_cast<float>(data.size),
-                                      world ? data.pos - origin : data.pos, fromRgba(data.color), data.text);
+                                      world ? data.pos - origin : data.pos, fromRgba(data.color), data.text,
+                                      data.centered ? UiCanvas::Align::Center : UiCanvas::Align::Left);
                     } else if constexpr (std::is_same_v<T, render::DrawRect>) {
                         if (world) {
                             m_scene.draw(data);

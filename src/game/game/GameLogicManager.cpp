@@ -67,10 +67,15 @@ namespace rts::core::manager {
             setupInitialWorld(m_config.mapPath.empty() ? defaultMapPath() : m_config.mapPath);
         }
 
-        // If the lobby asked us to play back a specific replay, load it now;
-        // otherwise record this live match so it can be reviewed afterwards.
-        if (auto replay = core::app::SessionContext::instance().takeReplayToPlay()) {
+        // If the lobby asked us to play back a specific replay or to go on from the
+        // save, load it now; otherwise record this live match so it can be reviewed
+        // afterwards. A save that cannot be loaded leaves the player in a new match.
+        auto& session = core::app::SessionContext::instance();
+        const bool fromSave = session.takeSaveToContinue();
+        if (auto replay = session.takeReplayToPlay()) {
             startReplayFrom(*replay);
+        } else if (fromSave && loadQuickSave()) {
+            // Not recorded: a replay starts at the first tick of its map.
         } else if (m_config.recordReplay) {
             beginRecording();
         }
@@ -159,6 +164,12 @@ namespace rts::core::manager {
         m_router.on<command::ResumeGameCommand>([this](const command::ResumeGameCommand &) {
             m_paused = false;
         });
+        m_router.on<command::SetGameSpeedCommand>([this](const command::SetGameSpeedCommand &cmd) {
+            // Any other number could stop the thread or let it run without a rest.
+            if (std::ranges::find(sim::kGameSpeeds, cmd.percent()) != sim::kGameSpeeds.end()) {
+                m_speedPercent = cmd.percent();
+            }
+        });
         m_router.on<command::SurrenderCommand>([this](const command::SurrenderCommand &cmd) {
             if (!acceptPlayerCommand(cmd)) return;
             auto lock = m_world.acquireWriteLock();
@@ -192,6 +203,9 @@ namespace rts::core::manager {
         onOrder<command::GatherCommand>([this](const auto& own, const auto& cmd) {
             m_orders.gather(m_world, own, cmd);
         });
+        onOrder<command::RepairCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.repair(m_world, own, cmd);
+        });
         onOrder<command::PatrolCommand>([this](const auto& own, const auto& cmd) {
             m_orders.patrol(m_world, own, cmd);
         });
@@ -209,19 +223,19 @@ namespace rts::core::manager {
             FusionSystem::split(m_world, own);
         });
 
-        // Production and construction act on the first selected building/worker.
-        onOrder<command::TrainUnitCommand>([this](const auto& own, const auto& cmd) {
-            if (auto building = queries::firstSelectedBuilding(own)) {
+        // Each order for production or construction goes to one building or worker of the selection.
+        onOrder<command::TrainUnitCommand>([this](const auto&, const auto& cmd) {
+            if (auto building = queries::nextToTrain(m_world, m_world.localPlayerId())) {
                 m_production.train(m_world, *building, cmd.unit());
             }
         });
-        onOrder<command::CancelProductionCommand>([this](const auto& own, const auto&) {
-            if (auto building = queries::firstSelectedBuilding(own)) {
+        onOrder<command::CancelProductionCommand>([this](const auto&, const auto&) {
+            if (auto building = queries::nextToCancel(m_world, m_world.localPlayerId())) {
                 m_production.cancelLast(m_world, *building);
             }
         });
-        onOrder<command::BuildCommand>([this](const auto& own, const auto& cmd) {
-            if (auto worker = queries::firstSelectedBuilder(own)) {
+        onOrder<command::BuildCommand>([this](const auto&, const auto& cmd) {
+            if (auto worker = queries::selectedBuilder(m_world, m_world.localPlayerId())) {
                 ConstructionSystem::orderWorkerToBuild(
                     m_world, m_production, m_movement, *worker,
                     cmd.building(), cmd.position());
@@ -271,6 +285,7 @@ namespace rts::core::manager {
         m_auras.update(m_world);
         SkillSystem::update(m_world);
         m_movement.update(m_world, dt, m_collision);
+        ConstructionSystem::repairBuildings(m_world, dt);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
         m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);
@@ -286,13 +301,14 @@ namespace rts::core::manager {
         }
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
+        m_world.recordArmies();
         m_world.updateFog();
         m_feedback.capture(m_world);
         // Destroy EntityIds of units/buildings that died this tick so handles to
         // them stop validating (and recycled slots bump generation).
         m_world.pruneDeadEntities();
         for (auto& ai : m_ais) {
-            ai.update(m_world, m_movement, m_production, dt, m_config.enemyAiPassive);
+            ai.update(m_world, m_movement, m_production, m_economy, dt, m_config.enemyAiPassive);
         }
         MatchRules::checkVictoryDefeat(m_world);
         // A surrender decides the match between two ticks, so this asks for the result and
@@ -429,13 +445,11 @@ namespace rts::core::manager {
     }
 
     std::string GameLogicManager::saveDirectory() const {
-        return m_config.saveDirectory.empty()
-            ? std::string(core::data::DataRoot) + "/saves"
-            : m_config.saveDirectory;
+        return m_config.savesFolder();
     }
 
     std::string GameLogicManager::quickSavePath() const {
-        return saveDirectory() + "/quicksave.json";
+        return m_config.quickSavePath();
     }
 
     std::string GameLogicManager::defaultMapPath() {
@@ -573,6 +587,7 @@ namespace rts::core::manager {
         // The elements joined the world alive, so the dead still occupy their tiles.
         m_world.onCollisionChanged();
         m_world.setCurrentTick(static_cast<core::sim::TickCount>(doc.value<std::uint64_t>("tick", 0)));
+        snapshot::restoreRecord(m_world, doc);
         world::rebuildSpatialIndex(m_world);
         // v4 saves are exact, so the saved economy is authoritative (a tick-0 save
         // still has the map's initial food values; the next tick recounts them).
@@ -600,7 +615,7 @@ namespace rts::core::manager {
         return world::SaveNotice::Loaded;
     }
 
-    void GameLogicManager::loadQuickSave() {
+    bool GameLogicManager::loadQuickSave() {
         const std::string path = quickSavePath();
         std::error_code ec;
         auto notice = world::SaveNotice::NothingToLoad;
@@ -613,6 +628,7 @@ namespace rts::core::manager {
         }
         auto lock = m_world.acquireWriteLock();
         world::emitSaveNotice(m_world, notice);
+        return notice == world::SaveNotice::Loaded;
     }
 
     // =========================================================

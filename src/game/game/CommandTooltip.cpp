@@ -1,0 +1,192 @@
+#include "game/game/CommandTooltip.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "core/data/CombatTypes.hpp"
+#include "core/data/DataRegistry.hpp"
+#include "core/model/Building.hpp"
+#include "core/model/PlayerResourceState.hpp"
+#include "core/model/Unit.hpp"
+#include "core/world/GameWorld.hpp"
+#include "game/game/OrderNotice.hpp"
+#include "game/game/systems/GameplayQueries.hpp"
+
+namespace rts::core::manager {
+    namespace {
+        using render::HudTooltip;
+
+        // A type without a name in data/strings goes by the one in its own data.
+        std::string nameOf(const std::string& key, const std::string& fallback) {
+            const auto name = data::DataRegistry::global().text(key);
+            return name == key ? fallback : name;
+        }
+
+        std::string filledText(const char* key, const std::string_view placeholder, const std::string& value) {
+            std::string text = data::DataRegistry::global().text(key);
+            data::fillIn(text, placeholder, value);
+            return text;
+        }
+
+        std::vector<HudTooltip::Item> costItems(const model::Cost& cost, const float seconds,
+                                                const model::PlayerResourceState& have) {
+            std::vector<HudTooltip::Item> items;
+            if (cost.gold > 0) {
+                items.push_back({ std::to_string(cost.gold), have.gold < cost.gold, "resource.gold.6" });
+            }
+            if (cost.mana > 0) {
+                items.push_back({ std::to_string(cost.mana), have.mana < cost.mana, "resource.mana" });
+            }
+            if (cost.food > 0) {
+                items.push_back({ std::to_string(cost.food), !have.hasSupplyFor(cost), "resource.meat" });
+            }
+            items.push_back({ filledText("tooltip.time", "{seconds}", std::to_string(std::lround(seconds))) });
+            return items;
+        }
+
+        // Any one building of the group will do. Those that the player cannot build are left out.
+        std::string namesOf(const data::AnyBuilding& group, const std::vector<type::TypeId>& ownBuildings) {
+            const auto isOwn = [&](const type::TypeId id) { return std::ranges::contains(ownBuildings, id); };
+            const bool hasOwn = std::ranges::any_of(group, isOwn);
+            std::string names;
+            for (const auto id : group) {
+                if (hasOwn && !isOwn(id)) continue;
+                if (!names.empty()) names += data::DataRegistry::global().text("tooltip.or");
+                names += buildingName(id);
+            }
+            return names;
+        }
+
+        // The buildings it takes, and then what else is in the way.
+        std::vector<HudTooltip::Item> conditions(
+            const world::GameWorld& world, const int teamId, const std::vector<data::AnyBuilding>& groups,
+            const world::OrderRefusal& refusal) {
+            std::vector<HudTooltip::Item> lines;
+            if (!groups.empty()) {
+                const auto tech = queries::buildTechState(world, teamId);
+                const auto& own = queries::raceOf(world, teamId).buildings;
+                for (const auto& group : groups) {
+                    lines.push_back({ filledText("tooltip.needs", "{building}", namesOf(group, own)),
+                                      !std::ranges::any_of(group, [&](const auto id) { return tech.hasBuilding(id); }) });
+                }
+            }
+            // A missing building is one of the lines above already.
+            const bool isListed = refusal.reason == world::RefusalReason::MissingBuilding && !groups.empty();
+            if (refusal.refused() && !isListed) {
+                lines.push_back({ refusalText(refusal), true });
+            }
+            return lines;
+        }
+
+        // From the click until the unit is there. One that is finished in another building is
+        // trained here first.
+        float trainSeconds(const model::Building& building, const data::UnitStaticData& unit) {
+            const auto& registry = data::DataRegistry::global();
+            const auto& here = registry.buildingOrDefault(building.typeId());
+            const float last = queries::conversionSeconds(unit.typeId);
+            return std::ranges::contains(here.sendsOnTo, unit.typeId)
+                ? last + registry.unitOrDefault(unit.convertsFrom).buildTimeSeconds : last;
+        }
+
+        // The kinds that the enemies of a team can have on the field.
+        std::vector<type::TypeId> enemyKinds(const world::GameWorld& world, const int teamId) {
+            const auto& registry = data::DataRegistry::global();
+            std::set<std::string_view> names;  // two enemies can be of the same race
+            for (const auto& slot : world.players()) {
+                if (!world.areEnemies(teamId, slot.id)) continue;
+                for (const auto id : queries::raceOf(world, slot.id).buildings) {
+                    const auto& building = registry.buildingOrDefault(id);
+                    for (const auto kind : building.produces) names.insert(kind.str());
+                    for (const auto kind : building.attunes.kinds) names.insert(kind.str());
+                }
+            }
+            for (const auto kind : registry.fusions()) {
+                const auto* fused = registry.unit(kind);
+                if (names.contains(fused->fusedFrom[0].str())) names.insert(kind.str());
+            }
+            std::vector<type::TypeId> kinds;
+            for (const auto name : names) kinds.push_back(type::TypeId::intern(name));
+            return kinds;
+        }
+    }
+
+    std::string unitName(const type::TypeId id) {
+        return nameOf("unit." + std::string(id.str()), data::DataRegistry::global().unitOrDefault(id).displayName);
+    }
+
+    std::string buildingName(const type::TypeId id) {
+        return nameOf("building." + std::string(id.str()),
+                      data::DataRegistry::global().buildingOrDefault(id).displayName);
+    }
+
+    std::string unitAbout(const type::TypeId id) {
+        return nameOf("unit." + std::string(id.str()) + ".about", "");
+    }
+
+    std::string buildingAbout(const type::TypeId id) {
+        return nameOf("building." + std::string(id.str()) + ".about", "");
+    }
+
+    Matchups unitMatchups(const world::GameWorld& world, const model::Unit& unit) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& own = registry.unitOrDefault(unit.typeId());
+        Matchups result;
+        // Those who do not fight lose to all who do, whatever the table says.
+        if (!own.countsAsArmy || own.isUnarmed()) {
+            return result;
+        }
+        for (const auto id : enemyKinds(world, unit.getTeamId())) {
+            const auto& other = registry.unitOrDefault(id);
+            if (!other.countsAsArmy || other.isUnarmed()) {
+                continue;
+            }
+            // Each blow against the blow that comes back. Equal for a unit and its own kind.
+            const auto blow = [](const data::UnitStaticData& from, const data::UnitStaticData& to) {
+                const bool reaches = to.domain == data::MovementDomain::Air ? from.attacksAir : from.attacksGround;
+                return reaches ? data::damageMultiplier(from.weaponType, to.armorType) : 0.0f;
+            };
+            const float dealt = blow(own, other);
+            const float taken = blow(other, own);
+            if (dealt != taken) {
+                auto& names = dealt > taken ? result.strongAgainst : result.weakAgainst;
+                names += (names.empty() ? "" : ", ") + unitName(id);
+            }
+        }
+        return result;
+    }
+
+    render::HudTooltip trainTooltip(const world::GameWorld& world, const model::Building& building,
+                                    const type::TypeId id, const world::OrderRefusal& refusal) {
+        const auto& data = data::DataRegistry::global().unitOrDefault(id);
+        const int team = building.getTeamId();
+        return {
+            .title = unitName(id),
+            .costs = costItems(queries::trainCost(building, data), trainSeconds(building, data), world.playerResources(team)),
+            .lines = conditions(world, team, data.requirement.requiredBuildings, refusal)
+        };
+    }
+
+    render::HudTooltip buildTooltip(const world::GameWorld& world, const int teamId,
+                                    const type::TypeId id, const world::OrderRefusal& refusal) {
+        const auto& data = data::DataRegistry::global().buildingOrDefault(id);
+        return {
+            .title = buildingName(id),
+            .costs = costItems(data.cost(), data.buildTimeSeconds, world.playerResources(teamId)),
+            .lines = conditions(world, teamId, data.requirements, refusal)
+        };
+    }
+
+    render::HudTooltip fuseTooltip(const world::GameWorld& world, const int teamId,
+                                   const type::TypeId id, const world::OrderRefusal& refusal) {
+        const auto& data = data::DataRegistry::global().unitOrDefault(id);
+        return {
+            .title = unitName(id),
+            .costs = costItems({ data.goldCost, data.manaCost, 0 }, data.buildTimeSeconds, world.playerResources(teamId)),
+            .lines = conditions(world, teamId, data.requirement.requiredBuildings, refusal)
+        };
+    }
+}

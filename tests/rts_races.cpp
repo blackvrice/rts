@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -514,8 +515,6 @@ namespace {
 
     // In a long match the computer raises houses in time and every building of its race, and
     // trains all of its kinds. It used to stop at the supply of its town hall with one kind.
-    // The mines lie on both sides of the hall: with all seven on one side the workers block each
-    // other (a known fault, see DEVELOPMENT_LOG.md of 2026-12-28), and that is not what this is about.
     void testComputerReachesTheHigherUnits() {
         for (const auto& race : registry().races()) {
             const auto path = (g_dir / "rich.json").string();
@@ -535,7 +534,7 @@ namespace {
             config.mapPath = path;  // passive, so that nobody dies and the match goes on
             SimHarness sim(config);
             std::vector<TypeId> missing;
-            const bool all = sim.tickUntil([&] {
+            const auto hasAll = [&] {
                 missing.clear();
                 for (const auto building : race.buildings) {
                     const auto& data = registry().buildingOrDefault(building);
@@ -546,7 +545,21 @@ namespace {
                     }
                 }
                 return missing.empty();
-            }, SimHarness::secondsToTicks(540.0f));  // it takes them 6.5 to 8 minutes
+            };
+            bool all = false;
+            for (int i = 0; i < 54 && !all; ++i) {
+                all = sim.tickUntil(hasAll, SimHarness::secondsToTicks(10.0f));
+                // Nobody fights here, so the supply would be full of the first kinds before the
+                // last buildings stand. As after a battle, only two of each kind are left.
+                if (sim.economy(TeamId::Enemy).foodUsed < 150) continue;
+                const auto lock = sim.world().acquireWriteLock();
+                std::map<TypeId, int> alive;
+                for (const auto& unit : sim.all<Unit>()) {
+                    if (unit->getTeamId() == TeamId::Enemy && unit->countsAsArmy() && ++alive[unit->typeId()] > 2) {
+                        unit->takeDamage(100000.0f, nullptr);
+                    }
+                }
+            }
             std::string names;
             for (const auto id : missing) names += " " + std::string(id.str());
             expect(all, "the computer gets to everything " + race.displayName + " have within 9 minutes, but not to" + names);
@@ -720,10 +733,10 @@ namespace {
                     }
                 }
             }
-            expect(menu == (monsters ? "Chieftain Den, Larder, Hunting Ground, Crystal Pit, Beast Lair, Mire, Rock Nest, Wind Cliff, "
-                                   "Evolution Nest, Dragon Altar, "
-                                 : "Royal Capital, Quarters, Muster Hall, Mana Refinery, Drill Yard, Armory, Courier Post, Royal Smithy, "
-                                   "Royal Academy, Mage Spire, "),
+            expect(menu == (monsters ? "우두머리 굴, 먹이 저장굴, 사냥터, 결정 채굴굴, 야수 소굴, 늪 웅덩이, 바위 둥지, 바람 절벽, "
+                                   "진화 둥지, 고대 용의 제단, "
+                                 : "왕도, 숙영가, 징집소, 마정석 정제소, 연병장, 병기 공방, 역참, 왕립 대장간, "
+                                   "왕립 학술원, 마법 연구탑, "),
                    "the menu is the race's: " + menu);
 
             // The second page is for what the race studies in, and each page fits on the command card.
@@ -748,7 +761,7 @@ namespace {
                     first += option.research ? 0 : 1;
                 }
             }
-            expect(open && second && studied == (monsters ? "Evolution Nest, Dragon Altar, " : "Royal Smithy, Mage Spire, ") && first <= 8,
+            expect(open && second && studied == (monsters ? "진화 둥지, 고대 용의 제단, " : "왕립 대장간, 마법 연구탑, ") && first <= 8,
                    "the second page is for research: " + studied);
 
             logicBus.clear();
@@ -764,7 +777,7 @@ namespace {
         }
     }
 
-    // Two buttons in the lobby, and the match that starts from there.
+    // Two buttons on the page that chooses the map, and the match that starts from there.
     void testLobbyChoosesTheRaces() {
         namespace render = rts::core::render;
         auto& config = rts::core::app::SessionContext::instance().matchConfig();
@@ -790,19 +803,21 @@ namespace {
             expect(at.x > 0.0f, "the lobby shows " + text);
             uiRouter.dispatch(command::MouseLeftPressedCommand({ at.x + 2.0f, at.y + 2.0f }));
         };
-        expect(textAt("YOU: Human").x > 0.0f && textAt("COMPUTER: Monster").x > 0.0f, "it starts with humans against monsters");
-        click("YOU: Human");
-        click("COMPUTER: Monster");
-        expect(textAt("YOU: Monster").x > 0.0f && textAt("COMPUTER: Fairy Folk").x > 0.0f, "a click takes the next race");
-        click("START GAME");
+        click("게임 시작");
+        expect(textAt("나: 인간").x > 0.0f && textAt("컴퓨터: 몬스터").x > 0.0f, "it starts with humans against monsters");
+        click("나: 인간");
+        click("컴퓨터: 몬스터");
+        expect(textAt("나: 몬스터").x > 0.0f && textAt("컴퓨터: 요정족").x > 0.0f, "a click takes the next race");
+        click("시작");
         command::LogicCommandPtr sent;
         expect(logicBus.tryPop(sent) && dynamic_cast<const command::SceneChangeCommand*>(sent.get()), "the match starts");
+        config.mapPath = matchConfig().mapPath;  // a small one instead of the one that was chosen
         SimHarness sim(config);
         expect(belongings(sim, TeamId::Player).starts_with("monster_den ") &&
                belongings(sim, TeamId::Enemy).starts_with("fae_world_tree "), "with the races of the buttons");
-        click("YOU: Monster");
-        click("YOU: Fairy Folk");
-        expect(textAt("YOU: Human").x > 0.0f, "after the last race comes the first one");
+        click("나: 몬스터");
+        click("나: 요정족");
+        expect(textAt("나: 인간").x > 0.0f, "after the last race comes the first one");
         config = {};
     }
 }

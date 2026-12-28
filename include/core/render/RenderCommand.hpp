@@ -24,16 +24,17 @@ namespace rts::core::render {
 
     struct DrawRect {
         model::Rect rect;
-        uint32_t border_color;
-        uint32_t color;
+        uint32_t border_color;  // 0xRRGGBBAA
+        uint32_t color;         // 0xRRGGBBAA
     };
 
     struct DrawText {
         model::Vector2D pos;
-        uint32_t color;
+        uint32_t color;  // 0xRRGGBBAA
         font::FontId fontId;
         int size;
         std::string text;
+        bool centered { false };  // pos.x is the middle of the text, not its left end
     };
 
     struct DrawSprite {
@@ -57,14 +58,15 @@ namespace rts::core::render {
         bool showInHud { false };
         float rotation { 0.0f };
         bool flipX { false };  // mirror horizontally (unit facing left)
+        float whiteness { 0.0f };  // 0 the picture, 1 its shape in white
     };
 
     struct DrawCircle {
         float cx;      // center x
         float cy;      // center y
         float radius;
-        uint32_t border_color;
-        uint32_t color;
+        uint32_t border_color;  // 0xAARRGGBB, unlike the other commands
+        uint32_t color;         // 0xAARRGGBB
     };
 
     // Shade on the ground under a unit whose sheet has none, centered on its feet.
@@ -149,12 +151,24 @@ namespace rts::core::render {
         HudSelectionKind kind { HudSelectionKind::None };
         float hp01 { 1.0f };  // current/max health, 0..1 (drives the portrait HP tint/bar)
         type::TypeId unit {};       // unit avatar (units only; invalid otherwise)
-        type::TypeId building {};   // building art (buildings only; invalid otherwise)
         int team { 0 };             // owning team (selects the building art's colour)
         std::string iconPath {};    // data-driven portrait path (from JSON); preferred when set
         // EntityId of the represented element, so clicking the portrait re-selects it.
         std::uint32_t entityIndex { 0 };
         std::uint32_t entityGeneration { 0 };
+    };
+
+    // What the window over the command card says while the mouse is on a button.
+    struct HudTooltip {
+        struct Item {
+            std::string text;
+            bool missing { false };  // the player lacks it, so it is shown in red
+            std::string iconKey {};  // data/animations.json sprite key in front of the text; may be empty
+        };
+        std::string title {};
+        std::string hotkey {};       // the button shows it in its corner too
+        std::vector<Item> costs {};  // side by side
+        std::vector<Item> lines {};  // one below the other
     };
 
     // One constructible building shown in a worker's build submenu.
@@ -164,6 +178,7 @@ namespace rts::core::render {
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
+        HudTooltip tooltip {};
     };
 
     // One trainable unit shown in a production building's command card.
@@ -173,6 +188,7 @@ namespace rts::core::render {
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
+        HudTooltip tooltip {};
     };
 
     // One unit currently queued inside a selected production building.
@@ -185,8 +201,12 @@ namespace rts::core::render {
     struct UpdateHudSelection {
         int selectedCount {};
         bool hasPrimaryUnit {};
-        std::string primaryName { "No unit selected" };
-        std::string action { "None" };
+        std::string primaryName {};
+        std::string action {};  // what it does now; empty for a resource
+        std::string about {};  // what it is for
+        // Names of the fighting units that it beats and that beat it; empty when there are none.
+        std::string strongAgainst {};
+        std::string weakAgainst {};
         float hp {};
         float maxHp {};
         bool hasCombatStats {};
@@ -195,7 +215,6 @@ namespace rts::core::render {
         float armor {};
         float attackRange {};
         bool groundOnly {};  // cannot hit flyers
-        model::Vector2D position {};
         HudSelectionKind kind { HudSelectionKind::None };
         bool takesOrders { false };  // the player's own: only then are there command buttons
         bool producesUnits { false };  // building type can train units (even if not yet ready)
@@ -204,6 +223,7 @@ namespace rts::core::render {
         float buildProgress01 { 0.0f };   // construction completion
         float trainProgress01 { 0.0f };   // front-of-queue training completion
         int trainQueueCount { 0 };
+        int trainQueueCapacity { 0 };     // of all buildings that the queue is spread over
         // Portraits for every selected unit (capped); portraits.size()<=selectedCount.
         std::vector<HudPortrait> portraits {};
         // Constructible buildings for a worker's build submenu.
@@ -256,6 +276,11 @@ namespace rts::core::render {
         // uses synthesized one-shot tones, so no external audio assets are required.
         std::string cue {};
         float volume { 70.0f };
+    };
+
+    // How fast moving pictures play in this frame; 1 without it.
+    struct SetAnimationSpeed {
+        float speed { 1.0f };
     };
 
     // How loud every sound is from now on, 0..100.
@@ -320,6 +345,7 @@ namespace rts::core::render {
         UpdateHudCursor,
         PlaySound,
         SetVolume,
+        SetAnimationSpeed,
         UpdateMinimap
     >;
 

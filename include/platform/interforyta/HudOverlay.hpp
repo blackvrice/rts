@@ -1,23 +1,18 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "core/command/UICommand.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/Rect.hpp"
+#include "core/render/RenderCommand.hpp"
 #include "platform/interforyta/HudWidgets.hpp"
 #include "platform/win32/Win32Window.hpp"
 
 namespace rts::core::command {
     class UICommandBus;
-}
-
-namespace rts::core::render {
-    struct HudPortrait;
-    struct HudProductionQueueItem;
-    struct UpdateHudSelection;
-    struct UpdateMinimap;
 }
 
 namespace rts::platform::interforyta {
@@ -57,11 +52,13 @@ namespace rts::platform::interforyta {
             enum class Kind { Action, OpenBuildMenu, OpenResearchMenu, SelectBuild, CloseBuildMenu, SelectTrain, SelectFusion };
             std::string label;
             std::string iconKey;       // data/animations.json key, e.g. command.move
-            const char* hotkey = "";   // matches starCraftHotkeyAction
+            std::string hotkey;        // matches starCraftHotkeyAction
             Kind kind = Kind::Action;
             core::command::GameplayInputAction action{};
             core::type::TypeId target{};  // the building of SelectBuild, the unit of SelectTrain and SelectFusion
             bool locked = false;       // greyed out; a click only asks why
+            // Points into the selection of this frame; null for the plain commands.
+            const core::render::HudTooltip* tooltip = nullptr;
         };
 
         static Layout layout(const Vector2D& screen);
@@ -80,12 +77,15 @@ namespace rts::platform::interforyta {
                             const core::render::UpdateHudSelection& selection);
         void drawCommandCard(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateHudSelection& selection);
         std::vector<CommandButton> commandButtons(const core::render::UpdateHudSelection& selection) const;
+        static CommandButton trainButton(const core::render::HudTrainOption& option,
+                                         CommandButton::Kind kind = CommandButton::Kind::SelectTrain);
+        static core::render::HudTooltip tooltipOf(const CommandButton& command);
         void activate(const CommandButton& command);
 
         core::command::UICommandBus& m_uiBus;
         win32::MouseFrame m_mouse;
         std::string m_heldId;           // button that received the current press
         Vector2D m_lastMinimapDrag;
-        std::string m_lastCommand = "Move";
+        std::optional<core::render::HudTooltip> m_tooltip;  // of the button under the mouse in this frame
     };
 }

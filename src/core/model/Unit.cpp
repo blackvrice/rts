@@ -544,10 +544,12 @@ namespace rts::core::model {
     }
 
     void Unit::finishMove() {
-        if (m_action == ActionType::Patrol && m_patrolActive) {
+        if (m_action != ActionType::Patrol) {
+            m_attackMoveActive = false;
+        } else if (m_orderQueue.empty()) {
             advancePatrolDestination();
         } else {
-            m_attackMoveActive = false;
+            clearPatrolOrder();  // it would go on forever, and the next order would never begin
         }
         m_action = ActionType::Idle;
         m_animationAction = ActionType::Idle;
@@ -1836,6 +1838,20 @@ namespace rts::core::model {
         return target ? std::optional(workAreaOf(*target, reach)) : std::nullopt;
     }
 
+    bool Unit::isWalkingToSite() const {
+        const bool toConvert = m_action == ActionType::Train && m_conversion && !m_conversion->training;
+        if (m_action != ActionType::Build && !toConvert) {
+            return false;
+        }
+        if (hasWorkRoute()) {
+            return true;
+        }
+        // At work it still has the site ahead of it. It stops up to half a unit short.
+        const auto job = workAhead();
+        const auto at = toFixed(m_position);
+        return job && (job->stopFrom(at) - at).length() > sim::Fixed::fromInt(1);
+    }
+
     bool Unit::isReturningCargo() const noexcept {
         return m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToDropOff;
     }
@@ -1887,8 +1903,13 @@ namespace rts::core::model {
             gatherState().phase == GatherPhase::MoveToResource ||
             gatherState().phase == GatherPhase::Gathering ||
             gatherState().phase == GatherPhase::WaitForSlot;
-        if (!canGather() || (needsResource && !resource)) {
+        if (!canGather()) {
             endWork();
+            return;
+        }
+        if (needsResource && (!resource || resource->isDepleted())) {
+            mutableGather().phase = GatherPhase::NeedNewResource;
+            m_animationAction = ActionType::Idle;
             return;
         }
 
@@ -1897,13 +1918,14 @@ namespace rts::core::model {
                 mutableGather().phase = GatherPhase::NeedNewDropOff;
                 mutableGather().targetDropOffId = ecs::InvalidEntityId;
             } else {
-                endWork();
+                // Starts over from its resource, for another building.
+                mutableGather().phase = GatherPhase::NeedNewResource;
             }
             return;
         }
 
-        // Empty, or the building that gave access to it fell.
-        if (needsResource && (resource->isDepleted() || !resource->isOpenTo(getTeamId()))) {
+        // The building that gave access to it fell. An empty one is up to EconomySystem.
+        if (needsResource && !resource->isOpenTo(getTeamId())) {
             endWork();
             return;
         }
@@ -2050,8 +2072,7 @@ namespace rts::core::model {
         clearGatherState(true);
         clearAttackMoveOrder();
         clearPatrolOrder();
-        if (!canBuild() || !site || site->isComplete() ||
-            site->getAction() == ActionType::Dead) {
+        if (!canBuild() || !site || !site->needsWork()) {
             clearBuildTarget();
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
@@ -2069,7 +2090,7 @@ namespace rts::core::model {
 
     void Unit::updateBuild(const float dt, const world::GridTransform* tf) {
         auto* site = resolveBuilding(buildState().targetSiteId);
-        if (!canBuild() || !site || site->getAction() == ActionType::Dead || site->isComplete()) {
+        if (!canBuild() || !site || !site->needsWork()) {
             endWork();
             return;
         }
@@ -2078,11 +2099,16 @@ namespace rts::core::model {
         if (walkToWork(*site, kBuildReach, dt, tf)) {
             // In range: pour work into the site. Construction completes inside
             // advanceConstruction once accumulated progress reaches build time.
+            // Repairs have to be paid for, so ConstructionSystem does them.
             m_animationAction = ActionType::Attack;
             if (site->advanceConstruction(dt)) {
                 endWork();
             }
         }
+    }
+
+    bool Unit::isAtBuildTarget() const noexcept {
+        return m_action == ActionType::Build && m_animationAction == ActionType::Attack;
     }
 
     bool Unit::isNeedingResourceRedirect() const noexcept {
@@ -2160,6 +2186,12 @@ namespace rts::core::model {
 
     ecs::EntityId Unit::targetResourceId() const noexcept {
         return gatherState().targetResourceId;
+    }
+
+    void Unit::setNextResource(const ResourceNode& resource) {
+        if (isReturningCargo()) {
+            mutableGather().targetResourceId = resource.entityId();
+        }
     }
 
     void Unit::redirectToDropOff(Building* newDropOff) {

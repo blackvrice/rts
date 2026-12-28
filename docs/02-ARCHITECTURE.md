@@ -150,6 +150,7 @@ Lua 스크립트가 월드를 직접 변경하지 않고 `LogicCommand`를 발�
 loop:
   while bus.tryPop(cmd): router.dispatch(*cmd)   // 도착한 명령을 즉시 적용
   logic->tick(dt)                                 // dt = 1/30 고정
+  nextTick += tickInterval(logic->speedPercent()) // 게임 속도는 간격만 바꾼다. dt 는 그대로다
   sleep_until(nextTick)                           // 드리프트 보정
   if (2틱 이상 밀림) nextTick = now                // 폭주 방지 (틱을 버린다)
 ```
@@ -309,6 +310,9 @@ IProducer / IDropOff                                        (Building)
 `PathManager`는 구조물에서 몸 크기만큼 떨어진 길만 주므로, 일꾼의 길은 `WorkRoutePlanner`가 따로 찾습니다.
 길 위의 일꾼은 유닛 분리에서 빠집니다.
 
+구조물에 그보다 가까이 선 유닛의 길은 시작할 칸이 없습니다. 이동과 공격 경로는 `findWayOut`이 고른 트인 칸에서 시작하고, 유닛은 거기까지
+곧게 걷습니다. 그동안은 충돌 검사도 구조물 안으로 들어가는 걸음만 막습니다(`findMoveBlocker`와 `canApplyUnitSeparationTo`의 `from`).
+
 ---
 
 ## 7. 렌더링
@@ -330,7 +334,7 @@ RenderCommand (variant)
 번호가 같으면 넣은 차례를 지킵니다.
 
 ```text
--100 막힌 칸   -5 그을음   4 집결선   5 건물·자원   6 오라   7 그림자   8·9 선택 원   10 유닛
+-100 막힌 칸   -5 그을음   4 집결선, 건물·자원의 선택 원   5 건물·자원   6 건물의 불, 오라   7 그림자   9 유닛의 선택 원   10 유닛
   11 투사체   12·13 건물의 막대   20 비행 유닛의 선택 원   21 비행 유닛   22 하늘로 가거나 하늘에서 온 투사체
   50 건설 위치   85 불꽃·먼지   90 깃발   100 안개
 ```
@@ -441,7 +445,7 @@ O  벽시계 기준 틱 간격을 33ms에서 50ms로 -> 틱 수열은 동일. �
 ## 8. 씬과 DI
 
 ```text
-LoginScene -> LobbyScene -> GameScene
+LobbyScene -> GameScene
 ```
 
 `SceneManager`가 전환을 담당하고, `DIContainer`가 씬 스코프의 객체 수명을 관리합니다.

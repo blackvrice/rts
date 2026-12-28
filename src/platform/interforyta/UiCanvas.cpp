@@ -115,7 +115,7 @@ namespace rts::platform::interforyta {
     }
 
     void UiCanvas::text(const core::font::FontId font, const float size, const Vector2D& position,
-                        const UiColor color, const std::string_view utf8) {
+                        const UiColor color, const std::string_view utf8, const Align align) {
         const auto* family = core::font::FontManager::instance().getNative<std::string>(font);
         if (!family) {
             return;
@@ -125,12 +125,24 @@ namespace rts::platform::interforyta {
         }
         // Existing layouts expect the baseline one em below `position`. DirectWrite puts it
         // at the font ascent instead, 0.905 em for Arial.
-        addText(font, size, position.x, position.y + size * 0.095, color, utf8, Align::Left);
+        addText(font, size, position.x, position.y + size * 0.095, color, utf8, align);
     }
 
     void UiCanvas::hudText(const Vector2D& position, const UiColor color, const std::string_view utf8,
                            const Align align, const float size) {
         addText(kHudFont, size, position.x, position.y - kHudTextLift, color, utf8, align);
+    }
+
+    void UiCanvas::hudParagraph(const Vector2D& min, const Vector2D& max, const UiColor color,
+                                const std::string_view utf8) {
+        if (utf8.empty() || max.x <= min.x || max.y <= min.y) {
+            return;
+        }
+        ui::DrawText draw{{min.x, min.y - kHudTextLift, max.x - min.x, max.y - min.y}, kHudFont, kHudTextSize,
+                          validUtf8(utf8), color, {}};
+        draw.style.wrapping = ui::TextWrapping::word_wrap;
+        draw.style.trimming = ui::TextTrimming::character_ellipsis;
+        m_draws.emplace_back(std::move(draw));
     }
 
     void UiCanvas::addText(const ui::FontId font, const double size, const double x, const double y,

@@ -35,6 +35,7 @@
 #include "core/command/LogicCommandBus.hpp"
 #include "core/data/DataPaths.hpp"
 #include "core/data/DataRegistry.hpp"
+#include "core/map/MapList.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/ResourceNode.hpp"
@@ -492,6 +493,20 @@ int validateData(const std::string& dir) {
         const auto* d = registry.unit(id);
         if (!d) { problem("유닛 '" + sid + "' 가 열거되었지만 조회되지 않습니다"); continue; }
 
+        // 훈련 버튼의 설명 창에 나오는 이름.
+        if (registry.text("unit." + sid) == "unit." + sid) {
+            problem("유닛 '" + sid + "' 의 이름 unit." + sid + " 이 strings/ko.json 에 없습니다");
+        }
+
+        if (registry.text("unit." + sid + ".about") == "unit." + sid + ".about") {
+            problem("유닛 '" + sid + "' 의 설명 unit." + sid + ".about 이 strings/ko.json 에 없습니다");
+        }
+
+        // 아이콘이 없으면 버튼에 음표(command.default)가 나온다. marine 이 그랬다.
+        if (!registry.sprite("command.train." + sid)) {
+            problem("유닛 '" + sid + "' 의 버튼 그림 command.train." + sid + " 이 animations.json 에 없습니다");
+        }
+
         // 스프라이트셋이 실제 클립을 가리키는가. 이 검사가 marine 버그를 잡는다.
         const std::string set = registry.unitSpriteSet(sid);
         if (!registry.sprite("unit." + set + ".blue.idle")) {
@@ -520,6 +535,10 @@ int validateData(const std::string& dir) {
         if (!registry.sprite("building." + sid + ".blue")) {
             problem("건물 '" + sid + "' 의 building." + sid + ".blue 클립이 없습니다");
         }
+        if (!registry.sprite("command.build." + sid)) {
+            problem("건물 '" + sid + "' 의 버튼 그림 command.build." + sid + " 이 animations.json 에 없습니다");
+        }
+        if (d->portrait.empty()) problem("건물 '" + sid + "' 의 portrait 가 비어 있습니다");
         if (d->maxHp <= 0.0f)         problem("건물 '" + sid + "' 의 maxHp 가 0 이하입니다");
         if (d->footprintWidth <= 0 || d->footprintHeight <= 0) {
             problem("건물 '" + sid + "' 의 footprint 가 0 이하입니다");
@@ -528,6 +547,15 @@ int validateData(const std::string& dir) {
         // 거절 이유("병영부터 지어야 합니다")에 쓰는 이름.
         if (registry.text("building." + sid) == "building." + sid) {
             problem("건물 '" + sid + "' 의 이름 building." + sid + " 이 strings/ko.json 에 없습니다");
+        }
+        if (registry.text("building." + sid + ".about") == "building." + sid + ".about") {
+            problem("건물 '" + sid + "' 의 설명 building." + sid + ".about 이 strings/ko.json 에 없습니다");
+        }
+    }
+    for (const char* fire : { "effect.fire.1", "effect.fire.2", "effect.fire.3" }) {
+        const auto* clip = registry.sprite(fire);
+        if (!clip || clip->fps <= 0.0f) {
+            problem(std::string("손상된 건물의 불 ") + fire + " 이 animations.json 에 없거나 움직이지 않습니다");
         }
     }
     if (mainBuildings == 0) {
@@ -600,7 +628,7 @@ int validateData(const std::string& dir) {
         { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingMana = 1 },
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
-         r <= static_cast<int>(RefusalReason::NothingToConvert); ++r) {
+         r <= static_cast<int>(RefusalReason::RepairStopped); ++r) {
         refusals.push_back({ .reason = static_cast<RefusalReason>(r),
                              .missingBuilding = registry.races().front().buildings.front(),
                              .missingUnit = registry.workerOf(registry.races().front()) });
@@ -614,16 +642,39 @@ int validateData(const std::string& dir) {
 
     std::vector<std::string> keys {
         "menu.title", "menu.volume", "menu.surrender_question",
-        "pause.title", "pause.hint", "result.hint", "result.replay_hint",
-        "alert.unit", "alert.building"
+        "pause.title", "pause.hint", "speed.title", "speed.times", "result.hint", "result.replay_hint",
+        "result.time", "result.you", "result.ally", "result.enemy",
+        "result.gold", "result.mana", "result.trained", "result.lost", "result.army",
+        "alert.unit", "alert.building",
+        "tooltip.hotkey", "tooltip.time", "tooltip.needs"
     };
+    // 비용이 없는 명령 버튼의 설명 창 (HudOverlay::tooltipOf).
+    for (const std::string command : { "move", "stop", "hold", "attack_move", "patrol", "gather", "build",
+                                       "repair", "cancel", "close_build_menu" }) {
+        keys.push_back("command." + command);
+        keys.push_back("command." + command + ".about");
+    }
+    // 로비가 고르게 하는 맵 (maps.json). 파일이 없거나 id 가 겹치면 목록에서 빠진다.
+    {
+        std::ifstream in { std::filesystem::path(target) / "maps.json" };
+        const auto doc = nlohmann::json::parse(in, nullptr, false);
+        const auto listed = doc.is_object() && doc.contains("maps") ? doc["maps"].size() : 0;
+        const auto maps = rts::core::map::loadMapList(target);
+        if (maps.empty() || maps.size() != listed) {
+            problem("maps.json 의 맵 가운데 열 수 없는 것이 있습니다 (위의 [MapList] 메시지 참조)");
+        }
+        for (const auto& map : maps) {
+            keys.push_back("map." + map.id);
+            keys.push_back("map." + map.id + ".about");
+        }
+    }
     using rts::core::manager::GameMenu;
     for (int c = 0; c <= static_cast<int>(GameMenu::Choice::Back); ++c) {
         keys.emplace_back(GameMenu::textKey(static_cast<GameMenu::Choice>(c)));
     }
     for (const auto& key : keys) {
         if (const auto text = registry.text(key); text.empty() || text == key) {
-            problem("메뉴 문구가 strings/ko.json 에 없습니다: '" + key + "'");
+            problem("문구가 strings/ko.json 에 없습니다: '" + key + "'");
         }
     }
     using rts::core::world::SaveNotice;

@@ -25,9 +25,57 @@ namespace rts::core::manager {
             return (walk::toFixed(a) - walk::toFixed(b)).length();
         }
 
-        bool isNearby(const std::shared_ptr<model::ResourceNode>& resource, const model::Vector2D& point) {
-            return resource && distance(resource->getPosition(), point) <= kNearbyResource;
+        // One with a free slot, or else the closest one to take turns at. All of them are close to
+        // `point` itself: looking around a full one again would lead from base to base.
+        std::shared_ptr<model::ResourceNode> findNearby(
+            const world::GameWorld& world, const model::Unit& worker,
+            const model::ResourceNode::ResourceType type, const model::Vector2D& point) {
+            if (auto free = queries::findAvailableResourceNear(world, type, point, worker);
+                free && EconomySystem::isNearby(*free, point)) {
+                return free;
+            }
+            auto full = queries::findResourceNear(world, type, point, worker);
+            return full && EconomySystem::isNearby(*full, point) ? full : nullptr;
         }
+
+        // Where a worker goes on when the resource at `point` is used up. Around there first, then
+        // around its town hall. Any farther it could end up in the base of an enemy.
+        std::shared_ptr<model::ResourceNode> findNextResource(
+            const world::GameWorld& world, const model::Unit& worker, const model::Vector2D& point) {
+            const auto type = worker.targetGatherType();
+            const auto next = findNearby(world, worker, type, point);
+            if (next && next->hasRoomFor(worker)) {
+                return next;
+            }
+            const auto dropOff = queries::findClosestDropOffFor(world, worker);
+            const auto atHome = dropOff ? findNearby(world, worker, type, dropOff->getPosition()) : nullptr;
+            return atHome && (!next || atHome->hasRoomFor(worker)) ? atHome : next;
+        }
+
+        // Where a worker goes when somebody took its slot at `last` while it was away. Another one
+        // will do when it is close to home, or closer to the worker. If not, it takes turns.
+        std::shared_ptr<model::ResourceNode> findFreeSlot(
+            const world::GameWorld& world, const model::Unit& worker,
+            const std::shared_ptr<model::ResourceNode>& last) {
+            const auto free = queries::findClosestAvailableResource(world, last->type(), worker);
+            const auto dropOff = queries::findClosestDropOffFor(world, worker);
+            const auto at = worker.getPosition();
+            return free && ((dropOff && EconomySystem::isNearby(*free, dropOff->getPosition())) ||
+                            distance(free->getPosition(), at) < distance(last->getPosition(), at)) ? free : last;
+        }
+
+        bool sendTo(const world::GameWorld& world, model::Unit& worker, model::ResourceNode& resource) {
+            const auto dropOff = queries::findClosestDropOffFor(world, worker);
+            if (!dropOff || resource.isDepleted()) {
+                return false;
+            }
+            worker.gather(&resource, dropOff.get());
+            return true;
+        }
+    }
+
+    bool EconomySystem::isNearby(const model::ResourceNode& resource, const model::Vector2D& point) {
+        return distance(resource.getPosition(), point) <= kNearbyResource;
     }
 
     void EconomySystem::refreshExtractors(world::GameWorld& world) const {
@@ -82,21 +130,16 @@ namespace rts::core::manager {
 
     bool EconomySystem::gatherAt(
         world::GameWorld& world, model::Unit& worker, model::ResourceNode& resource) const {
-        const auto dropOff = queries::findClosestDropOffFor(world, worker);
-        if (!dropOff || resource.isDepleted() || !resource.isOpenTo(worker.getTeamId())) {
-            return false;
-        }
         const auto other = resource.hasRoomFor(worker) ? nullptr : queries::findAvailableResourceNear(
             world, resource.type(), resource.getPosition(), worker);
-        worker.gather(isNearby(other, resource.getPosition()) ? other.get() : &resource, dropOff.get());
-        return true;
+        return sendTo(world, worker, other && isNearby(*other, resource.getPosition()) ? *other : resource);
     }
 
     bool EconomySystem::gatherNear(
         world::GameWorld& world, model::Unit& worker,
         const model::ResourceNode::ResourceType type, const model::Vector2D& point) const {
-        const auto resource = queries::findResourceNear(world, type, point, worker);
-        return isNearby(resource, point) && gatherAt(world, worker, *resource);
+        const auto resource = findNearby(world, worker, type, point);
+        return resource && sendTo(world, worker, *resource);
     }
 
     void EconomySystem::applyReadyResourceDeliveries(world::GameWorld& world) const {
@@ -122,6 +165,8 @@ namespace rts::core::manager {
             }
 
             world.setPlayerResources(unit->getTeamId(), resources);
+            const bool gold = delivery->type == model::ResourceNode::ResourceType::Gold;
+            world.recordGathered(unit->getTeamId(), gold ? delivery->amount : 0, gold ? 0 : delivery->amount);
             world::emitSound(world, world::SoundCue::ResourceGather,
                              unit->getPosition(), 35.0f);
             world::emitEffect(world, world::EffectType::ResourceGather,
@@ -144,20 +189,31 @@ namespace rts::core::manager {
                 } else {
                     worker->stop();
                 }
-            } else if (worker->isNeedingResourceRedirect()) {
-                const auto last = std::dynamic_pointer_cast<model::ResourceNode>(
-                    world.resolve(worker->targetResourceId()));
-                const auto closest = queries::findClosestAvailableResource(
-                    world, worker->targetGatherType(), *worker);
-                // Another one will do when it is close to the last one, or closer to home.
-                const auto at = worker->getPosition();
-                const bool takesTurns = last && !last->isDepleted() && last->isOpenTo(worker->getTeamId()) &&
-                    !isNearby(closest, last->getPosition()) &&
-                    !(closest && distance(closest->getPosition(), at) < distance(last->getPosition(), at));
-                const auto& next = takesTurns ? last : closest;
-                if (!next || !gatherAt(world, *worker, *next)) {
-                    worker->stop();
+            }
+
+            const auto last = std::dynamic_pointer_cast<model::ResourceNode>(
+                world.resolve(worker->targetResourceId()));
+            const bool canGoOn = last && !last->isDepleted() && last->isOpenTo(worker->getTeamId());
+            if (worker->getAction() != model::ActionType::Gather ||
+                (canGoOn && !worker->isNeedingResourceRedirect())) {
+                continue;
+            }
+
+            // An empty resource is gone after this tick, and nobody would know where it was. So
+            // everybody who works there gets the next one now, even those on their way home.
+            std::shared_ptr<model::ResourceNode> next;
+            if (canGoOn) {
+                next = findFreeSlot(world, *worker, last);
+            } else if (last && !worker->hasQueuedOrders()) {  // those start once it has nothing to do
+                next = findNextResource(world, *worker, last->getPosition());
+            }
+
+            if (worker->isReturningCargo()) {
+                if (next) {
+                    worker->setNextResource(*next);
                 }
+            } else if (!next || !sendTo(world, *worker, *next)) {
+                worker->stop();
             }
         }
     }

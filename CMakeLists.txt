@@ -113,6 +113,7 @@ add_executable(RTS
         include/core/ecs/EntityId.hpp
         include/core/ecs/EntityManager.hpp
         include/core/sim/SimClock.hpp
+        include/core/sim/GameSpeed.hpp
         include/core/sim/SimVersion.hpp
         include/core/sim/Fixed.hpp
         src/core/sim/Fixed.cpp
@@ -161,6 +162,8 @@ add_executable(RTS
         src/game/game/systems/GiveWay.cpp
         include/game/game/systems/StandingCrowd.hpp
         src/game/game/systems/StandingCrowd.cpp
+        include/game/game/systems/WayOut.hpp
+        src/game/game/systems/WayOut.cpp
         include/game/game/systems/WorkRoutePlanner.hpp
         src/game/game/systems/WorkRoutePlanner.cpp
         include/game/game/systems/CollisionSystem.hpp
@@ -203,15 +206,14 @@ add_executable(RTS
         include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
-        include/game/login/LoginScene.hpp
-        src/game/login/LoginScene.cpp
-        include/game/login/LoginLogicManager.hpp
-        include/game/login/LoginUIManager.hpp
+        include/game/game/ResultScreen.hpp
+        include/game/PlayerColors.hpp
+        include/game/game/CommandTooltip.hpp
         include/game/lobby/LobbyLogicManager.hpp
         include/game/lobby/LobbyUIManager.hpp
+        include/game/lobby/MapChooser.hpp
         include/game/lobby/LobbyScene.hpp
         src/game/lobby/LobbyScene.cpp
-        src/game/login/LoginUIManager.cpp
         include/core/ui/TextBox.hpp
         include/core/ui/Signal.hpp
         src/core/ui/TextBox.cpp
@@ -241,13 +243,15 @@ add_executable(RTS
         src/platform/sonoryta/SonorytaAudioManager.cpp
         include/platform/AssetPaths.hpp.in
         include/core/render/RenderContext.hpp
-        src/game/login/LoginLogicManager.cpp
         src/game/lobby/LobbyLogicManager.cpp
         src/game/lobby/LobbyUIManager.cpp
+        src/game/lobby/MapChooser.cpp
         src/game/game/GameUIManager.cpp
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
+        src/game/game/ResultScreen.cpp
+        src/game/game/CommandTooltip.cpp
         src/game/game/GameLogicManager.cpp
         include/core/factory/SceneFacotry.hpp
         include/core/model/Key.hpp
@@ -274,12 +278,14 @@ add_executable(RTS
         include/core/model/IViewModel.hpp
         include/core/viewmodel/ViewSyncContext.hpp
         include/core/viewmodel/TickInterpolator.hpp
+        include/core/viewmodel/HitFlash.hpp
         include/core/model/UnitPanelViewModel.hpp
         include/core/viewmodel/UnitViewModel.hpp
         src/core/model/Unit.cpp
         src/core/viewmodel/UnitViewModel.cpp
         include/core/map/TileMapSoA.hpp
         include/core/world/GameWorld.hpp
+        include/core/world/MatchRecord.hpp
         include/core/world/WorldRuntimeServices.hpp
         src/core/world/WorldRuntimeServices.cpp
         include/core/manager/PathManager.hpp
@@ -305,7 +311,9 @@ add_executable(RTS
         src/core/viewmodel/ResourceNodeViewModel.cpp
         include/core/map/FogOfWar.hpp
         include/core/map/MapData.hpp
+        include/core/map/MapList.hpp
         src/core/map/MapLoader.cpp
+        src/core/map/MapList.cpp
         include/core/model/Building.hpp
         include/core/model/Projectile.hpp
         include/core/model/ResourceNode.hpp
@@ -359,6 +367,7 @@ if(BUILD_TESTING)
                 src/core/manager/PathManager.cpp
                 src/core/map/FogOfWar.cpp
                 src/core/map/MapLoader.cpp
+                src/core/map/MapList.cpp
                 src/core/model/Building.cpp
                 src/core/model/Projectile.cpp
                 src/core/model/ResourceNode.cpp
@@ -379,10 +388,13 @@ if(BUILD_TESTING)
                 src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
+                src/game/game/ResultScreen.cpp
+                src/game/game/CommandTooltip.cpp
                 src/game/game/GameLogicManager.cpp
                 src/game/game/systems/AttackRoutePlanner.cpp
                 src/game/game/systems/GiveWay.cpp
                 src/game/game/systems/StandingCrowd.cpp
+                src/game/game/systems/WayOut.cpp
                 src/game/game/systems/WorkRoutePlanner.cpp
                 src/game/game/systems/CollisionSystem.cpp
                 src/game/game/systems/ControlGroupSystem.cpp
@@ -403,6 +415,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/FeedbackSystem.cpp
                 src/game/game/systems/MatchSnapshot.cpp
                 src/game/lobby/LobbyUIManager.cpp
+                src/game/lobby/MapChooser.cpp
         )
 
         # Compiled once, linked into each test executable.
@@ -504,6 +517,50 @@ if(BUILD_TESTING)
         target_include_directories(rts_ai PRIVATE tests)
         target_link_libraries(rts_ai PRIVATE rts_sim)
         add_test(NAME rts_ai COMMAND rts_ai)
+        # Repairs, sites that their builder left, and what buildings show.
+        add_executable(rts_buildings tests/rts_buildings.cpp)
+        target_include_directories(rts_buildings PRIVATE tests)
+        target_compile_definitions(rts_buildings PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_buildings PRIVATE rts_sim)
+        add_test(NAME rts_buildings COMMAND rts_buildings)
+
+        # What is drawn over what, and how high shots and flashes are.
+        add_executable(rts_drawing tests/rts_drawing.cpp)
+        target_include_directories(rts_drawing PRIVATE tests)
+        target_compile_definitions(rts_drawing PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_drawing PRIVATE rts_sim)
+        add_test(NAME rts_drawing COMMAND rts_drawing)
+
+        # What the result screen says about the match.
+        add_executable(rts_match_record tests/rts_match_record.cpp)
+        target_include_directories(rts_match_record PRIVATE tests)
+        target_compile_definitions(rts_match_record PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_match_record PRIVATE rts_sim)
+        add_test(NAME rts_match_record COMMAND rts_match_record)
+
+        # The game speed, with the real logic thread.
+        add_executable(rts_game_speed tests/rts_game_speed.cpp src/core/thread/LogicThread.cpp)
+        target_link_libraries(rts_game_speed PRIVATE rts_sim)
+        add_test(NAME rts_game_speed COMMAND rts_game_speed)
+        # It measures time, which other tests at the same moment would spoil.
+        set_tests_properties(rts_game_speed PROPERTIES RUN_SERIAL TRUE)
+
+        # The lobby and the choice of a map.
+        add_executable(rts_lobby tests/rts_lobby.cpp)
+        target_link_libraries(rts_lobby PRIVATE rts_sim)
+        add_test(NAME rts_lobby COMMAND rts_lobby)
+
+        # What the command card says about its buttons.
+        add_executable(rts_command_card tests/rts_command_card.cpp)
+        target_include_directories(rts_command_card PRIVATE tests)
+        target_compile_definitions(rts_command_card PRIVATE
+                RTS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src"
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_command_card PRIVATE rts_sim)
+        add_test(NAME rts_command_card COMMAND rts_command_card)
 
         # 결정론 회귀 하네스이자 미래의 워크샵 맵 검증 도구. docs/10-TESTING.md L3
         add_executable(rts_sim_check tests/rts_sim_check.cpp)
@@ -559,7 +616,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

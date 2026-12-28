@@ -366,6 +366,25 @@ namespace {
 }
 
 namespace rts::core::manager::snapshot {
+    void restoreRecord(world::GameWorld& world, const nlohmann::json& doc) {
+        const auto saved = doc.value("record", nlohmann::json::object());
+        world::MatchRecord record;
+        record.complete = saved.value("complete", false);
+        const auto endTick = world.gameResult() == world::GameResult::InProgress
+            ? 0u : static_cast<std::uint64_t>(world.currentTick());
+        record.endTick = static_cast<sim::TickCount>(saved.value("endTick", endTick));
+        for (const auto& p : saved.value("players", nlohmann::json::array())) {
+            record.players[p.value("player", model::TeamId::Neutral)] = {
+                .goldGathered = p.value("gold", 0), .manaGathered = p.value("mana", 0),
+                .unitsTrained = p.value("trained", 0), .unitsLost = p.value("lost", 0)
+            };
+        }
+        for (const auto& a : saved.value("army", nlohmann::json::array())) {
+            record.army[a.value("player", model::TeamId::Neutral)] = a.value("counts", std::vector<int> {});
+        }
+        world.setRecord(std::move(record));
+    }
+
     nlohmann::json capture(
         const world::GameWorld& world,
         const std::string& mapPath,
@@ -404,6 +423,24 @@ namespace rts::core::manager::snapshot {
             });
         }
         doc["players"] = players;
+
+        json recorded = json::array();
+        for (const auto& [player, r] : world.record().players) {
+            recorded.push_back({
+                { "player", player }, { "gold", r.goldGathered }, { "mana", r.manaGathered },
+                { "trained", r.unitsTrained }, { "lost", r.unitsLost }
+            });
+        }
+        json armies = json::array();
+        for (const auto& [player, counts] : world.record().army) {
+            armies.push_back({ { "player", player }, { "counts", counts } });
+        }
+        doc["record"] = {
+            { "players", recorded },
+            { "army", armies },
+            { "endTick", static_cast<std::uint64_t>(world.record().endTick) },
+            { "complete", world.record().complete }
+        };
 
         json entities = json::array();
         for (const auto& el : world.getElements()) {

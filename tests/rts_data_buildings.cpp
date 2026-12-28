@@ -366,7 +366,7 @@ namespace {
         select([](const auto& element) { return dynamic_cast<const Unit*>(&element) != nullptr; });
         std::string menu;
         for (const auto& option : shown().buildOptions) menu += option.label + (option.locked ? "- " : " ");
-        expect(menu == "Town Hall Barracks Hut Spire- Guild Post Great Tent War Tent- ",
+        expect(menu == "본진 병영 Hut Spire- Guild Post Great Tent War Tent- ",
                "the menu has every building of the race in its order and locks those that need another: " + menu);
 
         uiRouter.dispatch(command::BuildMenuSelectCommand(buildingId("hut")));
@@ -386,7 +386,7 @@ namespace {
 
         select(isHut);
         const auto selection = shown();
-        expect(selection.portraits.size() == 1 && selection.portraits.front().building == buildingId("hut") &&
+        expect(selection.portraits.size() == 1 && selection.portraits.front().kind == rts::core::render::HudSelectionKind::Building &&
                selection.primaryName == "Hut" && !selection.producesUnits, "selected it shows as what it is");
     }
 

@@ -112,20 +112,35 @@ namespace rts::core::manager {
             return toFixed(transform.gridToWorldCenter(cell));
         };
 
-        // Every cell a footprint reaches into, however little.
-        std::vector<std::uint8_t> occupied(region.cellCount(), 0u);
+        std::vector<std::uint8_t> occupied;
         const auto firstTile = [&tile](const Fixed v) { return path::tileOf(v, tile); };
         const auto lastTile = [&tile](const Fixed v) { return path::tileOf(v - Fixed::fromRaw(1), tile); };
-        for (const auto& structure : m_structures) {
-            const FixedVec2 low = structure.center - structure.halfExtents;
-            const FixedVec2 high = structure.center + structure.halfExtents;
-            for (int y = firstTile(low.y); y <= lastTile(high.y); ++y) {
-                for (int x = firstTile(low.x); x <= lastTile(high.x); ++x) {
-                    if (region.contains({ x, y })) {
-                        occupied[region.indexOf({ x, y })] = 1u;
+        const auto occupy = [&](const auto& isTaken) {
+            occupied.assign(region.cellCount(), 0u);
+            for (const auto& structure : m_structures) {
+                const FixedVec2 low = structure.center - structure.halfExtents;
+                const FixedVec2 high = structure.center + structure.halfExtents;
+                for (int y = firstTile(low.y); y <= lastTile(high.y); ++y) {
+                    for (int x = firstTile(low.x); x <= lastTile(high.x); ++x) {
+                        if (region.contains({ x, y }) && isTaken(path::GridPos { x, y }, structure)) {
+                            occupied[region.indexOf({ x, y })] = 1u;
+                        }
                     }
                 }
             }
+        };
+        // Every cell a footprint reaches into, however little.
+        occupy([](const path::GridPos, const Footprint&) { return true; });
+        // Off the grid, that can be all cells around a worker at the edge of a structure. From
+        // there it may use those with a free center. No step between two of them cuts through a
+        // footprint, because footprints are at least a tile wide.
+        const bool startsAtEdge = occupied[region.indexOf(start)] != 0u;
+        if (startsAtEdge) {
+            occupy([&centerOf](const path::GridPos cell, const Footprint& structure) {
+                const FixedVec2 away = centerOf(cell) - structure.center;
+                return away.x.abs() < structure.halfExtents.x + walk::kPlannedMargin &&
+                       away.y.abs() < structure.halfExtents.y + walk::kPlannedMargin;
+            });
         }
         const auto extraCost = [&](const path::GridPos cell) {
             return m_world.isTileBlocked(cell.x, cell.y) || occupied[region.indexOf(cell)]
@@ -197,6 +212,10 @@ namespace rts::core::manager {
             return route;
         }
         FixedVec2 corner = toFixed(from);
+        if (startsAtEdge && isBlocked(from, cells[1]) && !isBlocked(from, cells[0])) {
+            route.cells.push_back(cells[0]);
+            corner = centerOf(cells[0]);
+        }
         for (std::size_t i = 1; i < cells.size(); ++i) {
             if (i + 1 < cells.size() && isLegClear(corner, centerOf(cells[i + 1]), nullptr)) {
                 continue;

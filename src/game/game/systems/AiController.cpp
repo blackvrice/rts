@@ -17,6 +17,7 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
@@ -405,7 +406,7 @@ namespace rts::core::manager {
 
     void AiController::update(
         world::GameWorld& world, MovementSystem& movement, ProductionSystem& production,
-        const float dt, const bool passive) {
+        const EconomySystem& economy, const float dt, const bool passive) {
         if (world.gameResult() != world::GameResult::InProgress) {
             return;
         }
@@ -415,7 +416,7 @@ namespace rts::core::manager {
 
         updateBuildOrder(world);
         updateProduction(world, movement, production, dt);
-        updateWorkers(world, dt);
+        updateWorkers(world, economy, dt);
         // Passive mode (MatchConfig debug switch) skips the offensive passes so
         // the enemy never sorties or waves against the player.
         if (!passive) {
@@ -663,7 +664,7 @@ namespace rts::core::manager {
         }
     }
 
-    void AiController::updateWorkers(world::GameWorld& world, const float dt) {
+    void AiController::updateWorkers(world::GameWorld& world, const EconomySystem& economy, const float dt) {
         m_gatherTimer += dt;
         if (m_gatherTimer < kAiGatherInterval) {
             return;
@@ -706,23 +707,32 @@ namespace rts::core::manager {
                 continue;
             }
 
-            const bool toMana = changesOver ? *scarce == Mana : !enoughMana && (onMana + 1) * kAiManaShare <= gathering + 1;
-            auto resource = queries::findClosestAvailableResource(world, toMana ? Mana : Gold, *worker);
-            if (!resource && !changesOver) {
-                resource = queries::findClosestAvailableResource(world, toMana ? Gold : Mana, *worker);
-            }
-            if (!resource) {
+            const auto dropOff = queries::findClosestDropOffFor(world, *worker);
+            if (!dropOff) {
                 continue;
             }
 
-            auto dropOff = queries::findClosestDropOffFor(world, *worker);
-            if (dropOff) {
-                worker->gather(resource.get(), dropOff.get());
-                if (changesOver) {
-                    onMana += toMana ? 1 : -1;
-                    scarce.reset();  // one at a time
+            const auto home = dropOff->getPosition();
+            const bool toMana = changesOver ? *scarce == Mana : !enoughMana && (onMana + 1) * kAiManaShare <= gathering + 1;
+            auto resource = queries::findClosestAvailableResource(world, toMana ? Mana : Gold, *worker);
+            if (!changesOver && (!resource || !EconomySystem::isNearby(*resource, home))) {
+                // Taking turns at the gold at home beats the way to the next base, where they would
+                // also be killed.
+                if (economy.gatherNear(world, *worker, Gold, home)) {
+                    ++gathering;
                     continue;
                 }
+                if (!resource) {
+                    resource = queries::findClosestAvailableResource(world, toMana ? Gold : Mana, *worker);
+                }
+            }
+            if (!resource || !economy.gatherAt(world, *worker, *resource)) {
+                continue;
+            }
+            if (changesOver) {
+                onMana += toMana ? 1 : -1;
+                scarce.reset();  // one at a time
+            } else {
                 ++gathering;
                 onMana += worker->targetGatherType() == Mana ? 1 : 0;
             }

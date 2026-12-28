@@ -56,6 +56,12 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_monsters.cpp` | 몬스터의 검사(협공, 한 번에 2기, 독, 감속, 기절, 스스로 낫기) |
 | `tests/rts_fairies.cpp` | 요정족의 검사(융합 열두 순서, 거절과 환불, 분리, 빛과 치유, 정령의 능력, 순환 제단) |
 | `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
+| `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
+| `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이, 맞은 것이 하얘지는지, 건물이 어떻게 무너지는지 검사 |
+| `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지, 화면의 이름과 문구가 한국어로 나오는지 검사 |
+| `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
+| `tests/rts_game_speed.cpp` | 게임 속도: 틱 스레드의 실제 간격, 키와 메뉴, 화면 표시 검사 |
+| `tests/rts_lobby.cpp` | 로비: 첫 화면의 버튼(불러오기, 설정, 종료), 맵 목록, 고르고 기억하는 것, 화면의 자리와 맵 그림 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -74,20 +80,20 @@ CMakeLists.txt       빌드 정의
 | `factory/` | `UnitFactory`, `BuildingFactory` | |
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
-| `map/` | `MapData`, `MapLoader`, `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
+| `map/` | `MapData`, `MapLoader`, `MapList`(로비에 나오는 맵, `data/maps.json`), `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
 | `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`. 건물의 `BuildingType`도 같다), `WorkArea`(일꾼이 일할 수 있는 거리), `Flight`(비행 유닛의 높이와 화면에 보이는 자리. 클릭과 드래그도 이것을 쓴다), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
 | `replay/` | `ReplayLog` | 명령 직렬화 + 해시 체크포인트 |
 | `scene/` | `IScene` | |
-| `sim/` | `SimClock`(고정 dt), `Fixed`(16.16), `SimVersion`(규칙 버전) | [03](03-DETERMINISM.md) |
+| `sim/` | `SimClock`(고정 dt), `GameSpeed`(게임 속도와 틱 간격), `Fixed`(16.16), `SimVersion`(규칙 버전) | [03](03-DETERMINISM.md) |
 | `tech/` | `TechTreeValidator` | |
 | `thread/` | `LogicThread`, `AudioThread`, `ThreadBase` | A* 병렬 계산은 `axiontela::JobSystem` |
 | `type/` | `SceneType`, `TypeId` | `TypeId` = 문자열 id 로 식별되는 타입 핸들. worldHash 에는 `stableHash()` 만 넣는다 ([03](03-DETERMINISM.md) H2) |
 | `ui/` | `SelectBox`, `TextBox`, `Signal` | |
-| `viewmodel/` | `Unit`/`Building`/`ResourceNode`/`Projectile` ViewModel, `ViewSyncContext`, `TickInterpolator` | 모델 → RenderQueue. 틱 간 보간이 여기 있다 ([02](02-ARCHITECTURE.md) 7.1) |
-| `world/` | `GameWorld`, `GameWorldGridQuery`, `GridTransform`, `WorldRuntimeServices` | |
+| `viewmodel/` | `Unit`/`Building`/`ResourceNode`/`Projectile` ViewModel, `ViewSyncContext`, `TickInterpolator`, `HitFlash`(맞으면 하얗게) | 모델 → RenderQueue. 틱 간 보간이 여기 있다 ([02](02-ARCHITECTURE.md) 7.1) |
+| `world/` | `GameWorld`, `GameWorldGridQuery`, `GridTransform`, `MatchRecord`(결과 화면의 숫자. 해시에 없다), `WorldRuntimeServices` | |
 
 ### 주요 파일 몇 개
 
@@ -105,9 +111,9 @@ core/replay/ReplayLog.cpp          9 KB
 
 | 폴더 | 내용 |
 |---|---|
-| `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
-| `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지) |
+| `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
+| `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -117,8 +123,8 @@ core/replay/ReplayLog.cpp          9 KB
 
 | `game/game/systems/` | 역할 |
 |---|---|
-| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼, 훈련 · 건설이 거절될 이유 |
-| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
+| `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 고른 것 중 명령을 받는 건물과 일꾼, 훈련 · 건설이 거절될 이유 |
+| `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 수리 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
 | `AuraSystem` | 오라가 닿는 유닛의 공격 보너스, 방패벽, 쉬는 곳(`rest`)에서 낫는 유닛. 틱이 시작할 때 모두 새로 정하므로 저장하지 않는다 |
 | `CombatSystem` | 치유(싸움보다 먼저)와 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계, 지맥이 누구의 채취소 아래인지(`refreshExtractors`) |
@@ -126,7 +132,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `ConversionSystem` | 전직: 자리 배정, 훈련, 취소와 환불, 가까운 훈련 시설로 보내기(`sendOn`). 상태는 `Unit::conversion()`에 있고, 건물마다의 수는 매 틱 다시 센다 |
 | `FusionSystem` | 융합과 분리: 거절하는 이유, 값과 환불, 짝짓기, 설 자리, 한 틱. 상태는 `Unit::reshaping()`에 있다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
 | `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
-| `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령 |
+| `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
@@ -135,10 +141,11 @@ core/replay/ReplayLog.cpp          9 KB
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
 | `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
 | `GiveWay` | 아군끼리 길 비켜 주기. 쉬는 유닛은 비켰다가 돌아오고 마주 오는 둘은 오른쪽으로 비킨다. `MovementSystem` 이 틱마다 부르고 `CollisionSystem` 이 `letsPass` 로 막지 않을 상대를 묻는다 |
-| `WalkGeometry` | 두 RoutePlanner 와 `MovementSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교. 같은 거리를 정하는 `nearnessRank` 는 생산과 건설도 쓴다 (헤더) |
+| `WayOut` | 건물이나 자원에 붙어 선 유닛이 먼저 걸어 나갈 칸(`findWayOut`). `MovementSystem` 과 `AttackRoutePlanner` 의 경로가 거기서 시작하고, `CollisionSystem` 이 나가는 걸음을 막지 않는다(`needsWayOut`) |
+| `WalkGeometry` | 두 RoutePlanner, `WayOut`, `MovementSystem`, `CollisionSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교. 같은 거리를 정하는 `nearnessRank` 는 생산과 건설도 쓴다 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
-큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 57 KB,
+큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 61 KB,
 `GameLogicManager.cpp` 29 KB.
 
 `[목표]` 여기에 `game/scenario/`(승패·트리거), `game/ai/`(프로필 기반 AI),
@@ -258,6 +265,29 @@ tests/rts_ai.cpp
     공격하기에 모자란 병력은 집결지에 모이는지 · 병영이 비지 않고 하나만 미리 예약하는지 ·
     마정석이 남으면 궁수를 조금 더 뽑는지.
 
+tests/rts_buildings.cpp
+    건물 수리(값 · 속도 · 자원 부족 · 거절 · 예약 · 동맹 · 저장과 리플레이), 짓다 만 건물 이어 짓기,
+    건물 막대와 배치 자리의 색. 필요한 도우미를 스스로 갖는다.
+
+tests/rts_drawing.cpp
+    게임이 자리를 화면에 옮기는 방법: 그리는 순서, 화살의 높이와 모양, 불꽃과 먼지의 높이.
+
+tests/rts_command_card.cpp
+    훈련 · 건설 버튼의 설명 창: 이름, 비용, 시간, 필요 건물, 단축키, 빨간 항목과 버튼 잠금이 맞는지.
+    그리기(HudWidgets::drawTooltip)는 보지 않는다.
+
+tests/rts_match_record.cpp
+    결과 화면: 모은 자원과 훈련하고 잃은 유닛과 병력을 세는 법, 저장과 불러오기, 승패 뒤에 멈추는지,
+    표와 그래프의 자리.
+
+tests/rts_game_speed.cpp
+    게임 속도: 실제 LogicThread 가 틱을 돌리는 간격, 키와 설정 메뉴, 왼쪽 위의 표시, 같은 틱이면 같은 해시.
+    시간을 재므로 CTest 가 다른 테스트와 함께 돌리지 않는다.
+
+tests/rts_lobby.cpp
+    로비: 첫 화면의 버튼, 저장한 판 이어 하기, 소리 크기, maps.json 읽기, 맵 고르기와 뒤로,
+    settings.json 에 남기기, RTS_MAP, 맵 그림.
+
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
     월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
@@ -329,10 +359,16 @@ external/json/       nlohmann/json 단일 헤더
 | 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
 | 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
 | 명령이 거절된 이유가 화면에 나오는 곳 | `world::emitRefusal` → `GameUIManager::renderNotice` → `UpdateHudNotice` → `HudOverlay::draw` |
+| 화면의 문구 | `data/strings/ko.json`. 코드에서는 `DataRegistry::text(키)`, 유닛과 건물의 이름은 `CommandTooltip` 의 `unitName` / `buildingName` |
+| 명령 버튼의 설명 창 | 훈련 · 건설: `CommandTooltip.cpp` → `HudTrainOption` / `HudBuildOption` 의 `tooltip`. 나머지: `strings/ko.json` 의 `command.*` → `HudOverlay::tooltipOf`. 그리기는 `HudWidgets::drawTooltip` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
+| 결과 화면의 숫자 | `GameWorld::recordGathered` / `recordTrained` / `recordArmies` / `pruneDeadEntities` → `MatchRecord` → `ResultScreen.cpp` |
+| 게임 속도 | `GameUIManager::changeSpeed` → `SetGameSpeedCommand` → `GameLogicManager::speedPercent` → `LogicThread::run`. 그림은 `SetAnimationSpeed` → `SceneRenderer::advanceAnimation` |
 | 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |
+| 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |
+| 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다 |
 | 스프라이트 키 → 텍스처 | `DataRegistry::sprite` → `UnitViewModel` → `SceneRenderer` |
 | 사운드 재생 경로 | 로직 → `RenderQueue(PlaySound)` → 렌더러 → `AudioCommandBus` → `AudioThread` |
 | 맵 로딩 | `core/map/MapLoader.cpp` → `GameLogicManager::setupInitialWorld` |

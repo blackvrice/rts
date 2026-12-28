@@ -64,7 +64,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 
 # 빌드
 & $cmake --build cmake-build-debug --target RTS -- -j 4
-& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_sim_check -- -j 4
+& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check -- -j 4
 
 # 테스트
 & $ctest --test-dir cmake-build-debug --output-on-failure
@@ -87,14 +87,23 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | `rts_sim_scenarios` | 테스트 실행 파일 | CTest. 게임플레이 시나리오 |
 | `rts_data_units` | 테스트 실행 파일 | CTest. 데이터에만 있는 유닛 |
 | `rts_data_buildings` | 테스트 실행 파일 | CTest. 데이터에만 있는 건물 |
-| `rts_races` | 테스트 실행 파일 | CTest. 휴먼과 오크 |
+| `rts_races` | 테스트 실행 파일 | CTest. 종족마다의 건물과 유닛, 로비의 종족 고르기 |
+| `rts_abilities` · `rts_air` · `rts_chase` | 테스트 실행 파일 | CTest. 치유와 오라, 비행 유닛, 쫓기 |
+| `rts_mana` · `rts_humans` · `rts_monsters` · `rts_fairies` | 테스트 실행 파일 | CTest. 마정석, 진영마다의 능력 |
+| `rts_seats` · `rts_ai` | 테스트 실행 파일 | CTest. 시작 자리, AI 의 병력과 생산 |
+| `rts_buildings` | 테스트 실행 파일 | CTest. 건물 수리와 이어 짓기, 건물이 보여 주는 색 |
+| `rts_drawing` | 테스트 실행 파일 | CTest. 그리는 순서, 화살과 불꽃의 높이 |
+| `rts_command_card` | 테스트 실행 파일 | CTest. 명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것 |
+| `rts_match_record` | 테스트 실행 파일 | CTest. 결과 화면의 숫자, 표, 병력 그래프 |
+| `rts_game_speed` | 테스트 실행 파일 | CTest. 게임 속도 |
+| `rts_lobby` | 테스트 실행 파일 | CTest. 로비의 첫 화면과 맵 고르기 |
 | `rts_sim_check` | 테스트 실행 파일 | CTest. 결정론 회귀 · 골든 해시 |
 | `[목표]` `rts_unit_tests` | 테스트 실행 파일 | L1 단위 테스트 ([10](10-TESTING.md)) |
 
 `-DRTS_HEADLESS_ONLY=ON` 으로 구성하면 `RTS` 와 창 · 렌더 · 오디오 SDK 를 빼고 테스트만 빌드합니다.
 규칙만 고칠 때 훨씬 빠릅니다. `external/tmxlite` 서브모듈은 받아 두어야 합니다.
 
-개발용 환경 변수: `RTS_PASSIVE_AI=1`(적이 공격하지 않음), `RTS_MAP=<경로>`(시작 맵).
+개발용 환경 변수: `RTS_PASSIVE_AI=1`(적이 공격하지 않음), `RTS_MAP=<경로>`(시작 맵. 로비가 맵을 묻지 않음).
 
 ---
 
@@ -254,7 +263,7 @@ RTS/
 기능
 [ ] 신규 플레이어가 튜토리얼 없이 한 판을 끝낼 수 있는가
 [ ] 설정 화면 (해상도, 볼륨, 키 바인딩)
-[ ] 맵 선택 화면
+[x] 맵 선택 화면
 [ ] 에디터에서 만든 맵이 워크샵에 올라가고 다시 받아 플레이되는가
 
 품질

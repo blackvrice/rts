@@ -43,11 +43,14 @@
 #include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/model/Projectile.hpp"
 #include "core/world/GameWorld.hpp"
+#include "game/game/CommandTooltip.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
+#include "game/game/ResultScreen.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/ProductionSystem.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -69,33 +72,22 @@ namespace rts::core::manager {
             };
         }
 
-        const char* actionText(const core::model::ActionType action) {
+        const char* stateKey(const core::model::ActionType action) {
+            using Action = core::model::ActionType;
             switch (action) {
-                case core::model::ActionType::Idle:
-                    return "Idle";
-                case core::model::ActionType::Move:
-                    return "Moving";
-                case core::model::ActionType::Attack:
-                    return "Attacking";
-                case core::model::ActionType::Stop:
-                    return "Stopped";
-                case core::model::ActionType::Hold:
-                    return "Holding";
-                case core::model::ActionType::Patrol:
-                    return "Patrolling";
-                case core::model::ActionType::Gather:
-                    return "Gathering";
-                case core::model::ActionType::Build:
-                    return "Building";
-                case core::model::ActionType::Cast:
-                    return "Casting";
-                case core::model::ActionType::Dead:
-                    return "Dead";
-                case core::model::ActionType::Train:
-                    return "Training";
+                case Action::Move:   return "state.move";
+                case Action::Attack: return "state.attack";
+                case Action::Stop:   return "state.stop";
+                case Action::Hold:   return "state.hold";
+                case Action::Patrol: return "state.patrol";
+                case Action::Gather: return "state.gather";
+                case Action::Build:  return "state.build";
+                case Action::Train:  return "state.train";
+                case Action::Dead:   return "state.dead";
+                case Action::Idle:
+                case Action::Cast:   break;  // nothing casts yet
             }
-
-            return "Unknown";
+            return "state.idle";
         }
 
         bool usesCommandModifier(const core::model::KeyModifier modifier) {
@@ -194,15 +186,42 @@ namespace rts::core::manager {
             return "command.build." + std::string { building.str() };
         }
 
+        // What the buildings train, those that are under way first and then place by place.
+        void fillTrainQueue(core::render::UpdateHudSelection& selection, const core::world::GameWorld& world,
+                            const std::vector<std::shared_ptr<core::model::Building>>& producers) {
+            for (int place = 0; place < core::model::Building::kMaxTrainQueue; ++place) {
+                for (const auto& producer : producers) {
+                    if (place >= producer->trainQueueSize()) continue;
+                    const auto type = producer->trainQueueAt(place);
+                    selection.trainQueue.push_back(
+                        { unitName(type), trainCommandIconKey(type), place == 0 ? producer->trainProgress() : 0.0f });
+                }
+            }
+            selection.trainQueueCapacity = core::model::Building::kMaxTrainQueue *
+                static_cast<int>(std::ranges::count_if(producers, &core::model::Building::isComplete));
+            // Those that are becoming another kind there, the ones nearest to it first.
+            for (const auto& producer : producers) {
+                for (const auto& trainee : queries::conversionsAt(world, *producer)) {
+                    const auto& conversion = *trainee->conversion();
+                    selection.trainQueue.push_back(
+                        { unitName(conversion.target), trainCommandIconKey(conversion.target),
+                          conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f) });
+                }
+            }
+            selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
+            selection.trainProgress01 = selection.trainQueue.empty() ? 0.0f : selection.trainQueue.front().progress01;
+        }
+
         void emitRuntimeEffect(core::render::RenderQueue& queue,
                                const core::world::ActiveEffect& effect) {
+            if (effect.age < 0.0f) return;
             const float duration = effect.duration > 0.0f ? effect.duration : 0.1f;
             const float fade = std::clamp(1.0f - effect.age / duration, 0.0f, 1.0f);
             const auto alpha = static_cast<std::uint32_t>(fade * 255.0f);
             if (effect.type == core::world::EffectType::ScorchDecal ||
                 effect.type == core::world::EffectType::BloodDecal) {
-                const std::uint32_t color =
-                    (effect.color & 0xFFFFFF00u) | std::min(alpha, effect.color & 0xFFu);
+                // A circle has its alpha in front.
+                const std::uint32_t color = (effect.color >> 8) | (std::min(alpha, effect.color & 0xFFu) << 24);
                 queue.emplace(
                     core::render::RenderLayer::World,
                     -5,
@@ -548,6 +567,14 @@ namespace rts::core::manager {
             case core::model::Key::Space:
                 if (const auto& place = m_attackAlerts.lastPlace()) centerCameraOn(*place);
                 return true;
+            case core::model::Key::Subtract:
+            case core::model::Key::Hyphen:
+                changeSpeed(core::sim::slowerThan(m_speedPercent));
+                return true;
+            case core::model::Key::Add:
+            case core::model::Key::Equal:  // the key with the plus
+                changeSpeed(core::sim::fasterThan(m_speedPercent));
+                return true;
             case core::model::Key::F3:
                 // Toggle the deterministic debug overlay (tick + world hash).
                 m_showDebugOverlay = !m_showDebugOverlay;
@@ -626,6 +653,12 @@ namespace rts::core::manager {
             case Choice::VolumeUp:
                 changeVolume(kVolumeStep);
                 break;
+            case Choice::Slower:
+                changeSpeed(core::sim::slowerThan(m_speedPercent));
+                break;
+            case Choice::Faster:
+                changeSpeed(core::sim::fasterThan(m_speedPercent));
+                break;
             case Choice::Back:
                 m_menu.back();
                 break;
@@ -638,6 +671,13 @@ namespace rts::core::manager {
         settings.volume = std::clamp(settings.volume + by, 0, core::app::UserSettings::kMaxVolume);
         session.changeSettings(settings);
         m_volumeChanged = true;
+    }
+
+    void GameUIManager::changeSpeed(const int percent) {
+        m_speedPercent = percent;
+        // Units glide from tick to tick; measuring the new length first would make them stutter.
+        m_measuredTickSeconds = std::chrono::duration<float>(core::sim::tickInterval(percent)).count();
+        m_logicBus.push(std::make_unique<command::SetGameSpeedCommand>(percent));
     }
 
     void GameUIManager::issueWorldOrder(const core::model::Vector2D& screenPosition) {
@@ -681,21 +721,12 @@ namespace rts::core::manager {
                 // Place the building the player armed from the build submenu.
                 m_logicBus.push(std::make_unique<command::BuildCommand>(m_pendingBuilding, worldPos));
                 break;
+            case WorldOrderMode::Repair:
+                m_logicBus.push(std::make_unique<command::RepairCommand>(worldPos, m_shift));
+                break;
         }
 
         m_worldOrderMode = WorldOrderMode::Attack;
-    }
-
-    std::shared_ptr<core::model::Unit> GameUIManager::selectedBuilder() const {
-        for (const auto& element : m_world.getElements()) {
-            auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
-            if (unit && unit->state().selected && unit->canBuild() &&
-                unit->getTeamId() == m_world.localPlayerId() &&
-                unit->getAction() != core::model::ActionType::Dead) {
-                return unit;
-            }
-        }
-        return nullptr;
     }
 
     core::type::TypeId GameUIManager::hotkeyBuilding() const {
@@ -716,7 +747,7 @@ namespace rts::core::manager {
         core::world::OrderRefusal refusal;
         {
             const auto lock = m_world.acquireReadLock();
-            if (!selectedBuilder()) {
+            if (!queries::selectedBuilder(m_world, m_world.localPlayerId())) {
                 return false;  // the hotkey without a worker
             }
             refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), building);
@@ -827,6 +858,20 @@ namespace rts::core::manager {
         m_camera.setPosition({ worldPos.x - vp.x * 0.5f, worldPos.y - vp.y * 0.5f });
     }
 
+    void GameUIManager::renderSpeed() {
+        m_renderQueue.emplace(core::render::RenderLayer::UI, -96, core::render::SetAnimationSpeed {
+            static_cast<float>(m_speedPercent) / core::sim::kNormalSpeed });
+        if (m_speedPercent == core::sim::kNormalSpeed) {
+            return;
+        }
+        // Under the debug line, which has the corner.
+        m_renderQueue.emplace(core::render::RenderLayer::UI, -61, core::render::DrawRect {
+            .rect = { { 12.0f, 40.0f }, { 152.0f, 68.0f } }, .border_color = 0x467E8AD2u, .color = 0x081016E8u });
+        m_renderQueue.emplace(core::render::RenderLayer::UI, -60, core::render::DrawText {
+            .pos = { 82.0f, 43.0f }, .color = 0xFFD54AFFu, .fontId = 1u, .size = 16,
+            .text = GameMenu::speedText(m_speedPercent), .centered = true });
+    }
+
     void GameUIManager::renderMenu() {
         const int volume = core::app::SessionContext::instance().settings().volume;
         if (m_volumeChanged) {
@@ -842,7 +887,7 @@ namespace rts::core::manager {
         }
         if (m_menu.isOpen()) {
             m_renderQueue.emplace(core::render::RenderLayer::UI, -94,
-                                  m_menu.view(menuMatch(), m_camera.viewportSize(), m_mousePos, volume));
+                                  m_menu.view(menuMatch(), m_camera.viewportSize(), m_mousePos, volume, m_speedPercent));
         } else if (m_pausedByKey) {
             const auto& registry = core::data::DataRegistry::global();
             m_renderQueue.emplace(core::render::RenderLayer::UI, -94, core::render::UpdateGameMenu {
@@ -890,8 +935,14 @@ namespace rts::core::manager {
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
                 break;
+            case command::GameplayInputAction::Repair: {
+                const auto lock = m_world.acquireReadLock();
+                if (queries::selectedBuilder(m_world, m_world.localPlayerId())) {
+                    m_worldOrderMode = WorldOrderMode::Repair;
+                }
+                break;
+            }
             case command::GameplayInputAction::ReturnResource:
-            case command::GameplayInputAction::Repair:
             case command::GameplayInputAction::UseAbility:
                 // These need selected unit, target, or ability ids that the HUD does not provide yet.
                 break;
@@ -1009,8 +1060,7 @@ namespace rts::core::manager {
         );
 
         core::render::UpdateHudSelection selection {};
-        selection.primaryName = "No unit selected";
-        selection.action = "None";
+        const auto& texts = core::data::DataRegistry::global();
 
         // The panel and the command buttons describe one selected element: the first of the
         // player's own, since only those take orders, or else the first of anyone's.
@@ -1057,8 +1107,10 @@ namespace rts::core::manager {
                 portrait.hp01 = maxHp > 0.0f ? unit->getHp() / maxHp : 0.0f;
             } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
                 portrait.kind = core::render::HudSelectionKind::Building;
-                portrait.building = building->typeId();
-                portrait.iconPath = core::data::DataRegistry::global().buildingOrDefault(building->typeId()).portrait;
+                // The data has one portrait for all players. The picture in the game has the owner's colour.
+                const auto* picture = core::data::DataRegistry::global().sprite(core::viewmodel::buildingSpriteKey(*building));
+                portrait.iconPath = picture ? picture->texture
+                    : core::data::DataRegistry::global().buildingOrDefault(building->typeId()).portrait;
                 const float maxHp = building->getMaxHp();
                 portrait.hp01 = maxHp > 0.0f ? building->getHp() / maxHp : 0.0f;
             } else if (std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
@@ -1071,17 +1123,24 @@ namespace rts::core::manager {
 
             if (gameElement.get() == primary) {
                 selection.hasPrimaryUnit = true;
-                selection.primaryName = gameElement->displayName();
-                selection.action = actionText(gameElement->getAction());
 
                 if (auto unit = std::dynamic_pointer_cast<core::model::Unit>(element)) {
+                    const auto workplace = std::dynamic_pointer_cast<core::model::Building>(
+                        m_world.resolve(unit->buildTargetId()));
+                    selection.primaryName = unitName(unit->typeId());
+                    selection.about = unitAbout(unit->typeId());
+                    auto matchups = unitMatchups(m_world, *unit);
+                    selection.strongAgainst = std::move(matchups.strongAgainst);
+                    selection.weakAgainst = std::move(matchups.weakAgainst);
+                    selection.action = texts.text(workplace && workplace->isComplete()
+                        ? "state.repair" : stateKey(unit->getAction()));
                     selection.hp = unit->getHp();
                     selection.maxHp = unit->getMaxHp();
                     selection.hasCombatStats = true;
                     selection.attackDamage = unit->getAttackDamage();
                     selection.attackBonus = unit->attackBonus();
-                    if (unit->isHealing()) selection.action = "Healing";
-                    if (unit->isReshaping()) selection.action = unit->reshaping()->target.valid() ? "Fusing" : "Splitting";
+                    if (unit->isHealing()) selection.action = texts.text("state.heal");
+                    if (unit->isReshaping()) selection.action = texts.text(unit->reshaping()->target.valid() ? "state.fuse" : "state.split");
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
                     selection.groundOnly = !unit->attacksAir();
@@ -1089,6 +1148,10 @@ namespace rts::core::manager {
                         ? core::render::HudSelectionKind::Worker
                         : core::render::HudSelectionKind::CombatUnit;
                 } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
+                    selection.primaryName = buildingName(building->typeId());
+                    selection.about = buildingAbout(building->typeId());
+                    selection.action = texts.text(!building->isComplete() ? "state.build"
+                        : building->trainQueueSize() > 0 ? "state.train" : "state.idle");
                     selection.hp = building->getHp();
                     selection.maxHp = building->getMaxHp();
                     selection.kind = core::render::HudSelectionKind::Building;
@@ -1097,53 +1160,47 @@ namespace rts::core::manager {
                     selection.producesUnits = !bdata.produces.empty() || !bdata.attunes.kinds.empty();
                     selection.underConstruction = !building->isComplete();
                     selection.buildProgress01 = building->buildProgress01();
-                    selection.trainProgress01 = building->trainProgress();
-                    selection.trainQueueCount = building->trainQueueSize();
-                    for (int i = 0; i < building->trainQueueSize(); ++i) {
-                        const auto queued = building->trainQueueAt(i);
-                        selection.trainQueue.push_back(
-                            { registry.unitOrDefault(queued).displayName, trainCommandIconKey(queued),
-                              i == 0 ? building->trainProgress() : 0.0f });
-                    }
-                    // Those that are becoming another kind here, the ones nearest to it first.
-                    for (const auto& trainee : queries::conversionsAt(m_world, *building)) {
-                        const auto& conversion = *trainee->conversion();
-                        const auto& kind = registry.unitOrDefault(conversion.target);
-                        const float progress = conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f);
-                        if (selection.trainQueue.empty()) selection.trainProgress01 = progress;
-                        selection.trainQueue.push_back(
-                            { kind.displayName, trainCommandIconKey(conversion.target), progress });
-                        ++selection.trainQueueCount;
-                    }
+                    // Several of one type train as one, so the queue is that of all of them.
+                    const auto producers = selection.takesOrders
+                        ? queries::selectedProducers(m_world, m_world.localPlayerId()) : std::vector { building };
+                    fillTrainQueue(selection, m_world, producers);
+                    const auto trainer = selection.takesOrders
+                        ? queries::nextToTrain(m_world, m_world.localPlayerId()) : building;
                     // Production list: one entry per unit, locked while an order for it is refused.
+                    const auto first = ProductionSystem::defaultUnitFor(building->typeId());
                     const auto offer = [&](const core::type::TypeId kind, const bool finishedElsewhere) {
+                        const auto refusal = queries::trainRefusal(m_world, *trainer, kind);
+                        auto tooltip = trainTooltip(m_world, *trainer, kind, refusal);
+                        if (kind == first) tooltip.hotkey = "T";
                         selection.trainOptions.push_back(
-                            { kind, finishedElsewhere, registry.unitOrDefault(kind).displayName,
-                              queries::trainRefusal(m_world, *building, kind).refused(),
-                              trainCommandIconKey(kind) });
+                            { kind, finishedElsewhere, unitName(kind), refusal.refused(),
+                              trainCommandIconKey(kind), std::move(tooltip) });
                     };
                     for (const auto kind : bdata.produces) offer(kind, false);
                     for (const auto kind : bdata.attunes.kinds) offer(kind, false);
                     for (const auto kind : bdata.sendsOnTo) offer(kind, true);
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
+                    const bool isGold = resource->type() == core::model::ResourceNode::ResourceType::Gold;
+                    selection.primaryName = texts.text(isGold ? "resource.gold" : "resource.mana");
+                    selection.about = texts.text(isGold ? "resource.gold.about" : "resource.mana.about");
                     selection.hp = resource->remaining();
                     selection.maxHp = resource->totalAmount();
                     selection.kind = core::render::HudSelectionKind::Resource;
                 }
-
-                selection.position = gameElement->getPosition();
             }
         }
 
         // Worker build submenu: what the race builds, locked while an order for it is refused.
         if (selection.kind == core::render::HudSelectionKind::Worker) {
             const auto& registry = core::data::DataRegistry::global();
+            const auto hotkey = hotkeyBuilding();
             for (const auto building : queries::raceOf(m_world, m_world.localPlayerId()).buildings) {
+                const auto refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), building);
+                auto tooltip = buildTooltip(m_world, m_world.localPlayerId(), building, refusal);
+                if (building == hotkey) tooltip.hotkey = "B";
                 selection.buildOptions.push_back(
-                    { building, registry.buildingOrDefault(building).isResearch,
-                      registry.buildingOrDefault(building).displayName,
-                      queries::buildRefusal(m_world, m_world.localPlayerId(), building).refused(),
-                      buildCommandIconKey(building) });
+                    { building, registry.buildingOrDefault(building).isResearch, buildingName(building),
+                      refusal.refused(), buildCommandIconKey(building), std::move(tooltip) });
             }
         }
         // What the selected spirits can become together: every kind that two of them make.
@@ -1157,8 +1214,8 @@ namespace rts::core::manager {
             for (const auto kind : registry.fusions()) {
                 const auto refusal = FusionSystem::fuseRefusal(m_world, own, kind);
                 if (refusal.reason == core::world::RefusalReason::NothingToFuse) continue;
-                selection.fuseOptions.push_back({ kind, false, registry.unitOrDefault(kind).displayName,
-                                                  refusal.refused(), trainCommandIconKey(kind) });
+                selection.fuseOptions.push_back({ kind, false, unitName(kind), refusal.refused(), trainCommandIconKey(kind),
+                                                  fuseTooltip(m_world, m_world.localPlayerId(), kind, refusal) });
             }
             const auto split = FusionSystem::splitRefusal(m_world, own);
             selection.showsSplit = split.reason != core::world::RefusalReason::NothingToSplit;
@@ -1195,7 +1252,8 @@ namespace rts::core::manager {
             bool placeable = problem == core::world::RefusalReason::None;
 
             // The builder that takes the order has to be able to walk there.
-            if (const auto builder = selectedBuilder(); builder && placeable) {
+            const auto builder = queries::selectedBuilder(m_world, m_world.localPlayerId());
+            if (builder && placeable) {
                 placeable = ConstructionSystem::canReachSite(m_world, *builder, center, data);
             }
 
@@ -1211,8 +1269,8 @@ namespace rts::core::manager {
                 50,  // above world sprites so the ghost reads clearly
                 core::render::DrawRect {
                     .rect = core::model::Rect{ topLeft, bottomRight },
-                    .border_color = placeable ? 0xFF44EE44u : 0xFFEE2222u,
-                    .color        = placeable ? 0x4044EE44u : 0x40EE2222u
+                    .border_color = placeable ? 0x44EE44FFu : 0xEE2222FFu,
+                    .color        = placeable ? 0x44EE4440u : 0xEE222240u
                 });
         }
 
@@ -1222,7 +1280,8 @@ namespace rts::core::manager {
             cursorKey = "drag";
         } else if (m_worldOrderMode == WorldOrderMode::Move ||
                    m_worldOrderMode == WorldOrderMode::Patrol ||
-                   m_worldOrderMode == WorldOrderMode::Gather) {
+                   m_worldOrderMode == WorldOrderMode::Gather ||
+                   m_worldOrderMode == WorldOrderMode::Repair) {
             cursorKey = "move";
         } else if (m_worldOrderMode == WorldOrderMode::AttackMove) {
             // Attack-move is an armed order (A then right-click): always show the
@@ -1276,7 +1335,7 @@ namespace rts::core::manager {
             }
             // Advance the serial even when skipped so the event isn't re-checked.
             m_lastFeedbackSerial = std::max(m_lastFeedbackSerial, event.serial);
-            if (isWorldSound(event.cue) && !seenAt(event.position)) {
+            if (isWorldSound(event.cue) && event.ownerId != m_world.localPlayerId() && !seenAt(event.position)) {
                 continue;  // combat/death sound from beyond the player's sight
             }
             m_renderQueue.emplace(
@@ -1290,10 +1349,12 @@ namespace rts::core::manager {
 
         renderAttackAlarm();  // before the notice, which shows its words
         renderNotice();
+        renderSpeed();
         renderMenu();
 
         for (const auto& effect : core::world::activeEffects(m_world)) {
-            if (!seenAt(effect.position)) {
+            // A player's lost building took its view of the place with it.
+            if (effect.ownerId != m_world.localPlayerId() && !seenAt(effect.position)) {
                 continue;  // on-map effect outside the player's current vision
             }
             emitRuntimeEffect(m_renderQueue, effect);
@@ -1413,12 +1474,16 @@ namespace rts::core::manager {
             m_renderQueue.emplace(core::render::RenderLayer::UI, -97, std::move(mm));
         }
 
-        // Debug overlay (F3): deterministic tick + world hash, top-left.
+        // Debug overlay (F3): deterministic tick + world hash, and where the selected one stands.
         if (m_showDebugOverlay) {
-            char buf[96];
-            std::snprintf(buf, sizeof(buf), "tick %llu   hash %016llx",
-                          static_cast<unsigned long long>(m_world.currentTick()),
-                          static_cast<unsigned long long>(m_world.worldHash()));
+            char buf[128];
+            const int written = std::snprintf(buf, sizeof(buf), "tick %llu   hash %016llx",
+                                              static_cast<unsigned long long>(m_world.currentTick()),
+                                              static_cast<unsigned long long>(m_world.worldHash()));
+            if (primary) {
+                const auto at = primary->getPosition();
+                std::snprintf(buf + written, sizeof(buf) - static_cast<std::size_t>(written), "   at %.0f, %.0f", at.x, at.y);
+            }
             m_renderQueue.emplace(
                 core::render::RenderLayer::UI,
                 -60,
@@ -1431,35 +1496,7 @@ namespace rts::core::manager {
                 });
         }
 
-        // Victory / defeat banner centered on screen once the match is decided.
-        const auto result = m_world.gameResult();
-        if (result != core::world::GameResult::InProgress) {
-            const auto& vp = m_camera.viewportSize();
-            const bool won = result == core::world::GameResult::Victory;
-            m_renderQueue.emplace(
-                core::render::RenderLayer::UI,
-                -50,
-                core::render::DrawText {
-                    .pos = { vp.x * 0.5f - 120.0f, vp.y * 0.5f - 24.0f },
-                    .color = won ? 0x33FF66FFu : 0xFF3333FFu,
-                    .fontId = 1u,
-                    .size = 48,
-                    .text = won ? "VICTORY" : "DEFEAT"
-                }
-            );
-            m_renderQueue.emplace(
-                core::render::RenderLayer::UI,
-                -50,
-                core::render::DrawText {
-                    .pos = { vp.x * 0.5f - (m_world.isReplayActive() ? 42.0f : 130.0f), vp.y * 0.5f + 36.0f },
-                    .color = 0xFFFFFFFFu,
-                    .fontId = 1u,
-                    .size = 20,
-                    .text = core::data::DataRegistry::global().text(
-                        m_world.isReplayActive() ? "result.replay_hint" : "result.hint")
-                }
-            );
-        }
+        renderResultScreen(m_renderQueue, m_world, m_camera.viewportSize());
 
         // Shadows lie below every unit and flashes above, whoever emitted them first.
         m_renderQueue.sort();
@@ -1502,9 +1539,15 @@ namespace rts::core::manager {
             }
         }
 
-        // 1. 기존 ViewModel 중 expired 제거
-        std::erase_if(m_viewModels,
-                      [](const auto &vm) { return vm->expired(); });
+        // 1. Drop the view models of what is gone. Loading a game and starting over replace everything
+        // in the world, but the view models of buildings, resources and projectiles keep the old ones
+        // alive, so those never expire by themselves.
+        std::unordered_set<const void*> present;
+        for (const auto& element : m_world.getElements()) present.insert(element.get());
+        for (const auto& projectile : m_world.projectiles()) present.insert(projectile.get());
+        std::erase_if(m_viewModels, [&present](const auto& vm) {
+            return vm->expired() || !present.contains(vm->modelPtr());
+        });
 
         // 2. Logic에 있는데 ViewModel 없는 것 생성
         for (auto element: m_world.getElements()) {

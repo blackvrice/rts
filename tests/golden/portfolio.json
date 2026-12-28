@@ -2,9 +2,9 @@
   "_comment": "리팩터링 회귀 기준값. 갱신 규칙은 tests/golden/README.md 참조.",
   "map": "<default>",
   "ticks": 90,
-  "simVersion": 40,
+  "simVersion": 41,
   "recordedAt": "2026-12-28",
-  "recordedBy": "8f9c2f3 + the fairy folk: fusing, parting, lights, healing and spirit skills (hashes unchanged)",
+  "recordedBy": "7abd891 merged with 6818568: the races and the fixes of master (hashes of these 90 ticks unchanged)",
   "note": "의도적으로 게임을 바꾼 커밋에서만 갱신한다. 리팩터링 커밋에서는 절대 갱신하지 않는다.",
   "hashes": {
     "0": "0x5f199df30fb1fce",

@@ -25,7 +25,6 @@ namespace rts::core::thread {
 
 namespace rts::core::manager {
     enum class SceneId {
-        Login,
         Game,
         Lobby,
     };

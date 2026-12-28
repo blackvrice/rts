@@ -22,6 +22,7 @@ namespace rts::core::world {
 }
 
 namespace rts::core::manager {
+    class EconomySystem;
     class MovementSystem;
     class ProductionSystem;
 
@@ -40,7 +41,8 @@ namespace rts::core::manager {
         // eliminated. passive keeps the economy running but skips the defense and
         // wave passes.
         void update(world::GameWorld& world, MovementSystem& movement,
-                    ProductionSystem& production, float dt, bool passive);
+                    ProductionSystem& production, const EconomySystem& economy,
+                    float dt, bool passive);
 
         // Back to the opening state with all cadence timers cleared.
         void reset();
@@ -70,7 +72,8 @@ namespace rts::core::manager {
         void trainUnits(world::GameWorld& world, const model::Cost& reserved) const;
         // Sends this player's idle workers to gather, two on gold for each one on mana, and moves
         // some of them over when one of the two piles up and the other runs out.
-        void updateWorkers(world::GameWorld& world, float dt);
+        // They stay around their base for as long as there is gold.
+        void updateWorkers(world::GameWorld& world, const EconomySystem& economy, float dt);
         void updateDefense(world::GameWorld& world, MovementSystem& movement, float dt);
         // Launches an attack wave once enough idle soldiers have massed, or after a
         // timeout, whichever comes first.

@@ -17,6 +17,8 @@ namespace rts::platform {
         virtual ~IWindow() = default;
 
         virtual bool isOpen() const = 0;
+        // Ends the game: the main loop runs while the window is open.
+        virtual void close() = 0;
         virtual void pollEvents() = 0;
         virtual void* getNativeHandle() = 0;
     protected:

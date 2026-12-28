@@ -142,6 +142,24 @@ namespace rts::core::manager::queries {
         return bestTarget;
     }
 
+    std::shared_ptr<model::Building> findBuildingToWorkOn(
+        const world::GameWorld& world, const int teamId, const model::Vector2D& point) {
+        std::shared_ptr<model::Building> best;
+        std::optional<ClickHit> bestHit;
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != teamId || !building->needsWork()) {
+                continue;
+            }
+            const auto hit = clickHit(*building, point);
+            if (hit.isCommandTarget() && (!bestHit || hit < *bestHit)) {
+                bestHit = hit;
+                best = std::move(building);
+            }
+        }
+        return best;
+    }
+
     std::vector<std::shared_ptr<model::Building>> dropOffsOf(
         const world::GameWorld& world, const int teamId) {
         std::vector<std::shared_ptr<model::Building>> dropOffs;
@@ -509,20 +527,52 @@ namespace rts::core::manager::queries {
         return costRefusal(world.playerResources(teamId), data::DataRegistry::global().buildingOrDefault(building).cost());
     }
 
-    std::shared_ptr<model::Building> firstSelectedBuilding(const SelectionSystem::SelectedList& selected) {
-        for (const auto& weak : selected) {
-            if (auto building = std::dynamic_pointer_cast<model::Building>(weak.lock());
-                building && building->getAction() != model::ActionType::Dead) {
-                return building;
-            }
+    namespace {
+        template <typename Element>
+        bool takesOrdersOf(const Element& element, const int playerId) {
+            return element.state().selected && element.getTeamId() == playerId &&
+                   element.getAction() != model::ActionType::Dead;
         }
-        return nullptr;
     }
 
-    std::shared_ptr<model::Unit> firstSelectedBuilder(const SelectionSystem::SelectedList& selected) {
-        for (const auto& weak : selected) {
-            if (auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
-                unit && unit->canBuild() && unit->getAction() != model::ActionType::Dead) {
+    std::vector<std::shared_ptr<model::Building>> selectedProducers(
+        const world::GameWorld& world, const int playerId) {
+        std::vector<std::shared_ptr<model::Building>> producers;
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building && takesOrdersOf(*building, playerId) &&
+                (producers.empty() || building->typeId() == producers.front()->typeId())) {
+                producers.push_back(std::move(building));
+            }
+        }
+        return producers;
+    }
+
+    std::shared_ptr<model::Building> nextToTrain(const world::GameWorld& world, const int playerId) {
+        std::shared_ptr<model::Building> next;
+        for (auto& building : selectedProducers(world, playerId)) {
+            // A site cannot train. It gets the order only when there is nothing else, to be refused.
+            if (!next || (building->isComplete() && (!next->isComplete() ||
+                                                     building->trainQueueSize() < next->trainQueueSize()))) {
+                next = std::move(building);
+            }
+        }
+        return next;
+    }
+
+    std::shared_ptr<model::Building> nextToCancel(const world::GameWorld& world, const int playerId) {
+        std::shared_ptr<model::Building> next;
+        for (auto& building : selectedProducers(world, playerId)) {
+            // The last of the longest, since training fills the first of the shortest.
+            if (!next || building->trainQueueSize() >= next->trainQueueSize()) next = std::move(building);
+        }
+        return next;
+    }
+
+    std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, const int playerId) {
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (unit && unit->canBuild() && takesOrdersOf(*unit, playerId)) {
                 return unit;
             }
         }

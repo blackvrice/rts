@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -136,4 +137,7 @@ namespace rts::core::data {
         std::unordered_map<std::string, std::string> m_unitSpriteSets;
         std::unordered_map<std::string, std::string> m_texts;
     };
+
+    // Puts a value where a text of data/strings has the placeholder, such as "{gold}".
+    void fillIn(std::string& text, std::string_view placeholder, const std::string& value);
 }

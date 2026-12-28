@@ -1073,10 +1073,17 @@ namespace {
         }
         expect(gathersAt(*game.train(), *nearRally), "with the gold used up as well");
 
+        const auto behind = game.addGold({ 320.0f, 1400.0f });
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            nearHall->setRemaining(0);
+            for (const auto& other : others) nearRally->reserveGatherSlot(*other);
+        }
+        expect(gathersAt(*game.train(), *nearRally), "and full, but not the one far behind that");
+
         {
             const auto lock = game.sim.world().acquireWriteLock();
             nearRally->setRemaining(0);
-            nearHall->setRemaining(0);
         }
         const auto idler = game.train();
         expect(idler->getAction() != rts::core::model::ActionType::Gather, "without any gold left it does not gather");
@@ -1244,6 +1251,210 @@ namespace {
         expect(stacked == 0, "those that wait do not stand in one spot (" + std::to_string(stacked) + " pairs)");
     }
 
+    std::vector<std::shared_ptr<GoldCrew::Unit>> addWarriors(
+        SimHarness& sim, const std::vector<rts::core::model::Vector2D>& spots) {
+        const auto lock = sim.world().acquireWriteLock();
+        std::vector<std::shared_ptr<GoldCrew::Unit>> warriors;
+        for (const auto& spot : spots) {
+            warriors.push_back(std::make_shared<GoldCrew::Unit>(rts::UnitType::Warrior));
+            warriors.back()->setPosition(spot);
+            warriors.back()->setTeamId(TeamId::Player);
+            sim.world().addElement(warriors.back());
+        }
+        return warriors;
+    }
+
+    // Design doc 14, bug AH: three idle warriors side by side between the gold and the hall
+    // brought the income down to nothing. Workers walk through them and leave them in place.
+    void testFriendsDoNotHoldUpWorkers() {
+        const auto incomePast = [](const std::vector<rts::core::model::Vector2D>& spots, const bool hold,
+                                   const int crew = 3) {
+            GoldCrew game(crew);
+            game.sim.send(command::AttackCommand(game.gold->getPosition()));
+            game.sim.tick(SimHarness::secondsToTicks(2.0f));
+            const auto guards = addWarriors(game.sim, spots);
+            for (const auto& guard : guards) {
+                if (hold) {
+                    game.sim.select(guard->entityId());
+                    game.sim.send(command::HoldPositionCommand(-1));
+                }
+            }
+            const int income = game.work(40.0f).income;
+            for (std::size_t i = 0; i < guards.size(); ++i) {
+                expect(guards[i]->getPosition().distanceTo(spots[i]) < 1.0f, "workers do not push a warrior around");
+            }
+            return income;
+        };
+        const std::vector<rts::core::model::Vector2D> row { { 260.0f, 470.0f }, { 320.0f, 470.0f }, { 380.0f, 470.0f } };
+        const int open = incomePast({}, false), idle = incomePast(row, false), onHold = incomePast(row, true);
+        expect(open >= 200 && idle == open && onHold == open, "warriors on the way do not cost any gold (" +
+               std::to_string(open) + " without, " + std::to_string(idle) + " idle, " +
+               std::to_string(onHold) + " on hold)");
+        expect(incomePast({ { 290.0f, 566.0f }, { 350.0f, 566.0f } }, false) == open, "nor do warriors at the gold");
+
+        // Those that go back to a gold with no free slot used to push harder than any.
+        const int six = incomePast({}, false, 6), sixPast = incomePast(row, false, 6);
+        expect(six >= 400 && sixPast == six, "also with three workers waiting for their turn (" +
+               std::to_string(six) + " without, " + std::to_string(sixPast) + " with warriors)");
+    }
+
+    bool isMining(const rts::core::model::Unit& worker) {
+        return worker.runtimeState().gatherPhase == rts::core::model::GatherPhase::Gathering;
+    }
+
+    // How often anything but its own feet moved a worker that has its slot.
+    int ticksPushed(GoldCrew& game, const int ticks) {
+        int pushed = 0;
+        const float step = game.crew.front()->getMoveSpeed() / 30.0f;
+        for (int t = 0; t < ticks; ++t) {
+            std::vector<std::tuple<bool, bool, rts::core::model::Vector2D>> before;
+            for (const auto& worker : game.crew) {
+                before.emplace_back(isMining(*worker), worker->isWaitingToGather(), worker->getPosition());
+            }
+            game.sim.tick();
+            for (std::size_t i = 0; i < game.crew.size(); ++i) {
+                const auto& worker = *game.crew[i];
+                const auto& [mined, waited, from] = before[i];
+                if (!waited && !worker.isWaitingToGather()) {
+                    pushed += from.distanceTo(worker.getPosition()) > (mined && isMining(worker) ? 0.0f : step) + 0.1f;
+                }
+            }
+        }
+        return pushed;
+    }
+
+    // They used to push each other back whenever they met.
+    void testWorkersDoNotHoldUpEachOther() {
+        GoldCrew one(1), three(3), many(10);
+        for (auto* game : { &one, &three, &many }) {
+            game->sim.send(command::AttackCommand(game->gold->getPosition()));
+        }
+        const int alone = one.work(60.0f).income, before = three.sim.economy(TeamId::Player).gold;
+        const int pushed = ticksPushed(three, SimHarness::secondsToTicks(60.0f));
+        const int together = three.sim.economy(TeamId::Player).gold - before;
+        expect(together >= 2.9f * static_cast<float>(alone), "three workers bring home three times as much as one (" +
+               std::to_string(together) + " against " + std::to_string(alone) + ")");
+        expect(pushed == 0, "nobody pushes them, neither on the way nor at the gold (" + std::to_string(pushed) + " ticks)");
+        const int inTheCrowd = ticksPushed(many, SimHarness::secondsToTicks(30.0f));
+        expect(inTheCrowd == 0, "nor do those that wait for their turn (" + std::to_string(inTheCrowd) + " ticks)");
+
+        // Even two in exactly the same place leave each other alone: there, at work and back.
+        GoldCrew twins(2);
+        twins.sim.send(command::AttackCommand(twins.gold->getPosition()));
+        {
+            const auto lock = twins.sim.world().acquireWriteLock();
+            for (const auto& worker : twins.crew) worker->setPosition({ 320.0f, 440.0f });
+        }
+        float apart = 0.0f;
+        for (int t = 0; t < SimHarness::secondsToTicks(10.0f); ++t) {
+            twins.sim.tick();
+            apart = std::max(apart, twins.crew[0]->getPosition().distanceTo(twins.crew[1]->getPosition()));
+        }
+        expect(apart < 0.1f && twins.sim.economy(TeamId::Player).gold > 0,
+               "two workers in one spot go on as they are (" + std::to_string(apart) + " px apart)");
+    }
+
+    // Whoever stands at the gold does not mind the worker there, nor the other way around.
+    void testMinerKeepsItsPlace() {
+        GoldCrew game(1);
+        const auto miner = game.crew.front();
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        expect(game.sim.tickUntil([&] { return isMining(*miner); }, SimHarness::secondsToTicks(5.0f)), "a worker mines");
+        const auto place = miner->getPosition();
+        const auto guard = addWarriors(game.sim, { { place.x + 12.0f, place.y - 6.0f } }).front();
+        const auto post = guard->getPosition();
+        game.sim.tick(SimHarness::secondsToTicks(1.0f));
+        expect(isMining(*miner) && miner->getPosition().distanceTo(place) < 0.1f &&
+               guard->getPosition().distanceTo(post) < 0.1f, "a worker and a warrior in one spot stay there");
+    }
+
+    // How many of sixteen get to the other side of a crew at work within a minute.
+    int armyAcrossTheWorkersWay(const float shift) {
+        GoldCrew game(16);
+        for (const float x : { 180.0f, 460.0f, 600.0f }) {
+            game.addGold({ x, 640.0f });
+        }
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        std::vector<rts::core::model::Vector2D> spots;
+        for (int i = 0; i < 16; ++i) {
+            spots.push_back({ 810.0f + 60.0f * static_cast<float>(i % 4),
+                              460.0f + shift + 60.0f * static_cast<float>(i / 4) });
+        }
+        const auto army = addWarriors(game.sim, spots);
+        game.sim.tick(SimHarness::secondsToTicks(5.0f));
+        for (const auto& warrior : army) {
+            const auto at = warrior->getPosition();
+            game.sim.send(command::SelectCommand(at, at, warrior != army.front()));
+        }
+        game.sim.send(command::MoveCommand({ 110.0f, 510.0f }));
+        game.sim.tick(SimHarness::secondsToTicks(60.0f));
+        return static_cast<int>(std::ranges::count_if(army, [](const auto& warrior) {
+            return warrior->getPosition().x < 420.0f;
+        }));
+    }
+
+    void testArmyCrossesTheWorkersWay() {
+        const int first = armyAcrossTheWorkersWay(0.0f), second = armyAcrossTheWorkersWay(-26.0f),
+                  third = armyAcrossTheWorkersWay(26.0f);
+        expect(first + second + third >= 44, "an army gets past sixteen workers (" + std::to_string(first) + ", " +
+               std::to_string(second) + " and " + std::to_string(third) + " of 16)");
+    }
+
+    void testBuilderWalksPastFriends() {
+        GoldCrew game(1);
+        const auto builder = game.crew.front();
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            builder->setPosition({ 520.0f, 576.0f });
+        }
+        std::vector<rts::core::model::Vector2D> row;
+        for (int i = 0; i < 7; ++i) {
+            row.push_back({ 610.0f, 400.0f + 58.0f * static_cast<float>(i) });
+        }
+        const auto friends = addWarriors(game.sim, row);
+        game.sim.select(builder->entityId());
+        game.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 768.0f, 576.0f }));
+        expect(builder->isWalkingToSite(), "a builder is on its way to the site");
+        expect(game.sim.tickUntil([&] { return !builder->isWalkingToSite(); }, SimHarness::secondsToTicks(4.0f)) &&
+               builder->getAction() == rts::core::model::ActionType::Build,
+               "it gets past a row of warriors and builds");
+        for (std::size_t i = 0; i < friends.size(); ++i) {
+            expect(friends[i]->getPosition().distanceTo(row[i]) < 1.0f, "and leaves them where they are");
+        }
+    }
+
+    // The footprint of this gold reaches a little into the tiles at the edge of the map. All
+    // tiles around the worker counted as blocked, and it dropped its cargo and stood idle.
+    void testWorkerGetsAwayFromTheEdge(const rts::core::model::Vector2D& gold,
+                                       const rts::core::model::Vector2D& start,
+                                       const rts::core::model::Vector2D& hall) {
+        SimHarness sim(testMap("sim_siege_large_tiles.json"));
+        std::shared_ptr<GoldCrew::Unit> worker;
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            worker = std::make_shared<GoldCrew::Unit>(rts::UnitType::Worker);
+            worker->setPosition(start);
+            worker->setTeamId(TeamId::Player);
+            sim.world().addElement(worker);
+            sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                BuildingType::TownHall, hall, TeamId::Player));
+            sim.world().addElement(std::make_shared<ResourceNode>(gold, ResourceNode::ResourceType::Gold, 500));
+        }
+        sim.select(worker->entityId());
+        const int before = sim.economy(TeamId::Player).gold;
+        sim.send(command::GatherCommand(gold));
+        float longestStep = 0.0f;
+        for (int t = 0; t < SimHarness::secondsToTicks(25.0f); ++t) {
+            const auto from = worker->getPosition();
+            sim.tick();
+            longestStep = std::max(longestStep, from.distanceTo(worker->getPosition()));
+        }
+        const int gained = sim.economy(TeamId::Player).gold - before;
+        expect(gained >= 20, "a worker behind the gold brings its cargo home (" + std::to_string(gained) + ")");
+        // A footprint throws out whoever cuts its corner.
+        expect(longestStep < 8.0f, "around the gold (longest step " + std::to_string(longestStep) + " px)");
+    }
+
     // Home with the cargo, and the place at the gold is taken: which one next?
     void testSlotTakenWhileAway() {
         const auto someoneAt = [](const GoldCrew& game, const ResourceNode& node) {
@@ -1278,20 +1489,131 @@ namespace {
             expect(game.countAt(*last) == 6, "the crew goes to a gold far from home");
             expect(game.sim.tickUntil(someoneAt(game, *game.gold), 1800), "and moves to a free one closer to home");
         }
-        {
-            // An empty mine sends its crew on, however far.
-            GoldCrew game(3);
-            const auto far = game.addGold({ 1500.0f, 1400.0f });
+    }
+
+    // Design doc 14, bug AK: whoever stood at a mine when it ran out was done working.
+    void testCrewLeavesAnEmptyMine() {
+        using rts::core::model::Vector2D;
+        // The crew works at the only mine around. The others appear right before somebody takes the
+        // last of that, so nobody has gone to them on its own.
+        const auto runsOut = [](GoldCrew& game, const std::vector<Vector2D>& others,
+                                const std::optional<Vector2D>& queued = std::nullopt) {
             game.sim.send(command::AttackCommand(game.gold->getPosition()));
-            expect(game.sim.tickUntil([&] {
-                return std::ranges::any_of(game.crew, [](const auto& w) { return w->isReturningCargo(); });
-            }, 600), "a worker is on its way home");
+            if (queued) game.sim.send(command::AttackCommand(*queued, true));
+            const auto carries = [](const auto& w) { return w->isReturningCargo(); };
+            const auto isAboutToTake = [](const auto& w) { return isMining(*w) && w->runtimeState().gatherProgressSeconds > 1.4f; };
+            game.sim.tick(SimHarness::secondsToTicks(4.0f));
+            expect(game.sim.tickUntil([&] { return std::ranges::any_of(game.crew, isAboutToTake); },
+                                      SimHarness::secondsToTicks(30.0f)), "somebody mines");
             {
                 const auto lock = game.sim.world().acquireWriteLock();
-                game.gold->setRemaining(0);
+                game.gold->setRemaining(10);
             }
-            expect(game.sim.tickUntil(someoneAt(game, *far), 600), "with the mine empty, it goes to the next one");
+            std::vector<std::shared_ptr<ResourceNode>> nodes;
+            for (const auto& at : others) nodes.push_back(game.addGold(at));
+            expect(game.sim.tickUntil([&] { return game.gold->isDepleted(); }, 10) &&
+                   std::ranges::any_of(game.crew, carries) && !std::ranges::all_of(game.crew, carries),
+                   "the mine runs out with some there and some on their way home");
+            return nodes;
+        };
+        {
+            GoldCrew game(6);
+            const auto next = runsOut(game, { { 520.0f, 640.0f } }).front();
+            const auto later = game.work(8.0f);
+            expect(later.mostIdle == 0 && game.countAt(*next) == 6, "the whole crew goes on at the next one (" +
+                   std::to_string(game.countAt(*next)) + " of 6, up to " + std::to_string(later.mostIdle) + " idle)");
+            expect(later.income >= 60, "and keeps the gold coming (" + std::to_string(later.income) + ")");
         }
+        {
+            // 600 px from the mine, but 920 px from the hall. The other one is close to both.
+            GoldCrew game(3);
+            const auto nodes = runsOut(game, { { 320.0f, 1240.0f }, { 900.0f, 400.0f } });
+            expect(game.countAt(*nodes[0]) == 3, "the next one is the closest to the mine (" +
+                   std::to_string(game.countAt(*nodes[0])) + " of 3)");
+        }
+        {
+            GoldCrew game(6);
+            const auto nodes = runsOut(game, { { 320.0f, 1240.0f }, { 900.0f, 400.0f } });
+            expect(game.countAt(*nodes[0]) == 3 && game.countAt(*nodes[1]) == 3, "and those without a place there take the other");
+        }
+        {
+            // The next one is 600 px away, and too small for all. There is room 600 px behind that.
+            GoldCrew game(9);
+            const auto nodes = runsOut(game, { { 920.0f, 640.0f }, { 1520.0f, 640.0f } });
+            const auto shift = game.work(20.0f);
+            expect(game.countAt(*nodes[0]) == 9 && shift.farthest < 700.0f && shift.mostIdle == 0,
+                   "they take turns instead of going from base to base (" + std::to_string(game.countAt(*nodes[0])) +
+                   " of 9, up to " + std::to_string(shift.farthest) + " px away)");
+        }
+        {
+            // Nothing around the mine, but at home.
+            GoldCrew game(6);
+            const auto home = game.gold;
+            game.gold = game.addGold({ 320.0f, 1400.0f });
+            game.sim.send(command::MoveCommand({ 320.0f, 1250.0f }));
+            game.sim.tick(SimHarness::secondsToTicks(10.0f));
+            runsOut(game, {});
+            expect(game.countAt(*home) == 6, "from a mine far away they come home (" +
+                   std::to_string(game.countAt(*home)) + " of 6)");
+        }
+        for (const bool roomAtHome : { true, false }) {
+            // There are only three places at the next one. The others try at home before they take turns.
+            GoldCrew game(9);
+            const auto home = game.gold;
+            game.gold = game.addGold({ 320.0f, 1400.0f });
+            game.sim.send(command::MoveCommand({ 320.0f, 1250.0f }));
+            game.sim.tick(SimHarness::secondsToTicks(10.0f));
+            std::vector<std::shared_ptr<GoldCrew::Unit>> others;
+            while (!roomAtHome && others.size() < 3) {
+                const auto lock = game.sim.world().acquireWriteLock();
+                others.push_back(std::make_shared<GoldCrew::Unit>(rts::UnitType::Worker));
+                home->reserveGatherSlot(*others.back());
+            }
+            const auto next = runsOut(game, { { 320.0f, 1700.0f } }).front();
+            const int near = game.countAt(*next), atHome = game.countAt(*home);
+            expect(near + atHome == 9 && near >= 3 && (atHome > 0) == roomAtHome,
+                   "with the next one full, a free one at home will do (" + std::to_string(near) + " and " +
+                   std::to_string(atHome) + ")");
+        }
+        {
+            // The next one could be in the base of an enemy. It is up to the player to send them there.
+            GoldCrew game(6);
+            const auto far = runsOut(game, { { 1500.0f, 1400.0f } }).front();
+            const auto later = game.work(8.0f);
+            expect(game.countAt(*far) == 0 && game.idle() == 6, "with nothing close by they stop (" +
+                   std::to_string(game.idle()) + " of 6)");
+            expect(later.income > 0 && std::ranges::all_of(game.crew, [](const auto& w) {
+                return w->runtimeState().carryingAmount == 0;
+            }), "and have brought home what they had");
+        }
+        {
+            GoldCrew game(6);
+            const auto ordered = game.addGold({ 1400.0f, 640.0f });
+            game.sim.tick();
+            runsOut(game, { { 520.0f, 640.0f } }, ordered->getPosition());
+            game.sim.tick(SimHarness::secondsToTicks(8.0f));
+            expect(game.countAt(*ordered) == 6, "queued orders come first (" +
+                   std::to_string(game.countAt(*ordered)) + " of 6)");
+        }
+    }
+
+    // One of two town halls falls. Those without cargo stopped working, those with cargo did not.
+    void testCrewChangesTownHalls() {
+        GoldCrew game(6);
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            game.sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                BuildingType::TownHall, rts::core::model::Vector2D { 640.0f, 640.0f }, TeamId::Player));
+        }
+        game.sim.send(command::AttackCommand(game.gold->getPosition()));
+        game.sim.tick(SimHarness::secondsToTicks(5.0f));
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            game.hall->takeDamage(1e6f, nullptr);
+        }
+        const auto after = game.work(20.0f);
+        expect(after.mostIdle == 0 && after.income >= 100, "the crew brings its gold to the other town hall (" +
+               std::to_string(after.income) + ", up to " + std::to_string(after.mostIdle) + " idle)");
     }
 
     // Orders behind others (Shift) and workers that come out of the town hall follow the same rule.
@@ -2957,6 +3279,14 @@ namespace {
         }
     }
 
+    bool isInStructure(SimHarness& sim, const rts::core::model::Vector2D& p) {
+        return !sim.all<rts::core::model::IGameElement>([&](const rts::core::model::IGameElement& element) {
+            const auto half = element.bodyHalfExtents();
+            const auto c = element.getPosition();
+            return std::abs(p.x - c.x) < half.x.toFloat() && std::abs(p.y - c.y) < half.y.toFloat();
+        }).empty();
+    }
+
     // Ticks on and counts the unit-ticks workers spend where they must not be.
     struct WorkerWalks {
         int inWater { 0 };
@@ -2969,14 +3299,7 @@ namespace {
             const auto lock = sim.world().acquireReadLock();
             walks.inWater += unitsInWater(sim, rts::UnitType::Worker);
             for (const auto& worker : sim.units(TeamId::Player, rts::UnitType::Worker)) {
-                const auto p = worker->getPosition();
-                const auto structures = sim.all<rts::core::model::IGameElement>(
-                    [&](const rts::core::model::IGameElement& element) {
-                        const auto half = element.bodyHalfExtents();
-                        const auto c = element.getPosition();
-                        return std::abs(p.x - c.x) < half.x.toFloat() && std::abs(p.y - c.y) < half.y.toFloat();
-                    });
-                walks.inStructures += structures.empty() ? 0 : 1;
+                walks.inStructures += isInStructure(sim, worker->getPosition()) ? 1 : 0;
             }
         }
         return walks;
@@ -3095,6 +3418,372 @@ namespace {
             expectOwnPace(sim, *worker, "goes over the bridge to its gold",
                           [&] { return worker->hasWorkRoute(); });
         }
+    }
+
+    // sim_economy with one warrior next to its town hall (256..384 both ways), its wood
+    // (528..592, 288..352) or buildings of the test.
+    class CloseQuarters {
+    public:
+        using Vector2D = rts::core::model::Vector2D;
+        using Unit = rts::core::model::Unit;
+        enum class Order { Move, AttackMove, Patrol, Attack };
+
+        explicit CloseQuarters(const std::vector<Vector2D>& townHalls = {},
+                               const std::vector<rts::core::path::GridPos>& water = {})
+            : sim(testMap("sim_economy.json")) {
+            const auto lock = sim.world().acquireWriteLock();
+            sim.units(TeamId::Player, rts::UnitType::Worker).front()->setPosition({ 100.0f, 1900.0f });  // out of the way
+            for (const auto& at : townHalls) {
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    BuildingType::TownHall, at, TeamId::Player));
+            }
+            sim.world().blockTiles(water);
+        }
+        std::shared_ptr<Unit> add(const Vector2D& at, const int team = TeamId::Player,
+                                  const rts::UnitType type = rts::UnitType::Warrior) {
+            auto unit = std::make_shared<Unit>(type);
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                unit->setPosition(at);
+                unit->setTeamId(team);
+                sim.world().addElement(unit);
+            }
+            sim.tick();
+            return unit;
+        }
+        // Whether the unit gets there in time. It must not take a short cut through a structure.
+        bool follows(const std::shared_ptr<Unit>& unit, const Order order, const Vector2D& to, const float seconds) {
+            std::shared_ptr<Unit> enemy;
+            if (order == Order::Attack) {
+                enemy = add(to, TeamId::Enemy, rts::UnitType::Worker);
+                const auto lock = sim.world().acquireWriteLock();
+                enemy->holdPosition();  // or its player sends it to the gold
+            }
+            const auto from = unit->getPosition();
+            sim.select(unit->entityId());
+            switch (order) {
+                case Order::Move: sim.send(command::MoveCommand(to)); break;
+                case Order::AttackMove: sim.send(command::AttackMoveCommand(-1, to)); break;
+                case Order::Patrol: sim.send(command::PatrolCommand(-1, from, to)); break;
+                case Order::Attack: sim.send(command::AttackCommand(to, false, enemy->entityId())); break;
+            }
+            return sim.tickUntil([&] {
+                throughStructures += isInStructure(sim, unit->getPosition()) ? 1 : 0;
+                return enemy ? enemy->getHp() < enemy->getMaxHp() : unit->getPosition().distanceTo(to) < 40.0f;
+            }, SimHarness::secondsToTicks(seconds));
+        }
+
+        SimHarness sim;
+        int throughStructures { 0 };
+    };
+
+    // Design doc 14, bug AJ: paths stay two cells away from structures, so no path began right
+    // next to one, and the collision rules undid every step there. The unit just stood still.
+    void testUnitsNextToStructuresFollowOrders() {
+        using Vector2D = CloseQuarters::Vector2D;
+        using Order = CloseQuarters::Order;
+        struct Case {
+            const char* where;
+            Vector2D from, to;  // `to` is behind the structure
+        };
+        const std::vector<Case> cases {
+            { "north of the town hall", { 330.0f, 246.0f }, { 330.0f, 520.0f } },
+            { "south of the town hall", { 310.0f, 394.0f }, { 310.0f, 120.0f } },
+            { "west of the town hall", { 246.0f, 330.0f }, { 480.0f, 520.0f } },
+            { "at a corner of the town hall", { 250.0f, 250.0f }, { 480.0f, 500.0f } },
+            { "touching the town hall", { 384.0f, 330.0f }, { 120.0f, 330.0f } },
+            { "deep in the wood", { 566.0f, 330.0f }, { 420.0f, 120.0f } },
+            { "between the town hall and the wood", { 484.0f, 324.0f }, { 484.0f, 620.0f } },
+        };
+        const std::vector<std::pair<Order, const char*>> orders {
+            { Order::Move, "a move" }, { Order::AttackMove, "an attack move" },
+            { Order::Patrol, "a patrol" }, { Order::Attack, "an attack" },
+        };
+        for (const auto& [where, from, to] : cases) {
+            for (const auto& [order, name] : orders) {
+                CloseQuarters game;
+                const auto unit = game.add(from);
+                const bool arrived = game.follows(unit, order, to, 9.0f);
+                const auto p = unit->getPosition();
+                expect(arrived, std::string("a unit ") + where + " follows " + name + " order (" +
+                       std::to_string(p.x) + ", " + std::to_string(p.y) + ")");
+                // The one in the wood needs a moment to get out.
+                expect(game.throughStructures <= (isInStructure(game.sim, from) ? 10 : 0),
+                       std::string("a unit ") + where + " walks around it (" +
+                       std::to_string(game.throughStructures) + " ticks inside)");
+            }
+        }
+    }
+
+    void testUnitsLeaveGapsBetweenBuildings() {
+        // The gaps are 40, 60 and 100 px wide. In the last one the unit is not too close to either.
+        for (const float gap : { 40.0f, 60.0f, 100.0f }) {
+            CloseQuarters game({ { 1000.0f, 600.0f }, { 1128.0f + gap, 600.0f } });
+            const auto unit = game.add({ 1064.0f + gap / 2.0f, 610.0f });
+            expect(game.follows(unit, CloseQuarters::Order::Move, { 1000.0f, 900.0f }, 8.0f) &&
+                       game.throughStructures == 0,
+                   "a unit leaves a gap " + std::to_string(gap) + " px wide");
+        }
+
+        // Shut in by four of them, it must not walk through any.
+        CloseQuarters closed({ { 1000.0f, 600.0f }, { 1128.0f, 560.0f }, { 1168.0f, 688.0f }, { 1040.0f, 728.0f } });
+        const auto unit = closed.add({ 1084.0f, 644.0f });
+        expect(!closed.follows(unit, CloseQuarters::Order::Move, { 1000.0f, 1000.0f }, 5.0f) &&
+                   closed.throughStructures == 0 && unit->getAction() == rts::core::model::ActionType::Idle,
+               "a unit that is walled in stays there");
+
+        // The shore is so close to the hall that the straight way south leads through the water.
+        std::vector<rts::core::path::GridPos> water;
+        for (int x = 28; x <= 32; ++x) water.push_back({ x, 22 });
+        for (const auto order : { CloseQuarters::Order::Move, CloseQuarters::Order::Attack }) {
+            CloseQuarters shore({ { 1000.0f, 600.0f } }, water);
+            const auto ashore = shore.add({ 980.0f, 668.0f });
+            expect(shore.follows(ashore, order, { 980.0f, 900.0f }, 9.0f) && shore.throughStructures == 0,
+                   "a unit between a building and the water leaves along the shore (" +
+                   std::to_string(ashore->getPosition().x) + ", " + std::to_string(ashore->getPosition().y) + ")");
+        }
+
+        // It is already as close as it can get to what it is sent onto.
+        CloseQuarters beside;
+        const auto close = beside.add({ 320.0f, 394.0f });
+        beside.follows(close, CloseQuarters::Order::Move, { 320.0f, 320.0f }, 2.0f);
+        expect(close->getPosition().distanceTo({ 320.0f, 394.0f }) < 32.0f,
+               "a unit next to a building it is sent onto stays there (" + std::to_string(close->getPosition().y) + ")");
+        const auto mover = beside.add({ 262.0f, 388.0f });
+        beside.sim.select(mover->entityId());
+        beside.sim.send(command::MoveCommand({ 270.0f, 410.0f }));
+        beside.sim.tick(SimHarness::secondsToTicks(1.0f));
+        expect(mover->getPosition().distanceTo({ 270.0f, 410.0f }) < 2.0f, "and one can move just a few pixels there (" +
+               std::to_string(mover->getPosition().x) + ", " + std::to_string(mover->getPosition().y) + ")");
+    }
+
+    // Units that overlap push each other apart. Next to a structure that must not lead into it,
+    // and those that kept their distance still do.
+    void testCrowdsStayOutOfStructures() {
+        const float wall = 384.0f;  // the town hall ends there
+        for (const float gap : { 2.0f, 50.0f }) {
+            CloseQuarters game;
+            std::vector<std::shared_ptr<CloseQuarters::Unit>> crowd { game.add({ 320.0f, wall + gap }) };
+            for (const float x : { 310.0f, 320.0f, 330.0f }) crowd.push_back(game.add({ x, wall + gap + 6.0f }));
+            float closest = 1000.0f;
+            for (int t = 0; t < SimHarness::secondsToTicks(2.0f); ++t) {
+                game.sim.tick();
+                for (const auto& unit : crowd) closest = std::min(closest, unit->getPosition().y - wall);
+            }
+            expect(closest >= std::min(gap - 2.0f, 44.0f), "a crowd " + std::to_string(gap) +
+                   " px from a building comes no closer (" + std::to_string(closest) + ")");
+        }
+    }
+
+    // The gold ran out, so the crew stands where it brought the last of it: all in one place.
+    void testIdleWorkersLeaveTheirTownHall() {
+        GoldCrew game(3);
+        game.sim.send(command::GatherCommand(game.gold->getPosition()));
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            game.gold->setRemaining(60);
+            game.sim.resources(ResourceNode::ResourceType::Mana).front()->setRemaining(0);
+        }
+        game.work(25.0f);
+        const auto isAtHall = [&](const auto& worker) {
+            return worker->getPosition().distanceTo(game.hall->getPosition()) < 110.0f;
+        };
+        expect(game.idle() == 3 && std::ranges::all_of(game.crew, isAtHall), "without gold the crew stands at the town hall");
+
+        const rts::core::model::Vector2D to { 760.0f, 900.0f };
+        game.sim.send(command::MoveCommand(to));
+        game.work(15.0f);
+        expect(std::ranges::all_of(game.crew, [&](const auto& w) { return w->getPosition().distanceTo(to) < 120.0f; }),
+               "and leaves it when it is sent away");
+    }
+
+    // Units that get two orders, the second one with Shift: they have to come by `kFirst` on their
+    // way to `kNext`.
+    class OrderChain : public CloseQuarters {
+    public:
+        inline static const Vector2D kStart { 700.0f, 900.0f };
+        inline static const Vector2D kFirst { 1200.0f, 900.0f };
+        inline static const Vector2D kNext { 1200.0f, 1400.0f };
+
+        explicit OrderChain(const int count = 1, const rts::UnitType type = rts::UnitType::Warrior) {
+            for (int i = 0; i < count; ++i) {
+                units.push_back(add({ kStart.x + 60.0f * static_cast<float>(i % 4),
+                                      kStart.y + 60.0f * static_cast<float>(i / 4) }, TeamId::Player, type));
+            }
+            sim.send(command::SelectCommand({ kStart.x - 40.0f, kStart.y - 40.0f },
+                                            { kStart.x + 260.0f, kStart.y + 260.0f }));
+        }
+        void order(const Order kind) {
+            switch (kind) {
+                case Order::Move: sim.send(command::MoveCommand(kFirst)); break;
+                case Order::AttackMove: sim.send(command::AttackMoveCommand(-1, kFirst)); break;
+                case Order::Patrol: sim.send(command::PatrolCommand(-1, kStart, kFirst)); break;
+                case Order::Attack: break;
+            }
+        }
+        // How many come close to `kFirst` before `isDone` holds for the unit.
+        int countThere(const std::function<bool(const Unit&)>& isDone, const float seconds) {
+            std::vector<bool> there(units.size()), done(units.size());
+            sim.tickUntil([&] {
+                for (std::size_t i = 0; i < units.size(); ++i) {
+                    done[i] = done[i] || isDone(*units[i]);
+                    there[i] = there[i] || (!done[i] && units[i]->getPosition().distanceTo(kFirst) < 180.0f);
+                }
+                return std::ranges::all_of(done, std::identity {});
+            }, SimHarness::secondsToTicks(seconds));
+            finished = static_cast<int>(std::ranges::count(done, true));
+            return static_cast<int>(std::ranges::count(there, true));
+        }
+        int countThere(const float seconds = 20.0f) {
+            return countThere([](const Unit& unit) { return unit.getPosition().distanceTo(kNext) < 180.0f; }, seconds);
+        }
+
+        std::vector<std::shared_ptr<Unit>> units;
+        int finished { 0 };  // of those countThere() looked at
+    };
+
+    // Design doc 14, bug AL: a unit looks idle until its path is there. An order given with Shift
+    // began in that moment, and one of the two was lost.
+    void testQueuedOrdersWaitForThePath() {
+        using Order = OrderChain::Order;
+        for (const auto& [name, kind] : { std::pair { "move", Order::Move }, std::pair { "attack-move", Order::AttackMove },
+                                          std::pair { "patrol", Order::Patrol } }) {
+            OrderChain chain;
+            chain.order(kind);
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            expect(chain.countThere() == 1 && chain.finished == 1,
+                   std::string("a unit follows its ") + name + " order before the move behind it");
+        }
+        for (const int ticks : { 0, 1 }) {  // a few get their path per tick
+            OrderChain chain(12);
+            chain.order(Order::Move);
+            chain.sim.tick(ticks);
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            const int there = chain.countThere();
+            expect(there == 12 && chain.finished == 12,
+                   "a whole group follows both orders (" + std::to_string(there) + " of 12 the first one)");
+        }
+        {
+            OrderChain chain;
+            const auto enemy = chain.add(OrderChain::kNext, TeamId::Enemy, rts::UnitType::Worker);
+            {
+                const auto lock = chain.sim.world().acquireWriteLock();
+                enemy->holdPosition();
+            }
+            chain.order(Order::Move);
+            chain.sim.send(command::AttackCommand(OrderChain::kNext, true, enemy->entityId()));
+            const int there = chain.countThere([&](const auto&) { return enemy->getHp() < enemy->getMaxHp(); }, 20.0f);
+            expect(there == 1 && chain.finished == 1, "a unit moves first and attacks then");
+        }
+        {
+            OrderChain chain(1, rts::UnitType::Worker);
+            const auto gold = std::make_shared<ResourceNode>(
+                OrderChain::kNext, ResourceNode::ResourceType::Gold, 1000);
+            {
+                const auto lock = chain.sim.world().acquireWriteLock();
+                chain.sim.world().addElement(gold);
+            }
+            chain.sim.tick();
+            chain.order(Order::Move);
+            chain.sim.send(command::AttackCommand(OrderChain::kNext, true, gold->entityId()));
+            const int there = chain.countThere([&](const auto&) { return gold->remaining() < 1000; }, 20.0f);
+            expect(there == 1 && chain.finished == 1, "a worker moves first and gathers then");
+        }
+        {
+            OrderChain chain;
+            chain.sim.send(command::MoveCommand(OrderChain::kFirst, true));
+            chain.sim.send(command::MoveCommand({ 1500.0f, 1100.0f }, true));
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            expect(chain.countThere() == 1 && chain.finished == 1, "an idle unit follows a chain from its first order on");
+        }
+        {
+            OrderChain chain;
+            chain.order(Order::Move);
+            chain.sim.send(command::StopCommand(-1));
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            chain.sim.tick();
+            const auto to = chain.units.front()->finalTargetWorld();
+            expect(chain.units.front()->getAction() == rts::core::model::ActionType::Move &&
+                   to.distanceTo(OrderChain::kNext) < 1.0f, "an order that was called off holds up nobody");
+        }
+    }
+
+    // The same moment comes after every fight on the way: the unit has to find the way on.
+    void testQueuedOrdersWaitForTheRestOfTheWay() {
+        using Order = OrderChain::Order;
+        for (const auto kind : { Order::AttackMove, Order::Patrol }) {
+            const std::string name = kind == Order::Patrol ? "patrol" : "attack-move";
+            OrderChain chain(6);
+            const auto enemy = chain.add({ 1000.0f, 930.0f }, TeamId::Enemy, rts::UnitType::Worker);
+            {
+                const auto lock = chain.sim.world().acquireWriteLock();
+                enemy->holdPosition();
+            }
+            chain.order(kind);
+            chain.sim.tick(10);
+            chain.sim.send(command::MoveCommand(OrderChain::kNext, true));
+            const int there = chain.countThere();
+            expect(enemy->getAction() == rts::core::model::ActionType::Dead, "the group on " + name + " wins its fight");
+            expect(there == 6 && chain.finished == 6, "after a fight on " + name + " all go on to its goal first (" +
+                   std::to_string(there) + " of 6)");
+        }
+    }
+
+    // A patrol has no end, so an order behind it begins where the unit would turn around.
+    void testPatrolEndsForTheNextOrder() {
+        OrderChain chain;
+        chain.order(OrderChain::Order::Patrol);
+        const auto& unit = *chain.units.front();
+        const auto isNear = [&](const rts::core::model::Vector2D& point) {
+            return chain.sim.tickUntil([&] { return unit.getPosition().distanceTo(point) < 20.0f; },
+                                       SimHarness::secondsToTicks(10.0f));
+        };
+        expect(isNear(OrderChain::kFirst) && isNear(OrderChain::kStart) && isNear(OrderChain::kFirst),
+               "a patrol goes back and forth");
+        chain.sim.tick(30);
+        chain.sim.send(command::MoveCommand({ 700.0f, 1400.0f }, true));
+        expect(isNear(OrderChain::kStart), "with an order behind it, it still goes to the end of the way");
+        const bool ended = chain.sim.tickUntil([&] { return !unit.isPatrolActive(); }, 15);
+        chain.sim.tick(2);  // one to find the way
+        expect(ended && unit.getAction() == rts::core::model::ActionType::Move, "and then the next order begins");
+        expect(isNear({ 700.0f, 1400.0f }), "which the unit follows");
+        chain.sim.tick(30);
+        expect(isNear({ 700.0f, 1400.0f }) && unit.getAction() == rts::core::model::ActionType::Idle,
+               "the patrol does not start again");
+    }
+
+    // Paths are made anew every second, a few per tick. A unit that arrives before its turn has
+    // nothing to wait for.
+    void testArrivedUnitsGoOnAtOnce() {
+        CloseQuarters scene;
+        std::vector<std::shared_ptr<CloseQuarters::Unit>> units;
+        constexpr int kGroups = 4;
+        const auto corner = [](const int group) {
+            return CloseQuarters::Vector2D { 600.0f, 700.0f + 280.0f * static_cast<float>(group) };
+        };
+        for (int i = 0; i < kGroups * 20; ++i) {
+            const auto from = corner(i / 20);
+            units.push_back(scene.add({ from.x + 56.0f * static_cast<float>(i % 5),
+                                        from.y + 56.0f * static_cast<float>(i % 20 / 5) }));
+        }
+        for (int group = 0; group < kGroups; ++group) {
+            const auto from = corner(group);
+            scene.sim.send(command::SelectCommand({ from.x - 25.0f, from.y - 25.0f }, { from.x + 250.0f, from.y + 195.0f }));
+            scene.sim.send(command::MoveCommand({ from.x + 700.0f, from.y + 80.0f }));
+            scene.sim.send(command::MoveCommand({ from.x + 100.0f, from.y + 80.0f }, true));
+        }
+        scene.sim.tick(30);  // all are on their way
+        int arrived = 0;
+        int waited = 0;
+        scene.sim.tickUntil([&] {
+            arrived = static_cast<int>(std::ranges::count_if(units, [](const auto& unit) { return !unit->hasQueuedOrders(); }));
+            waited += static_cast<int>(std::ranges::count_if(units, [](const auto& unit) {
+                return unit->hasQueuedOrders() && unit->getAction() == rts::core::model::ActionType::Idle;
+            }));
+            return arrived == kGroups * 20;
+        }, SimHarness::secondsToTicks(20.0f));
+        expect(arrived == kGroups * 20 && waited == 0, "units that arrive go on at once (" + std::to_string(arrived) +
+               " arrived, " + std::to_string(waited) + " ticks of waiting)");
     }
 
     // A building that goes up right on a route: the workers find a new one.
@@ -3631,6 +4320,7 @@ namespace {
         sim.send(command::SelectCommand({ 250.0f, 250.0f }, { 600.0f, 500.0f }));
         sim.send(command::MoveCommand({ 700.0f, 900.0f }));
         sim.tick();
+        sim.send(command::MoveCommand({ 300.0f, 1100.0f }, true));  // has to wait as well
         sim.send(command::SaveGameCommand());
         sim.tick(60);
         const auto uninterrupted = sim.worldHash();
@@ -3951,6 +4641,125 @@ namespace {
         }
     }
 
+    // One computer player in a corner of the four-player map: a town hall, three workers, one
+    // gold and one vein of mana close by. The same again is 1972 px away.
+    struct AiBase {
+        using Type = ResourceNode::ResourceType;
+        static constexpr int kPlayer = 3;
+
+        SimHarness sim { testMap("sim_ffa4.json") };
+        rts::core::model::Vector2D home { sim.buildings(kPlayer, BuildingType::TownHall).front()->getPosition() };
+
+        bool isAtHome(const ResourceNode& node) const { return node.getPosition().distanceTo(home) < 640.0f; }
+
+        void useUp(const std::function<bool(const ResourceNode&)>& which) {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& node : sim.all<ResourceNode>(which)) {
+                node->setRemaining(0);
+            }
+        }
+
+        // Lets its workers get the mana of its own vein.
+        void openVein() {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& node : sim.resources(Type::Mana)) {
+                if (!isAtHome(*node)) continue;
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    rts::test::buildingId("refinery"), node->getPosition(), kPlayer));
+            }
+        }
+
+        int countAt(const Type type, const bool atHome) const {
+            const auto workers = sim.units(kPlayer, rts::UnitType::Worker);
+            int count = 0;
+            for (const auto& node : sim.resources(type)) {
+                if (isAtHome(*node) == atHome) {
+                    count += static_cast<int>(std::ranges::count_if(workers, [&](const auto& w) { return gathersAt(*w, *node); }));
+                }
+            }
+            return count;
+        }
+
+        // How far any worker got from the town hall in that time.
+        float farthestWithin(const float seconds) {
+            float farthest = 0.0f;
+            for (int t = 0; t < SimHarness::secondsToTicks(seconds); ++t) {
+                sim.tick();
+                for (const auto& worker : sim.units(kPlayer, rts::UnitType::Worker)) {
+                    farthest = std::max(farthest, worker->getPosition().distanceTo(home));
+                }
+            }
+            return farthest;
+        }
+    };
+
+    // Design doc 14, bug AM: with three workers at its gold, a computer player sent the next one
+    // to the gold of somebody else, however far.
+    void testAiWorkersStayAtHome() {
+        using Type = AiBase::Type;
+        AiBase full;
+        const float farthest = full.farthestWithin(75.0f);
+        expect(farthest < 640.0f, "the workers of the computer stay at home (" + std::to_string(farthest) + " px away)");
+        const int working = full.countAt(Type::Gold, true) + full.countAt(Type::Mana, true);
+        expect(working == 6, "all six at work there (" + std::to_string(working) + ")");
+
+        // Close to their gold, but not to their town hall.
+        AiBase tempting;
+        std::shared_ptr<ResourceNode> outside;
+        {
+            const auto lock = tempting.sim.world().acquireWriteLock();
+            outside = std::make_shared<ResourceNode>(rts::core::model::Vector2D { 1240.0f, 2652.0f }, Type::Gold, 5000);
+            tempting.sim.world().addElement(outside);
+            for (int i = 0; i < 3; ++i) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 560.0f + 50.0f * static_cast<float>(i), 2540.0f });
+                worker->setTeamId(AiBase::kPlayer);
+                tempting.sim.world().addElement(worker);
+            }
+        }
+        tempting.sim.tick(SimHarness::secondsToTicks(20.0f));
+        // The others are building by now.
+        expect(tempting.countAt(Type::Gold, true) >= 3 && tempting.countAt(Type::Gold, false) == 0,
+               "nor for a gold just outside (" + std::to_string(tempting.countAt(Type::Gold, true)) + " at home, " +
+               std::to_string(tempting.countAt(Type::Gold, false)) + " outside)");
+    }
+
+    void testAiWorkersShareTheMana() {
+        using Type = AiBase::Type;
+        AiBase game;
+        game.openVein();
+        {
+            const auto lock = game.sim.world().acquireWriteLock();
+            for (int i = 0; i < 3; ++i) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition({ 560.0f + 50.0f * static_cast<float>(i), 2440.0f });
+                worker->setTeamId(AiBase::kPlayer);
+                game.sim.world().addElement(worker);
+            }
+        }
+        game.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(game.countAt(Type::Mana, true) == 2 && game.countAt(Type::Gold, true) == 4,
+               "a third of them fetches mana, and the others mine gold (" +
+               std::to_string(game.countAt(Type::Mana, true)) + " and " +
+               std::to_string(game.countAt(Type::Gold, true)) + ")");
+    }
+
+    // A base without gold, like the one of the computer on tiled_skirmish.
+    void testAiWorkersLeaveAnEmptyBase() {
+        using Type = AiBase::Type;
+        AiBase game;
+        game.useUp([&](const ResourceNode& node) { return node.type() == Type::Gold && game.isAtHome(node); });
+        game.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(game.countAt(Type::Gold, false) == 3, "with no gold left at home they look for it elsewhere (" +
+               std::to_string(game.countAt(Type::Gold, false)) + ", " + std::to_string(game.countAt(Type::Mana, true)) + " at the mana)");
+
+        AiBase goldless;
+        goldless.openVein();
+        goldless.useUp([](const ResourceNode& node) { return node.type() == Type::Gold; });
+        goldless.sim.tick(SimHarness::secondsToTicks(4.0f));
+        expect(goldless.countAt(Type::Mana, true) == 3, "and all fetch mana when there is none at all");
+    }
+
     // 4 AI players, saved mid-match (AI build orders and timers, queued paths,
     // training queues), loaded, and continued: must match the uninterrupted
     // match at every sample.
@@ -4036,7 +4845,16 @@ int main() {
     testNearbyEndsAtTheSameDistanceEverywhere();
     testCrewWaitsForItsTurn();
     testWaitingWorkersMakeWay();
+    testFriendsDoNotHoldUpWorkers();
+    testWorkersDoNotHoldUpEachOther();
+    testMinerKeepsItsPlace();
+    testArmyCrossesTheWorkersWay();
+    testBuilderWalksPastFriends();
+    testWorkerGetsAwayFromTheEdge({ 120.0f, 736.0f }, { 40.0f, 720.0f }, { 512.0f, 512.0f });
+    testWorkerGetsAwayFromTheEdge({ 120.0f, 754.0f }, { 50.0f, 702.0f }, { 512.0f, 672.0f });
     testSlotTakenWhileAway();
+    testCrewLeavesAnEmptyMine();
+    testCrewChangesTownHalls();
     testEveryWayToGatherSharesPlaces();
     testSaveKeepsTurns();
     testClicksCountOnThePicture();
@@ -4088,6 +4906,14 @@ int main() {
     testAttackMoveNoticesLargeBuilding();
     testWorkersWalkAroundObstacles();
     testUnitsWalkAtTheirSpeed();
+    testUnitsNextToStructuresFollowOrders();
+    testUnitsLeaveGapsBetweenBuildings();
+    testCrowdsStayOutOfStructures();
+    testIdleWorkersLeaveTheirTownHall();
+    testQueuedOrdersWaitForThePath();
+    testQueuedOrdersWaitForTheRestOfTheWay();
+    testPatrolEndsForTheNextOrder();
+    testArrivedUnitsGoOnAtOnce();
     testWorkersAvoidNewBuildingOnRoute();
     testWorkersLeaveOutOfReachGoldAlone();
     testWorkersUseTheDropOffNearestOnFoot();
@@ -4106,6 +4932,9 @@ int main() {
     testWorkersWaitingForAWayAreNotIdle();
     testSaveKeepsWaitingOrders();
     testFourPlayerFreeForAll();
+    testAiWorkersStayAtHome();
+    testAiWorkersShareTheMana();
+    testAiWorkersLeaveAnEmptyBase();
     testAlliances();
     testOnlyTheOwnerGivesOrders();
     testMixedSelectionOrdersTheOwnPart();
