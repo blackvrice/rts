@@ -15,6 +15,7 @@
 #include "core/model/Rect.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/world/GameWorld.hpp"
+#include "game/PlayerColors.hpp"
 
 namespace {
     using rts::core::world::PlayerRecord;
@@ -25,18 +26,6 @@ namespace {
         PlayerRecord record;
         std::vector<int> army;
     };
-
-    std::uint32_t colorOf(const rts::core::model::PlayerColor color) {
-        using enum rts::core::model::PlayerColor;
-        switch (color) {
-            case Blue: return 0x5AB4FFFFu;
-            case Red: return 0xFF6B5EFFu;
-            case Yellow: return 0xFFD54AFFu;
-            case Purple: return 0xC78BFFFFu;
-            case Black: break;
-        }
-        return 0xB0B0B0FFu;  // black would not show on the band
-    }
 
     constexpr std::pair<const char*, int PlayerRecord::*> kRows[] {
         { "result.gold", &PlayerRecord::goldGathered },
@@ -55,7 +44,8 @@ namespace {
             const auto it = record.players.find(player);
             const auto army = record.army.find(player);
             const auto* slot = world.player(player);
-            columns.push_back({ title, colorOf(slot ? slot->color : rts::core::model::defaultPlayerColor(player)),
+            columns.push_back({ title, rts::core::manager::playerColorOnDark(
+                                    slot ? slot->color : rts::core::model::defaultPlayerColor(player)),
                                 it == record.players.end() ? PlayerRecord {} : it->second,
                                 army == record.army.end() ? std::vector<int> {} : army->second });
         };
