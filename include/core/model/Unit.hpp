@@ -122,7 +122,7 @@ namespace rts::core::model {
         ActionType getAnimationAction() const;
         // The blow this unit is striking; empty while it does not fight. Only the view reads it.
         std::optional<AttackSwing> swing() const;
-        // Data-driven render key such as "move.wood" or "gather.pickaxe";
+        // Data-driven render key such as "move.mana" or "gather.pickaxe";
         // UnitViewModel prefixes this with unit.<set>.<team>. before lookup.
         std::string spriteActionKey() const;
 

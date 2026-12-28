@@ -66,7 +66,7 @@ namespace {
 
     // Writes a map and returns its path.
     std::string save(const std::string& name, const int width, const int height, const json& changes) {
-        const json purse { { "gold", 400 }, { "wood", 300 } };
+        const json purse { { "gold", 400 }, { "mana", 300 } };
         json map { { "width", width }, { "height", height }, { "tileSize", kTile },
                    { "startResources", { { "player", purse }, { "enemy", purse } } },
                    { "buildings", json::array() }, { "units", json::array() },
@@ -103,8 +103,9 @@ namespace {
         addBoth(buildings, "town_hall", 448.0f, 448.0f, true);
         for (const float y : { 505.0f, 565.0f, 625.0f }) addBoth(units, "worker", 325.0f, y, true);
         for (const float along : { 288.0f, 400.0f, 512.0f, 624.0f }) {
-            addBoth(resources, "gold", 216.0f, along, false);
-            addBoth(resources, "wood", along, 216.0f, false);
+            // On the corners of tiles: only there two tiles of footprint turn around with the map.
+            addBoth(resources, "gold", 208.0f, along, false);
+            addBoth(resources, "mana", along, 208.0f, false);
         }
         return save("ends.json", width, height,
                     { { "buildings", buildings }, { "units", units }, { "resources", resources } });
@@ -120,7 +121,7 @@ namespace {
             config.players.push_back({ id, id, PlayerController::Ai, rts::core::model::defaultPlayerColor(id), false });
         }
         SimHarness sim(config);
-        sim.tick(SimHarness::secondsToTicks(48.0f));  // two workers and the first soldier are out
+        sim.tick(SimHarness::secondsToTicks(44.0f));  // two workers and the first soldier are out, and have not met
 
         const auto lock = sim.world().acquireReadLock();
         const auto middle = Vector2D { static_cast<float>(sim.world().gridWidth() * kTile) * 0.5f,

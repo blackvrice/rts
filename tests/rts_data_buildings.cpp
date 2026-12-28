@@ -58,7 +58,7 @@ namespace {
     // hall and the tent of a people that has neither a town hall nor barracks.
     constexpr const char* kBuildings = R"({ "buildings": [
         { "id": "hut", "displayName": "Hut", "maxHp": 300, "footprintWidth": 2, "footprintHeight": 2,
-          "buildTimeSeconds": 2, "goldCost": 30, "woodCost": 20, "providesSupply": 8 },
+          "buildTimeSeconds": 2, "goldCost": 30, "manaCost": 20, "providesSupply": 8 },
         { "id": "spire", "displayName": "Spire", "goldCost": 10, "requirements": ["guild"] },
         { "id": "guild", "displayName": "Guild", "maxHp": 640, "footprintWidth": 5, "footprintHeight": 3,
           "buildTimeSeconds": 1, "goldCost": 120, "produces": ["pupil"], "requirements": ["barracks", "nowhere"] },
@@ -76,7 +76,7 @@ namespace {
           "standIns": { "town_hall": "post", "barracks": "archer", "worker": "nobody" } } ] })";
     // The player has the usual base and a worker, the enemy the tent of the other people.
     constexpr const char* kMap = R"({ "width": 64, "height": 64, "tileSize": 32,
-        "startResources": { "player": { "gold": 1000, "wood": 1000 }, "enemy": { "gold": 1000, "wood": 1000 } },
+        "startResources": { "player": { "gold": 1000, "mana": 1000 }, "enemy": { "gold": 1000, "mana": 1000 } },
         "buildings": [
             { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
             { "type": "barracks", "team": "player", "x": 640, "y": 256 },
@@ -90,7 +90,7 @@ namespace {
             { "type": "gold", "x": 256, "y": 520 }, { "type": "gold", "x": 1700, "y": 1450 } ] })";
     // Nothing to deliver to but a post beside the gold.
     constexpr const char* kPostMap = R"({ "width": 64, "height": 64, "tileSize": 32,
-        "startResources": { "player": { "gold": 0, "wood": 0 } },
+        "startResources": { "player": { "gold": 0, "mana": 0 } },
         "buildings": [
             { "type": "post", "team": "player", "x": 640, "y": 640 },
             { "type": "great_tent", "team": "enemy", "x": 1700, "y": 1700 } ],
@@ -187,7 +187,7 @@ namespace {
         sim.send(command::BuildCommand(buildingId("hut"), kSite));
         const auto huts = built(sim, TeamId::Player, "hut");
         expect(huts.size() == 2 && !huts.back()->isComplete(), "a worker starts the building that was ordered");
-        expect(sim.economy(TeamId::Player).gold == 970 && sim.economy(TeamId::Player).wood == 980, "for its price");
+        expect(sim.economy(TeamId::Player).gold == 970 && sim.economy(TeamId::Player).mana == 980, "for its price");
         sim.tick(SimHarness::secondsToTicks(10.0f));
         expect(huts.back()->isComplete() && huts.back()->getHp() == 300.0f, "and finishes it");
         expect(sim.economy(TeamId::Player).foodCapacity == 36, "from then on it gives its supply");

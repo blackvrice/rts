@@ -89,7 +89,7 @@ namespace rts::core::map {
     // Loads a Tiled .tmx map via tmxlite. Object layers carry the entities
     // (class = building/unit/resource, with "kind"/"team" properties); any tile
     // layer whose name contains "collis" marks blocked tiles. Map-level int
-    // properties playerGold/playerWood/enemyGold/enemyWood seed the economy.
+    // properties playerGold/playerMana/enemyGold/enemyMana seed the economy.
     MapData loadTmxMap(const std::string& path) {
         tmx::Map map;
         if (!map.load(path)) {
@@ -107,15 +107,15 @@ namespace rts::core::map {
         if (tileSize.x > 0) m.tileSize = static_cast<float>(tileSize.x);
 
         const auto& mapProps = map.getProperties();
-        // playerGold/playerWood (id 1), enemyGold/enemyWood (id 2), pNGold/pNWood.
+        // playerGold/playerMana (id 1), enemyGold/enemyMana (id 2), pNGold/pNMana.
         const auto readTmxStart = [&](const int id, const std::string& prefix) {
             const MapData::StartResources defaults {};
             const int gold = tmxPropInt(mapProps, prefix + "Gold", -1);
-            const int wood = tmxPropInt(mapProps, prefix + "Wood", -1);
-            if (gold >= 0 || wood >= 0) {
+            const int mana = tmxPropInt(mapProps, prefix + "Mana", -1);
+            if (gold >= 0 || mana >= 0) {
                 m.startResources[id] = MapData::StartResources {
                     gold >= 0 ? gold : defaults.gold,
-                    wood >= 0 ? wood : defaults.wood
+                    mana >= 0 ? mana : defaults.mana
                 };
             }
         };
@@ -202,7 +202,7 @@ namespace rts::core::map {
 
         m.resources = {
             { model::ResourceNode::ResourceType::Gold, { 120.f, 620.f } },
-            { model::ResourceNode::ResourceType::Wood, { 120.f, 760.f } },
+            { model::ResourceNode::ResourceType::Mana, { 120.f, 760.f } },
         };
         return m;
     }
@@ -244,7 +244,7 @@ namespace rts::core::map {
                 const MapData::StartResources defaults {};
                 m.startResources[id] = MapData::StartResources {
                     value.value("gold", defaults.gold),
-                    value.value("wood", defaults.wood)
+                    value.value("mana", defaults.mana)
                 };
             }
         }

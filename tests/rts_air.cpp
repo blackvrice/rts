@@ -647,7 +647,7 @@ int main() {
     std::filesystem::create_directories(g_dir);
     // Two town halls far from the middle, where the tests place their units.
     const std::string halls = R"({ "width": 80, "height": 80, "tileSize": 32, "resources": [],
-        "startResources": { "player": { "gold": 1000, "wood": 1000 }, "enemy": { "gold": 0, "wood": 0 } },
+        "startResources": { "player": { "gold": 1000, "mana": 1000 }, "enemy": { "gold": 0, "mana": 0 } },
         "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 2300 },
                        { "type": "town_hall", "team": "enemy", "x": 2300, "y": 200 } ])";
     std::ofstream(g_dir / "empty.json") << halls << R"(, "units": [] })";
@@ -675,7 +675,7 @@ int main() {
         { "type": "orc_vulture", "team": "enemy", "x": 1400, "y": 960 },
         { "type": "orc_slinger", "team": "enemy", "x": 1400, "y": 1040 } ] })";
     std::ofstream(g_dir / "computer.json") << R"({ "width": 80, "height": 80, "tileSize": 32, "resources": [], "units": [],
-        "startResources": { "player": { "gold": 0, "wood": 0 }, "enemy": { "gold": 420, "wood": 420 } },
+        "startResources": { "player": { "gold": 0, "mana": 0 }, "enemy": { "gold": 420, "mana": 420 } },
         "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 200 },
                        { "type": "town_hall", "team": "enemy", "x": 2300, "y": 2300 },
                        { "type": "barracks", "team": "enemy", "x": 1900, "y": 2300 },

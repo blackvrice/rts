@@ -215,7 +215,7 @@ namespace rts::platform::interforyta {
         sword.sourceW = 96;
         sword.sourceH = 128;
         pill("Gold", formatNumber(resources.gold), kMineral, registry.sprite("resource.gold.6"));
-        pill("Wood", formatNumber(resources.wood), kGas, registry.sprite("resource.wood"));
+        pill("Mana", formatNumber(resources.mana), kGas, registry.sprite("resource.mana"));
         pill("Food", std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
              registry.sprite("resource.meat"), supplyCapped ? kDanger : kTextMain);
         pill("Army", formatNumber(resources.army), kPanelHigh, &sword);

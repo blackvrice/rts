@@ -22,7 +22,7 @@
       "armorType": "heavy",
       "attacksAir": false,
       "goldCost": 55,
-      "woodCost": 0,
+      "manaCost": 0,
       "foodCost": 2
     },
     {
@@ -46,7 +46,7 @@
       "weaponType": "pierce",
       "armorType": "light",
       "goldCost": 35,
-      "woodCost": 30,
+      "manaCost": 30,
       "foodCost": 2
     },
     {
@@ -71,7 +71,7 @@
       "armorType": "heavy",
       "attacksAir": false,
       "goldCost": 110,
-      "woodCost": 40,
+      "manaCost": 40,
       "foodCost": 3
     },
     {
@@ -96,7 +96,7 @@
       "armorType": "light",
       "splash": { "inner": 19.2, "mid": 33.6, "outer": 48 },
       "goldCost": 50,
-      "woodCost": 60,
+      "manaCost": 60,
       "foodCost": 3
     },
     {
@@ -121,7 +121,7 @@
       "armorType": "unarmored",
       "heal": { "amount": 10 },
       "goldCost": 45,
-      "woodCost": 45,
+      "manaCost": 45,
       "foodCost": 2
     },
     {
@@ -146,7 +146,7 @@
       "armorType": "light",
       "attacksAir": false,
       "goldCost": 40,
-      "woodCost": 15,
+      "manaCost": 15,
       "foodCost": 2
     },
     {
@@ -171,7 +171,7 @@
       "armorType": "light",
       "attacksAir": false,
       "goldCost": 75,
-      "woodCost": 20,
+      "manaCost": 20,
       "foodCost": 3
     },
     {
@@ -195,7 +195,7 @@
       "weaponType": "pierce",
       "armorType": "fortified",
       "goldCost": 80,
-      "woodCost": 80,
+      "manaCost": 80,
       "foodCost": 4
     },
     {
@@ -221,7 +221,7 @@
       "attacksAir": false,
       "splash": { "inner": 36, "mid": 63, "outer": 90 },
       "goldCost": 100,
-      "woodCost": 100,
+      "manaCost": 100,
       "foodCost": 4
     },
     {
@@ -246,7 +246,7 @@
       "armorType": "light",
       "domain": "air",
       "goldCost": 95,
-      "woodCost": 45,
+      "manaCost": 45,
       "foodCost": 4
     },
     {
@@ -271,7 +271,7 @@
       "armorType": "light",
       "attacksAir": false,
       "goldCost": 50,
-      "woodCost": 0,
+      "manaCost": 0,
       "foodCost": 1
     },
     {
@@ -296,7 +296,7 @@
       "armorType": "light",
       "attacksAir": false,
       "goldCost": 50,
-      "woodCost": 0,
+      "manaCost": 0,
       "foodCost": 1
     },
     {
@@ -321,7 +321,7 @@
       "armorType": "heavy",
       "attacksAir": false,
       "goldCost": 100,
-      "woodCost": 0,
+      "manaCost": 0,
       "foodCost": 2
     },
     {
@@ -345,7 +345,7 @@
       "weaponType": "magic",
       "armorType": "light",
       "goldCost": 80,
-      "woodCost": 80,
+      "manaCost": 80,
       "foodCost": 3
     },
     {
@@ -371,7 +371,7 @@
       "attacksAir": false,
       "aura": { "radius": 160, "attack": 2 },
       "goldCost": 110,
-      "woodCost": 40,
+      "manaCost": 40,
       "foodCost": 3
     },
     {
@@ -396,7 +396,7 @@
       "armorType": "light",
       "attacksAir": false,
       "goldCost": 120,
-      "woodCost": 40,
+      "manaCost": 40,
       "foodCost": 5
     },
     {
@@ -421,7 +421,7 @@
       "armorType": "heavy",
       "attacksAir": false,
       "goldCost": 170,
-      "woodCost": 60,
+      "manaCost": 60,
       "foodCost": 8
     },
     {
@@ -445,7 +445,7 @@
       "weaponType": "normal",
       "armorType": "light",
       "goldCost": 65,
-      "woodCost": 15,
+      "manaCost": 15,
       "foodCost": 2
     },
     {
@@ -470,7 +470,7 @@
       "armorType": "unarmored",
       "attacksAir": false,
       "goldCost": 120,
-      "woodCost": 20,
+      "manaCost": 20,
       "foodCost": 3
     },
     {
@@ -495,7 +495,7 @@
       "armorType": "fortified",
       "attacksAir": false,
       "goldCost": 130,
-      "woodCost": 90,
+      "manaCost": 90,
       "foodCost": 5
     },
     {
@@ -520,7 +520,7 @@
       "armorType": "light",
       "domain": "air",
       "goldCost": 140,
-      "woodCost": 70,
+      "manaCost": 70,
       "foodCost": 6
     }
   ]

@@ -570,8 +570,8 @@ int validateData(const std::string& dir) {
     using rts::core::world::RefusalReason;
     std::vector<rts::core::world::OrderRefusal> refusals {
         { .reason = RefusalReason::NotEnoughResources, .missingGold = 1 },
-        { .reason = RefusalReason::NotEnoughResources, .missingWood = 1 },
-        { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingWood = 1 },
+        { .reason = RefusalReason::NotEnoughResources, .missingMana = 1 },
+        { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingMana = 1 },
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
          r <= static_cast<int>(RefusalReason::NothingToGather); ++r) {

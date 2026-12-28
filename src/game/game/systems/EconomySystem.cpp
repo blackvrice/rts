@@ -4,6 +4,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
@@ -26,6 +27,32 @@ namespace rts::core::manager {
 
         bool isNearby(const std::shared_ptr<model::ResourceNode>& resource, const model::Vector2D& point) {
             return resource && distance(resource->getPosition(), point) <= kNearbyResource;
+        }
+    }
+
+    void EconomySystem::refreshExtractors(world::GameWorld& world) const {
+        std::vector<model::ResourceNode*> nodes;
+        for (const auto& element : world.getElements()) {
+            if (auto* node = dynamic_cast<model::ResourceNode*>(element.get()); node && node->needsExtractor()) {
+                node->clearExtractor();
+                nodes.push_back(node);
+            }
+        }
+        if (nodes.empty()) return;
+
+        const auto& tf = world.gridTransform();
+        const auto& registry = data::DataRegistry::global();
+        for (const auto& element : world.getElements()) {
+            const auto* building = dynamic_cast<const model::Building*>(element.get());
+            if (!building || building->getAction() == model::ActionType::Dead) continue;
+            const auto extracts = registry.buildingOrDefault(building->typeId()).extracts;
+            if (!extracts) continue;
+            const auto cell = tf.worldToGrid(building->getPosition());
+            for (auto* node : nodes) {
+                if (node->type() == *extracts && tf.worldToGrid(node->getPosition()) == cell) {
+                    node->setExtractor(building->getTeamId(), building->isComplete());
+                }
+            }
         }
     }
 
@@ -56,7 +83,7 @@ namespace rts::core::manager {
     bool EconomySystem::gatherAt(
         world::GameWorld& world, model::Unit& worker, model::ResourceNode& resource) const {
         const auto dropOff = queries::findClosestDropOffFor(world, worker);
-        if (!dropOff || resource.isDepleted()) {
+        if (!dropOff || resource.isDepleted() || !resource.isOpenTo(worker.getTeamId())) {
             return false;
         }
         const auto other = resource.hasRoomFor(worker) ? nullptr : queries::findAvailableResourceNear(
@@ -89,8 +116,8 @@ namespace rts::core::manager {
                 case model::ResourceNode::ResourceType::Gold:
                     resources.gold += delivery->amount;
                     break;
-                case model::ResourceNode::ResourceType::Wood:
-                    resources.wood += delivery->amount;
+                case model::ResourceNode::ResourceType::Mana:
+                    resources.mana += delivery->amount;
                     break;
             }
 
@@ -124,7 +151,7 @@ namespace rts::core::manager {
                     world, worker->targetGatherType(), *worker);
                 // Another one will do when it is close to the last one, or closer to home.
                 const auto at = worker->getPosition();
-                const bool takesTurns = last && !last->isDepleted() &&
+                const bool takesTurns = last && !last->isDepleted() && last->isOpenTo(worker->getTeamId()) &&
                     !isNearby(closest, last->getPosition()) &&
                     !(closest && distance(closest->getPosition(), at) < distance(last->getPosition(), at));
                 const auto& next = takesTurns ? last : closest;
@@ -188,7 +215,7 @@ namespace rts::core::manager {
         const int teamId, const model::PlayerResourceState& current) {
         const auto& prev = m_lastResourceLog[teamId];
         const bool changed = !m_resourceLogReady ||
-            prev.gold != current.gold || prev.wood != current.wood ||
+            prev.gold != current.gold || prev.mana != current.mana ||
             prev.foodUsed != current.foodUsed || prev.foodCapacity != current.foodCapacity ||
             prev.army != current.army;
         if (!changed) return;
@@ -200,7 +227,7 @@ namespace rts::core::manager {
             };
             std::cerr << "[Resource] team " << teamId
                       << " gold=" << current.gold << "(" << delta(current.gold, prev.gold) << ")"
-                      << " wood=" << current.wood << "(" << delta(current.wood, prev.wood) << ")"
+                      << " mana=" << current.mana << "(" << delta(current.mana, prev.mana) << ")"
                       << " food=" << current.foodUsed << "/" << current.foodCapacity
                       << " army=" << current.army << "(" << delta(current.army, prev.army) << ")\n";
         }

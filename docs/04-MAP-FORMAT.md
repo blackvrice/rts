@@ -106,10 +106,10 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 
   "players": [
     { "slot": 0, "controller": "human", "team": 1, "race": "human", "color": "blue",
-      "startResources": { "gold": 500, "wood": 300 }, "supplyCap": 200,
+      "startResources": { "gold": 500, "mana": 100 }, "supplyCap": 200,
       "startCameraTile": [16, 18], "aiProfile": null },
     { "slot": 1, "controller": "ai", "team": 2, "race": "human", "color": "red",
-      "startResources": { "gold": 500, "wood": 300 }, "supplyCap": 200,
+      "startResources": { "gold": 500, "mana": 100 }, "supplyCap": 200,
       "startCameraTile": [110, 108], "aiProfile": "ai/standard" }
   ],
   "alliances": [[1], [2]],          // 팀 번호 그룹. 같은 배열 = 동맹.
@@ -149,7 +149,7 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 
 | 현행 | v1 포맷 |
 |---|---|
-| `MapData::playerGold/playerWood/enemyGold/enemyWood` | `players[].startResources` (인원 제한 없음) |
+| `MapData::playerGold/playerMana/enemyGold/enemyMana` | `players[].startResources` (인원 제한 없음) |
 | `MapData::tileSize` (float 64) | `world.logicTilePixels` + `world.visualTilePixels` (정수 분리) |
 | `MapData::blockedTiles` | `terrain.bin`의 `flags` 레이어 비트 0 |
 | 하드코딩 `checkVictoryDefeat()` | `victory.preset` 또는 `victory.script` |

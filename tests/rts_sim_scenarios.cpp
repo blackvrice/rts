@@ -292,7 +292,7 @@ namespace {
                 if (!builder) builder = worker;
             }
             auto resources = sim.economy(TeamId::Player);
-            resources.gold = resources.wood = 1000;
+            resources.gold = resources.mana = 1000;
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
         sim.tick(SimHarness::secondsToTicks(2.0f));  // until they stand still
@@ -382,11 +382,11 @@ namespace {
             hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
         }
 
-        void setResources(const int gold, const int wood, const int foodUsed = 1, const int foodCapacity = 20) {
+        void setResources(const int gold, const int mana, const int foodUsed = 1, const int foodCapacity = 20) {
             const auto lock = sim.world().acquireWriteLock();
             auto resources = sim.economy(TeamId::Player);
             resources.gold = gold;
-            resources.wood = wood;
+            resources.mana = mana;
             resources.foodUsed = foodUsed;
             resources.foodCapacity = foodCapacity;
             sim.world().setPlayerResources(TeamId::Player, resources);
@@ -410,7 +410,7 @@ namespace {
             const auto shown = rts::core::manager::refusalText(event.refusal);
             expect(shown == text, what + ": says \"" + shown + "\"");
             const auto& now = sim.economy(TeamId::Player);
-            expect(now.gold == before.gold && now.wood == before.wood &&
+            expect(now.gold == before.gold && now.mana == before.mana &&
                    sim.all<rts::core::model::Building>().size() == before.buildings,
                    what + ": a refused order costs and builds nothing");
         }
@@ -420,12 +420,12 @@ namespace {
         rts::core::ecs::EntityId hall {};
 
     private:
-        struct Snapshot { std::size_t refusals; std::size_t buildings; int gold; int wood; };
+        struct Snapshot { std::size_t refusals; std::size_t buildings; int gold; int mana; };
         Snapshot snapshot() {
             const auto lock = sim.world().acquireReadLock();
             const auto& resources = sim.economy(TeamId::Player);
             return { rts::core::world::refusalEvents(sim.world()).size(),
-                     sim.all<rts::core::model::Building>().size(), resources.gold, resources.wood };
+                     sim.all<rts::core::model::Building>().size(), resources.gold, resources.mana };
         }
     };
 
@@ -435,16 +435,16 @@ namespace {
     void testRefusalsForCost() {
         const ChangedData changed(
             "buildings.json",
-            R"({ "buildings": [ { "id": "barracks", "goldCost": 150, "woodCost": 80 } ] })");
+            R"({ "buildings": [ { "id": "barracks", "goldCost": 150, "manaCost": 80 } ] })");
         RefusalScene scene;
         const command::BuildCommand build(kBarracks, kFreeSite);
         scene.setResources(120, 300);
         scene.expectRefusal("gold", scene.worker, build, RefusalReason::NotEnoughResources, "금이 30 부족합니다");
         scene.setResources(150, 60);
-        scene.expectRefusal("wood", scene.worker, build, RefusalReason::NotEnoughResources, "목재가 20 부족합니다");
+        scene.expectRefusal("mana", scene.worker, build, RefusalReason::NotEnoughResources, "마정석이 20 부족합니다");
         scene.setResources(0, 0);
         scene.expectRefusal("both", scene.worker, build, RefusalReason::NotEnoughResources,
-                            "금이 150, 목재가 80 부족합니다");
+                            "금이 150, 마정석이 80 부족합니다");
         scene.setResources(49, 0);
         scene.expectRefusal("training", scene.hall, command::TrainUnitCommand(-1),
                             RefusalReason::NotEnoughResources, "금이 1 부족합니다");
@@ -761,6 +761,8 @@ namespace {
         expectNotice(command::LoadGameCommand(), SaveNotice::Loaded, "a load");
         std::ofstream(slot) << "{ \"units\": [";
         expectNotice(command::LoadGameCommand(), SaveNotice::NotLoaded, "a torn save");
+        std::ofstream(slot) << R"({ "version": 10, "players": [ { "team": 1, "gold": 5, "wood": 5 } ] })";
+        expectNotice(command::LoadGameCommand(), SaveNotice::OtherVersion, "a save from before the mana");
 
         // A file where the folder should be.
         auto config = combatConfig(slot.string());
@@ -945,6 +947,14 @@ namespace {
             sim.world().addElement(gold);
             return gold;
         }
+        void addMine(const ResourceNode& vein) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    rts::test::buildingId("refinery"), vein.getPosition(), TeamId::Player));
+            }
+            sim.tick();
+        }
         // Trains a worker and returns it on the tick it appears.
         std::shared_ptr<rts::core::model::Unit> train() {
             const auto workers = [&] { return sim.units(TeamId::Player, rts::UnitType::Worker); };
@@ -986,7 +996,8 @@ namespace {
     void testWorkersGatherAtRally() {
         using Type = RallyEconomy::Type;
         RallyEconomy game;
-        const auto gold = game.node(Type::Gold), wood = game.node(Type::Wood);
+        const auto gold = game.node(Type::Gold), mana = game.node(Type::Mana);
+        game.addMine(*mana);
         const auto beside = [](const ResourceNode& node) {
             return rts::core::model::Vector2D { node.getPosition().x + 25.0f, node.getPosition().y - 20.0f };
         };
@@ -999,10 +1010,10 @@ namespace {
         expect(game.sim.tickUntil([&] { return game.sim.economy(TeamId::Player).gold > before; }, 1200),
                "and brings gold home");
 
-        game.sim.send(command::MoveCommand(beside(*wood)));
-        expect(game.ralliesTo(wood->getPosition(), Type::Wood), "M on a tree rallies to the tree");
-        const auto lumberjack = game.train();
-        expect(gathersAt(*lumberjack, *wood), "the next worker chops the tree");
+        game.sim.send(command::MoveCommand(beside(*mana)));
+        expect(game.ralliesTo(mana->getPosition(), Type::Mana), "M on a mine rallies to its vein");
+        const auto manaMiner = game.train();
+        expect(gathersAt(*manaMiner, *mana), "the next worker mines the mana");
         expect(miner->getAction() == rts::core::model::ActionType::Gather &&
                miner->runtimeState().carryingType == Type::Gold, "the first one stays with the gold");
 
@@ -1143,7 +1154,7 @@ namespace {
         const auto third = game.crew[2];
         {
             const auto lock = game.sim.world().acquireWriteLock();
-            next->reserveGatherSlot(*game.sim.resources(ResourceNode::ResourceType::Wood).front());
+            next->reserveGatherSlot(*game.gold);
         }
         game.sim.send(command::GatherCommand(game.gold->getPosition()));
         expect(game.countAt(*game.gold) == 3 && game.countAt(*next) == 2, "ordered again, each keeps its place");
@@ -1349,9 +1360,9 @@ namespace {
         const auto plain = game.sim.worldHash();
         game.hall->setRally({ .point = gold, .gather = Type::Gold });
         const auto toGold = game.sim.worldHash();
-        game.hall->setRally({ .point = gold, .gather = Type::Wood });
-        const auto toWood = game.sim.worldHash();
-        expect(plain != toGold && toGold != toWood && plain != toWood, "the WorldHash covers what to gather");
+        game.hall->setRally({ .point = gold, .gather = Type::Mana });
+        const auto toMana = game.sim.worldHash();
+        expect(plain != toGold && toGold != toMana && plain != toMana, "the WorldHash covers what to gather");
 
         game.sim.send(command::AttackCommand(gold));
         const auto saved = game.sim.worldHash();
@@ -1373,7 +1384,7 @@ namespace {
         finishOne();
         hall.setRally({ .point = gold });
         finishOne();
-        hall.setRally({ .point = gold, .gather = Type::Wood });
+        hall.setRally({ .point = gold, .gather = Type::Mana });
         finishOne();
         const auto waiting = production.saveState();
         restored.restoreState(waiting);
@@ -2916,7 +2927,7 @@ namespace {
     // sim_worker_river.json: see the "_comment" of the map for what is where.
     const rts::core::model::Vector2D kGoldAcrossRiver { 1088.0f, 1216.0f };
     const rts::core::model::Vector2D kGoldOnIsland { 400.0f, 1424.0f };
-    const rts::core::model::Vector2D kWoodBehindBarracks { 640.0f, 704.0f };
+    const rts::core::model::Vector2D kManaBehindBarracks { 640.0f, 704.0f };
 
     // Sends the first `count` workers, one by one.
     void orderGather(SimHarness& sim, const rts::core::model::Vector2D& resource, const std::size_t count) {
@@ -2984,10 +2995,16 @@ namespace {
         }
         {
             SimHarness sim(testMap("sim_worker_river.json"));
-            orderGather(sim, kWoodBehindBarracks, 3);
-            expectClean(watchWorkers(sim, 40.0f), "the wood behind the barracks");
-            const int gained = sim.economy(TeamId::Player).wood - 300;
-            expect(gained >= 60, "three workers keep bringing wood from behind the barracks (" +
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    rts::test::buildingId("refinery"), kManaBehindBarracks, TeamId::Player));
+            }
+            sim.tick();
+            orderGather(sim, kManaBehindBarracks, 3);
+            expectClean(watchWorkers(sim, 40.0f), "the mana behind the barracks");
+            const int gained = sim.economy(TeamId::Player).mana - 300;
+            expect(gained >= 48, "three workers keep bringing mana from behind the barracks (" +
                    std::to_string(gained) + ")");
         }
     }
@@ -3192,7 +3209,7 @@ namespace {
                 rts::core::model::Vector2D { 960.0f, 704.0f }, ResourceNode::ResourceType::Gold, 500));
             auto economy = sim.world().playerResources(TeamId::Player);
             economy.gold = 150;
-            economy.wood = 200;
+            economy.mana = 200;
             sim.world().setPlayerResources(TeamId::Player, economy);
         }
         sim.select(workerId);
@@ -3707,7 +3724,7 @@ namespace {
         int economiesMoved = 0;
         for (int id = 1; id <= 4; ++id) {
             const auto& e = sim.economy(id);
-            if (e.gold != 500 || e.wood != 300) ++economiesMoved;
+            if (e.gold != 500 || e.mana != 300) ++economiesMoved;
         }
         expect(economiesMoved == 4, "all four AI economies run independently (" +
                std::to_string(economiesMoved) + "/4 changed)");
@@ -3804,7 +3821,7 @@ namespace {
                 for (const int player : { 1, 2 }) {
                     auto economy = world.playerResources(player);
                     economy.gold = 1000;
-                    economy.wood = 1000;
+                    economy.mana = 1000;
                     world.setPlayerResources(player, economy);
                 }
                 ownHall = sim.buildings(1, BuildingType::TownHall).front();

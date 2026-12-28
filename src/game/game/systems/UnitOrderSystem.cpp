@@ -1,5 +1,6 @@
 #include "game/game/systems/UnitOrderSystem.hpp"
 
+#include <algorithm>
 #include <memory>
 
 #include "core/command/LogicCommand.hpp"
@@ -14,6 +15,33 @@
 #include "game/game/systems/MovementSystem.hpp"
 
 namespace rts::core::manager {
+    namespace {
+        // Orders at the player's own mine mean the resource below it, once it can be worked.
+        void reachThroughMine(const world::GameWorld& world, std::shared_ptr<model::IGameElement>& target) {
+            const int team = world.localPlayerId();
+            if (!target || target->getTeamId() != team) return;
+            if (auto node = queries::resourceUnder(world, *target); node && node->isOpenTo(team)) {
+                target = std::move(node);
+            }
+        }
+
+        bool hasGatherer(const SelectionSystem::SelectedList& selected) {
+            return std::ranges::any_of(selected, [](const auto& weak) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+                return unit && unit->canGather();
+            });
+        }
+
+        // A vein nobody of the player's has built on. Tells the player what is missing.
+        bool refusesWorkers(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+                            const model::IGameElement& target) {
+            const auto* node = dynamic_cast<const model::ResourceNode*>(&target);
+            if (!node || node->isOpenTo(world.localPlayerId()) || !hasGatherer(selected)) return false;
+            world::emitRefusal(world, world.localPlayerId(), { .reason = world::RefusalReason::NeedsExtractor });
+            return true;
+        }
+    }
+
     void UnitOrderSystem::move(
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
         const command::MoveCommand& cmd) {
@@ -50,7 +78,7 @@ namespace rts::core::manager {
                 const bool validKind = std::dynamic_pointer_cast<model::ResourceNode>(byId) ||
                                        world.areEnemies(attackerTeam, byId->getTeamId());
                 const bool nearClick = queries::clickHit(*byId, cmd.target()).isCommandTarget();
-                if (validKind && nearClick) {
+                if (validKind && nearClick && !queries::isBuiltOver(*byId)) {
                     target = std::move(byId);
                 }
             }
@@ -66,6 +94,11 @@ namespace rts::core::manager {
             }
             world::emitSound(world, world::SoundCue::MoveOrder, cmd.target(), 48.0f);
             m_movement.issueMove(world, selected, cmd.target());
+            return;
+        }
+
+        reachThroughMine(world, target);
+        if (refusesWorkers(world, selected, *target)) {
             return;
         }
 
@@ -160,7 +193,8 @@ namespace rts::core::manager {
             return;
         }
 
-        const auto target = queries::findCommandTargetAt(world, cmd.target(), selected);
+        auto target = queries::findCommandTargetAt(world, cmd.target(), selected);
+        reachThroughMine(world, target);
         auto resource = std::dynamic_pointer_cast<model::ResourceNode>(target);
         if (!resource) {
             world::emitRefusal(world, world.localPlayerId(),
@@ -168,6 +202,9 @@ namespace rts::core::manager {
             return;
         }
 
+        if (refusesWorkers(world, selected, *resource)) {
+            return;
+        }
         clearSelectedUnitOrderQueues(selected);
         m_economy.issueGather(world, selected, *resource);
         world::emitSound(world, world::SoundCue::ResourceGather,
@@ -201,8 +238,9 @@ namespace rts::core::manager {
     bool UnitOrderSystem::rallySelectedBuildings(
         world::GameWorld& world, const SelectionSystem::SelectedList& selected,
         const model::Vector2D& point) {
-        const auto resource = std::dynamic_pointer_cast<model::ResourceNode>(
-            queries::findCommandTargetAt(world, point, selected));
+        auto clicked = queries::findCommandTargetAt(world, point, selected);
+        reachThroughMine(world, clicked);
+        const auto resource = std::dynamic_pointer_cast<model::ResourceNode>(clicked);
         bool rallied = false;
         bool gathers = false;
         bool unitsSelected = false;

@@ -64,13 +64,15 @@ namespace rts::core::world {
         NotTrainedHere,
         BlockedSite,
         SiteOutOfReach,
-        NothingToGather
+        NothingToGather,
+        NeedsExtractor,  // workers cannot use the resource without a building on it
+        NeedsResource    // the building goes up only on a resource
     };
 
     struct OrderRefusal {
         RefusalReason reason { RefusalReason::None };
         int missingGold { 0 };  // both only for NotEnoughResources
-        int missingWood { 0 };
+        int missingMana { 0 };
         type::TypeId missingBuilding {};  // only for MissingBuilding
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
@@ -88,6 +90,7 @@ namespace rts::core::world {
         NotSaved,
         Loaded,
         NotLoaded,
+        OtherVersion,
         NothingToLoad
     };
 

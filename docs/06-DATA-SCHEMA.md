@@ -81,7 +81,7 @@ data/
       "countsAsArmy": true,
 
       "goldCost": 75,
-      "woodCost": 0,
+      "manaCost": 0,
       "foodCost": 1
     }
   ]
@@ -113,7 +113,7 @@ data/
 | `armorType` | enum str | `light` | |
 | `domain` | enum str | `ground` | `ground` 또는 `air`. `air`는 물 · 벽 · 건물 · 땅의 유닛 위를 곧게 날고, 그림이 56px 위에 그려진다([ADR-0017](adr/0017-flying-units.md)) |
 | `attacksGround` / `attacksAir` | bool | `true` | 그 층의 유닛을 공격할 수 있다. 건물은 땅이다. **새 근접 유닛과 공성 유닛은 `attacksAir: false`를 꼭 적는다** |
-| `goldCost` / `woodCost` / `foodCost` | int | 0 | |
+| `goldCost` / `manaCost` / `foodCost` | int | 0 | |
 | `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
 | `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
@@ -145,7 +145,7 @@ data/
       "moveSpeed": 110,
       "sightRange": 8,
       "collisionRadius": 26,
-      "cost": { "gold": 50, "wood": 0, "food": 1 },
+      "cost": { "gold": 50, "mana": 0, "food": 1 },
       "buildTimeTicks": 360,                        // 초 대신 틱
       "gather": { "carryCapacity": 10 },
       "build":  { "speedMultiplier": 100 }          // 백분율 정수
@@ -199,7 +199,7 @@ data/
       "sightRange": 10.0,
       "buildTimeSeconds": 30.0,
       "goldCost": 400,
-      "woodCost": 0,
+      "manaCost": 0,
       "produces": ["worker"],           // 생산 가능한 유닛 id 목록
       "providesSupply": 20,             // 인구 상한 기여
       "isDropOff": true,
@@ -219,11 +219,12 @@ data/
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
 | `sightRange` | number | 없음 | 64px 기준 타일 수. 0보다 커야 한다. 안 적으면 `footprint`의 큰 쪽 + 3칸인데, 이때는 맵의 타일 크기로 센다 |
 | `buildTimeSeconds` | number | 20 | |
-| `goldCost` / `woodCost` | int | 0 | |
+| `goldCost` / `manaCost` | int | 0 | |
 | `produces` | string[] | `[]` | 유닛 id. 데이터에만 있는 유닛도 된다. 비면 생산 건물이 아님 |
 | `providesSupply` | int | 0 | 합이 160을 넘어도 상한은 160이다(`kMaxFoodCapacity`) |
 | `isDropOff` | bool | false | 자원 반납 지점 |
 | `isMainBuilding` | bool | false | 이걸 모두 잃으면 패배한다 |
+| `extracts` | string | 없음 | 자원 id. 이 건물은 그 자원 위에만 서고, 서 있는 동안 그 자원을 캘 수 있게 한다. `footprint`가 자원과 같아야 한다. 다르면 로그를 남긴다 |
 | `requirements` | string[] | `[]` | 완성된 선행 건물의 id. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 
@@ -239,7 +240,7 @@ data/
 4. 처음부터 서 있게 하려면 맵의 `buildings`(`"type"`, Tiled 맵은 `kind`)에 그 id를 적는다.
 
 - **건설 메뉴의 차례**는 종족의 `buildings`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다.
-- **AI**는 이 차례에서 병력을 뽑는 건물을 하나씩 짓습니다. 인구가 모자라면 `providesSupply`가 있고 본진이 아닌 첫 건물을 짓습니다. 그 밖의 건물은 짓지 않습니다.
+- **AI**는 이 차례에서 병력을 뽑는 건물을 하나씩 짓습니다. 인구가 모자라면 `providesSupply`가 있고 본진이 아닌 첫 건물을 짓습니다. `extracts`가 있는 건물은 자기 쪽 지맥에 하나씩 짓습니다. 그 밖의 건물은 짓지 않습니다.
 - 그림이 없는 건물은 차지하는 땅만큼 팀 색의 사각형으로 그려집니다. 그림이나 `ko.json`의 이름이 없으면 `data_validate` 테스트가 실패합니다.
 - 맵, `requirements`, 세이브, 리플레이에 있는 **모르는 건물 id는 로그를 남기고 건너뜁니다.**
 
@@ -303,10 +304,23 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
       "maxGatherers": 3,
       "footprintWidth": 2,
       "footprintHeight": 2
+    },
+    {
+      "id": "mana",
+      "displayName": "Mana Vein",
+      "initialAmount": 2500,
+      "gatherAmountPerTrip": 8,
+      "gatherAmountWhenDepleted": 2,      // 바닥난 뒤에도 한 번에 이만큼. 기본 0이면 사라진다
+      "needsExtractor": true,             // `extracts`가 이 자원인 건물이 서야 캘 수 있다. 기본 false
+      "maxGatherers": 3,
+      "footprintWidth": 2,
+      "footprintHeight": 2
     }
   ]
 }
 ```
+
+자원의 종류는 아직 코드의 enum(`Gold`, `Mana`)이라 새 자원은 데이터만으로 넣을 수 없습니다.
 
 `initialAmount`는 **룰셋 기본값**이고, 맵의 `entities.json`이 `amount`로 인스턴스별 재정의합니다.
 
@@ -322,7 +336,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
   "upgrades": {
     "sharp_blades": {
       "displayName": "@tech.sharp_blades",
-      "cost": { "gold": 100, "wood": 50 },
+      "cost": { "gold": 100, "mana": 50 },
       "researchTimeTicks": 900,
       "researchedAt": ["barracks"],
       "requirements": { "buildings": ["barracks"], "upgrades": [] },
@@ -369,7 +383,7 @@ world.tileset                     잔디 타일셋. 왼쪽 위 3x3 타일(64px)�
 world.water                       막힌 칸(blockedTiles)을 채우는 그림. 원래 크기로 반복된다
 ```
 
-`Unit::spriteActionKey()`가 `move.wood` 같은 접미 키를 만들고,
+`Unit::spriteActionKey()`가 `move.mana` 같은 접미 키를 만들고,
 `UnitViewModel`이 `unit.<set>.<team>.` 접두사를 붙여 조회합니다.
 
 그림 경로(`texture`)는 Tiny Swords 폴더가 기준입니다. 직접 만든 그림은 `../../art/...`로 적습니다.
@@ -411,7 +425,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 }
 ```
 
-- `{gold}`, `{wood}`, `{building}`은 화면에 나올 때 채워집니다 `[code: refusalText]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
+- `{gold}`, `{mana}`, `{building}`은 화면에 나올 때 채워집니다 `[code: refusalText]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
 - 없는 키는 키 그대로 화면에 나옵니다(건물의 이름만 `displayName`이 대신합니다). 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
 

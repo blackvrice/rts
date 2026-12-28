@@ -447,7 +447,7 @@ namespace rts::core::world {
                 mixTypeId(race);
             }
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.gold)));
-            mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.wood)));
+            mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.mana)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.foodUsed)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.foodCapacity)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.army)));

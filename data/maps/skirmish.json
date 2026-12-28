@@ -6,8 +6,8 @@
   "tileSize": 16,
 
   "startResources": {
-    "player": { "gold": 500, "wood": 300 },
-    "enemy":  { "gold": 500, "wood": 300 }
+    "player": { "gold": 500, "mana": 100 },
+    "enemy":  { "gold": 500, "mana": 100 }
   },
 
   "buildings": [
@@ -28,13 +28,13 @@
     { "type": "gold", "x": 120, "y": 320 },
     { "type": "gold", "x": 120, "y": 420 },
     { "type": "gold", "x": 120, "y": 520 },
-    { "type": "wood", "x": 160, "y": 760 },
+    { "type": "mana", "x": 160, "y": 760 },
     { "type": "gold", "x": 1020, "y": 120 },
     { "type": "gold", "x": 1020, "y": 220 },
     { "type": "gold", "x": 1020, "y": 320 },
     { "type": "gold", "x": 1020, "y": 420 },
     { "type": "gold", "x": 1020, "y": 520 },
-    { "type": "wood", "x": 1060, "y": 760 }
+    { "type": "mana", "x": 1060, "y": 760 }
   ],
 
   "blockedTiles": []

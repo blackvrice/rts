@@ -161,7 +161,7 @@ loop:
 ## 7. 규칙 시스템 (Combat · Economy · Tech · AI)
 
 - **Combat** — `damageMultiplier(weapon, armor)` 상성 + 공격 FSM(PreCast→FirePoint→Cooldown) + 원거리 투사체(호밍)와 스플래시 콜백.
-- **Economy** — `PlayerResourceState`(gold/wood/food) + `Cost`/canAfford/pay/refund. 인구·병력은 매 틱 생존 엔티티에서 재집계.
+- **Economy** — `PlayerResourceState`(gold/mana/food) + `Cost`/canAfford/pay/refund. 인구·병력은 매 틱 생존 엔티티에서 재집계.
 - **Tech** — `TechTreeValidator`가 선행 건물/업그레이드 요구를 검증(`canBuild`/`canProduce`). 데이터의 `requirements`로 주도.
 - **AI** — 빌드오더 상태머신(Opening→Gather→BuildBarracks→ProduceArmy→Attack→Rebuild) + 워커 채집/병력 집결/공격·방어 판단.
 - **WorldRuntimeServices** — 시뮬레이션이 만들어내는 *과도기적* 산출물(이펙트, 사운드 큐, 공간 인덱스)을 모아둠. 렌더/오디오가 읽어 소비.

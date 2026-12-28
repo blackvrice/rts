@@ -29,7 +29,7 @@
 | # | 문제 | 근거 | 영향 |
 |---|---|---|---|
 | **B1** | 타입이 C++ enum | `core/model/UnitType.hpp`: `enum class UnitType { Marine, Warrior, Archer, Worker }`. `DataRegistry`의 맵들이 전부 enum 키. | 맵이 유닛/건물을 **추가**할 수 없음. 문자열 id는 enum으로 가는 별칭일 뿐. |
-| **B2** | 맵 스키마가 2인 고정 | `MapData`에 `playerGold/playerWood/enemyGold/enemyWood`. `GameLogicManager::m_lastResourceLog[3]`. | 3인 이상 맵, 팀 구성, 슬롯 설정 불가. |
+| **B2** | 맵 스키마가 2인 고정 | `MapData`에 `playerGold/playerMana/enemyGold/enemyMana`. `GameLogicManager::m_lastResourceLog[3]`. | 3인 이상 맵, 팀 구성, 슬롯 설정 불가. |
 | **B3** | 지형 레이어가 없음 | `MapData`는 `blockedTiles`만 보유. `TileMapSoA`는 선언만 있고 로더가 안 채움. `TileStaticData`는 미정의 `ResourceId`를 참조하는 죽은 스텁. | 맵이 타일맵(지형 종류·이동비용·시야차단)을 정의할 수 없음. |
 | **B4** | 승패·AI가 하드코딩 | `checkVictoryDefeat()`, `findTownHall()`, `countTownHalls()`, `AiBuildOrderState{Opening, BuildBarracks, ...}` | 맵마다 다른 목표/시나리오가 불가능. AI가 `barracks`라는 특정 id를 안다. |
 | **B5** | 규칙이 한 파일에 뭉쳐 있음 | `src/game/game/GameLogicManager.cpp` **105 KB**, `GameUIManager.cpp` 54 KB, `SfmlHudOverlay.cpp` 59 KB | 트리거 훅을 끼울 자리가 없음. 지금 상태에서 Lua를 얹으면 더 굳어짐. |

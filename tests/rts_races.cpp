@@ -57,7 +57,7 @@ namespace {
 
     // One of everything that maps place, and no barracks for the enemy.
     constexpr const char* kMap = R"({ "width": 64, "height": 64, "tileSize": 32,
-        "startResources": { "player": { "gold": 2000, "wood": 1000 }, "enemy": { "gold": 1000, "wood": 1000 } },
+        "startResources": { "player": { "gold": 2000, "mana": 1000 }, "enemy": { "gold": 1000, "mana": 1000 } },
         "buildings": [
             { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
             { "type": "barracks", "team": "player", "x": 640, "y": 256 },
@@ -325,7 +325,7 @@ namespace {
     // docs/15 chapter 4.1: what an army costs with its supply and its time in the barracks.
     float fullCost(const TypeId id) {
         const auto& unit = registry().unitOrDefault(id);
-        return static_cast<float>(unit.goldCost + unit.woodCost + 5 * unit.foodCost) + 0.8f * unit.buildTimeSeconds;
+        return static_cast<float>(unit.goldCost + unit.manaCost + 5 * unit.foodCost) + 0.8f * unit.buildTimeSeconds;
     }
 
     using Army = std::vector<std::pair<const char*, int>>;
@@ -423,7 +423,7 @@ namespace {
         for (const auto& race : registry().races()) {
             const auto path = (g_dir / "bare.json").string();
             std::ofstream(path) << R"({ "width": 64, "height": 64, "tileSize": 32, "resources": [],
-                "startResources": { "player": { "gold": 2000, "wood": 1000 }, "enemy": { "gold": 0, "wood": 0 } },
+                "startResources": { "player": { "gold": 2000, "mana": 1000 }, "enemy": { "gold": 0, "mana": 0 } },
                 "buildings": [ { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
                                { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 } ],
                 "units": [ { "type": "worker", "team": "player", "x": 500, "y": 700 } ] })";
@@ -484,15 +484,15 @@ namespace {
         for (const auto& race : registry().races()) {
             const auto path = (g_dir / "rich.json").string();
             std::ofstream(path) << R"({ "width": 128, "height": 128, "tileSize": 16,
-                "startResources": { "player": { "gold": 0, "wood": 0 }, "enemy": { "gold": 400, "wood": 300 } },
+                "startResources": { "player": { "gold": 0, "mana": 0 }, "enemy": { "gold": 400, "mana": 300 } },
                 "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 200 },
                                { "type": "town_hall", "team": "enemy", "x": 1500, "y": 1500 } ],
                 "units": [ { "type": "worker", "team": "enemy", "x": 1400, "y": 1600 },
                            { "type": "worker", "team": "enemy", "x": 1460, "y": 1600 },
                            { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 } ],
                 "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
-                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "wood", "x": 1400, "y": 1760 },
-                               { "type": "wood", "x": 1500, "y": 1760 } ] })";
+                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "mana", "x": 1400, "y": 1760 },
+                               { "type": "mana", "x": 1500, "y": 1760 } ] })";
             auto config = matchConfig({}, race.typeId);
             config.mapPath = path;  // passive, so that nobody dies and the match goes on
             SimHarness sim(config);
@@ -516,13 +516,13 @@ namespace {
         }
     }
 
-    // Two workers in six cut wood. When the gold piles up and the wood is gone a third one joins
-    // them; it used to wait for ages for the wood of its machines with thousands of gold in hand.
+    // Two workers in six mine mana. When the gold piles up and the mana is gone a third one joins
+    // them; it used to wait for ages for the mana of its machines with thousands of gold in hand.
     void testComputerMovesWorkersToWhatIsScarce() {
-        const auto woodcutters = [](const int gold, const int wood) {
+        const auto manaWorkers = [](const int gold, const int mana) {
             const auto path = (g_dir / "stock.json").string();
             std::ofstream(path) << R"({ "width": 128, "height": 128, "tileSize": 16,
-                "startResources": { "player": { "gold": 0, "wood": 0 }, "enemy": { "gold": )" << gold << R"(, "wood": )" << wood << R"( } },
+                "startResources": { "player": { "gold": 0, "mana": 0 }, "enemy": { "gold": )" << gold << R"(, "mana": )" << mana << R"( } },
                 "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 200 },
                                { "type": "town_hall", "team": "enemy", "x": 1500, "y": 1500 } ],
                 "units": [ { "type": "worker", "team": "enemy", "x": 1400, "y": 1600 },
@@ -532,21 +532,26 @@ namespace {
                            { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 },
                            { "type": "worker", "team": "enemy", "x": 1550, "y": 1660 } ],
                 "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
-                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "wood", "x": 1400, "y": 1760 },
-                               { "type": "wood", "x": 1500, "y": 1760 } ] })";
+                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "mana", "x": 1400, "y": 1760 },
+                               { "type": "mana", "x": 1500, "y": 1760 } ] })";
             auto config = matchConfig();
             config.mapPath = path;
             SimHarness sim(config);
-            sim.tick(SimHarness::secondsToTicks(10.0f));
+            {
+                const auto lock = sim.world().acquireWriteLock();  // so that nobody has to build
+                sim.world().addElement(std::make_shared<Building>(buildingId("refinery"), Vector2D { 1400.0f, 1760.0f }, TeamId::Enemy));
+                sim.world().addElement(std::make_shared<Building>(buildingId("barracks"), Vector2D { 1300.0f, 1400.0f }, TeamId::Enemy));
+            }
+            sim.tick(SimHarness::secondsToTicks(9.0f));
             const auto lock = sim.world().acquireReadLock();
             return sim.all<Unit>([](const Unit& u) {
                 return u.getTeamId() == TeamId::Enemy && u.getAction() == rts::core::model::ActionType::Gather &&
-                       u.targetGatherType() == rts::core::model::ResourceNode::ResourceType::Wood;
+                       u.targetGatherType() == rts::core::model::ResourceNode::ResourceType::Mana;
             }).size();
         };
-        const auto even = woodcutters(0, 0), rich = woodcutters(5000, 0), wooden = woodcutters(0, 5000);
-        expect(even == 2 && rich == 3 && wooden == 2, "workers on wood: " + std::to_string(even) + " usually, " +
-               std::to_string(rich) + " with much gold, " + std::to_string(wooden) + " with much wood");
+        const auto even = manaWorkers(0, 0), rich = manaWorkers(5000, 0), flush = manaWorkers(0, 5000);
+        expect(even == 2 && rich == 3 && flush == 2, "workers on mana: " + std::to_string(even) + " usually, " +
+               std::to_string(rich) + " with much gold, " + std::to_string(flush) + " with much mana");
     }
 
     // The builder dies on the way. The site used to stay as it was, and with it the whole plan.
@@ -674,8 +679,8 @@ namespace {
                     }
                 }
             }
-            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, Vulture Cliff, "
-                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, Workshop, Pegasus Stable, "),
+            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, Vulture Cliff, Mana Pit, "
+                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, Workshop, Pegasus Stable, Mana Refinery, "),
                    "the menu is the race's: " + menu);
 
             logicBus.clear();

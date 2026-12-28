@@ -104,7 +104,7 @@ namespace {
         expect(portfolio.tileSize == 16.0f, "portfolio.tmx tile size is 16");
         expect(portfolio.buildings.size() == 8, "portfolio.tmx loads 8 buildings");
         expect(portfolio.units.size() == 28, "portfolio.tmx loads 28 units");
-        expect(portfolio.resources.size() == 31, "portfolio.tmx loads 31 resources");
+        expect(portfolio.resources.size() == 14, "portfolio.tmx loads 14 resources");
         expect(portfolio.blockedTiles.size() > 1000, "portfolio.tmx loads collision tiles");
 
         const float portfolioWorldW = static_cast<float>(portfolio.width) * portfolio.tileSize;
@@ -566,7 +566,7 @@ namespace {
             const auto lock = world.acquireReadLock();
             expect(world.gridWidth() == 256 && world.gridHeight() == 256,
                    "portfolio.tmx default match initializes 256x256 terrain");
-            expect(world.getElements().size() == 67,
+            expect(world.getElements().size() == 50,
                    "portfolio.tmx default match spawns the full entity roster");
         }
 

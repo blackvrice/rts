@@ -31,7 +31,10 @@ namespace rts::core::manager::snapshot {
     //     shooter of an arrow that was in the air.
     // v10: what new workers gather at a rally point ("rallyGather"), on buildings and on
     //      units still waiting for room.
-    inline constexpr int kSaveVersion = 10;
+    // v11: mana instead of wood, and what an empty vein still yields ("depletedGatherAmount").
+    inline constexpr int kSaveVersion = 11;
+    // Older saves are refused instead of guessed at: their forests cannot go on as veins (ADR-0022).
+    inline constexpr int kOldestSaveVersion = 11;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

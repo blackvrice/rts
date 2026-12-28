@@ -11,6 +11,7 @@
 #include "core/app/MatchConfig.hpp"
 #include "core/manager/ILogicManager.hpp"
 #include "core/replay/ReplayLog.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/AiController.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/game/systems/AuraSystem.hpp"
@@ -85,9 +86,9 @@ namespace rts::core::manager {
         // One AiController per AI-controlled slot, in slot-id order.
         void createAiControllers();
         // Save / load the live match to a JSON snapshot (tick, economy, every
-        // unit/building/resource's major state). Returns false on I/O/parse failure.
+        // unit/building/resource's major state). Saving returns false on I/O failure, loading says how it went.
         bool saveGame(const std::string& path);
-        bool loadGame(const std::string& path);
+        world::SaveNotice loadGame(const std::string& path);
         // Loads the quick-save slot and tells the player how it went.
         void loadQuickSave();
         // Quick-save slot and F6/F7 replay slot inside MatchConfig::saveDirectory

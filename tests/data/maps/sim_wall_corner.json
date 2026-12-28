@@ -4,8 +4,8 @@
   "height": 128,
   "tileSize": 16,
   "startResources": {
-    "player": { "gold": 0, "wood": 0 },
-    "enemy": { "gold": 0, "wood": 0 }
+    "player": { "gold": 0, "mana": 0 },
+    "enemy": { "gold": 0, "mana": 0 }
   },
   "buildings": [
     { "type": "town_hall", "team": "player", "x": 200, "y": 200 },

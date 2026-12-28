@@ -11,8 +11,8 @@ namespace rts::core::manager {
             switch (refusal.reason) {
                 case Reason::None:              break;
                 case Reason::NotEnoughResources:
-                    return refusal.missingWood <= 0 ? "refusal.gold"
-                         : refusal.missingGold <= 0 ? "refusal.wood" : "refusal.gold_and_wood";
+                    return refusal.missingMana <= 0 ? "refusal.gold"
+                         : refusal.missingGold <= 0 ? "refusal.mana" : "refusal.gold_and_mana";
                 case Reason::SupplyFull:        return "refusal.supply_full";
                 case Reason::SupplyCapped:      return "refusal.supply_capped";
                 case Reason::MissingBuilding:   return "refusal.missing_building";
@@ -23,6 +23,8 @@ namespace rts::core::manager {
                 case Reason::BlockedSite:       return "refusal.blocked_site";
                 case Reason::SiteOutOfReach:    return "refusal.site_out_of_reach";
                 case Reason::NothingToGather:   return "refusal.nothing_to_gather";
+                case Reason::NeedsExtractor:    return "refusal.needs_extractor";
+                case Reason::NeedsResource:     return "refusal.needs_resource";
             }
             return "";
         }
@@ -41,7 +43,7 @@ namespace rts::core::manager {
         const auto& registry = data::DataRegistry::global();
         std::string text = registry.text(textKey(refusal));
         fill(text, "{gold}", std::to_string(refusal.missingGold));
-        fill(text, "{wood}", std::to_string(refusal.missingWood));
+        fill(text, "{mana}", std::to_string(refusal.missingMana));
         if (const auto* building = registry.building(refusal.missingBuilding)) {
             // A building without a Korean name goes by the name in its data.
             const std::string key = "building." + std::string(building->typeId.str());
@@ -58,6 +60,7 @@ namespace rts::core::manager {
             case world::SaveNotice::NotSaved:      key = "save.not_saved"; break;
             case world::SaveNotice::Loaded:        key = "save.loaded"; break;
             case world::SaveNotice::NotLoaded:     key = "save.not_loaded"; break;
+            case world::SaveNotice::OtherVersion:  key = "save.other_version"; break;
             case world::SaveNotice::NothingToLoad: key = "save.nothing_to_load"; break;
         }
         return data::DataRegistry::global().text(key);

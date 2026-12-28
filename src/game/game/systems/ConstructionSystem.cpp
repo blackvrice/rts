@@ -10,6 +10,7 @@
 
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
@@ -32,6 +33,35 @@ namespace rts::core::manager {
             }
         }
         return true;
+    }
+
+    ConstructionSystem::Placement ConstructionSystem::placementAt(
+        const world::GameWorld& world, const data::BuildingStaticData& data, const model::Vector2D& position) {
+        const auto centerCell = world.gridTransform().worldToGrid(position);
+        const int originX = centerCell.x - data.footprintWidth / 2;
+        const int originY = centerCell.y - data.footprintHeight / 2;
+        if (data.extracts) {
+            std::shared_ptr<model::ResourceNode> nearest;
+            std::optional<queries::ClickHit> best;
+            for (const auto& element : world.getElements()) {
+                auto node = std::dynamic_pointer_cast<model::ResourceNode>(element);
+                if (!node || node->type() != *data.extracts || node->isDepleted()) continue;
+                const auto hit = queries::clickHit(*node, position);
+                if (hit.isCommandTarget() && (!best || hit < *best)) {
+                    best = hit;
+                    nearest = std::move(node);
+                }
+            }
+            if (!nearest) {
+                return { footprintCenter(world, originX, originY, data), world::RefusalReason::NeedsResource };
+            }
+            return { nearest->getPosition(), queries::hasBuildingOn(world, *nearest)
+                                                 ? world::RefusalReason::NeedsResource
+                                                 : world::RefusalReason::None };
+        }
+        return { footprintCenter(world, originX, originY, data),
+                 canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)
+                     ? world::RefusalReason::None : world::RefusalReason::BlockedSite };
     }
 
     model::Vector2D ConstructionSystem::footprintCenter(
@@ -136,17 +166,11 @@ namespace rts::core::manager {
             return;
         }
 
-        // Center the footprint on the cursor tile.
-        const auto centerCell = world.gridTransform().worldToGrid(position);
-        const int originX = centerCell.x - data.footprintWidth / 2;
-        const int originY = centerCell.y - data.footprintHeight / 2;
-
-        if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)) {
-            world::emitRefusal(world, team, { .reason = world::RefusalReason::BlockedSite });
+        const auto [buildingPos, problem] = placementAt(world, data, position);
+        if (problem != world::RefusalReason::None) {
+            world::emitRefusal(world, team, { .reason = problem });
             return;
         }
-
-        const model::Vector2D buildingPos = footprintCenter(world, originX, originY, data);
         if (!canReachSite(world, worker, buildingPos, data)) {
             world::emitRefusal(world, team, { .reason = world::RefusalReason::SiteOutOfReach });
             return;
@@ -170,5 +194,9 @@ namespace rts::core::manager {
         worker.clearOrderQueue();
         movement.cancelQueuedPath(worker);
         worker.buildAt(site.get());
+        // Whoever builds a mine goes on to work in it.
+        if (const auto node = queries::resourceUnder(world, *site); node && worker.canGather()) {
+            worker.enqueueOrder({ .type = model::OrderType::Gather, .targetEntityId = node->entityId() });
+        }
     }
 }

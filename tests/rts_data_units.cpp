@@ -52,7 +52,7 @@ namespace {
     // The barracks train a lookout first, the town hall a digger, which works like a worker.
     constexpr const char* kUnits = R"({ "units": [
         { "id": "lookout", "displayName": "Lookout", "maxHp": 135, "attackDamage": 17, "attackRange": 96,
-          "moveSpeed": 105, "buildTimeSeconds": 2, "goldCost": 90, "woodCost": 15, "foodCost": 3 },
+          "moveSpeed": 105, "buildTimeSeconds": 2, "goldCost": 90, "manaCost": 15, "foodCost": 3 },
         { "id": "digger", "displayName": "Digger", "maxHp": 60, "attackDamage": 3, "buildTimeSeconds": 2,
           "canGather": true, "canBuild": true, "autoAcquiresTargets": false, "countsAsArmy": false,
           "goldCost": 40, "foodCost": 1 },
@@ -63,7 +63,7 @@ namespace {
         { "id": "barracks", "produces": ["lookout", "nobody", "warrior"] },
         { "id": "town_hall", "produces": ["digger", "worker"] } ] })";
     constexpr const char* kMap = R"({ "width": 64, "height": 64, "tileSize": 32,
-        "startResources": { "player": { "gold": 1000, "wood": 1000 }, "enemy": { "gold": 1000, "wood": 1000 } },
+        "startResources": { "player": { "gold": 1000, "mana": 1000 }, "enemy": { "gold": 1000, "mana": 1000 } },
         "buildings": [
             { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
             { "type": "barracks", "team": "player", "x": 640, "y": 256 },
@@ -147,14 +147,14 @@ namespace {
         {
             const auto& economy = sim.economy(TeamId::Player);
             const auto warrior = rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).cost();
-            expect(economy.gold == 1000 - 2 * 90 - warrior.gold && economy.wood == 1000 - 2 * 15 - warrior.wood,
+            expect(economy.gold == 1000 - 2 * 90 - warrior.gold && economy.mana == 1000 - 2 * 15 - warrior.mana,
                    "training costs its price");
             // Two lookouts and a warrior stand on the map, and as many are being made.
             expect(economy.foodUsed == 2 * (2 * 3 + warrior.food), "and its supply while it is made");
         }
         sim.send(command::CancelProductionCommand(-1));
         sim.send(command::CancelProductionCommand(-1));
-        expect(sim.economy(TeamId::Player).gold == 1000 - 90 && sim.economy(TeamId::Player).wood == 1000 - 15,
+        expect(sim.economy(TeamId::Player).gold == 1000 - 90 && sim.economy(TeamId::Player).mana == 1000 - 15,
                "a cancelled one is paid back");
 
         sim.tick(SimHarness::secondsToTicks(1.5f));
@@ -247,7 +247,7 @@ namespace {
     }
 
     // The computer trains all that its buildings list: workers up to six, and of the soldiers
-    // the kind it has fewest of. Lookouts take wood and warriors do not, so with wood to spare
+    // the kind it has fewest of. Lookouts take mana and warriors do not, so with mana to spare
     // there may be two lookouts more.
     void testComputerTrainsIt() {
         SimHarness sim(matchConfig());

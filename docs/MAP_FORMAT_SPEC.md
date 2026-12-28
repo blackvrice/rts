@@ -115,7 +115,7 @@ miniz(단일 헤더, ~5 KLOC)만 `external/`에 추가하면 됩니다. `tmxlite
       "team": 1,
       "faction": "kingdom",
       "color": "blue",
-      "startResources": { "gold": 500, "wood": 300 },
+      "startResources": { "gold": 500, "mana": 100 },
       "supplyCap": 200,
       "startCameraTile": [16, 18],
       "aiProfile": null
@@ -126,7 +126,7 @@ miniz(단일 헤더, ~5 KLOC)만 `external/`에 추가하면 됩니다. `tmxlite
       "team": 2,
       "faction": "kingdom",
       "color": "red",
-      "startResources": { "gold": 500, "wood": 300 },
+      "startResources": { "gold": 500, "mana": 100 },
       "supplyCap": 200,
       "startCameraTile": [110, 108],
       "aiProfile": "ai/standard"
@@ -168,7 +168,7 @@ miniz(단일 헤더, ~5 KLOC)만 `external/`에 추가하면 됩니다. `tmxlite
 
 | 현행 | v1 포맷 |
 |---|---|
-| `MapData.playerGold/playerWood/enemyGold/enemyWood` | `players[].startResources` (플레이어 수 제한 없음) |
+| `MapData.playerGold/playerMana/enemyGold/enemyMana` | `players[].startResources` (플레이어 수 제한 없음) |
 | `MapData.tileSize (float 64)` | `world.logicTilePixels` + `world.visualTilePixels` (정수 분리) |
 | `MapData.blockedTiles` | `terrain.bin`의 `flags` 레이어 비트 0 |
 | 하드코딩된 `checkVictoryDefeat()` | `victory.preset` 또는 `victory.script` |

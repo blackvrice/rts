@@ -49,7 +49,7 @@ namespace {
     const char* gatherToolKey(const rts::core::model::ResourceNode::ResourceType type) {
         using R = rts::core::model::ResourceNode::ResourceType;
         switch (type) {
-            case R::Wood: return "axe";
+            case R::Mana:
             case R::Gold: return "pickaxe";
         }
         return "pickaxe";
@@ -58,7 +58,7 @@ namespace {
     const char* carriedResourceKey(const rts::core::model::ResourceNode::ResourceType type) {
         using R = rts::core::model::ResourceNode::ResourceType;
         switch (type) {
-            case R::Wood: return "wood";
+            case R::Mana: return "mana";
             case R::Gold: return "gold";
         }
         return "gold";
@@ -1260,6 +1260,7 @@ namespace rts::core::model {
             !resource ||
             !dropOff ||
             resource->isDepleted() ||
+            !resource->isOpenTo(getTeamId()) ||
             dropOff->getAction() == ActionType::Dead) {
             m_action = ActionType::Idle;
             m_animationAction = ActionType::Idle;
@@ -1380,7 +1381,8 @@ namespace rts::core::model {
             return;
         }
 
-        if (needsResource && resource->isDepleted()) {
+        // Empty, or the building that gave access to it fell.
+        if (needsResource && (resource->isDepleted() || !resource->isOpenTo(getTeamId()))) {
             endWork();
             return;
         }

@@ -1,4 +1,5 @@
 #include "game/game/systems/MatchSnapshot.hpp"
+#include "game/game/systems/EconomySystem.hpp"
 
 #include <memory>
 #include <optional>
@@ -266,7 +267,7 @@ namespace rts::core::manager::snapshot {
             const int team = slot.id;
             const auto& r = world.playerResources(team);
             players.push_back({
-                { "team", team }, { "gold", r.gold }, { "wood", r.wood },
+                { "team", team }, { "gold", r.gold }, { "mana", r.mana },
                 { "foodUsed", r.foodUsed }, { "foodCapacity", r.foodCapacity }, { "army", r.army }
             });
         }
@@ -305,6 +306,7 @@ namespace rts::core::manager::snapshot {
                 entity["gatherAmount"] = rn->gatherAmountPerTrip();
                 entity["gatherDurationSeconds"] = rn->gatherDurationSeconds();
                 entity["maxGatherers"] = rn->maxGatherers();
+                entity["depletedGatherAmount"] = rn->depletedGatherAmount();
             } else {
                 continue;
             }
@@ -383,7 +385,7 @@ namespace rts::core::manager::snapshot {
         for (const auto& p : doc.value("players", json::array())) {
             model::PlayerResourceState r {};
             r.gold = p.value("gold", r.gold);
-            r.wood = p.value("wood", r.wood);
+            r.mana = p.value("mana", r.mana);
             r.foodUsed = p.value("foodUsed", 0);
             r.foodCapacity = p.value("foodCapacity", 0);
             r.army = p.value("army", 0);
@@ -440,7 +442,9 @@ namespace rts::core::manager::snapshot {
                         e.value("totalAmount", data.initialAmount),
                         e.value("gatherAmount", data.gatherAmountPerTrip),
                         e.value("gatherDurationSeconds", data.gatherDurationSeconds),
-                        e.value("maxGatherers", data.maxGatherers));
+                        e.value("maxGatherers", data.maxGatherers),
+                        e.value("depletedGatherAmount", data.gatherAmountWhenDepleted),
+                        data.needsExtractor);
                     node->setRemaining(e.value("remaining", data.initialAmount));
                     created = node;
                 }
@@ -463,6 +467,8 @@ namespace rts::core::manager::snapshot {
             for (const auto& [building, runtime] : pendingBuildingRuntime) {
                 building->restoreRuntimeState(buildingRuntimeFromJson(runtime));
             }
+            // Workers take their places at the veins again, which only a finished mine opens.
+            EconomySystem {}.refreshExtractors(world);
             for (const auto& [unit, runtime] : pendingUnitRuntime) {
                 unit->restoreRuntimeState(unitRuntimeFromJson(runtime, entityRemap));
             }
@@ -532,7 +538,8 @@ namespace rts::core::manager::snapshot {
             const model::Vector2D pos { r.value("x", 0.0f), r.value("y", 0.0f) };
             auto node = std::make_shared<model::ResourceNode>(
                 pos, data.resourceType, data.initialAmount,
-                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers);
+                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers,
+                data.gatherAmountWhenDepleted, data.needsExtractor);
             node->setRemaining(r.value("remaining", data.initialAmount));
             world.addElement(node);
         }

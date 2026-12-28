@@ -13,6 +13,7 @@ namespace rts::core::data {
 
 namespace rts::core::model {
     class Building;
+    class ResourceNode;
     class Unit;
 }
 
@@ -65,7 +66,7 @@ namespace rts::core::manager {
                               ProductionSystem& production, float dt);
         // Trains from every idle building. `reserved` is what the next building costs.
         void trainUnits(world::GameWorld& world, const model::Cost& reserved) const;
-        // Sends this player's idle workers to gather, two on gold for each one on wood, and moves
+        // Sends this player's idle workers to gather, two on gold for each one on mana, and moves
         // some of them over when one of the two piles up and the other runs out.
         void updateWorkers(world::GameWorld& world, float dt);
         void updateDefense(world::GameWorld& world, MovementSystem& movement, float dt);
@@ -74,9 +75,13 @@ namespace rts::core::manager {
         void updateWaves(world::GameWorld& world, MovementSystem& movement, float dt);
         void emitStateFeedback(world::GameWorld& world);
 
-        // What to put up next: something that trains an army, then houses in time, then the
-        // buildings of the higher units one by one. Null when nothing is needed now.
+        // What to put up next: something that trains an army, then houses in time, then a
+        // mine, then the buildings of the higher units one by one. Null when nothing is needed now.
         const data::BuildingStaticData* nextBuilding(const world::GameWorld& world) const;
+        // Where its next mine belongs: the nearest vein on its side of the map that is free and that
+        // no soldiers of the enemy hold. Null while it has a mine that is not used up.
+        std::shared_ptr<model::ResourceNode> nextVein(const world::GameWorld& world,
+                                                      const data::BuildingStaticData& mine) const;
         void startBuilding(world::GameWorld& world, MovementSystem& movement,
                            ProductionSystem& production, const data::BuildingStaticData& data) const;
         // Sends a worker to every site whose builder died or was called away.
@@ -87,7 +92,7 @@ namespace rts::core::manager {
         model::Vector2D rallyPoint(const world::GameWorld& world) const;
         // A worker that can be spared for building: an idle one first, one with cargo last.
         static std::shared_ptr<model::Unit> findBuilder(const world::GameWorld& world, int teamId);
-        // What the soldiers of a player cost together, in gold and wood.
+        // What the soldiers of a player cost together, in gold and mana.
         static int armyValue(const world::GameWorld& world, int teamId, bool idleOnly);
 
         int m_playerId;

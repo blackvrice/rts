@@ -3,7 +3,7 @@
 // Soldiers of an AI player carry out the order they got (docs/01 chapter 9). Only a few units find
 // their way per tick, so the others stand idle with an order for a moment. The AI must not take
 // them for units without one and call them back.
-// And it turns what it has into soldiers: no building stands empty while there is money, and wood
+// And it turns what it has into soldiers: no building stands empty while there is money, and mana
 // that is left over goes into those who take the most of it.
 
 #include <algorithm>
@@ -68,11 +68,11 @@ namespace {
 
     // A hall in two corners. Participant 1 is always an AI player.
     rts::core::app::MatchConfig match(const json& units, const json& moreBuildings, const PlayerController second,
-                                      const int gold = 1500, const int wood = 500) {
+                                      const int gold = 1500, const int mana = 500) {
         json buildings = json::array({ at("town_hall", "player", kHome), at("town_hall", "enemy", kFar) });
         buildings.insert(buildings.end(), moreBuildings.begin(), moreBuildings.end());
         const json map { { "width", kSize }, { "height", kSize }, { "tileSize", kTile },
-                         { "startResources", { { "player", { { "gold", gold }, { "wood", wood } } } } }, { "buildings", buildings }, { "units", units },
+                         { "startResources", { { "player", { { "gold", gold }, { "mana", mana } } } } }, { "buildings", buildings }, { "units", units },
                          { "resources", json::array() }, { "blockedTiles", json::array() } };
         const auto path = (g_dir / "ai.json").string();
         std::ofstream(path) << map.dump();
@@ -202,10 +202,10 @@ namespace {
         expect(most == 2, "it pays for one soldier ahead, not for " + std::to_string(most - 1));
     }
 
-    // Archers take 30 wood and cavalry 20, but archers cost less than half the gold.
-    void testSpareWoodBecomesArchers() {
-        const auto lead = [](const int gold, const int wood) {
-            SimHarness sim(match(sixWorkers(), baseWith({ "archery" }), PlayerController::Human, gold, wood));
+    // Archers take 30 mana and cavalry 20, but archers cost less than half the gold.
+    void testSpareManaBecomesArchers() {
+        const auto lead = [](const int gold, const int mana) {
+            SimHarness sim(match(sixWorkers(), baseWith({ "archery" }), PlayerController::Human, gold, mana));
             sim.tick(SimHarness::secondsToTicks(75.0f));
             const auto lock = sim.world().acquireReadLock();
             return static_cast<int>(sim.units(1, unitId("archer")).size()) -
@@ -215,7 +215,7 @@ namespace {
         const int spare = lead(1000, 5000);
         expect(std::abs(usual) <= 1, "as many archers as cavalry with gold in hand (" + std::to_string(usual) + ")");
         expect(spare >= 1 && spare <= 3 && spare > usual,
-               "a few archers more with wood to spare (" + std::to_string(spare) + "), but not archers alone");
+               "a few archers more with mana to spare (" + std::to_string(spare) + "), but not archers alone");
     }
 }
 
@@ -229,7 +229,7 @@ int main() {
     testTheWaveGoesOnAfterAFight();
     testTooFewSoldiersGather();
     testBarracksNeverStandEmpty();
-    testSpareWoodBecomesArchers();
+    testSpareManaBecomesArchers();
 
     std::filesystem::remove_all(g_dir, ec);
     if (g_failures > 0) {

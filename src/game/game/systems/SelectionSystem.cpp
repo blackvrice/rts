@@ -109,7 +109,7 @@ namespace rts::core::manager {
 
             for (const auto& element : world.getElements()) {
                 auto ge = std::dynamic_pointer_cast<model::IGameElement>(element);
-                if (!ge || ge->getAction() == model::ActionType::Dead) {
+                if (!ge || ge->getAction() == model::ActionType::Dead || queries::isBuiltOver(*ge)) {
                     continue;
                 }
                 const auto hit = queries::clickHit(*ge, point);
@@ -138,7 +138,7 @@ namespace rts::core::manager {
         std::vector<std::shared_ptr<model::IGameElement>> units, playerUnits, others;
         for (const auto& element : world.getElements()) {
             auto ge = std::dynamic_pointer_cast<model::IGameElement>(element);
-            if (!ge || ge->getAction() == model::ActionType::Dead ||
+            if (!ge || ge->getAction() == model::ActionType::Dead || queries::isBuiltOver(*ge) ||
                 !area.contains(model::shownPosition(*ge))) {
                 continue;
             }

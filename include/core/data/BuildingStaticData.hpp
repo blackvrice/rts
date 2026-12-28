@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,13 +24,15 @@ namespace rts::core::data {
         float sightRange { 0.0f };
         float buildTimeSeconds { 20.0f };
         int goldCost { 0 };
-        int woodCost { 0 };
+        int manaCost { 0 };
         // Unit types this building can train; produces.front() is the default.
         std::vector<::rts::core::type::TypeId> produces {};
         // Population capacity contributed while completed.
         int providesSupply { 0 };
         // Whether workers can return gathered resources here.
         bool isDropOff { false };
+        // Goes up only on a node of this resource, and lets the workers of its team work it.
+        std::optional<::rts::core::model::ResourceNode::ResourceType> extracts {};
         // 본진 건물인가 — 이걸 모두 잃으면 패배하고, 경기 시작 시 카메라가 여기를
         // 비추고, AI 의 집결·공격 기준점이 된다. "타운홀인가"를 대신한다.
         // docs/13-ROLE-SURVEY.md
@@ -46,7 +49,7 @@ namespace rts::core::data {
         ::rts::core::type::TypeId typeId {};
 
         ::rts::core::model::Cost cost() const {
-            return { goldCost, woodCost, 0 };
+            return { goldCost, manaCost, 0 };
         }
     };
 
@@ -59,7 +62,7 @@ namespace rts::core::data {
             .footprintHeight = 4,
             .buildTimeSeconds = 30.0f,
             .goldCost = 400,
-            .woodCost = 0,
+            .manaCost = 0,
             .produces = { ::rts::core::type::TypeId::intern("worker") },
             .providesSupply = 20,
             .isDropOff = true,
@@ -77,7 +80,7 @@ namespace rts::core::data {
             .footprintHeight = 3,
             .buildTimeSeconds = 20.0f,
             .goldCost = 150,
-            .woodCost = 0,
+            .manaCost = 0,
             .produces = { ::rts::core::type::TypeId::intern("warrior"),
                           ::rts::core::type::TypeId::intern("archer"),
                           ::rts::core::type::TypeId::intern("marine") },

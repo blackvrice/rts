@@ -248,11 +248,14 @@ namespace rts::core::manager {
         // hashes), so treat any reordering as a gameplay change.
         m_world.advanceTick();
         world::updateRuntimeServices(m_world, dt);
+        m_economy.refreshExtractors(m_world);
         m_auras.update(m_world);
         m_movement.update(m_world, dt, m_collision);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
         m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);
+        // Again after the fights and the building work, for the workers that start at a new one.
+        m_economy.refreshExtractors(m_world);
         m_orders.handleQueuedOrders(m_world);
         m_economy.applyReadyResourceDeliveries(m_world);
         m_economy.handleGatherRedirects(m_world);
@@ -293,10 +296,10 @@ namespace rts::core::manager {
         m_world.setPlayers(buildPlayerSlots(map), m_config.localPlayerId);
         createAiControllers();
 
-        const auto makeResources = [](int gold, int wood) {
+        const auto makeResources = [](int gold, int mana) {
             core::model::PlayerResourceState r {};
             r.gold = gold;
-            r.wood = wood;
+            r.mana = mana;
             r.foodUsed = 0;
             r.foodCapacity = 20;
             r.army = 0;
@@ -304,7 +307,7 @@ namespace rts::core::manager {
         };
         for (const auto& slot : m_world.players()) {
             const auto start = map.startResourcesFor(slot.id);
-            m_world.setPlayerResources(slot.id, makeResources(start.gold, start.wood));
+            m_world.setPlayerResources(slot.id, makeResources(start.gold, start.mana));
         }
 
         // Maps are written for the first race; the others bring their own.
@@ -326,7 +329,8 @@ namespace rts::core::manager {
             const auto data = core::data::resourceStaticDataFor(r.type);
             auto node = std::make_shared<core::model::ResourceNode>(
                 r.position, data.resourceType, data.initialAmount,
-                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers);
+                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers,
+                data.gatherAmountWhenDepleted, data.needsExtractor);
             m_world.addElement(node);
         }
     }
@@ -425,7 +429,7 @@ namespace rts::core::manager {
     }
 
     bool GameLogicManager::loadMatchFrom(const std::string& path) {
-        return loadGame(path);
+        return loadGame(path) == world::SaveNotice::Loaded;
     }
 
     void GameLogicManager::playReplay(const std::string& path) {
@@ -472,19 +476,25 @@ namespace rts::core::manager {
         return true;
     }
 
-    bool GameLogicManager::loadGame(const std::string& path) {
+    world::SaveNotice GameLogicManager::loadGame(const std::string& path) {
         using json = nlohmann::json;
         std::ifstream in { std::filesystem::path(path) };
         if (!in) {
             std::cerr << "[LoadGame] cannot open " << path << "\n";
-            return false;
+            return world::SaveNotice::NotLoaded;
         }
         json doc;
         try {
             in >> doc;
         } catch (const std::exception& e) {
             std::cerr << "[LoadGame] parse error: " << e.what() << "\n";
-            return false;
+            return world::SaveNotice::NotLoaded;
+        }
+        if (const int version = doc.value("version", 0);
+            version < snapshot::kOldestSaveVersion || version > snapshot::kSaveVersion) {
+            std::cerr << "[LoadGame] " << path << " is a save of version " << version << ", not of "
+                      << snapshot::kSaveVersion << "\n";
+            return world::SaveNotice::OtherVersion;
         }
 
         auto lock = m_world.acquireWriteLock();
@@ -556,7 +566,7 @@ namespace rts::core::manager {
         }
 
         std::cout << "[LoadGame] loaded from " << path << "\n";
-        return true;
+        return world::SaveNotice::Loaded;
     }
 
     void GameLogicManager::loadQuickSave() {
@@ -564,7 +574,7 @@ namespace rts::core::manager {
         std::error_code ec;
         auto notice = world::SaveNotice::NothingToLoad;
         if (std::filesystem::exists(path, ec)) {
-            notice = loadGame(path) ? world::SaveNotice::Loaded : world::SaveNotice::NotLoaded;
+            notice = loadGame(path);
         }
         if (notice == world::SaveNotice::Loaded && m_replayMode == ReplayMode::Record) {
             // A replay starts at tick 0 of its map. It cannot show a match that went on from a save.

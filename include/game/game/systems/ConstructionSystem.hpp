@@ -5,6 +5,7 @@
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
 #include "core/type/TypeId.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 
 namespace rts::core::model {
     class Unit;
@@ -28,6 +29,17 @@ namespace rts::core::manager {
     public:
         // Checks the whole w x h footprint (top-left origin in tiles) is walkable and free.
         static bool canPlaceBuilding(const world::GameWorld& world, int originX, int originY, int w, int h);
+
+        // Where a building ordered at `position` goes up, and what is in the way there. One that
+        // extracts a resource snaps to the node next to the position. The builder's way is
+        // not looked at (canReachSite).
+        struct Placement {
+            model::Vector2D center {};
+            world::RefusalReason problem { world::RefusalReason::None };
+        };
+        static Placement placementAt(const world::GameWorld& world,
+                                     const data::BuildingStaticData& data,
+                                     const model::Vector2D& position);
 
         // World position of a footprint placed at the tile origin: the footprint's
         // center, so the building's occupied cells and sprite match the validated area.

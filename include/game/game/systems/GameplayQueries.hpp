@@ -60,6 +60,16 @@ namespace rts::core::manager::queries {
     };
     ClickHit clickHit(const model::IGameElement& element, const model::Vector2D& point);
 
+    // A resource with a building on it: clicks, selection and orders go to the building.
+    bool isBuiltOver(const model::IGameElement& element);
+
+    // The resource that a building stands on to extract it, or null.
+    std::shared_ptr<model::ResourceNode> resourceUnder(
+        const world::GameWorld& world, const model::IGameElement& element);
+
+    // Asks the world itself, so it also knows of a site that was ordered this very tick.
+    bool hasBuildingOn(const world::GameWorld& world, const model::ResourceNode& node);
+
     // Live element of any kind that a click at `point` means, or null.
     std::shared_ptr<model::IGameElement> clickedElement(
         const world::GameWorld& world, const model::Vector2D& point);

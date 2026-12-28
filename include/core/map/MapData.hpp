@@ -22,7 +22,7 @@ namespace rts::core::map {
         // Ids missing here start with the defaults below.
         struct StartResources {
             int gold { 500 };
-            int wood { 300 };
+            int mana { 100 };
         };
         std::map<int, StartResources> startResources;
         StartResources startResourcesFor(int playerId) const;

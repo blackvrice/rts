@@ -52,13 +52,43 @@ namespace rts::core::manager::queries {
         return { nearest.distanceTo(point), distanceSq(center, point) };
     }
 
+    bool isBuiltOver(const model::IGameElement& element) {
+        const auto* node = dynamic_cast<const model::ResourceNode*>(&element);
+        return node && node->isBuiltOver();
+    }
+
+    std::shared_ptr<model::ResourceNode> resourceUnder(
+        const world::GameWorld& world, const model::IGameElement& element) {
+        const auto* building = dynamic_cast<const model::Building*>(&element);
+        if (!building) return nullptr;
+        const auto extracts = data::DataRegistry::global().buildingOrDefault(building->typeId()).extracts;
+        if (!extracts) return nullptr;
+        const auto cell = world.gridTransform().worldToGrid(building->getPosition());
+        for (const auto& other : world.getElements()) {
+            auto node = std::dynamic_pointer_cast<model::ResourceNode>(other);
+            if (node && node->type() == *extracts &&
+                world.gridTransform().worldToGrid(node->getPosition()) == cell) {
+                return node;
+            }
+        }
+        return nullptr;
+    }
+
+    bool hasBuildingOn(const world::GameWorld& world, const model::ResourceNode& node) {
+        return std::ranges::any_of(world.getElements(), [&](const auto& element) {
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            return building && building->getAction() != model::ActionType::Dead &&
+                   resourceUnder(world, *building).get() == &node;
+        });
+    }
+
     std::shared_ptr<model::IGameElement> clickedElement(
         const world::GameWorld& world, const model::Vector2D& point) {
         std::shared_ptr<model::IGameElement> best;
         std::optional<ClickHit> bestHit;
         for (const auto& element : world.getElements()) {
             auto candidate = std::dynamic_pointer_cast<model::IGameElement>(element);
-            if (!candidate || candidate->getAction() == model::ActionType::Dead) {
+            if (!candidate || candidate->getAction() == model::ActionType::Dead || isBuiltOver(*candidate)) {
                 continue;
             }
             const auto hit = clickHit(*candidate, point);
@@ -90,7 +120,7 @@ namespace rts::core::manager::queries {
 
         for (auto candidate : world::queryRadius(world, target, kFarthestPicture)) {
             if (!candidate ||
-                candidate->getAction() == model::ActionType::Dead) {
+                candidate->getAction() == model::ActionType::Dead || isBuiltOver(*candidate)) {
                 continue;
             }
 
@@ -168,7 +198,8 @@ namespace rts::core::manager::queries {
             float bestDistSq = std::numeric_limits<float>::max();
             for (const auto& element : world.getElements()) {
                 auto node = std::dynamic_pointer_cast<model::ResourceNode>(element);
-                if (!node || node->isDepleted() || node->type() != type) {
+                if (!node || node->isDepleted() || node->type() != type ||
+                    !node->isOpenTo(requester.getTeamId())) {
                     continue;
                 }
                 if (slots == Slots::Free && !node->hasRoomFor(requester)) {
@@ -345,10 +376,10 @@ namespace rts::core::manager::queries {
         }
 
         world::OrderRefusal costRefusal(const model::PlayerResourceState& have, const model::Cost& cost) {
-            if (have.gold < cost.gold || have.wood < cost.wood) {
+            if (have.gold < cost.gold || have.mana < cost.mana) {
                 return { .reason = world::RefusalReason::NotEnoughResources,
                          .missingGold = std::max(0, cost.gold - have.gold),
-                         .missingWood = std::max(0, cost.wood - have.wood) };
+                         .missingMana = std::max(0, cost.mana - have.mana) };
             }
             if (!have.hasSupplyFor(cost)) {
                 return { .reason = have.foodCapacity >= model::kMaxFoodCapacity

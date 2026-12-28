@@ -1141,40 +1141,21 @@ namespace rts::core::manager {
             const auto& data = core::data::DataRegistry::global().buildingOrDefault(m_pendingBuilding);
             const auto& tf = m_world.gridTransform();
             const core::model::Vector2D worldPos = m_camera.screenToWorld(m_mousePos);
-            const auto centerCell = tf.worldToGrid(worldPos);
-            const int originX = centerCell.x - data.footprintWidth / 2;
-            const int originY = centerCell.y - data.footprintHeight / 2;
-
-            // Mirror GameLogicManager::canPlaceBuilding so the color matches the
-            // logic layer's accept/reject decision.
-            bool placeable = true;
-            for (int dy = 0; dy < data.footprintHeight && placeable; ++dy) {
-                for (int dx = 0; dx < data.footprintWidth; ++dx) {
-                    if (m_world.isTileBlocked(originX + dx, originY + dy) ||
-                        m_world.isCellOccupied(originX + dx, originY + dy)) {
-                        placeable = false;
-                        break;
-                    }
-                }
-            }
+            // The same question the order asks, so the color matches the answer.
+            const auto [center, problem] = ConstructionSystem::placementAt(m_world, data, worldPos);
+            bool placeable = problem == core::world::RefusalReason::None;
 
             // The builder that takes the order has to be able to walk there.
             if (const auto builder = selectedBuilder(); builder && placeable) {
-                placeable = ConstructionSystem::canReachSite(
-                    m_world, *builder,
-                    ConstructionSystem::footprintCenter(m_world, originX, originY, data), data);
+                placeable = ConstructionSystem::canReachSite(m_world, *builder, center, data);
             }
 
-            const core::model::Vector2D originCenter =
-                tf.gridToWorldCenter(core::path::GridPos{ originX, originY });
-            const core::model::Vector2D topLeft {
-                originCenter.x - tf.tileSize * 0.5f,
-                originCenter.y - tf.tileSize * 0.5f
+            const core::model::Vector2D half {
+                static_cast<float>(data.footprintWidth) * tf.tileSize * 0.5f,
+                static_cast<float>(data.footprintHeight) * tf.tileSize * 0.5f
             };
-            const core::model::Vector2D bottomRight {
-                topLeft.x + static_cast<float>(data.footprintWidth) * tf.tileSize,
-                topLeft.y + static_cast<float>(data.footprintHeight) * tf.tileSize
-            };
+            const core::model::Vector2D topLeft { center.x - half.x, center.y - half.y };
+            const core::model::Vector2D bottomRight { center.x + half.x, center.y + half.y };
 
             m_renderQueue.emplace(
                 core::render::RenderLayer::World,

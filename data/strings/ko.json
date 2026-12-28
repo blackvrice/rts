@@ -1,8 +1,8 @@
 {
   "strings": {
     "refusal.gold": "금이 {gold} 부족합니다",
-    "refusal.wood": "목재가 {wood} 부족합니다",
-    "refusal.gold_and_wood": "금이 {gold}, 목재가 {wood} 부족합니다",
+    "refusal.mana": "마정석이 {mana} 부족합니다",
+    "refusal.gold_and_mana": "금이 {gold}, 마정석이 {mana} 부족합니다",
     "refusal.supply_full": "인구가 가득 찼습니다. 집을 더 지어야 합니다",
     "refusal.supply_capped": "인구가 상한에 닿았습니다",
     "refusal.missing_building": "{building}부터 지어야 합니다",
@@ -13,12 +13,15 @@
     "refusal.blocked_site": "여기에는 지을 수 없습니다",
     "refusal.site_out_of_reach": "일꾼이 갈 수 없는 곳입니다",
     "refusal.nothing_to_gather": "여기에는 채집할 자원이 없습니다",
+    "refusal.needs_extractor": "지맥에는 채취소부터 지어야 합니다",
+    "refusal.needs_resource": "채취소는 빈 마정석 지맥 위에만 지을 수 있습니다",
     "alert.unit": "유닛이 공격받고 있습니다 (Space: 보기)",
     "alert.building": "건물이 공격받고 있습니다 (Space: 보기)",
     "save.saved": "게임을 저장했습니다",
     "save.not_saved": "게임을 저장하지 못했습니다",
     "save.loaded": "저장한 게임을 불러왔습니다",
     "save.not_loaded": "저장한 게임을 읽지 못했습니다",
+    "save.other_version": "다른 버전에서 저장한 게임이라 읽지 않습니다",
     "save.nothing_to_load": "저장한 게임이 없습니다",
     "menu.title": "메뉴",
     "menu.continue": "계속",
@@ -44,12 +47,14 @@
     "building.monastery": "왕립 학당",
     "building.workshop": "공방",
     "building.aviary": "천마 마구간",
+    "building.refinery": "마정석 채취소",
     "building.orc_town_hall": "족장 천막",
     "building.orc_house": "가죽 움막",
     "building.orc_barracks": "투기장",
     "building.orc_archery": "북 제단",
     "building.orc_monastery": "늑대 우리",
     "building.orc_workshop": "통나무 작업장",
-    "building.orc_aviary": "독수리 벼랑"
+    "building.orc_aviary": "독수리 벼랑",
+    "building.orc_refinery": "마정석 채굴장"
   }
 }

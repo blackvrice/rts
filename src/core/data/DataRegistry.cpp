@@ -83,7 +83,7 @@ namespace rts::core::data {
         };
         m_resourceIds = {
             { "gold", ResourceType::Gold },
-            { "wood", ResourceType::Wood },
+            { "mana", ResourceType::Mana },
         };
 
         // ── TypeId 다리 (Phase 1.6b) ────────────────────────────────────────
@@ -130,7 +130,7 @@ namespace rts::core::data {
             m_resources[tid.index()] = d;
         };
         bindResource(ResourceType::Gold, "gold");
-        bindResource(ResourceType::Wood, "wood");
+        bindResource(ResourceType::Mana, "mana");
 
         seedSprites();
     }
@@ -197,26 +197,23 @@ namespace rts::core::data {
             };
 
             add("idle", "Pawn_Idle.png", 8, 6.f);
-            add("idle.axe", "Pawn_Idle Axe.png", 8, 6.f);
             add("idle.gold", "Pawn_Idle Gold.png", 8, 6.f);
             add("idle.hammer", "Pawn_Idle Hammer.png", 8, 6.f);
             add("idle.knife", "Pawn_Idle Knife.png", 8, 6.f);
             add("idle.meat", "Pawn_Idle Meat.png", 8, 6.f);
             add("idle.pickaxe", "Pawn_Idle Pickaxe.png", 8, 6.f);
-            add("idle.wood", "Pawn_Idle Wood.png", 8, 6.f);
+            add("idle.mana", "Pawn_Idle Gold.png", 8, 6.f);
             add("move", "Pawn_Run.png", 6, 10.f);
-            add("move.axe", "Pawn_Run Axe.png", 6, 10.f);
             add("move.gold", "Pawn_Run Gold.png", 6, 10.f);
             add("move.hammer", "Pawn_Run Hammer.png", 6, 10.f);
             add("move.knife", "Pawn_Run Knife.png", 6, 10.f);
             add("move.meat", "Pawn_Run Meat.png", 6, 10.f);
             add("move.pickaxe", "Pawn_Run Pickaxe.png", 6, 10.f);
-            add("move.wood", "Pawn_Run Wood.png", 6, 10.f);
+            add("move.mana", "Pawn_Run Gold.png", 6, 10.f);
             add("attack", "Pawn_Interact Knife.png", 4, 8.f);
             add("attack.knife", "Pawn_Interact Knife.png", 4, 8.f);
             add("attack.hammer", "Pawn_Interact Hammer.png", 3, 8.f);
             add("build", "Pawn_Interact Hammer.png", 3, 8.f);
-            add("gather.axe", "Pawn_Interact Axe.png", 6, 8.f);
             add("gather.pickaxe", "Pawn_Interact Pickaxe.png", 6, 8.f);
         };
         seedPawn("blue", "Blue");
@@ -250,8 +247,8 @@ namespace rts::core::data {
                 .trim = false
             };
         }
-        m_sprites["resource.wood"] = SpriteClip {
-            .texture = "Terrain/Resources/Wood/Wood Resource/Wood Resource.png",
+        m_sprites["resource.mana"] = SpriteClip {
+            .texture = "../../art/mana/mana_vein.png",
             .frameCount = 1, .fps = 0.f,
             .sourceX = 0, .sourceY = 0, .sourceW = 0, .sourceH = 0,
             .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 48.f,
@@ -374,7 +371,7 @@ namespace rts::core::data {
                     }
                 }
                 d.goldCost      = e.value("goldCost", d.goldCost);
-                d.woodCost      = e.value("woodCost", d.woodCost);
+                d.manaCost      = e.value("manaCost", d.manaCost);
                 d.foodCost      = e.value("foodCost", d.foodCost);
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
                 if (!requirePositive("sightRange", id, d.sightRange)) { allOk = false; continue; }
@@ -415,10 +412,20 @@ namespace rts::core::data {
                 d.sightRange      = e.value("sightRange", d.sightRange);
                 d.buildTimeSeconds= e.value("buildTimeSeconds", d.buildTimeSeconds);
                 d.goldCost        = e.value("goldCost", d.goldCost);
-                d.woodCost        = e.value("woodCost", d.woodCost);
+                d.manaCost        = e.value("manaCost", d.manaCost);
                 d.providesSupply  = e.value("providesSupply", d.providesSupply);
                 d.isDropOff       = e.value("isDropOff", d.isDropOff);
                 d.isMainBuilding  = e.value("isMainBuilding", d.isMainBuilding);
+                if (e.contains("extracts")) {
+                    const auto* node = resourceById(e["extracts"].get<std::string>());
+                    if (!node) {
+                        std::cerr << "[DataRegistry] building '" << id << "' extracts unknown resource "
+                                  << e["extracts"] << ", skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                    d.extracts = node->resourceType;
+                }
                 // produces: list of unit string ids. units.json is read first, so a unit that
                 // only the data knows is found too. Unknown ids are skipped.
                 if (e.contains("produces")) {
@@ -554,6 +561,8 @@ namespace rts::core::data {
                 d.gatherAmountPerTrip  = e.value("gatherAmountPerTrip", d.gatherAmountPerTrip);
                 d.gatherDurationSeconds= e.value("gatherDurationSeconds", d.gatherDurationSeconds);
                 d.maxGatherers         = e.value("maxGatherers", d.maxGatherers);
+                d.gatherAmountWhenDepleted = e.value("gatherAmountWhenDepleted", d.gatherAmountWhenDepleted);
+                d.needsExtractor       = e.value("needsExtractor", d.needsExtractor);
                 d.footprintWidth       = e.value("footprintWidth", d.footprintWidth);
                 d.footprintHeight      = e.value("footprintHeight", d.footprintHeight);
                 if (!requirePositive("initialAmount", id, d.initialAmount)) { allOk = false; continue; }
@@ -564,6 +573,18 @@ namespace rts::core::data {
             }
         } else {
             allOk = false;
+        }
+
+        // The building takes the exact place of the node, so both have to cover the same tiles.
+        for (const auto id : buildingTypeIds()) {
+            const auto& d = m_buildings[id.index()];
+            if (!d.extracts) continue;
+            const auto& node = resource(*d.extracts);
+            if (d.footprintWidth != node.footprintWidth || d.footprintHeight != node.footprintHeight) {
+                std::cerr << "[DataRegistry] building '" << id.str() << "' has another footprint than the resource '"
+                          << node.typeId.str() << "' it extracts\n";
+                allOk = false;
+            }
         }
 
         // ----- Sprites / animations -----

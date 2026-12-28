@@ -20,6 +20,9 @@ namespace rts::core::manager {
     // resource snapshot used for change logging.
     class EconomySystem {
     public:
+        // Tells every resource that needs a building on it whose stands there now.
+        void refreshExtractors(world::GameWorld& world) const;
+
         // Sends every selected live worker to gather the node, as gatherAt does. Those that
         // have nowhere to bring the cargo are stopped.
         void issueGather(world::GameWorld& world,
@@ -48,7 +51,7 @@ namespace rts::core::manager {
         void recomputeSupply(world::GameWorld& world);
 
     private:
-        // Logs gold/wood/food/army deltas for a team when they change (debug
+        // Logs gold/mana/food/army deltas for a team when they change (debug
         // output for the resource-change event).
         void logResourceChange(int teamId, const model::PlayerResourceState& current);
 

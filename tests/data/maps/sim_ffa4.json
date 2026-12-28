@@ -1,24 +1,24 @@
 {
-  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): 4-player free-for-all, one base per corner (Town Hall, 3 workers, gold and wood). Owners use ids 1-4 (\"player\", \"enemy\", \"p3\", \"p4\"). Positions are world pixels; tiles are 32px.",
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): 4-player free-for-all, one base per corner (Town Hall, 3 workers, gold and mana). Owners use ids 1-4 (\"player\", \"enemy\", \"p3\", \"p4\"). Positions are world pixels; tiles are 32px.",
   "width": 96,
   "height": 96,
   "tileSize": 32,
   "startResources": {
     "player": {
       "gold": 500,
-      "wood": 300
+      "mana": 300
     },
     "enemy": {
       "gold": 500,
-      "wood": 300
+      "mana": 300
     },
     "p3": {
       "gold": 500,
-      "wood": 300
+      "mana": 300
     },
     "p4": {
       "gold": 500,
-      "wood": 300
+      "mana": 300
     }
   },
   "buildings": [
@@ -128,7 +128,7 @@
       "y": 420
     },
     {
-      "type": "wood",
+      "type": "mana",
       "x": 420,
       "y": 680
     },
@@ -138,7 +138,7 @@
       "y": 420
     },
     {
-      "type": "wood",
+      "type": "mana",
       "x": 2652,
       "y": 680
     },
@@ -148,7 +148,7 @@
       "y": 2652
     },
     {
-      "type": "wood",
+      "type": "mana",
       "x": 420,
       "y": 2392
     },
@@ -158,7 +158,7 @@
       "y": 2652
     },
     {
-      "type": "wood",
+      "type": "mana",
       "x": 2652,
       "y": 2392
     }

@@ -59,11 +59,11 @@ namespace rts::core::data {
         ::rts::core::type::TypeId typeId {};
         Requirement requirement {};    // tech gate to produce this unit
         int goldCost { 0 };
-        int woodCost { 0 };
+        int manaCost { 0 };
         int foodCost { 0 };
 
         ::rts::core::model::Cost cost() const {
-            return { goldCost, woodCost, foodCost };
+            return { goldCost, manaCost, foodCost };
         }
     };
 
@@ -83,7 +83,7 @@ namespace rts::core::data {
             .weaponType = WeaponType::Normal,
             .armorType = ArmorType::Heavy,
             .goldCost = 75,
-            .woodCost = 0,
+            .manaCost = 0,
             .foodCost = 1
         };
     }
@@ -104,7 +104,7 @@ namespace rts::core::data {
             .weaponType = WeaponType::Pierce,
             .armorType = ArmorType::Light,
             .goldCost = 60,
-            .woodCost = 35,
+            .manaCost = 35,
             .foodCost = 1
         };
     }
@@ -129,7 +129,7 @@ namespace rts::core::data {
             .autoAcquiresTargets = false,
             .countsAsArmy = false,
             .goldCost = 50,
-            .woodCost = 0,
+            .manaCost = 0,
             .foodCost = 1
         };
     }
@@ -142,7 +142,7 @@ namespace rts::core::data {
         data.attackRange = 150.0f;
         data.buildTimeSeconds = 8.0f;
         data.goldCost = 50;
-        data.woodCost = 0;
+        data.manaCost = 0;
         data.splash = { 24.0f, 40.0f, 56.0f };  // marine shots splash on impact
         return data;
     }

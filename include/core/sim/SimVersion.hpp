@@ -100,7 +100,9 @@ namespace rts::core::sim {
     //                    유닛을 쉬는 유닛으로 보고 다음 틱에 집결지로 돌려보냈다.
     //   v36 (2026-12-28) AI 가 건물이 비기 전에 다음 유닛을 예약하고, 목재가 남으면 목재를 더 쓰는 유닛을 먼저
     //                    뽑는다. 전에는 건물이 놀고 목재가 쌓였다. 값싸고 빨리 나오는 휴먼이 더 손해를 봤다.
-    inline constexpr std::uint32_t kSimVersion = 36;
+    //   v37 (2026-12-28) 목재가 마정석이 되었다. 지맥 위에 채취소를 지어야 캘 수 있고, 채취소가 무너지면 남은
+    //                    매장량은 지맥에 남는다. 집과 병영은 금만 든다. AI 가 자기 쪽 지맥에 채취소를 짓는다.
+    inline constexpr std::uint32_t kSimVersion = 37;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

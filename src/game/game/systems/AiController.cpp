@@ -41,22 +41,22 @@ namespace rts::core::manager {
         constexpr int   kAiArmyValuePerTier = 300;
         // A kind may be this many ahead of the rarest one before it has to wait for it.
         constexpr int   kAiMixSlack = 2;
-        // Wood to spare: at least this much, and half as much again as there is gold. Soldiers cost
+        // Mana to spare: at least this much, and half as much again as there is gold. Soldiers cost
         // mostly gold, so it would only pile up.
-        constexpr int   kAiSpareWood = 200;
-        // One worker in three cuts wood. The dearest units cost about a third as much wood as gold.
-        constexpr int   kAiWoodShare = 3;
+        constexpr int   kAiSpareMana = 200;
+        // One worker in three mines mana, once there is a mine for it. The dearest units cost about a third as much mana as gold.
+        constexpr int   kAiManaShare = 3;
         // With this much of one resource and less than that of the other, a worker changes over.
-        // Else the gold piles up while everything that needs wood waits.
+        // Else the gold piles up while everything that needs mana waits.
         constexpr int   kAiPlenty = 400;
         constexpr int   kAiShort = 100;
 
         // Whether paying `cost` leaves what is set aside. A resource the cost does not
-        // touch is no reason to wait: soldiers that need no wood come when the wood is gone.
+        // touch is no reason to wait: soldiers that need no mana come when the mana is gone.
         bool leaves(const model::PlayerResourceState& have, const model::Cost& cost,
                     const model::Cost& reserved) {
             return (cost.gold == 0 || have.gold - cost.gold >= reserved.gold) &&
-                   (cost.wood == 0 || have.wood - cost.wood >= reserved.wood);
+                   (cost.mana == 0 || have.mana - cost.mana >= reserved.mana);
         }
     }
 
@@ -120,7 +120,7 @@ namespace rts::core::manager {
                 unit->getAction() != model::ActionType::Dead &&
                 (!idleOnly || unit->isWaitingForOrders())) {
                 const auto cost = registry.unitOrDefault(unit->typeId()).cost();
-                value += cost.gold + cost.wood;
+                value += cost.gold + cost.mana;
             }
         }
         return value;
@@ -186,6 +186,12 @@ namespace rts::core::manager {
             if (house) return house;
         }
 
+        // Most of what comes next costs mana, and that has to be mined first.
+        const auto* mine = firstOf([](const data::BuildingStaticData& building) {
+            return building.extracts.has_value();
+        });
+        if (mine && nextVein(world, *mine)) return mine;
+
         const auto* next = firstOf(unownedArmyBuilding);
         if (!next) {
             return nullptr;
@@ -193,10 +199,52 @@ namespace rts::core::manager {
         // Soldiers first, or an early attack finds nobody at home. With money to spare it
         // does not wait for them.
         const auto cost = next->cost();
-        const bool rich = resources.gold >= cost.gold * 2 && resources.wood >= cost.wood * 2;
+        const bool rich = resources.gold >= cost.gold * 2 && resources.mana >= cost.mana * 2;
         const bool defended =
             armyValue(world, m_playerId, false) >= kAiArmyValuePerTier * armyBuildings;
         return rich || defended ? next : nullptr;
+    }
+
+    std::shared_ptr<model::ResourceNode> AiController::nextVein(
+        const world::GameWorld& world, const data::BuildingStaticData& mine) const {
+        const auto hall = queries::findMainBuilding(world, m_playerId);
+        if (!hall) return nullptr;
+        for (const auto& element : world.getElements()) {
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != m_playerId ||
+                building->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            // One mine has room for as many workers as it sends there.
+            const auto node = queries::resourceUnder(world, *building);
+            if (node && node->remaining() > 0) return nullptr;
+        }
+
+        const auto enemyHall = queries::findNearestEnemyMainBuilding(world, m_playerId, hall->getPosition());
+        std::shared_ptr<model::ResourceNode> nearest;
+        float nearestSq = 0.0f;
+        for (const auto& element : world.getElements()) {
+            auto node = std::dynamic_pointer_cast<model::ResourceNode>(element);
+            if (!node || node->type() != *mine.extracts || node->remaining() <= 0) continue;
+            const auto at = node->getPosition();
+            const float away = queries::distanceSq(at, hall->getPosition());
+            if ((nearest && away >= nearestSq) ||
+                (enemyHall && queries::distanceSq(at, enemyHall->getPosition()) < away) ||
+                queries::hasBuildingOn(world, *node)) {
+                continue;
+            }
+            // Not into the arms of the enemy, or it would send one worker after the other.
+            const auto near = world::queryRadius(world, at, kAiDefenseRadius);
+            const bool guarded = std::ranges::any_of(near, [&](const auto& other) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(other);
+                return unit && unit->countsAsArmy() && unit->getAction() != model::ActionType::Dead &&
+                       world.areEnemies(m_playerId, unit->getTeamId());
+            });
+            if (guarded) continue;
+            nearest = std::move(node);
+            nearestSq = away;
+        }
+        return nearest;
     }
 
     void AiController::startBuilding(
@@ -205,6 +253,13 @@ namespace rts::core::manager {
         const auto builder = findBuilder(world, m_playerId);
         const auto hall = queries::findMainBuilding(world, m_playerId);
         if (!builder || !hall) {
+            return;
+        }
+        if (data.extracts) {
+            if (const auto vein = nextVein(world, data)) {
+                ConstructionSystem::orderWorkerToBuild(
+                    world, production, movement, *builder, data.typeId, vein->getPosition());
+            }
             return;
         }
         if (const auto site = ConstructionSystem::findBuildSiteNear(
@@ -313,7 +368,7 @@ namespace rts::core::manager {
         std::map<type::TypeId, int> have;  // soldiers of each kind it can train, those in training too
         const auto valueOf = [&registry](const type::TypeId unit) {
             const auto cost = registry.unitOrDefault(unit).cost();
-            return cost.gold + cost.wood;
+            return cost.gold + cost.mana;
         };
         const auto hitsAir = [&registry](const type::TypeId unit) {
             return registry.unitOrDefault(unit).countsAsArmy && registry.unitOrDefault(unit).attacksAir;
@@ -362,24 +417,24 @@ namespace rts::core::manager {
         const bool needsAntiAir = enemyAirValue > antiAirValue;
 
         auto resources = world.playerResources(m_playerId);
-        const bool spareWood = resources.wood >= kAiSpareWood && resources.wood * 2 > resources.gold * 3;
-        const auto woodPercent = [&registry](const type::TypeId unit) {
+        const bool spareMana = resources.mana >= kAiSpareMana && resources.mana * 2 > resources.gold * 3;
+        const auto manaPercent = [&registry](const type::TypeId unit) {
             const auto cost = registry.unitOrDefault(unit).cost();
-            return cost.wood * 100 / std::max(1, cost.gold + cost.wood);
+            return cost.mana * 100 / std::max(1, cost.gold + cost.mana);
         };
 
         // The kind there is least of, in the order the race lists its buildings. A map of
         // TypeId goes by index, which depends on the order the data was read in.
         const auto rarestOf = [&](const std::vector<type::TypeId>& units) {
-            int mostWood = 0;
+            int mostMana = 0;
             for (const auto unit : units) {
                 if (have.contains(unit) && registry.unitOrDefault(unit).countsAsArmy) {
-                    mostWood = std::max(mostWood, woodPercent(unit));
+                    mostMana = std::max(mostMana, manaPercent(unit));
                 }
             }
             const auto rank = [&](const type::TypeId unit) {
-                // With wood to spare there may be more of the kind that takes the most of it.
-                const int lead = spareWood && woodPercent(unit) == mostWood ? kAiMixSlack : 0;
+                // With mana to spare there may be more of the kind that takes the most of it.
+                const int lead = spareMana && manaPercent(unit) == mostMana ? kAiMixSlack : 0;
                 return std::pair { needsAntiAir && !hitsAir(unit), have.at(unit) - lead };
             };
             type::TypeId rarest {};
@@ -414,7 +469,7 @@ namespace rts::core::manager {
                 // spent the gold for the next one before it is done.
                 if (workerCount < kAiMaxWorkers) {
                     kept.gold += nextWorker.gold;
-                    kept.wood += nextWorker.wood;
+                    kept.mana += nextWorker.mana;
                 }
                 // Cheap soldiers would eat up all the gold before the dear ones ever get
                 // their turn. So a kind that is well ahead leaves enough for the rarest one, and
@@ -425,7 +480,7 @@ namespace rts::core::manager {
                 if (ahead || noHelp) {
                     const auto next = registry.unitOrDefault(rarest).cost();
                     kept.gold += next.gold;
-                    kept.wood += next.wood;
+                    kept.mana += next.mana;
                 }
                 if (!leaves(resources, cost, kept)) continue;
             } else if (workerCount >= kAiMaxWorkers) {
@@ -448,24 +503,26 @@ namespace rts::core::manager {
         m_gatherTimer = 0.f;
 
         int gathering = 0;
-        int onWood = 0;
+        int onMana = 0;
         for (const auto& element : world.getElements()) {
             const auto worker = std::dynamic_pointer_cast<model::Unit>(element);
             if (worker && worker->getTeamId() == m_playerId &&
                 worker->getAction() == model::ActionType::Gather) {
                 ++gathering;
-                onWood += worker->targetGatherType() == model::ResourceNode::ResourceType::Wood ? 1 : 0;
+                onMana += worker->targetGatherType() == model::ResourceNode::ResourceType::Mana ? 1 : 0;
             }
         }
 
         using enum model::ResourceNode::ResourceType;
-        // At most half of them on wood, and never fewer than the usual share.
+        // At most half of them on mana, and never fewer than the usual share.
         const auto resources = world.playerResources(m_playerId);
         std::optional<model::ResourceNode::ResourceType> scarce;
-        if (resources.gold >= kAiPlenty && resources.wood < kAiShort && (onWood + 1) * 2 <= gathering) {
-            scarce = Wood;
-        } else if (resources.wood >= kAiPlenty && resources.gold < kAiShort && onWood * kAiWoodShare > gathering) {
+        if (resources.gold >= kAiPlenty && resources.mana < kAiShort && (onMana + 1) * 2 <= gathering) {
+            scarce = Mana;
+        } else if (resources.mana >= kAiPlenty && resources.gold < kAiShort && onMana * kAiManaShare > gathering) {
             scarce = Gold;
+        } else if ((onMana + 1) * kAiManaShare <= gathering) {
+            scarce = Mana;  // the first mine stands only when the workers are all at the gold
         }
 
         for (const auto& element : world.getElements()) {
@@ -480,10 +537,10 @@ namespace rts::core::manager {
                 continue;
             }
 
-            const bool wood = changesOver ? *scarce == Wood : (onWood + 1) * kAiWoodShare <= gathering + 1;
-            auto resource = queries::findClosestAvailableResource(world, wood ? Wood : Gold, *worker);
+            const bool toMana = changesOver ? *scarce == Mana : (onMana + 1) * kAiManaShare <= gathering + 1;
+            auto resource = queries::findClosestAvailableResource(world, toMana ? Mana : Gold, *worker);
             if (!resource && !changesOver) {
-                resource = queries::findClosestAvailableResource(world, wood ? Gold : Wood, *worker);
+                resource = queries::findClosestAvailableResource(world, toMana ? Gold : Mana, *worker);
             }
             if (!resource) {
                 continue;
@@ -493,12 +550,12 @@ namespace rts::core::manager {
             if (dropOff) {
                 worker->gather(resource.get(), dropOff.get());
                 if (changesOver) {
-                    onWood += wood ? 1 : -1;
+                    onMana += toMana ? 1 : -1;
                     scarce.reset();  // one at a time
                     continue;
                 }
                 ++gathering;
-                onWood += worker->targetGatherType() == Wood ? 1 : 0;
+                onMana += worker->targetGatherType() == Mana ? 1 : 0;
             }
         }
     }

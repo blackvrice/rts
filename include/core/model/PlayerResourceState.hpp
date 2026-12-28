@@ -10,7 +10,7 @@ namespace rts::core::model {
     // food is a population reservation checked against capacity, not a stockpile.
     struct Cost {
         int gold { 0 };
-        int wood { 0 };
+        int mana { 0 };
         int food { 0 };
     };
 
@@ -20,14 +20,14 @@ namespace rts::core::model {
 
     struct PlayerResourceState {
         int gold { 1500 };
-        int wood { 520 };
+        int mana { 520 };
         int foodUsed { 24 };
         int foodCapacity { 32 };
         int army { 142 };
 
         bool canAfford(const Cost& cost) const {
             return gold >= cost.gold &&
-                   wood >= cost.wood &&
+                   mana >= cost.mana &&
                    hasSupplyFor(cost);
         }
 
@@ -39,13 +39,13 @@ namespace rts::core::model {
 
         void pay(const Cost& cost) {
             gold -= cost.gold;
-            wood -= cost.wood;
+            mana -= cost.mana;
             foodUsed += cost.food;
         }
 
         void refund(const Cost& cost) {
             gold += cost.gold;
-            wood += cost.wood;
+            mana += cost.mana;
             foodUsed -= cost.food;
             if (foodUsed < 0) foodUsed = 0;
         }
