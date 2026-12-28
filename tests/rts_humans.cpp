@@ -12,14 +12,21 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "core/command/CommandRouterBase.hpp"
+#include "core/command/LogicCommandBus.hpp"
 #include "core/data/DataPaths.hpp"
+#include "core/manager/CameraManager.hpp"
 #include "core/map/MapData.hpp"
+#include "core/render/RenderCommand.hpp"
+#include "core/render/RenderQueue.hpp"
 #include "core/tech/TechTreeValidator.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/GameUIManager.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "sim/SimHarness.hpp"
@@ -280,6 +287,34 @@ namespace {
     }
 
     // The queue of the armory and those who come to it take turns.
+    // The panel of the yard lists its recruits, and says that it trains as long as it has any.
+    void testThePanelShowsTheTraining() {
+        namespace render = rts::core::render;
+        Base base;
+        command::LogicCommandBus bus;
+        command::UICommandRouter router;
+        render::RenderQueue queue;
+        rts::core::manager::CameraManager camera;
+        rts::core::manager::GameUIManager ui(router, bus, queue, base.sim.world(), camera);
+        const auto panel = [&] {
+            const auto lock = base.sim.world().acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            render::UpdateHudSelection shown;
+            for (const auto& item : queue.commands()) {
+                if (const auto* update = std::get_if<render::UpdateHudSelection>(&item.data)) shown = *update;
+            }
+            return shown;
+        };
+        base.unit("human_recruit", { 800.0f, 1100.0f });
+        base.sim.select(base.yard->entityId());
+        expect(panel().trainQueue.empty() && panel().action == registry().text("state.idle"), "an empty yard rests");
+        base.train(base.yard, "human_pike");
+        expect(panel().trainQueue.size() == 1 && panel().action == registry().text("state.train"), "a recruit is on its way to the yard");
+        expect(base.within(20.0f, [&] { return base.count("human_pike") == 1; }), "the recruit becomes a pikeman");
+        expect(panel().trainQueue.empty() && panel().action == registry().text("state.idle"), "and the yard rests again");
+    }
+
     void testMachinesAndRecruitsShareTheArmory() {
         Base base({ { "human_armory", { 1300.0f, 320.0f } }, { "human_smithy", { 1300.0f, 720.0f } },
                     { "human_spire", { 1500.0f, 720.0f } } });
@@ -608,6 +643,7 @@ int main() {
     testItDiesOnTheWay();
     testTheYardFalls();
     testPlacesAndOrders();
+    testThePanelShowsTheTraining();
     testMachinesAndRecruitsShareTheArmory();
     testRequirements();
     testHealersKnowMachines();

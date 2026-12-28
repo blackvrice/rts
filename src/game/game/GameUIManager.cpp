@@ -1159,7 +1159,8 @@ namespace rts::core::manager {
                     selection.primaryName = buildingName(building->typeId());
                     selection.about = buildingAbout(building->typeId());
                     selection.action = texts.text(!building->isComplete() ? "state.build"
-                        : building->trainQueueSize() > 0 ? "state.train" : "state.idle");
+                        : building->trainQueueSize() > 0 || !queries::conversionsAt(m_world, *building).empty()
+                        ? "state.train" : "state.idle");
                     selection.hp = building->getHp();
                     selection.maxHp = building->getMaxHp();
                     selection.kind = core::render::HudSelectionKind::Building;
