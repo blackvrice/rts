@@ -56,6 +56,7 @@ namespace rts::core::render {
         bool showInHud { false };
         float rotation { 0.0f };
         bool flipX { false };  // mirror horizontally (unit facing left)
+        float whiteness { 0.0f };  // 0 the picture, 1 its shape in white
     };
 
     struct DrawCircle {

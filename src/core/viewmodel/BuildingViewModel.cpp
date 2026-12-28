@@ -52,6 +52,10 @@ namespace rts::core::viewmodel {
     BuildingViewModel::BuildingViewModel(std::shared_ptr<model::Building> building)
         : m_building(std::move(building)) {}
 
+    void BuildingViewModel::update(const ViewSyncContext& ctx) {
+        if (m_building) m_flash.update(ctx, m_building->getHp());
+    }
+
     bool BuildingViewModel::expired() const {
         return !m_building || m_building->getAction() == model::ActionType::Dead;
     }
@@ -89,7 +93,8 @@ namespace rts::core::viewmodel {
                     .frameCount   = clip->frameCount,
                     .framesPerSecond = clip->fps,
                     .trimTransparent = clip->trim,
-                    .showInHud = m_building->state().selected
+                    .showInHud = m_building->state().selected,
+                    .whiteness = m_flash.strength() * 0.45f  // it is large: more would dazzle
                 });
 
             // Buildings next to each other must not flicker as one.

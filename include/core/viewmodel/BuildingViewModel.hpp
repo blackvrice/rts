@@ -3,6 +3,7 @@
 #include <string>
 #include "core/model/IViewModel.hpp"
 #include "core/model/Building.hpp"
+#include "core/viewmodel/HitFlash.hpp"
 
 namespace rts::core::viewmodel {
 
@@ -17,13 +18,14 @@ namespace rts::core::viewmodel {
         const void* modelPtr() const override;
         void buildRenderCommands(render::RenderQueue& out) const override;
 
-        void update(const ViewSyncContext&) override {}  // 움직이지 않는다
+        void update(const ViewSyncContext& ctx) override;
         bool visible() const override { return m_visible; }
         void setVisible(bool v) override { m_visible = v; }
         const char* name() const override { return "Building"; }
 
     private:
         std::shared_ptr<model::Building> m_building;
+        HitFlash m_flash {};
         bool m_visible = true;
     };
 

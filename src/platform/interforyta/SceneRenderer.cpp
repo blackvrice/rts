@@ -38,6 +38,11 @@ VertexOutput VS(VertexInput input) {
     return output;
 }
 float4 PS(VertexOutput input) : SV_Target0 {
+    // A negative v stands for -1 - v: the shape of the picture in one colour.
+    if (input.uv.x >= 0.0 && input.uv.y < 0.0) {
+        float shape = image.SampleLevel(nearest, float2(input.uv.x, -1.0 - input.uv.y), 0.0).a;
+        return float4(input.color.rgb, input.color.a * shape);
+    }
     return input.uv.x < 0.0 ? input.color : image.SampleLevel(nearest, input.uv, 0.0) * input.color;
 }
 )";
@@ -464,16 +469,24 @@ float4 PS(VertexOutput input) : SV_Target0 {
         const float cx = x + w * 0.5f, cy = y + h * 0.5f;
         const float angle = r.rotation * std::numbers::pi_v<float> / 180.0f;
         const float cosA = std::cos(angle), sinA = std::sin(angle);
-        const auto corner = [&](const float px, const float py, const float u, const float v) {
-            const float dx = px - cx, dy = py - cy;
-            return r.rotation == 0.0f
-                ? vertex(px, py, pack(255, 255, 255, 255), u, v)
-                : vertex(cx + dx * cosA - dy * sinA, cy + dx * sinA + dy * cosA, pack(255, 255, 255, 255), u, v);
+        const auto quad = [&](const Color color, const float top, const float bottom) {
+            const auto corner = [&](const float px, const float py, const float u, const float v) {
+                const float dx = px - cx, dy = py - cy;
+                return r.rotation == 0.0f
+                    ? vertex(px, py, color, u, v)
+                    : vertex(cx + dx * cosA - dy * sinA, cy + dx * sinA + dy * cosA, color, u, v);
+            };
+            const auto a = corner(x, y, u0, top), b = corner(x + w, y, u1, top);
+            const auto c = corner(x + w, y + h, u1, bottom), d = corner(x, y + h, u0, bottom);
+            triangle(a, b, c, &texture->gpu);
+            triangle(a, c, d, &texture->gpu);
         };
-        const auto a = corner(x, y, u0, v0), b = corner(x + w, y, u1, v0);
-        const auto c = corner(x + w, y + h, u1, v1), d = corner(x, y + h, u0, v1);
-        triangle(a, b, c, &texture->gpu);
-        triangle(a, c, d, &texture->gpu);
+        quad(pack(255, 255, 255, 255), v0, v1);
+        if (r.whiteness > 0.0f) {
+            // The colour can only darken a picture, so the white lies over it (see the shader).
+            const auto alpha = static_cast<std::uint32_t>(std::min(r.whiteness, 1.0f) * 255.0f);
+            quad(pack(255, 255, 255, alpha), -1.0f - v0, -1.0f - v1);
+        }
     }
 
     bool SceneRenderer::draw(const core::render::DrawFog& fog) {

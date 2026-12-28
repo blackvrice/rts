@@ -78,6 +78,7 @@ namespace rts::core::viewmodel {
 
         m_action = unit->getAnimationAction();
         m_hpRatio = unit->getHp() / unit->getMaxHp();
+        m_flash.update(ctx, unit->getHp());
     }
 
     // ===== IViewModel =====
@@ -157,7 +158,8 @@ namespace rts::core::viewmodel {
                 .framesPerSecond = clip->fps,
                 .trimTransparent = clip->trim,
                 .showInHud = unit->state().selected,
-                .flipX = m_facingLeft
+                .flipX = m_facingLeft,
+                .whiteness = m_flash.strength() * 0.85f
             });
     }
 }
