@@ -115,7 +115,7 @@ namespace rts::platform::interforyta {
     }
 
     void UiCanvas::text(const core::font::FontId font, const float size, const Vector2D& position,
-                        const UiColor color, const std::string_view utf8) {
+                        const UiColor color, const std::string_view utf8, const Align align) {
         const auto* family = core::font::FontManager::instance().getNative<std::string>(font);
         if (!family) {
             return;
@@ -125,7 +125,7 @@ namespace rts::platform::interforyta {
         }
         // Existing layouts expect the baseline one em below `position`. DirectWrite puts it
         // at the font ascent instead, 0.905 em for Arial.
-        addText(font, size, position.x, position.y + size * 0.095, color, utf8, Align::Left);
+        addText(font, size, position.x, position.y + size * 0.095, color, utf8, align);
     }
 
     void UiCanvas::hudText(const Vector2D& position, const UiColor color, const std::string_view utf8,

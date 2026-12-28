@@ -445,6 +445,7 @@ if(BUILD_TESTING)
         add_executable(rts_command_card tests/rts_command_card.cpp)
         target_include_directories(rts_command_card PRIVATE tests)
         target_compile_definitions(rts_command_card PRIVATE
+                RTS_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src"
                 RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
         target_link_libraries(rts_command_card PRIVATE rts_sim)
         add_test(NAME rts_command_card COMMAND rts_command_card)

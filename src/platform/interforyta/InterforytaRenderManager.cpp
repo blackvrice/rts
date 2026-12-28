@@ -129,7 +129,8 @@ namespace rts::platform::interforyta {
                     if constexpr (std::is_same_v<T, render::DrawText>) {
                         // World labels go to the UI pass too, above every sprite but below the fog.
                         m_canvas.text(data.fontId, static_cast<float>(data.size),
-                                      world ? data.pos - origin : data.pos, fromRgba(data.color), data.text);
+                                      world ? data.pos - origin : data.pos, fromRgba(data.color), data.text,
+                                      data.centered ? UiCanvas::Align::Center : UiCanvas::Align::Left);
                     } else if constexpr (std::is_same_v<T, render::DrawRect>) {
                         if (world) {
                             m_scene.draw(data);
