@@ -14,14 +14,12 @@
 #include "core/thread/LogicThread.hpp"
 #include "game/game/GameScene.hpp"
 #include "game/lobby/LobbyScene.hpp"
-#include "game/login/LoginScene.hpp"
 
 namespace rts::core::manager {
     namespace {
         int sceneIdFromName(const std::string& name) {
             if (name == "game")  return static_cast<int>(SceneId::Game);
             if (name == "lobby") return static_cast<int>(SceneId::Lobby);
-            if (name == "login") return static_cast<int>(SceneId::Login);
             return -1;
         }
     }
@@ -78,9 +76,6 @@ namespace rts::core::manager {
         switch (id) {
             case SceneId::Game:
                 m_scene = di.resolve<scene::GameScene>();
-                break;
-            case SceneId::Login:
-                m_scene = di.resolve<scene::LoginScene>();
                 break;
             case SceneId::Lobby:
                 m_scene = di.resolve<scene::LobbyScene>();

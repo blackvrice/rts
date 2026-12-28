@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "core/app/MatchConfig.hpp"
 #include "core/app/UserSettings.hpp"
@@ -11,7 +12,8 @@
 namespace rts::core::app {
     // Process-wide handoff between scenes (the DI scopes are torn down on scene
     // change, so a few cross-scene values live here instead). Currently: the replay
-    // the lobby asked the next Game scene to play back, and the replay storage dir.
+    // the lobby asked the next Game scene to play back, whether to go on from the
+    // quick-save, and the replay storage dir.
     class SessionContext {
     public:
         static SessionContext& instance() {
@@ -33,6 +35,14 @@ namespace rts::core::app {
             m_replayToPlay.reset();
             return v;
         }
+
+        // Asks the next Game scene to go on from the quick-save instead of starting a match.
+        void setSaveToContinue() { m_continueSave = true; }
+        bool takeSaveToContinue() { return std::exchange(m_continueSave, false); }
+
+        // The main loop closes the window.
+        void requestExit() { m_exitRequested = true; }
+        bool exitRequested() const { return m_exitRequested; }
 
         // AppData replay folder (created on demand): %LOCALAPPDATA%/RTS/replays,
         // falling back to ./replays when the env var is unavailable.
@@ -66,6 +76,8 @@ namespace rts::core::app {
         }
 
         std::optional<std::string> m_replayToPlay;
+        bool m_continueSave { false };
+        bool m_exitRequested { false };
         MatchConfig m_matchConfig { MatchConfig::fromEnvironment() };
         std::string m_settingsPath { (userDir() / "settings.json").string() };
         UserSettings m_settings { UserSettings::load(m_settingsPath) };

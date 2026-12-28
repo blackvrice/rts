@@ -5,7 +5,6 @@
 
 namespace rts::type {
     enum class SceneType : uint8_t {
-        Login,
         Lobby,
         Game,
     };

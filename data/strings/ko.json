@@ -63,6 +63,7 @@
     "map.field": "가까운 들판",
     "map.field.about": "막힌 곳이 없고 본진이 가깝습니다. 싸움이 일찍 시작됩니다",
     "lobby.replays": "리플레이",
+    "lobby.exit": "게임 종료",
     "lobby.back": "뒤로",
     "lobby.hint": "지난 경기는 리플레이에서 다시 볼 수 있습니다",
     "lobby.no_replays": "아직 리플레이가 없습니다. 경기를 끝내거나 나가면 저장됩니다",

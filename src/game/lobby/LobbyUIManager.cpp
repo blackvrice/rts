@@ -5,10 +5,15 @@
 #include "game/lobby/LobbyUIManager.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
+
+#include <nlohmann/json.hpp>
 
 #include "core/app/SessionContext.hpp"
 #include "core/command/CommandRouterBase.hpp"
@@ -20,8 +25,18 @@
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 
 namespace rts::core::manager {
+    // Top to bottom, with the keys of their texts.
+    constexpr std::array<std::pair<LobbyUIManager::Choice, const char*>, 5> kMenu { {
+        { LobbyUIManager::Choice::Start, "lobby.start" },
+        { LobbyUIManager::Choice::Continue, "menu.load" },
+        { LobbyUIManager::Choice::Replays, "lobby.replays" },
+        { LobbyUIManager::Choice::Settings, "menu.settings" },
+        { LobbyUIManager::Choice::Exit, "lobby.exit" },
+    } };
+
     namespace {
         // 0xRRGGBBAA (R in the top byte).
         constexpr std::uint32_t kBg        = 0x10141Affu;
@@ -32,6 +47,10 @@ namespace rts::core::manager {
         constexpr std::uint32_t kBtnBorder = 0x8FE0D8FFu;
         constexpr std::uint32_t kBtnText   = 0xEAF6F2FFu;
 
+        constexpr std::uint32_t kBtnOff    = 0x4A5A62FFu;  // a button that does nothing now
+        constexpr std::uint32_t kWarning   = 0xFFB454FFu;
+
+        constexpr int kVolumeStep = 10;
         constexpr int kMaxReplayRows = 10;  // most-recent replays shown in the list
 
         std::string text(const char* key) {
@@ -46,22 +65,21 @@ namespace rts::core::manager {
         router.on<command::MouseMoveCommand>(
             [this](const command::MouseMoveCommand& cmd) { m_mouse = cmd.position(); });
 
+        router.on<command::KeyPressedCommand>([this](const command::KeyPressedCommand& cmd) {
+            if (cmd.getCode() == core::model::Key::Escape && m_view != View::Menu) openMenu();
+        });
+
         router.on<command::MouseLeftPressedCommand>(
             [this](const command::MouseLeftPressedCommand& cmd) {
                 const auto& p = cmd.position();
                 if (m_view == View::Menu) {
-                    if (startButton().rect.contains(p)) {
-                        auto& session = core::app::SessionContext::instance();
-                        m_maps.open(core::data::DataRoot, session.settings().map);
-                        if (session.matchConfig().mapFixed || m_maps.isEmpty()) {
-                            startMatch();
-                        } else {
-                            m_view = View::Maps;
-                        }
-                    } else if (replaysButton().rect.contains(p)) {
-                        refreshReplayList();
-                        m_view = View::Replays;
-                    }
+                    if (const auto choice = menuChoiceAt(p)) choose(*choice);
+                    return;
+                }
+                if (m_view == View::Settings) {
+                    if (backButton().rect.contains(p)) openMenu();
+                    if (volumeButton(false).contains(p)) changeVolume(-kVolumeStep);
+                    if (volumeButton(true).contains(p)) changeVolume(kVolumeStep);
                     return;
                 }
 
@@ -70,7 +88,7 @@ namespace rts::core::manager {
                         case MapChooser::Click::Nothing:
                             break;
                         case MapChooser::Click::Back:
-                            m_view = View::Menu;
+                            openMenu();
                             break;
                         case MapChooser::Click::Start: {
                             auto& session = core::app::SessionContext::instance();
@@ -87,7 +105,7 @@ namespace rts::core::manager {
 
                 // Replay list view.
                 if (backButton().rect.contains(p)) {
-                    m_view = View::Menu;
+                    openMenu();
                     return;
                 }
                 for (const auto& row : replayListButtons()) {
@@ -98,6 +116,60 @@ namespace rts::core::manager {
                     }
                 }
             });
+        openMenu();
+    }
+
+    void LobbyUIManager::openMenu() {
+        m_view = View::Menu;
+        m_notice.clear();
+        std::error_code ec;
+        m_hasSave = std::filesystem::is_regular_file(
+            core::app::SessionContext::instance().matchConfig().quickSavePath(), ec);
+    }
+
+    void LobbyUIManager::choose(const Choice choice) {
+        auto& session = core::app::SessionContext::instance();
+        switch (choice) {
+            case Choice::Start:
+                m_maps.open(core::data::DataRoot, session.settings().map);
+                if (session.matchConfig().mapFixed || m_maps.isEmpty()) {
+                    startMatch();
+                } else {
+                    m_view = View::Maps;
+                }
+                break;
+            case Choice::Continue: {
+                if (!m_hasSave) break;
+                // A torn file would leave the player in a match they did not ask for.
+                std::ifstream in { std::filesystem::path(session.matchConfig().quickSavePath()) };
+                if (!nlohmann::json::accept(in)) {
+                    m_notice = text("save.not_loaded");
+                    break;
+                }
+                session.takeReplayToPlay();
+                session.setSaveToContinue();
+                m_logicBus.push(std::make_unique<command::SceneChangeCommand>("game"));
+                break;
+            }
+            case Choice::Replays:
+                refreshReplayList();
+                m_view = View::Replays;
+                break;
+            case Choice::Settings:
+                m_view = View::Settings;
+                break;
+            case Choice::Exit:
+                session.requestExit();
+                break;
+        }
+    }
+
+    void LobbyUIManager::changeVolume(const int by) {
+        auto& session = core::app::SessionContext::instance();
+        auto settings = session.settings();
+        settings.volume = std::clamp(settings.volume + by, 0, core::app::UserSettings::kMaxVolume);
+        session.changeSettings(settings);
+        m_volumeChanged = true;
     }
 
     void LobbyUIManager::startMatch() {
@@ -106,28 +178,25 @@ namespace rts::core::manager {
         m_logicBus.push(std::make_unique<command::SceneChangeCommand>("game"));
     }
 
-    LobbyUIManager::MenuButton LobbyUIManager::startButton() const {
+    core::model::Rect LobbyUIManager::menuRect(const std::size_t row) const {
+        constexpr float w = 380.0f, h = 64.0f, gap = 14.0f;
         const auto& vp = m_camera.viewportSize();
-        const float cx = vp.x * 0.5f;
-        const float cy = vp.y * 0.52f;
-        const float w = 380.0f;
-        const float h = 88.0f;
-        return MenuButton {
-            core::model::Rect{ { cx - w * 0.5f, cy - h * 0.5f }, { cx + w * 0.5f, cy + h * 0.5f } },
-            text("lobby.start"), "game", ""
-        };
+        const float top = vp.y * 0.40f + static_cast<float>(row) * (h + gap);
+        return { { (vp.x - w) * 0.5f, top }, { (vp.x + w) * 0.5f, top + h } };
     }
 
-    LobbyUIManager::MenuButton LobbyUIManager::replaysButton() const {
+    std::optional<LobbyUIManager::Choice> LobbyUIManager::menuChoiceAt(const core::model::Vector2D& point) const {
+        for (std::size_t i = 0; i < kMenu.size(); ++i) {
+            if (menuRect(i).contains(point)) return kMenu[i].first;
+        }
+        return std::nullopt;
+    }
+
+    core::model::Rect LobbyUIManager::volumeButton(const bool louder) const {
+        constexpr float w = 180.0f, h = 60.0f, gap = 20.0f;
         const auto& vp = m_camera.viewportSize();
-        const float cx = vp.x * 0.5f;
-        const float cy = vp.y * 0.52f + 112.0f;
-        const float w = 380.0f;
-        const float h = 88.0f;
-        return MenuButton {
-            core::model::Rect{ { cx - w * 0.5f, cy - h * 0.5f }, { cx + w * 0.5f, cy + h * 0.5f } },
-            text("lobby.replays"), "", ""
-        };
+        const float left = vp.x * 0.5f + (louder ? gap * 0.5f : -gap * 0.5f - w);
+        return { { left, vp.y * 0.48f }, { left + w, vp.y * 0.48f + h } };
     }
 
     LobbyUIManager::MenuButton LobbyUIManager::backButton() const {
@@ -181,9 +250,10 @@ namespace rts::core::manager {
         m_renderQueue.clear();  // the last frame of this scene, or of the match before it
         renderBackground();
         switch (m_view) {
-            case View::Menu:    renderMenu(); break;
-            case View::Maps:    m_maps.render(m_renderQueue, m_camera.viewportSize(), m_mouse); break;
-            case View::Replays: renderReplays(); break;
+            case View::Menu:     renderMenu(); break;
+            case View::Maps:     m_maps.render(m_renderQueue, m_camera.viewportSize(), m_mouse); break;
+            case View::Replays:  renderReplays(); break;
+            case View::Settings: renderSettings(); break;
         }
     }
 
@@ -207,41 +277,72 @@ namespace rts::core::manager {
         const std::string subtitle = text("lobby.subtitle");
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { cx, vp.y * 0.22f },
+                .pos = { cx, vp.y * 0.12f },
                 .color = kTitle, .fontId = 1u, .size = 88, .text = title, .centered = true
             });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { cx, vp.y * 0.22f + 104.0f },
+                .pos = { cx, vp.y * 0.12f + 118.0f },
                 .color = kSubtitle, .fontId = 1u, .size = 22, .text = subtitle, .centered = true
             });
 
-        // Menu buttons (hover-highlighted).
-        const auto drawButton = [&](const MenuButton& btn) {
-            const bool hover = btn.rect.contains(m_mouse);
-            m_renderQueue.emplace(RenderLayer::UI, -90,
-                core::render::DrawRect{
-                    .rect = btn.rect,
-                    .border_color = kBtnBorder,
-                    .color = hover ? kBtnHover : kBtnFill
-                });
-            m_renderQueue.emplace(RenderLayer::UI, -80,
-                core::render::DrawText{
-                    .pos = { cx,
-                             btn.rect.top() + (btn.rect.height() - 34.0f) * 0.5f },
-                    .color = kBtnText, .fontId = 1u, .size = 34, .text = btn.label, .centered = true
-                });
-        };
-        drawButton(startButton());
-        drawButton(replaysButton());
+        for (std::size_t i = 0; i < kMenu.size(); ++i) {
+            const auto [choice, key] = kMenu[i];
+            drawButton(menuRect(i), text(key), choice != Choice::Continue || m_hasSave);
+        }
 
-        // Footer hint.
-        const std::string hint = text("lobby.hint");
+        // Footer: what went wrong, or a hint.
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { cx, vp.y * 0.84f },
-                .color = kSubtitle, .fontId = 1u, .size = 20, .text = hint, .centered = true
+                .pos = { cx, vp.y * 0.95f },
+                .color = m_notice.empty() ? kSubtitle : kWarning, .fontId = 1u, .size = 20,
+                .text = m_notice.empty() ? text("lobby.hint") : m_notice, .centered = true
             });
+    }
+
+    void LobbyUIManager::drawButton(const core::model::Rect& rect, const std::string& label, const bool enabled) {
+        constexpr int kSize = 28;
+        using core::render::RenderLayer;
+        m_renderQueue.emplace(RenderLayer::UI, -90,
+            core::render::DrawRect{
+                .rect = rect,
+                .border_color = enabled ? kBtnBorder : kBtnOff,
+                .color = !enabled ? kBg : rect.contains(m_mouse) ? kBtnHover : kBtnFill
+            });
+        m_renderQueue.emplace(RenderLayer::UI, -80,
+            core::render::DrawText{
+                .pos = { (rect.left() + rect.right()) * 0.5f, rect.top() + (rect.height() - kSize) * 0.5f },
+                .color = enabled ? kBtnText : kBtnOff, .fontId = 1u, .size = kSize, .text = label, .centered = true
+            });
+    }
+
+    void LobbyUIManager::renderSettings() {
+        const auto& vp = m_camera.viewportSize();
+        const float cx = vp.x * 0.5f;
+        using core::render::RenderLayer;
+        const int volume = core::app::SessionContext::instance().settings().volume;
+        m_renderQueue.emplace(RenderLayer::UI, -80,
+            core::render::DrawText{
+                .pos = { cx, vp.y * 0.16f },
+                .color = kTitle, .fontId = 1u, .size = 56, .text = text("menu.settings"), .centered = true
+            });
+        m_renderQueue.emplace(RenderLayer::UI, -80,
+            core::render::DrawText{
+                .pos = { cx, vp.y * 0.40f }, .color = kBtnText, .fontId = 1u, .size = 28,
+                .text = text("menu.volume") + " " + std::to_string(volume) + "%", .centered = true
+            });
+        drawButton(volumeButton(false), text("menu.volume_down"), volume > 0);
+        drawButton(volumeButton(true), text("menu.volume_up"), volume < core::app::UserSettings::kMaxVolume);
+        drawButton(backButton().rect, backButton().label);
+
+        if (m_volumeChanged) {
+            m_volumeChanged = false;
+            m_renderQueue.emplace(RenderLayer::UI, -96,
+                core::render::SetVolume { static_cast<float>(volume) });
+            // Lets the player hear what was chosen.
+            m_renderQueue.emplace(RenderLayer::UI, -96, core::render::PlaySound {
+                .cue = core::world::soundCueKey(core::world::SoundCue::Select) });
+        }
     }
 
     void LobbyUIManager::renderReplays() {
@@ -282,21 +383,7 @@ namespace rts::core::manager {
             }
         }
 
-        // Back button.
-        const auto back = backButton();
-        const bool backHover = back.rect.contains(m_mouse);
-        m_renderQueue.emplace(RenderLayer::UI, -90,
-            core::render::DrawRect{
-                .rect = back.rect,
-                .border_color = kBtnBorder,
-                .color = backHover ? kBtnHover : kBtnFill
-            });
-        m_renderQueue.emplace(RenderLayer::UI, -80,
-            core::render::DrawText{
-                .pos = { cx,
-                         back.rect.top() + (back.rect.height() - 28.0f) * 0.5f },
-                .color = kBtnText, .fontId = 1u, .size = 28, .text = back.label, .centered = true
-            });
+        drawButton(backButton().rect, backButton().label);
     }
 
     void LobbyUIManager::syncWithWorld() {

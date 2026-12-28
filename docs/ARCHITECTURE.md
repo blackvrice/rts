@@ -98,7 +98,7 @@ include/ , src/
 ├─ game/
 │  ├─ game/               GameScene, GameLogicManager, GameUIManager
 │  │  └─ systems/         Movement, Collision, Selection, ControlGroup
-│  ├─ login/ , lobby/     씬
+│  ├─ lobby/              씬
 └─ platform/
    └─ win32/ interforyta/ sonoryta/   창 · 입력 / 렌더 · HUD / 오디오
 data/                     units.json, buildings.json, resources.json, animations.json
