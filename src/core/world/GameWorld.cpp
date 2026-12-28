@@ -998,9 +998,10 @@ namespace rts::core::world {
         m_playerResources[playerId] = resources;
     }
 
-    void GameWorld::setGameResult(const GameResult result) {
+    void GameWorld::setGameResult(const GameResult result, const bool buildingFell) {
         if (m_gameResult == GameResult::InProgress && result != GameResult::InProgress) {
             m_record.endTick = m_currentTick;
+            m_record.endedByFall = buildingFell;
             sampleArmies();
         }
         m_gameResult = result;

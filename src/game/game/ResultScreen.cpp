@@ -16,6 +16,7 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/PlayerColors.hpp"
+#include "game/game/systems/MatchRules.hpp"
 
 namespace {
     using rts::core::world::PlayerRecord;
@@ -116,7 +117,7 @@ namespace {
 
 namespace rts::core::manager {
     void renderResultScreen(render::RenderQueue& out, const world::GameWorld& world, const model::Vector2D& screen) {
-        if (world.gameResult() == world::GameResult::InProgress) {
+        if (!MatchRules::isResultShown(world)) {
             return;
         }
         constexpr float kTitleHeight = 70.0f, kLineHeight = 28.0f, kPadding = 14.0f;

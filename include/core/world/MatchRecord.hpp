@@ -26,6 +26,7 @@ namespace rts::core::world {
         // Army units by slot id: in the first tick, every kArmySampleTicks after it, and at the end.
         std::map<int, std::vector<int>> army {};
         sim::TickCount endTick { 0 };            // when the match was decided; 0 while it runs
+        bool endedByFall { false };              // not saved, for a decided match cannot be saved
         bool complete { true };                  // false after loading a save made before there were records
 
         bool operator==(const MatchRecord&) const = default;

@@ -31,12 +31,12 @@ namespace rts::core::manager {
         // Defeat wins ties (both sides losing their last hall on the same tick),
         // matching the original 1v1 rule.
         if (!localAllianceAlive) {
-            world.setGameResult(world::GameResult::Defeat);
+            world.setGameResult(world::GameResult::Defeat, true);
             world::emitSound(world, world::SoundCue::Defeat, {}, 80.0f);
             return;
         }
         if (!enemyAlive) {
-            world.setGameResult(world::GameResult::Victory);
+            world.setGameResult(world::GameResult::Victory, true);
             world::emitSound(world, world::SoundCue::Victory, {}, 80.0f);
         }
     }
@@ -47,5 +47,13 @@ namespace rts::core::manager {
         }
         world.setGameResult(world::GameResult::Defeat);
         world::emitSound(world, world::SoundCue::Defeat, {}, 80.0f);
+    }
+
+    bool MatchRules::isResultShown(const world::GameWorld& world) {
+        if (world.gameResult() == world::GameResult::InProgress) return false;
+        // Not told by who is eliminated: a player whose hall fell long ago can still surrender
+        // while an ally plays on.
+        const auto& record = world.record();
+        return !record.endedByFall || world.currentTick() >= record.endTick + kResultDelayTicks;
     }
 }
