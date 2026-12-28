@@ -377,14 +377,38 @@ namespace rts::core::manager::queries {
         }
     }
 
-    std::shared_ptr<model::Building> selectedBuilding(const world::GameWorld& world, const int playerId) {
+    std::vector<std::shared_ptr<model::Building>> selectedProducers(
+        const world::GameWorld& world, const int playerId) {
+        std::vector<std::shared_ptr<model::Building>> producers;
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
-            if (building && takesOrdersOf(*building, playerId)) {
-                return building;
+            if (building && takesOrdersOf(*building, playerId) &&
+                (producers.empty() || building->buildingType() == producers.front()->buildingType())) {
+                producers.push_back(std::move(building));
             }
         }
-        return nullptr;
+        return producers;
+    }
+
+    std::shared_ptr<model::Building> nextToTrain(const world::GameWorld& world, const int playerId) {
+        std::shared_ptr<model::Building> next;
+        for (auto& building : selectedProducers(world, playerId)) {
+            // A site cannot train. It gets the order only when there is nothing else, to be refused.
+            if (!next || (building->isComplete() && (!next->isComplete() ||
+                                                     building->trainQueueSize() < next->trainQueueSize()))) {
+                next = std::move(building);
+            }
+        }
+        return next;
+    }
+
+    std::shared_ptr<model::Building> nextToCancel(const world::GameWorld& world, const int playerId) {
+        std::shared_ptr<model::Building> next;
+        for (auto& building : selectedProducers(world, playerId)) {
+            // The last of the longest, since training fills the first of the shortest.
+            if (!next || building->trainQueueSize() >= next->trainQueueSize()) next = std::move(building);
+        }
+        return next;
     }
 
     std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, const int playerId) {

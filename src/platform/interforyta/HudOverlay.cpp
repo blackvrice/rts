@@ -316,6 +316,10 @@ namespace rts::platform::interforyta {
                             grid.min.y + static_cast<float>(rows) * (cell + kGap) - 24.0f},
                            kTextMain, "+" + std::to_string(selection.selectedCount - count), UiCanvas::Align::Left, 18.0f);
         }
+        // Buildings of one type train together. The list keeps clear of the widest grid.
+        if (selection.kind == HudSelectionKind::Building) {
+            drawProduction(canvas, status, {grid.min.x + 70.0f, status.min.y + 48.0f}, selection);
+        }
     }
 
     void HudOverlay::drawSingleSelection(UiCanvas& canvas, const Box& status,
@@ -387,7 +391,7 @@ namespace rts::platform::interforyta {
         };
 
         if (selection.producesUnits && selection.takesOrders) {
-            const float producesY = info.y + 84.0f;
+            const float producesY = info.y + 17.0f;
             canvas.hudText({listX, producesY - 17.0f}, kTextDim, "Produces");
             const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
             for (int i = 0; i < options; ++i) {
@@ -404,13 +408,13 @@ namespace rts::platform::interforyta {
             }
         }
         if (!selection.trainQueue.empty()) {
-            const float queueY = info.y + 144.0f;
+            const float queueY = info.y + 77.0f;  // the bar below needs the rest of the panel
             canvas.hudText({listX, queueY - 17.0f}, kTextDim,
-                           "Queue " + std::to_string(selection.trainQueue.size()) + "/" + std::to_string(kMaxCells));
+                           "Queue " + std::to_string(selection.trainQueue.size()) + "/" + std::to_string(selection.trainQueueCapacity));
             const int queued = std::min(static_cast<int>(selection.trainQueue.size()), kMaxCells);
             for (int i = 0; i < queued; ++i) {
                 const auto& item = selection.trainQueue[static_cast<std::size_t>(i)];
-                drawCell(cellAt(i, queueY), item.iconKey, false, false, i == 0 ? item.progress01 : 0.0f);
+                drawCell(cellAt(i, queueY), item.iconKey, false, false, item.progress01);
             }
         }
 

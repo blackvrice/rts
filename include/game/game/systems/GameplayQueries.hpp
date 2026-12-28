@@ -142,11 +142,16 @@ namespace rts::core::manager::queries {
     // The same for putting up a building, before a site is chosen.
     world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, model::BuildingType type);
 
-    // Of several selected, the one that takes the orders for a single building or builder. It is the
-    // first in the world and not the first the player picked: the HUD, which sees only the world,
-    // shows its buttons and colours the site for the same one.
-    std::shared_ptr<model::Building> selectedBuilding(const world::GameWorld& world, int playerId);
+    // Of several selected, the one that puts up a building. It is the first in the world and not the
+    // first the player picked: the HUD, which sees only the world, colours the site for the same one.
     std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, int playerId);
+
+    // The first selected building of the world, whose buttons the HUD shows, and every other selected
+    // one of its type. They train as one: a unit goes to the shortest queue, and cancelling takes the
+    // last one out of the longest. Those two are null when no building is selected.
+    std::vector<std::shared_ptr<model::Building>> selectedProducers(const world::GameWorld& world, int playerId);
+    std::shared_ptr<model::Building> nextToTrain(const world::GameWorld& world, int playerId);
+    std::shared_ptr<model::Building> nextToCancel(const world::GameWorld& world, int playerId);
 
     // The team's gatherers that stand around without an order, by ascending entity index.
     std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, int teamId);

@@ -93,7 +93,9 @@ namespace rts::core::sim {
     //                    곳이면 수리다. 전에는 둘 다 그 옆으로 걸어가기만 했다.
     //   v33 (2026-12-27) 건물이나 일꾼을 여럿 골랐으면 화면에 나온 것이 훈련 · 생산 취소 · 건설을 받는다.
     //                    전에는 먼저 고른 것이 받아서, 켜져 있는 버튼이 거절되기도 했다.
-    inline constexpr std::uint32_t kSimVersion = 33;
+    //   v34 (2026-12-28) 같은 건물을 여럿 골랐으면 훈련은 대기열이 가장 짧은 곳이 받고, 생산 취소는 가장 긴
+    //                    곳에서 뺀다. 짓고 있는 곳은 건너뛴다. 전에는 모두 첫 번째 건물이 받았다.
+    inline constexpr std::uint32_t kSimVersion = 34;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
