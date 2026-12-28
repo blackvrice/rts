@@ -64,9 +64,9 @@ namespace {
     // Keeps its saves in a folder of its own, also when two builds run this test at once.
     class Match {
     public:
-        explicit Match(const char* map)
+        explicit Match(const char* map, std::vector<rts::core::model::PlayerSlot> players = {})
             : m_dir((std::filesystem::temp_directory_path() / ("rts_match_record_" + std::to_string(_getpid()))).string()),
-              sim(config(map, m_dir)) {
+              sim(config(map, m_dir, std::move(players))) {
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
@@ -103,12 +103,14 @@ namespace {
         std::string saveFile() const { return m_dir + "/quicksave.json"; }
 
     private:
-        static rts::core::app::MatchConfig config(const char* map, const std::string& dir) {
+        static rts::core::app::MatchConfig config(const char* map, const std::string& dir,
+                                                  std::vector<rts::core::model::PlayerSlot> players) {
             rts::core::app::MatchConfig config;
             config.mapPath = (std::filesystem::path(RTS_TEST_DATA_DIR) / "maps" / map).string();
             config.enemyAiPassive = true;
             config.recordReplay = false;
             config.saveDirectory = dir;
+            config.players = std::move(players);
             return config;
         }
         std::string m_dir;
@@ -157,14 +159,16 @@ namespace {
         expectRecord(match.of(TeamId::Enemy), {}, "the enemy did nothing");
     }
 
+    bool showsResult(Match& match) {
+        render::RenderQueue queue;
+        const auto lock = match.sim.world().acquireReadLock();
+        rts::core::manager::renderResultScreen(queue, match.sim.world(), { 1280.0f, 720.0f });
+        return !queue.commands().empty();
+    }
+
     // The result does not cover the last hall while it falls.
     void expectTheFallIsSeenFirst(Match& match) {
-        const auto shown = [&] {
-            render::RenderQueue queue;
-            const auto lock = match.sim.world().acquireReadLock();
-            rts::core::manager::renderResultScreen(queue, match.sim.world(), { 1280.0f, 720.0f });
-            return !queue.commands().empty();
-        };
+        const auto shown = [&] { return showsResult(match); };
         expect(!shown(), "the hall falls before the result comes");
         match.sim.tick(44);
         expect(!shown(), "it takes its time");
@@ -208,6 +212,41 @@ namespace {
 
         match.sim.send(command::RestartCommand());
         expect(match.record() == MatchRecord {}, "a new match starts at zero");
+    }
+
+    // With an ally the match goes on without the own hall, and ends by a surrender or by the
+    // fall of the ally's hall.
+    void testTheEndWithAnAlly() {
+        using rts::core::model::PlayerController;
+        const auto fall = [](Match& match, const int player) {
+            {
+                const auto lock = match.sim.world().acquireWriteLock();
+                match.sim.buildings(player, BuildingType::TownHall).front()->takeDamage(100000.0f, nullptr);
+            }
+            match.sim.tick();
+        };
+        for (const bool surrender : { true, false }) {
+            std::vector<rts::core::model::PlayerSlot> players(4);
+            for (int i = 0; i < 4; ++i) {
+                players[i].id = i + 1;
+                players[i].alliance = i < 2 ? 1 : 2;
+                players[i].controller = PlayerController::Human;
+            }
+            Match match("sim_alliances.json", std::move(players));
+            match.sim.tick();
+            fall(match, 1);
+            expect(match.sim.world().gameResult() == GameResult::InProgress, "the ally plays on");
+            if (surrender) {
+                match.sim.send(command::SurrenderCommand());
+                expect(match.sim.world().gameResult() == GameResult::Defeat && showsResult(match),
+                       "a surrender shows the result at once, also without a hall");
+            } else {
+                match.sim.tick(100);
+                fall(match, 2);
+                expect(match.sim.world().gameResult() == GameResult::Defeat, "without the ally it is a defeat");
+                expectTheFallIsSeenFirst(match);
+            }
+        }
     }
 
     // A replay ends with the tick of the victory. It has to go on for the fall and the result.
@@ -598,6 +637,7 @@ int main() {
     }
     testGatheringAndTraining();
     testABattle();
+    testTheEndWithAnAlly();
     testAReplayShowsTheEnd();
     testNothingIsGatheredAfterTheEnd();
     testSaving();
