@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -156,6 +157,21 @@ namespace {
         expectRecord(match.of(TeamId::Enemy), {}, "the enemy did nothing");
     }
 
+    // The result does not cover the last hall while it falls.
+    void expectTheFallIsSeenFirst(Match& match) {
+        const auto shown = [&] {
+            render::RenderQueue queue;
+            const auto lock = match.sim.world().acquireReadLock();
+            rts::core::manager::renderResultScreen(queue, match.sim.world(), { 1280.0f, 720.0f });
+            return !queue.commands().empty();
+        };
+        expect(!shown(), "the hall falls before the result comes");
+        match.sim.tick(44);
+        expect(!shown(), "it takes its time");
+        match.sim.tick();
+        expect(shown(), "and then the result is there");
+    }
+
     void testABattle() {
         Match match("sim_combat.json");
         Vector2D hall;
@@ -178,9 +194,11 @@ namespace {
         expectRecord(match.of(TeamId::Enemy), { .unitsLost = 1 }, "the enemy lost its warrior");
         expectRecord(match.of(TeamId::Player), { .unitsLost = 8 - static_cast<int>(left) }, "the player");
         expect(match.record().endTick == match.sim.world().currentTick(), "the match ends in the tick of the victory");
+        expectTheFallIsSeenFirst(match);
 
         // The dead stay in the world, and the match goes on behind the result.
         const auto decided = match.record();
+        expect(decided.endTick + 45 == match.sim.world().currentTick(), "the wait does not count");
         {
             const auto lock = match.sim.world().acquireWriteLock();
             match.sim.units(TeamId::Player, rts::UnitType::Archer).front()->takeDamage(10000.0f, nullptr);
@@ -190,6 +208,44 @@ namespace {
 
         match.sim.send(command::RestartCommand());
         expect(match.record() == MatchRecord {}, "a new match starts at zero");
+    }
+
+    // A replay ends with the tick of the victory. It has to go on for the fall and the result.
+    void testAReplayShowsTheEnd() {
+        // The replay of a decided match is also saved there.
+        const std::string before = std::getenv("LOCALAPPDATA") ? std::getenv("LOCALAPPDATA") : "";
+        const auto folder = std::filesystem::temp_directory_path() / ("rts_match_record_appdata_" + std::to_string(_getpid()));
+        _putenv_s("LOCALAPPDATA", folder.string().c_str());
+        {
+            Match match("sim_combat.json");
+            auto& world = match.sim.world();
+            std::filesystem::create_directories(std::filesystem::path(match.saveFile()).parent_path());
+            match.sim.send(command::ToggleRecordCommand());
+            Vector2D hall;
+            {
+                const auto lock = world.acquireReadLock();
+                hall = match.sim.buildings(TeamId::Enemy, BuildingType::TownHall).front()->getPosition();
+            }
+            match.sim.send(command::SelectCommand({ 960.0f, 960.0f }, { 1120.0f, 1120.0f }));
+            match.sim.send(command::AttackMoveCommand(-1, hall));
+            const auto isWon = [&] { return world.gameResult() == GameResult::Victory; };
+            expect(match.sim.tickUntil(isWon, SimHarness::secondsToTicks(150.0f)), "the army wins again");
+            match.sim.send(command::ToggleRecordCommand());
+            const auto end = world.currentTick();
+
+            match.sim.send(command::PlayReplayCommand());
+            expect(!isWon() && world.isReplayActive(), "the replay starts");
+            match.sim.tick(static_cast<int>(end) + 200);
+            const Vector2D size { 1280.0f, 720.0f };
+            render::RenderQueue queue;
+            const auto lock = world.acquireReadLock();
+            rts::core::manager::renderResultScreen(queue, world, size);
+            expect(isWon() && world.record().endTick == end && !queue.commands().empty(), "the replay shows the result");
+            expect(world.currentTick() == end + 45, "and stands still from then on");
+        }
+        _putenv_s("LOCALAPPDATA", before.c_str());
+        std::error_code ec;
+        std::filesystem::remove_all(folder, ec);
     }
 
     void testNothingIsGatheredAfterTheEnd() {
@@ -542,6 +598,7 @@ int main() {
     }
     testGatheringAndTraining();
     testABattle();
+    testAReplayShowsTheEnd();
     testNothingIsGatheredAfterTheEnd();
     testSaving();
     testArmies();

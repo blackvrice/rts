@@ -49,6 +49,7 @@
 #include "game/game/ResultScreen.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/MatchRules.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -457,9 +458,10 @@ namespace rts::core::manager {
             return;
         }
 
-        // Result screen: Enter restarts the match; the rest is in the menu.
+        // Result screen: Enter restarts the match; the rest is in the menu. Not before it is on
+        // the screen, or a key meant for the battle ends it all.
         if (!m_world.isReplayActive() && m_world.gameResult() != core::world::GameResult::InProgress) {
-            if (key == Key::Enter) {
+            if (key == Key::Enter && MatchRules::isResultShown(m_world)) {
                 m_logicBus.push(std::make_unique<command::RestartCommand>());
             }
             return;

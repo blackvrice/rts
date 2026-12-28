@@ -722,7 +722,10 @@ namespace rts::core::manager {
                              "rally points, or projectiles)\n";
             }
         }
-        if (t >= m_replay.lastTick() && !m_simFrozen) {
+        // The last building falls in the last tick, so go on until the viewer has seen it.
+        const bool stillFalling = m_world.gameResult() != core::world::GameResult::InProgress &&
+            !MatchRules::isResultShown(m_world);
+        if (t >= m_replay.lastTick() && !stillFalling && !m_simFrozen) {
             // Freeze on the final frame and keep input locked (mode stays Play,
             // replayActive stays true) so the finished replay never becomes a
             // live, controllable match. The viewer leaves with ESC.

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/sim/SimClock.hpp"
+
 namespace rts::core::world {
     class GameWorld;
 }
@@ -17,5 +19,11 @@ namespace rts::core::manager {
         static void checkVictoryDefeat(world::GameWorld& world);
         // The local player gives up: a defeat, whatever allies are left.
         static void surrender(world::GameWorld& world);
+
+        // Long enough for the last building to blow up and the dust to settle.
+        static constexpr sim::TickCount kResultDelayTicks = 45;
+        // Whether the players get to see the result by now. A surrender shows it at once, for
+        // there is nothing to watch. Only for the screen: the match itself is decided.
+        static bool isResultShown(const world::GameWorld& world);
     };
 }

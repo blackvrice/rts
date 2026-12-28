@@ -1,5 +1,7 @@
 #include "game/game/systems/MatchRules.hpp"
 
+#include <algorithm>
+
 #include "core/model/Building.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
@@ -47,5 +49,17 @@ namespace rts::core::manager {
         }
         world.setGameResult(world::GameResult::Defeat);
         world::emitSound(world, world::SoundCue::Defeat, {}, 80.0f);
+    }
+
+    bool MatchRules::isResultShown(const world::GameWorld& world) {
+        const auto result = world.gameResult();
+        if (result == world::GameResult::InProgress) return false;
+        // Who gives up still has a hall, so nobody on the losing side is eliminated.
+        const int local = world.localPlayerId();
+        const bool hallFell = std::ranges::any_of(world.players(), [&](const auto& slot) {
+            return slot.eliminated && (result == world::GameResult::Defeat ? slot.id == local
+                                                                           : world.areEnemies(local, slot.id));
+        });
+        return !hallFell || world.currentTick() >= world.record().endTick + kResultDelayTicks;
     }
 }
