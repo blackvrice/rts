@@ -1,8 +1,10 @@
 // tests/rts_drawing.cpp
 //
 // Where the game draws what the rules know only by its place on the ground: what lies over what, and
-// how high shots and flashes are, and what turns white when it is hit.
+// how high shots and flashes are, what turns white when it is hit, and how a
+// building falls.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -377,6 +379,95 @@ namespace {
         }
         expect(unitWhite > hallWhite && hallWhite > 0.0f, "a building is large and flashes less");
     }
+
+    // What a player sees and hears of it.
+    void testBuildingsFall() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        struct Seen {
+            std::vector<std::size_t> blasts;  // on the screen, frame by frame
+            std::size_t dust { 0 };           // the most at once
+            int sounds { 0 };
+            std::uint32_t ground { 0 };       // the burn mark, 0xAARRGGBB
+            float widest { 0.0f };            // from the middle of the building
+            bool cleared { false };
+            std::size_t most() const { return *std::ranges::max_element(blasts); }
+        };
+        const auto fall = [](const int owner, const BuildingType type, const bool complete, const bool witness) {
+            command::LogicCommandBus bus;
+            command::LogicCommandRouter router;
+            world_ns::GameWorld world;
+            rts::core::app::MatchConfig config;
+            config.recordReplay = false;
+            config.enemyAiPassive = true;
+            config.mapPath = testMap("sim_economy.json");
+            rts::core::manager::GameLogicManager logic(bus, router, world, config);
+            command::UICommandRouter uiRouter;
+            render::RenderQueue queue;
+            rts::core::manager::CameraManager camera;
+            camera.setViewportSize({ 1280.0f, 720.0f });
+            rts::core::manager::GameUIManager ui(uiRouter, bus, queue, world, camera);
+            model::Vector2D eye {};
+            for (const auto& element : world.getElements()) {
+                if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                    unit && unit->getTeamId() == world.localPlayerId()) eye = unit->getPosition();
+            }
+            const model::Vector2D place = witness ? model::Vector2D { eye.x + 60.0f, eye.y } : model::Vector2D { 1900.0f, 1900.0f };
+            const auto building = std::make_shared<model::Building>(type, place, owner);
+            if (!complete) building->beginConstruction(20.0f, 80.0f);
+            world.addElement(building);
+
+            Seen seen;
+            const auto look = [&] {
+                ui.syncWithWorld();
+                ui.render();
+                std::size_t blasts = 0, dust = 0;
+                seen.cleared = true;
+                for (const auto& item : queue.commands()) {
+                    if (const auto* sprite = std::get_if<render::DrawSprite>(&item.data)) {
+                        const bool blast = sprite->texturePath == "Particle FX/Explosion_02.png";
+                        blasts += blast;
+                        dust += sprite->texturePath.starts_with("Particle FX/Dust");
+                        if (blast) seen.widest = std::max(seen.widest, std::abs(sprite->x + sprite->w * 0.5f - place.x));
+                    }
+                    if (const auto* circle = std::get_if<render::DrawCircle>(&item.data);
+                        circle && std::abs(circle->cx - place.x) < 1.0f) {
+                        if (!seen.ground) seen.ground = circle->color;
+                        seen.cleared = false;
+                    }
+                    if (const auto* sound = std::get_if<render::PlaySound>(&item.data)) seen.sounds += sound->cue == "explosion";
+                }
+                seen.blasts.push_back(blasts);
+                seen.dust = std::max(seen.dust, dust);
+                seen.cleared = seen.cleared && blasts == 0 && dust == 0;
+            };
+            for (int i = 0; i < 3; ++i) logic.tick(rts::core::sim::kFixedDeltaSeconds);
+            look();
+            expect(seen.blasts.back() == 0 && seen.sounds == 0, "it stands");
+            building->takeDamage(100000.0f, nullptr);
+            for (int i = 0; i < 330; ++i) {
+                logic.tick(rts::core::sim::kFixedDeltaSeconds);
+                if (i < 60 || i > 320) look();
+            }
+            return seen;
+        };
+
+        const auto hall = fall(TeamId::Enemy, BuildingType::TownHall, true, true);
+        expect(hall.blasts[1] == 1 && hall.most() >= 3, "blasts one after the other: " + std::to_string(hall.most()));
+        expect(hall.dust == 3 && hall.sounds == 1, "in a cloud, with one bang");
+        expect((hall.ground >> 24) > 0x90 && (hall.ground & 0xFFFFFFu) == 0x24160Du, "it leaves dark burnt ground");
+        expect(hall.cleared, "and in the end nothing");
+        const auto barracks = fall(TeamId::Enemy, BuildingType::Barracks, true, true);
+        expect(barracks.most() >= 2 && barracks.widest < hall.widest && hall.widest < 64.0f, "a smaller one in a smaller place");
+        const auto site = fall(TeamId::Enemy, BuildingType::Barracks, false, true);
+        expect(site.most() == 0 && site.ground == 0 && site.dust == 3, "a site only leaves dust");
+
+        const auto far = fall(TeamId::Enemy, BuildingType::Barracks, true, false);
+        expect(far.most() == 0 && far.dust == 0 && far.sounds == 0, "nothing is told of what falls out of sight");
+        const auto own = fall(TeamId::Player, BuildingType::Barracks, true, false);
+        expect(own.most() >= 2 && own.sounds == 1, "but a player notices the loss of a building with nobody near");
+    }
 }
 
 int main() {
@@ -387,6 +478,7 @@ int main() {
     testWhatLiesOverWhat();
     testShotsFlyAtTheHeightOfTheBow();
     testWhatIsHitTurnsWhite();
+    testBuildingsFall();
 
     if (g_failures != 0) {
         std::cerr << "[rts_drawing] " << g_failures << " check(s) failed\n";
