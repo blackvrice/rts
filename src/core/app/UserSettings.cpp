@@ -23,13 +23,16 @@ namespace rts::core::app {
         if (const auto volume = doc.find("volume"); volume != doc.end() && volume->is_number_integer()) {
             settings.volume = std::clamp(volume->get<int>(), 0, kMaxVolume);
         }
+        if (const auto map = doc.find("map"); map != doc.end() && map->is_string()) {
+            settings.map = map->get<std::string>();
+        }
         return settings;
     }
 
     bool UserSettings::save(const std::string& path) const {
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
-        const nlohmann::json doc { { "volume", volume } };
+        const nlohmann::json doc { { "volume", volume }, { "map", map } };
         if (const auto written = axiontela::io::writeFileAtomic(path, doc.dump(2)); !written) {
             std::cerr << "[Settings] cannot write " << path << ": " << written.error().describe() << "\n";
             return false;

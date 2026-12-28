@@ -16,6 +16,7 @@ data/
   resources.json    자원 노드 스탯
   animations.json   스프라이트 클립 + 유닛→스프라이트셋 매핑
   strings/ko.json   화면 문구
+  maps.json         로비에 나오는 맵의 목록
   maps/*.json       레거시 시나리오
   maps/*.tmx        레거시 Tiled 맵
 
@@ -327,6 +328,23 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 - 없는 키는 키 그대로 화면에 나옵니다. 유닛과 건물의 이름만 `displayName`(영어)으로 대신합니다. 유닛을 추가하면 `unit.<id>`와 `unit.<id>.about`, 건물을 추가하면 `building.<id>`와 `building.<id>.about`도 추가합니다. `.about`은 선택 패널에 나오는 한 줄 설명입니다. 유닛은 한글 30자, 생산 목록이 옆에 있는 건물은 18자 안팎까지 씁니다. 상성은 적지 않습니다. 코드가 배율표에서 계산합니다. `--validate-data`가 빠진 문구를 잡고, `rts_command_card`가 `src/`의 코드에 적힌 키를 모두 찾아 문구가 있는지 봅니다.
 - 명령 버튼의 이름은 한글 여섯 자까지 들어갑니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
+
+### `maps.json`
+
+로비의 맵 고르기에 나오는 맵과 그 차례입니다 `[code: loadMapList]`. 고른 적이 없으면 첫째가 골라져 있습니다.
+
+```jsonc
+{
+  "maps": [
+    { "id": "canyon", "file": "maps/portfolio.tmx" }   // file 은 data/ 에서 본 경로
+  ]
+}
+```
+
+- 이름은 `map.<id>`, 한 줄 설명은 `map.<id>.about`으로 `strings/ko.json`에 적습니다.
+- 인원과 그림은 맵 파일에서 뽑으므로 적지 않습니다.
+- `id`가 없거나 겹치는 것, 파일이 없는 것은 목록에서 빠지고 `--validate-data`가 실패로 알립니다.
+- `id`는 플레이어의 설정 파일에 남으므로 바꾸지 않습니다. 바꾸면 지난번에 고른 맵을 잊습니다.
 
 ---
 

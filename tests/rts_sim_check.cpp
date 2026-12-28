@@ -35,6 +35,7 @@
 #include "core/command/LogicCommandBus.hpp"
 #include "core/data/DataPaths.hpp"
 #include "core/data/DataRegistry.hpp"
+#include "core/map/MapList.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/ResourceNode.hpp"
@@ -589,6 +590,20 @@ int validateData(const std::string& dir) {
                                        "repair", "cancel", "close_build_menu" }) {
         keys.push_back("command." + command);
         keys.push_back("command." + command + ".about");
+    }
+    // 로비가 고르게 하는 맵 (maps.json). 파일이 없거나 id 가 겹치면 목록에서 빠진다.
+    {
+        std::ifstream in { std::filesystem::path(target) / "maps.json" };
+        const auto doc = nlohmann::json::parse(in, nullptr, false);
+        const auto listed = doc.is_object() && doc.contains("maps") ? doc["maps"].size() : 0;
+        const auto maps = rts::core::map::loadMapList(target);
+        if (maps.empty() || maps.size() != listed) {
+            problem("maps.json 의 맵 가운데 열 수 없는 것이 있습니다 (위의 [MapList] 메시지 참조)");
+        }
+        for (const auto& map : maps) {
+            keys.push_back("map." + map.id);
+            keys.push_back("map." + map.id + ".about");
+        }
     }
     using rts::core::manager::GameMenu;
     for (int c = 0; c <= static_cast<int>(GameMenu::Choice::Back); ++c) {

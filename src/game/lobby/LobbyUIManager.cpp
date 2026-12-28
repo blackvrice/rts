@@ -15,6 +15,7 @@
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
 #include "core/command/UICommand.hpp"
+#include "core/data/DataPaths.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
@@ -50,12 +51,36 @@ namespace rts::core::manager {
                 const auto& p = cmd.position();
                 if (m_view == View::Menu) {
                     if (startButton().rect.contains(p)) {
-                        // Fresh match: make sure no stale replay is queued, then record.
-                        core::app::SessionContext::instance().takeReplayToPlay();
-                        m_logicBus.push(std::make_unique<command::SceneChangeCommand>("game"));
+                        auto& session = core::app::SessionContext::instance();
+                        m_maps.open(core::data::DataRoot, session.settings().map);
+                        if (session.matchConfig().mapFixed || m_maps.isEmpty()) {
+                            startMatch();
+                        } else {
+                            m_view = View::Maps;
+                        }
                     } else if (replaysButton().rect.contains(p)) {
                         refreshReplayList();
                         m_view = View::Replays;
+                    }
+                    return;
+                }
+
+                if (m_view == View::Maps) {
+                    switch (m_maps.click(p, m_camera.viewportSize())) {
+                        case MapChooser::Click::Nothing:
+                            break;
+                        case MapChooser::Click::Back:
+                            m_view = View::Menu;
+                            break;
+                        case MapChooser::Click::Start: {
+                            auto& session = core::app::SessionContext::instance();
+                            auto settings = session.settings();
+                            settings.map = m_maps.chosen().id;
+                            session.changeSettings(settings);
+                            session.matchConfig().mapPath = m_maps.chosen().path;
+                            startMatch();
+                            break;
+                        }
                     }
                     return;
                 }
@@ -73,6 +98,12 @@ namespace rts::core::manager {
                     }
                 }
             });
+    }
+
+    void LobbyUIManager::startMatch() {
+        // Fresh match: make sure no stale replay is queued, then record.
+        core::app::SessionContext::instance().takeReplayToPlay();
+        m_logicBus.push(std::make_unique<command::SceneChangeCommand>("game"));
     }
 
     LobbyUIManager::MenuButton LobbyUIManager::startButton() const {
@@ -148,25 +179,28 @@ namespace rts::core::manager {
 
     void LobbyUIManager::render() {
         m_renderQueue.clear();  // the last frame of this scene, or of the match before it
-        if (m_view == View::Menu) {
-            renderMenu();
-        } else {
-            renderReplays();
+        renderBackground();
+        switch (m_view) {
+            case View::Menu:    renderMenu(); break;
+            case View::Maps:    m_maps.render(m_renderQueue, m_camera.viewportSize(), m_mouse); break;
+            case View::Replays: renderReplays(); break;
         }
+    }
+
+    void LobbyUIManager::renderBackground() {
+        const auto& vp = m_camera.viewportSize();
+        m_renderQueue.emplace(core::render::RenderLayer::UI, -100,
+            core::render::DrawRect{
+                .rect = core::model::Rect{ { 0.0f, 0.0f }, { vp.x, vp.y } },
+                .border_color = 0x00000000u,
+                .color = kBg
+            });
     }
 
     void LobbyUIManager::renderMenu() {
         const auto& vp = m_camera.viewportSize();
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
-
-        // Full-screen background.
-        m_renderQueue.emplace(RenderLayer::UI, -100,
-            core::render::DrawRect{
-                .rect = core::model::Rect{ { 0.0f, 0.0f }, { vp.x, vp.y } },
-                .border_color = 0x00000000u,
-                .color = kBg
-            });
 
         // Title + subtitle.
         const std::string title = "RTS";
@@ -214,14 +248,6 @@ namespace rts::core::manager {
         const auto& vp = m_camera.viewportSize();
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
-
-        // Full-screen background.
-        m_renderQueue.emplace(RenderLayer::UI, -100,
-            core::render::DrawRect{
-                .rect = core::model::Rect{ { 0.0f, 0.0f }, { vp.x, vp.y } },
-                .border_color = 0x00000000u,
-                .color = kBg
-            });
 
         const std::string title = text("lobby.replays");
         m_renderQueue.emplace(RenderLayer::UI, -80,

@@ -9,11 +9,13 @@
 
 namespace rts::core::app {
     // Per-match settings handed to GameLogicManager when a Game scene starts.
-    // The lobby will fill this in once skirmish setup exists (roadmap M4-E1-03);
-    // until then it comes from SessionContext defaults plus environment overrides.
+    // The lobby sets the map; the rest comes from SessionContext defaults plus
+    // environment overrides.
     struct MatchConfig {
         // Scenario to load. Empty means GameLogicManager::defaultMapPath().
         std::string mapPath;
+        // The map was given from outside, so the lobby starts it without asking.
+        bool mapFixed { false };
 
         // Debug/showcase switch: the enemy AI still runs its economy but never
         // attacks (no waves, no defensive sorties, no idle auto-acquire). Recorded
@@ -50,6 +52,7 @@ namespace rts::core::app {
             }
             if (const char* map = std::getenv("RTS_MAP"); map && *map) {
                 config.mapPath = map;
+                config.mapFixed = true;
             }
             return config;
         }

@@ -198,6 +198,7 @@ add_executable(RTS
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
         include/game/game/ResultScreen.hpp
+        include/game/PlayerColors.hpp
         include/game/game/CommandTooltip.hpp
         include/game/login/LoginScene.hpp
         src/game/login/LoginScene.cpp
@@ -205,6 +206,7 @@ add_executable(RTS
         include/game/login/LoginUIManager.hpp
         include/game/lobby/LobbyLogicManager.hpp
         include/game/lobby/LobbyUIManager.hpp
+        include/game/lobby/MapChooser.hpp
         include/game/lobby/LobbyScene.hpp
         src/game/lobby/LobbyScene.cpp
         src/game/login/LoginUIManager.cpp
@@ -240,6 +242,7 @@ add_executable(RTS
         src/game/login/LoginLogicManager.cpp
         src/game/lobby/LobbyLogicManager.cpp
         src/game/lobby/LobbyUIManager.cpp
+        src/game/lobby/MapChooser.cpp
         src/game/game/GameUIManager.cpp
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
@@ -303,7 +306,9 @@ add_executable(RTS
         src/core/viewmodel/ResourceNodeViewModel.cpp
         include/core/map/FogOfWar.hpp
         include/core/map/MapData.hpp
+        include/core/map/MapList.hpp
         src/core/map/MapLoader.cpp
+        src/core/map/MapList.cpp
         include/core/model/Building.hpp
         include/core/model/Projectile.hpp
         include/core/model/ResourceNode.hpp
@@ -357,6 +362,7 @@ if(BUILD_TESTING)
                 src/core/manager/PathManager.cpp
                 src/core/map/FogOfWar.cpp
                 src/core/map/MapLoader.cpp
+                src/core/map/MapList.cpp
                 src/core/model/Building.cpp
                 src/core/model/Projectile.cpp
                 src/core/model/ResourceNode.cpp
@@ -400,6 +406,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/FeedbackSystem.cpp
                 src/game/game/systems/MatchSnapshot.cpp
                 src/game/lobby/LobbyUIManager.cpp
+                src/game/lobby/MapChooser.cpp
         )
 
         # Compiled once, linked into each test executable.
@@ -460,6 +467,11 @@ if(BUILD_TESTING)
         add_test(NAME rts_game_speed COMMAND rts_game_speed)
         # It measures time, which other tests at the same moment would spoil.
         set_tests_properties(rts_game_speed PROPERTIES RUN_SERIAL TRUE)
+
+        # The lobby and the choice of a map.
+        add_executable(rts_lobby tests/rts_lobby.cpp)
+        target_link_libraries(rts_lobby PRIVATE rts_sim)
+        add_test(NAME rts_lobby COMMAND rts_lobby)
 
         # What the command card says about its buttons.
         add_executable(rts_command_card tests/rts_command_card.cpp)
@@ -524,7 +536,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

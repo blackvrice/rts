@@ -65,6 +65,8 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        CTest: rts_match_record
        tests/rts_game_speed.cpp     게임 속도. 실제 틱 스레드의 간격을 재므로 혼자 돈다
        CTest: rts_game_speed
+       tests/rts_lobby.cpp          로비의 맵 고르기: 목록, 기억하기, 화면의 자리와 맵 그림
+       CTest: rts_lobby
        rts_sim_scenarios.cpp 는 80 KB 를 훨씬 넘었다. 새 규칙 테스트는 이처럼 주제별 파일을 새로
        만들어 SimHarness 로 쓴다 (docs/09 8장)
 
