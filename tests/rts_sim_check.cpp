@@ -580,7 +580,7 @@ int validateData(const std::string& dir) {
         "menu.title", "menu.volume", "menu.surrender_question",
         "pause.title", "pause.hint", "result.hint", "result.replay_hint",
         "result.time", "result.you", "result.ally", "result.enemy",
-        "result.gold", "result.wood", "result.trained", "result.lost",
+        "result.gold", "result.wood", "result.trained", "result.lost", "result.army",
         "alert.unit", "alert.building",
         "tooltip.hotkey", "tooltip.time", "tooltip.needs"
     };

@@ -98,7 +98,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패와 경기 기록) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -201,7 +201,8 @@ tests/rts_command_card.cpp
     그리기(HudWidgets::drawTooltip)는 보지 않는다.
 
 tests/rts_match_record.cpp
-    결과 화면: 모은 자원과 훈련하고 잃은 유닛을 세는 법, 저장과 불러오기, 승패 뒤에 멈추는지, 표의 자리.
+    결과 화면: 모은 자원과 훈련하고 잃은 유닛과 병력을 세는 법, 저장과 불러오기, 승패 뒤에 멈추는지,
+    표와 그래프의 자리.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
@@ -268,7 +269,7 @@ external/json/       nlohmann/json 단일 헤더
 | 화면의 문구 | `data/strings/ko.json`. 코드에서는 `DataRegistry::text(키)`, 유닛과 건물의 이름은 `CommandTooltip` 의 `unitName` / `buildingName` |
 | 명령 버튼의 설명 창 | 훈련 · 건설: `CommandTooltip.cpp` → `HudTrainOption` / `HudBuildOption` 의 `tooltip`. 나머지: `strings/ko.json` 의 `command.*` → `HudOverlay::tooltipOf`. 그리기는 `HudWidgets::drawTooltip` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
-| 결과 화면의 숫자 | `GameWorld::recordGathered` / `recordTrained` / `pruneDeadEntities` → `MatchRecord` → `ResultScreen.cpp` |
+| 결과 화면의 숫자 | `GameWorld::recordGathered` / `recordTrained` / `recordArmies` / `pruneDeadEntities` → `MatchRecord` → `ResultScreen.cpp` |
 | 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |

@@ -244,6 +244,9 @@ namespace rts::core::manager::snapshot {
                 .unitsTrained = p.value("trained", 0), .unitsLost = p.value("lost", 0)
             };
         }
+        for (const auto& a : saved.value("army", nlohmann::json::array())) {
+            record.army[a.value("player", model::TeamId::Neutral)] = a.value("counts", std::vector<int> {});
+        }
         world.setRecord(std::move(record));
     }
 
@@ -292,8 +295,13 @@ namespace rts::core::manager::snapshot {
                 { "trained", r.unitsTrained }, { "lost", r.unitsLost }
             });
         }
+        json armies = json::array();
+        for (const auto& [player, counts] : world.record().army) {
+            armies.push_back({ { "player", player }, { "counts", counts } });
+        }
         doc["record"] = {
             { "players", recorded },
+            { "army", armies },
             { "endTick", static_cast<std::uint64_t>(world.record().endTick) },
             { "complete", world.record().complete }
         };

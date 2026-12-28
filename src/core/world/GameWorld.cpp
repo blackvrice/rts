@@ -851,9 +851,10 @@ namespace rts::core::world {
         m_playerResources[playerId] = resources;
     }
 
-    void GameWorld::setGameResult(const GameResult result) noexcept {
+    void GameWorld::setGameResult(const GameResult result) {
         if (m_gameResult == GameResult::InProgress && result != GameResult::InProgress) {
             m_record.endTick = m_currentTick;
+            sampleArmies();
         }
         m_gameResult = result;
     }
@@ -863,6 +864,17 @@ namespace rts::core::world {
         auto& record = m_record.players[playerId];
         record.goldGathered += gold;
         record.woodGathered += wood;
+    }
+
+    void GameWorld::recordArmies() {
+        // The first tick of a match is 1.
+        if (m_gameResult == GameResult::InProgress && (m_currentTick - 1) % kArmySampleTicks == 0) sampleArmies();
+    }
+
+    void GameWorld::sampleArmies() {
+        for (const auto& slot : m_players) {
+            m_record.army[slot.id].push_back(playerResources(slot.id).army);
+        }
     }
 
     void GameWorld::recordTrained(const int playerId) {

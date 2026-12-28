@@ -46,6 +46,7 @@
     "result.wood": "모은 목재",
     "result.trained": "훈련한 유닛",
     "result.lost": "잃은 유닛",
+    "result.army": "시간에 따른 병력",
     "result.hint": "Enter: 다시 하기      Esc: 메뉴",
     "result.replay_hint": "Esc: 메뉴",
     "lobby.subtitle": "실시간 전략 게임",
