@@ -7,10 +7,20 @@
 #include "core/data/CombatTypes.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
+#include "core/data/UnitStaticData.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerResourceState.hpp"
 
 namespace rts::core::data {
+    // Soldiers of one kind of hunter get HP back near the building while they do not fight.
+    struct RestData {
+        ::rts::core::type::TypeId huntsAs {};
+        float radius { 0.0f };  // world units, from center to center
+        RecoveryData recovery {};
+
+        constexpr bool any() const noexcept { return recovery.any(); }
+    };
+
     struct BuildingStaticData {
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -44,6 +54,7 @@ namespace rts::core::data {
         // 비추고, AI 의 집결·공격 기준점이 된다. "타운홀인가"를 대신한다.
         // docs/13-ROLE-SURVEY.md
         bool isMainBuilding { false };
+        RestData rest {};
         // Building types that must exist (completed) before this can be built: one of each group.
         std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).

@@ -125,6 +125,11 @@ namespace rts::core::model {
         m_stopsCharges = staticData.stopsCharges;
         m_shieldWall = staticData.shieldWall;
         m_reveal = staticData.reveal;
+        m_huntsAs = staticData.huntsAs;
+        m_slow = staticData.slow;
+        m_pursuit = staticData.pursuit;
+        m_recovery = staticData.recovery;
+        m_wreckingHaste = staticData.wreckingHaste;
         // 컴포넌트의 유무 = 능력의 유무. 데이터가 능력을 정하는 지점이다.
         if (staticData.canGather) {
             if (!m_gather) m_gather.emplace();
@@ -145,17 +150,17 @@ namespace rts::core::model {
     }
 
     ActionType Unit::getAnimationAction() const {
-        return m_animationAction;
+        return isStunned() ? ActionType::Idle : m_animationAction;
     }
 
     std::optional<AttackSwing> Unit::swing() const {
         // Gathering and building show ActionType::Attack too, but strike no blows.
         const bool fights = m_action == ActionType::Attack || m_action == ActionType::Hold;
-        if (!fights || m_animationAction != ActionType::Attack) {
+        if (!fights || m_animationAction != ActionType::Attack || isStunned()) {
             return std::nullopt;
         }
         const bool landed = m_attackPhase == AttackPhase::Cooldown;
-        const float length = attackCooldown * (landed ? 1.0f - kAttackWindupFraction : kAttackWindupFraction);
+        const float length = swingSeconds() * (landed ? 1.0f - kAttackWindupFraction : kAttackWindupFraction);
         const float left = m_attackPhase == AttackPhase::Ready ? length : attackTimer;
         return AttackSwing { .landed = landed, .elapsed = std::max(0.0f, length - left), .length = length };
     }
@@ -164,7 +169,7 @@ namespace rts::core::model {
         // Every branch below is a carry/gather sprite variant, so the gather
         // capability is what decides it.
         if (!canGather()) {
-            return baseSpriteActionKey(m_animationAction);
+            return baseSpriteActionKey(getAnimationAction());
         }
 
         if (m_action == ActionType::Gather) {
@@ -396,7 +401,7 @@ namespace rts::core::model {
     }
 
     void Unit::tick(float dt) {
-        if (m_action == ActionType::Dead)
+        if (m_action == ActionType::Dead || isStunned())
             return;
 
         switch (m_action) {
@@ -425,7 +430,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateHold(float dt) {
-        if (m_action != ActionType::Hold) {
+        if (m_action != ActionType::Hold || isStunned()) {
             return;
         }
 
@@ -446,7 +451,7 @@ namespace rts::core::model {
 
     void Unit::updateMove(float dt)
     {
-        if (m_action != ActionType::Move && m_action != ActionType::Patrol) return;
+        if (!isTraveling() || isStunned()) return;
 
         Vector2D delta{ m_moveTarget.x - m_position.x, m_moveTarget.y - m_position.y };
         float distSq = delta.x * delta.x + delta.y * delta.y;
@@ -461,7 +466,7 @@ namespace rts::core::model {
         float dist = std::sqrt(distSq);
         Vector2D dir{ delta.x / dist, delta.y / dist };
 
-        float step = moveSpeed * dt;
+        float step = getMoveSpeed() * dt;
         if (step >= dist) {
             m_position = m_moveTarget;
         } else {
@@ -472,7 +477,7 @@ namespace rts::core::model {
 
     void Unit::updateMove(float dt, const world::GridTransform& tf)
     {
-        if (m_action != ActionType::Move && m_action != ActionType::Patrol) return;
+        if (!isTraveling() || isStunned()) return;
 
         sim::Fixed rest = walkRoute(dt, tf);
         if (m_gridPath.empty() && walkStraight(m_finalTargetWorld, rest)) {
@@ -481,7 +486,7 @@ namespace rts::core::model {
     }
 
     sim::Fixed Unit::walkRoute(const float dt, const world::GridTransform& tf) {
-        sim::Fixed rest = sim::Fixed::fromFloat(moveSpeed * dt);
+        sim::Fixed rest = sim::Fixed::fromFloat(getMoveSpeed() * dt);
         // The step goes on past a waypoint. There is one in every tile, so a unit that ended
         // its tick there would walk a good deal slower than its data says.
         while (!m_gridPath.empty() && walkStraight(tf.gridToWorldCenter(m_gridPath.front()), rest)) {
@@ -514,7 +519,7 @@ namespace rts::core::model {
         if ((toFixed(target) - toFixed(m_position)).length() <= kArriveDistance) {
             return true;
         }
-        sim::Fixed rest = sim::Fixed::fromFloat(moveSpeed * dt);
+        sim::Fixed rest = sim::Fixed::fromFloat(getMoveSpeed() * dt);
         walkStraight(target, rest);
         return false;
     }
@@ -538,6 +543,10 @@ namespace rts::core::model {
 
     void Unit::trackMoveProgress() {
         trackSkills();
+        trackAfflictions();
+        if (isStunned()) {
+            return;  // it does not move, but nothing is in its way either
+        }
         if (m_action != ActionType::Idle) {
             m_aside.reset();  // it has something else to do now
         }
@@ -610,6 +619,7 @@ namespace rts::core::model {
     }
 
     void Unit::stepTo(const Vector2D& spot, const float dt) {
+        if (isStunned()) return;
         m_animationAction = walkToward(spot, dt) ? ActionType::Idle : ActionType::Move;
     }
 
@@ -619,7 +629,7 @@ namespace rts::core::model {
     }
 
     void Unit::returnToPost(const float dt) {
-        if (!m_aside) {
+        if (!m_aside || isStunned()) {
             return;
         }
         constexpr int kGiveUpTicks = 3 * sim::kLogicTickHz;
@@ -729,6 +739,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateAttack(const float dt, const world::GridTransform& tf) {
+        if (isStunned()) return;
         if (hasAttackRoute()) {
             const IGameElement* target = attackTarget();
             if (target && target->getAction() != ActionType::Dead && !fightsInPlace(*target)) {
@@ -744,7 +755,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateAttack(float dt) {
-        if (m_action != ActionType::Attack)
+        if (m_action != ActionType::Attack || isStunned())
             return;
 
         IGameElement* target = attackTarget();
@@ -770,7 +781,7 @@ namespace rts::core::model {
                 sim::clampToRect(position, toFixed(targetPos), target->bodyHalfExtents());
             // Attack chase stops at weapon range instead of entering the target's body.
             const sim::Fixed step = std::min(
-                sim::Fixed::fromFloat(moveSpeed * dt),
+                sim::Fixed::fromFloat(getMoveSpeed() * dt),
                 distanceToBody(*target) - chaseStopDistance(*target));
             const sim::FixedVec2 next = sim::stepToward(position, nearest, step);
             m_position = { next.x.toFloat(), next.y.toFloat() };
@@ -795,7 +806,7 @@ namespace rts::core::model {
                     break;
                 }
                 m_attackPhase = AttackPhase::PreCast;
-                attackTimer = attackCooldown * kAttackWindupFraction;
+                attackTimer = swingSeconds() * kAttackWindupFraction;
                 break;
             case AttackPhase::PreCast:
                 attackTimer -= dt;
@@ -806,19 +817,19 @@ namespace rts::core::model {
                         ally->setHp(ally->m_hp + m_healAmount);
                     } else {
                         const float damage = strikeDamage(target);
+                        const auto blow = blowAt(target);
                         applySkillsOf(target);
                         if (isRanged() && m_fireProjectile) {
                             m_fireProjectile(m_position, &target, damage, m_weaponType, m_teamId, m_splash,
-                                             projectileSpriteKey());
+                                             projectileSpriteKey(), blow);
                         } else {
-                            target.takeDamage(
-                                target.shieldedDamage(damage, m_weaponType, m_position) *
-                                    core::data::damageMultiplier(m_weaponType, target.armorType()),
-                                this);
+                            target.takeHit(damage, m_weaponType, m_position, m_teamId, blow, this);
                         }
+                        m_skills.struckBuilding = dynamic_cast<Building*>(&target) ? target.entityId()
+                                                                                   : ecs::InvalidEntityId;
                     }
                     m_attackPhase = AttackPhase::Cooldown;
-                    attackTimer = attackCooldown * (1.0f - kAttackWindupFraction);
+                    attackTimer = swingSeconds() * (1.0f - kAttackWindupFraction);
                 }
                 break;
             case AttackPhase::Cooldown:
@@ -849,9 +860,136 @@ namespace rts::core::model {
         if (m_stopsCharges && victim->isCharging()) {
             victim->loseCharge();
         }
-        if (m_reveal.any() && m_skills.cooldownTicks == 0) {
+        if (m_reveal.any() && m_skills.cooldownTicks == 0 && (!m_reveal.onlyMarked || victim->isMarkedBy(m_teamId))) {
             victim->reveal(m_teamId, m_reveal.seconds);
             m_skills.cooldownTicks = ticksOf(m_reveal.reuseSeconds);
+        }
+    }
+
+    core::data::Blow Unit::blowAt(const IGameElement& target) {
+        core::data::Blow blow { .kind = m_typeId, .special = isCharging() };
+        const auto* victim = m_slow.reuseSeconds > 0.0f ? dynamic_cast<const Unit*>(&target) : nullptr;
+        // Kept for someone it can slow down.
+        if (victim && m_skills.cooldownTicks == 0 && (!m_slow.onlyAir || victim->isFlying()) &&
+            (!m_slow.onlyMarked || victim->isMarkedBy(m_teamId))) {
+            blow.special = true;
+            m_skills.cooldownTicks = ticksOf(m_slow.reuseSeconds);
+        }
+        return blow;
+    }
+
+    float Unit::swingSeconds() const {
+        const bool goesOn = m_wreckingHaste > 0.0f && ecs::isValid(m_attackTargetId) &&
+                            m_attackTargetId == m_skills.struckBuilding;
+        return goesOn ? attackCooldown * (1.0f - m_wreckingHaste) : attackCooldown;
+    }
+
+    float Unit::sufferBlow(const core::data::Blow& blow, const int team) {
+        const auto* kind = core::data::DataRegistry::global().unit(blow.kind);
+        if (!kind || m_action == ActionType::Dead) {
+            return 0.0f;
+        }
+        using enum core::data::UnitTag;
+        if (kind->charge.stunSeconds > 0.0f && blow.special && !has(Machine)) {
+            beStunned(kind->charge.stunSeconds);
+        }
+        // The mark counts as it was before this blow, which may use it up.
+        const auto& slow = kind->slow;
+        if (slow.any() && (slow.reuseSeconds <= 0.0f || blow.special) && (!slow.onlyAir || isFlying()) &&
+            (!slow.onlyMarked || isMarkedBy(team))) {
+            beSlowed(slow.share, slow.seconds);
+        }
+        if (kind->poison.any() && has(Living)) {
+            m_afflictions.poisonPerSecond = std::max(kind->poison.perSecond, isPoisoned() ? m_afflictions.poisonPerSecond : 0.0f);
+            m_afflictions.poisonTicks = std::max(m_afflictions.poisonTicks, ticksOf(kind->poison.seconds));
+        }
+        return beHunted(team, kind->huntsAs);
+    }
+
+    float Unit::beHunted(const int team, const type::TypeId huntsAs) {
+        if (!huntsAs.valid() || !m_countsAsArmy || has(core::data::UnitTag::Summoned)) {
+            return 0.0f;
+        }
+        const auto& rule = core::data::DataRegistry::global().huntRule();
+        const auto known = std::ranges::find(m_afflictions.marks, team, &HuntMark::team);
+        if (known == m_afflictions.marks.end()) {
+            m_afflictions.marks.push_back({ .team = team, .huntsAs = huntsAs, .ticks = ticksOf(rule.markSeconds) });
+            return 0.0f;
+        }
+        if (!known->huntsAs.valid()) {
+            return 0.0f;  // immune
+        }
+        if (known->huntsAs == huntsAs) {
+            known->ticks = ticksOf(rule.markSeconds);
+            return 0.0f;
+        }
+        *known = { .team = team, .ticks = ticksOf(rule.immuneSeconds) };
+        return rule.bonus;
+    }
+
+    bool Unit::isMarkedBy(const int team) const noexcept {
+        return std::ranges::any_of(m_afflictions.marks, [team](const HuntMark& mark) {
+            return mark.team == team && mark.huntsAs.valid();
+        });
+    }
+
+    bool Unit::wasHuntedBy(const int team) const noexcept {
+        return std::ranges::any_of(m_afflictions.marks, [team](const HuntMark& mark) {
+            return mark.team == team && !mark.huntsAs.valid();
+        });
+    }
+
+    void Unit::beStunned(const float seconds) {
+        if (m_afflictions.stunTicks > 0) {
+            return;
+        }
+        m_afflictions.stunTicks = kStunGuardTicks + ticksOf(seconds);
+        if (m_attackPhase == AttackPhase::PreCast) {
+            m_attackPhase = AttackPhase::Ready;
+        }
+    }
+
+    void Unit::beSlowed(const float share, const float seconds) {
+        // The strongest one counts, and the same again only lasts longer.
+        if (isSlowed() && share < m_afflictions.slowShare) {
+            return;
+        }
+        const bool same = isSlowed() && share == m_afflictions.slowShare;
+        m_afflictions.slowTicks = std::max(same ? m_afflictions.slowTicks : 0, ticksOf(seconds));
+        m_afflictions.slowShare = share;
+    }
+
+    void Unit::trackAfflictions() {
+        if (m_action == ActionType::Dead) {
+            return;
+        }
+        auto& now = m_afflictions;
+        for (auto& mark : now.marks) --mark.ticks;
+        std::erase_if(now.marks, [](const HuntMark& mark) { return mark.ticks <= 0; });
+        now.slowTicks = std::max(0, now.slowTicks - 1);
+        now.stunTicks = std::max(0, now.stunTicks - 1);
+        if (now.poisonTicks > 0) {
+            --now.poisonTicks;
+            // Once a second, and a new dose does not start that second again.
+            if (++now.poisonBeat >= sim::kLogicTickHz) {
+                now.poisonBeat = 0;
+                if (!loseHp(now.poisonPerSecond)) return;
+            }
+        } else {
+            now.poisonBeat = 0;
+        }
+        recover();
+    }
+
+    void Unit::recover() {
+        constexpr int kCalmLimit = 60 * sim::kLogicTickHz;  // nothing asks for more
+        m_skills.calmTicks = std::min(m_skills.calmTicks + 1, kCalmLimit);
+        const auto& recovery = m_recovery.any() ? m_recovery : m_rest;
+        if (!recovery.any() || m_hp >= m_maxHp || m_skills.calmTicks < ticksOf(recovery.afterSeconds)) {
+            m_skills.recoveryTicks = 0;
+        } else if (++m_skills.recoveryTicks >= ticksOf(recovery.everySeconds)) {
+            m_skills.recoveryTicks = 0;
+            setHp(m_hp + recovery.amount);
         }
     }
 
@@ -1017,20 +1155,7 @@ namespace rts::core::model {
             return;
 
         // Armor is static unit data and mitigates each hit while still allowing chip damage.
-        const float mitigatedAmount = std::max(1.0f, amount - m_armor);
-        m_hp -= mitigatedAmount;
-
-        if (m_hp <= 0.f) {
-            m_hp = 0.f;
-            m_action = ActionType::Dead;
-            m_animationAction = ActionType::Dead;
-            m_attackTargetId = ecs::InvalidEntityId;
-            m_attackRetargetRequested = false;
-            clearAttackMoveOrder();
-            clearPatrolOrder();
-            clearOrderQueue();
-            clearGatherState(true);
-            m_conversion.reset();
+        if (!loseHp(std::max(1.0f, amount - m_armor))) {
             return;
         }
 
@@ -1047,6 +1172,25 @@ namespace rts::core::model {
             m_orderQueue.push_front({ .type = OrderType::Move, .targetPosition = m_finalTargetWorld });
             beginAttack(attacker, false);
         }
+    }
+
+    bool Unit::loseHp(const float amount) {
+        m_skills.calmTicks = 0;
+        m_hp -= amount;
+        if (m_hp > 0.f) {
+            return true;
+        }
+        m_hp = 0.f;
+        m_action = ActionType::Dead;
+        m_animationAction = ActionType::Dead;
+        m_attackTargetId = ecs::InvalidEntityId;
+        m_attackRetargetRequested = false;
+        clearAttackMoveOrder();
+        clearPatrolOrder();
+        clearOrderQueue();
+        clearGatherState(true);
+        m_conversion.reset();
+        return false;
     }
 
     bool Unit::isFreeToFight() const noexcept {
@@ -1076,7 +1220,12 @@ namespace rts::core::model {
     }
 
     float Unit::getMoveSpeed() const {
-        return moveSpeed;
+        float change = isSlowed() ? -m_afflictions.slowShare : 0.0f;
+        if (m_pursuit.any() && m_action == ActionType::Attack) {
+            const auto* prey = dynamic_cast<const Unit*>(attackTarget());
+            if (prey && prey->m_hp <= prey->m_maxHp * m_pursuit.hpShare) change += m_pursuit.speed;
+        }
+        return change == 0.0f ? moveSpeed : moveSpeed * (1.0f + change);
     }
 
     float Unit::getArmor() const {
@@ -1362,7 +1511,8 @@ namespace rts::core::model {
             .aside = m_aside,
             .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end()),
             .conversion = m_conversion,
-            .skills = m_skills
+            .skills = m_skills,
+            .afflictions = m_afflictions
         };
     }
 
@@ -1409,6 +1559,7 @@ namespace rts::core::model {
         m_aside = state.aside;
         m_conversion = state.conversion;
         m_skills = state.skills;
+        m_afflictions = state.afflictions;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -1482,6 +1633,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateWork(const float dt, const world::GridTransform& tf) {
+        if (isStunned()) return;
         if (m_action == ActionType::Gather) {
             updateGather(dt, &tf);
         } else if (m_action == ActionType::Build) {
@@ -1673,7 +1825,7 @@ namespace rts::core::model {
         }
 
         const Vector2D dir{ delta.x / dist, delta.y / dist };
-        const float advance = std::min(moveSpeed * dt, std::max(0.0f, dist - stopDistance));
+        const float advance = std::min(getMoveSpeed() * dt, std::max(0.0f, dist - stopDistance));
         if (advance <= 0.0f) {
             return true;
         }

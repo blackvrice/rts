@@ -38,11 +38,12 @@ namespace rts::test {
         return core::type::TypeId::intern(id);
     }
 
-    // Turns the humans back into those the tests of the rules were written for. Only the race: the
-    // units and buildings are the ones in data/. Call it after the real data is loaded.
-    inline void loadOldHumans() {
+    // Brings back the humans and the orcs the tests of the rules were written for. The orcs come
+    // with their units and buildings, the old humans' are still in data/. The real humans can no
+    // longer be chosen then. Call it after the real data is loaded.
+    inline void loadOldRaces() {
         core::data::DataRegistry::global().loadFromDirectory(
-            std::string { core::data::DataRoot } + "/../tests/old_humans");
+            std::string { core::data::DataRoot } + "/../tests/old_races");
     }
 
     class SimHarness {

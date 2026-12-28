@@ -98,7 +98,7 @@ namespace rts::core::world {
         const float angleDeg,
         const float damage, const int ownerTeam, const ecs::EntityId shooter, const float speed,
         const data::WeaponType weapon, const data::SplashRadii splash,
-        const std::string& spriteKey, const model::Vector2D origin) {
+        const std::string& spriteKey, const model::Vector2D origin, const data::Blow& blow) {
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
@@ -110,7 +110,7 @@ namespace rts::core::world {
         }
         auto projectile = std::make_shared<model::Projectile>(
             position, target, damage, ownerTeam, shooter, speed, weapon,
-            splash, std::move(applySplash), spriteKey);
+            splash, std::move(applySplash), spriteKey, blow);
         projectile->restoreFlight(lastKnownTargetPosition, angleDeg, targetLayer, origin);
         if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
         m_projectiles.push_back(std::move(projectile));
@@ -127,8 +127,8 @@ namespace rts::core::world {
             [this, shooter = gameElement->entityId()](
                    const model::Vector2D& origin, model::IGameElement* target,
                    float damage, data::WeaponType weapon, int team,
-                   data::SplashRadii splash, const std::string& spriteKey) {
-                spawnProjectile(origin, target, damage, weapon, team, shooter, splash, spriteKey);
+                   data::SplashRadii splash, const std::string& spriteKey, const data::Blow& blow) {
+                spawnProjectile(origin, target, damage, weapon, team, shooter, splash, spriteKey, blow);
             });
 
         // Attackers and workers deal with the same footprint rectangle that blocks
@@ -169,7 +169,8 @@ namespace rts::core::world {
     void GameWorld::spawnProjectile(model::Vector2D origin, model::IGameElement* target,
                                     float damage, data::WeaponType weapon, int ownerTeam,
                                     const ecs::EntityId shooter,
-                                    data::SplashRadii splash, const std::string& spriteKey) {
+                                    data::SplashRadii splash, const std::string& spriteKey,
+                                    const data::Blow& blow) {
         constexpr float kProjectileSpeed = 520.0f;
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
@@ -186,11 +187,11 @@ namespace rts::core::world {
             projectile = std::move(m_projectilePool.back());
             m_projectilePool.pop_back();
             projectile->reset(origin, target, damage, ownerTeam, shooter, kProjectileSpeed,
-                              weapon, splash, std::move(applySplash), spriteKey);
+                              weapon, splash, std::move(applySplash), spriteKey, blow);
         } else {
             projectile = std::make_shared<model::Projectile>(
                 origin, target, damage, ownerTeam, shooter, kProjectileSpeed, weapon,
-                splash, std::move(applySplash), spriteKey);
+                splash, std::move(applySplash), spriteKey, blow);
         }
 
         if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
@@ -598,9 +599,23 @@ namespace rts::core::world {
                                          skills.lastSpot.x.raw(), skills.lastSpot.y.raw(),
                                          skills.runFrom.x.raw(), skills.runFrom.y.raw(), skills.run.raw(),
                                          skills.facing.x.raw(), skills.facing.y.raw(),
-                                         skills.revealTicks, skills.revealedTo }) {
+                                         skills.revealTicks, skills.revealedTo,
+                                         skills.calmTicks, skills.recoveryTicks }) {
                     mixSigned(value);
                 }
+                mixEntityId(skills.struckBuilding);
+                const auto& suffers = state.afflictions;
+                mix(static_cast<std::uint64_t>(suffers.marks.size()));
+                for (const auto& mark : suffers.marks) {
+                    mixSigned(mark.team);
+                    mixTypeId(mark.huntsAs);
+                    mixSigned(mark.ticks);
+                }
+                for (const int value : { suffers.poisonTicks, suffers.poisonBeat, suffers.slowTicks, suffers.stunTicks }) {
+                    mixSigned(value);
+                }
+                mixF(suffers.poisonPerSecond);
+                mixF(suffers.slowShare * 100.0f);
             } else if (building) {
                 const auto state = building->runtimeState();
                 mixTypeId(building->typeId());
@@ -647,6 +662,8 @@ namespace rts::core::world {
             mixF(projectile->speed());
             mixSigned(projectile->ownerTeamId());
             mixEntityId(projectile->shooter());
+            mixTypeId(projectile->blow().kind);
+            mixBool(projectile->blow().special);
             mixSigned(static_cast<int>(projectile->weaponType()));
             const auto splash = projectile->splash();
             mixF(splash.inner);

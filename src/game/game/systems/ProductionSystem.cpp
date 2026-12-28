@@ -42,7 +42,10 @@ namespace rts::core::manager {
         // Buffer the spawn request; the actual element insertion happens in
         // flushPendingSpawns() after the per-tick element sweep completes.
         building.setUnitSpawnFn([this, &world](const type::TypeId unit, const model::Building& from) {
-            m_pendingSpawns.push_back(PendingSpawn{ unit, exitPoint(world, from), from.rally(), from.getTeamId() });
+            const int units = data::DataRegistry::global().unitOrDefault(unit).unitsPerOrder;
+            for (int i = 0; i < units; ++i) {
+                m_pendingSpawns.push_back(PendingSpawn{ unit, exitPoint(world, from), from.rally(), from.getTeamId() });
+            }
         });
     }
 

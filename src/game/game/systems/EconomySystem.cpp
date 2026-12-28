@@ -189,7 +189,7 @@ namespace rts::core::manager {
                 }
                 // Units still in production reserve their food before they spawn.
                 for (int i = 0; i < building->trainQueueSize(); ++i) {
-                    it->second.used += registry.unitOrDefault(building->trainQueueAt(i)).foodCost;
+                    it->second.used += registry.unitOrDefault(building->trainQueueAt(i)).cost().food;
                 }
             } else if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 if (unit->getAction() == model::ActionType::Dead) continue;

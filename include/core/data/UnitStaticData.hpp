@@ -22,25 +22,71 @@ namespace rts::core::data {
         float distance { 0.0f };      // run-up in world units
         float bonus { 0.0f };         // damage added to the blow at its end
         float reuseSeconds { 0.0f };  // until it can charge again
+        float stunSeconds { 0.0f };   // the one it hits stands still that long; not a machine
 
         constexpr bool any() const noexcept { return distance > 0.0f; }
     };
 
     // Soldiers with shields that stand together take less damage from arrows in front of them.
     struct ShieldWallData {
-        float radius { 0.0f };        // to the next one of the wall
+        float radius { 0.0f };        // to the next one of the wall; 0: it needs nobody beside it
         float stillSeconds { 0.0f };  // how long both have to stand first
         float reduction { 0.0f };     // part of pierce damage it keeps off
 
-        constexpr bool any() const noexcept { return radius > 0.0f; }
+        constexpr bool any() const noexcept { return reduction > 0.0f; }
     };
 
     // The first enemy it hits stays in sight of its player for a while.
     struct RevealData {
         float seconds { 0.0f };
         float reuseSeconds { 0.0f };
+        bool onlyMarked { false };  // only those with a hunting mark of its player
 
         constexpr bool any() const noexcept { return seconds > 0.0f; }
+    };
+
+    // Soldiers of different kinds that go for the same enemy: the second kind to hit it within the
+    // time of the mark does more damage. The same for everybody who hunts, so it stands once in units.json.
+    struct HuntRule {
+        float markSeconds { 0.0f };
+        float bonus { 0.0f };          // damage added to the blow of the second kind, whatever it hits
+        float immuneSeconds { 0.0f };  // until the same player can mark that enemy again
+    };
+
+    // Goes on hurting the living it hits. Another hit begins it anew and adds nothing.
+    struct PoisonData {
+        float perSecond { 0.0f };
+        float seconds { 0.0f };
+
+        constexpr bool any() const noexcept { return perSecond > 0.0f; }
+    };
+
+    // Whoever it hits walks more slowly.
+    struct SlowData {
+        float share { 0.0f };         // of the speed, taken away
+        float seconds { 0.0f };
+        float reuseSeconds { 0.0f };  // 0: with every hit
+        bool onlyAir { false };
+        bool onlyMarked { false };    // only those with a hunting mark of its player
+
+        constexpr bool any() const noexcept { return share > 0.0f; }
+    };
+
+    // Runs faster after an enemy that has little HP left.
+    struct PursuitData {
+        float hpShare { 0.0f };
+        float speed { 0.0f };  // added share of its own speed
+
+        constexpr bool any() const noexcept { return speed > 0.0f; }
+    };
+
+    // Gets HP back as long as nothing hurts it.
+    struct RecoveryData {
+        float amount { 0.0f };
+        float everySeconds { 0.0f };
+        float afterSeconds { 0.0f };  // since it was hurt last
+
+        constexpr bool any() const noexcept { return amount > 0.0f; }
     };
 
     struct UnitStaticData {
@@ -80,6 +126,14 @@ namespace rts::core::data {
         bool stopsCharges { false };  // its blow ends the charge of the one it hits
         ShieldWallData shieldWall {};
         RevealData reveal {};
+        // What it hunts as; soldiers of the same one do not add to each other. Empty: it does not hunt.
+        ::rts::core::type::TypeId huntsAs {};
+        PoisonData poison {};
+        SlowData slow {};
+        PursuitData pursuit {};
+        RecoveryData recovery {};
+        float wreckingHaste { 0.0f };  // part of the cooldown it saves from the second blow on a building on
+        int unitsPerOrder { 1 };       // come out together; goldCost and manaCost are for all of them, foodCost for one
         // The kind this one is made of. A building that produces it turns one of those into it;
         // goldCost and manaCost come on top of theirs, foodCost is the whole of it.
         ::rts::core::type::TypeId convertsFrom {};
@@ -102,7 +156,7 @@ namespace rts::core::data {
         int foodCost { 0 };
 
         ::rts::core::model::Cost cost() const {
-            return { goldCost, manaCost, foodCost };
+            return { goldCost, manaCost, foodCost * unitsPerOrder };
         }
         bool has(const UnitTag tag) const noexcept { return (tags & static_cast<unsigned char>(tag)) != 0; }
     };

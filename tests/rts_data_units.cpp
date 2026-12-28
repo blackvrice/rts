@@ -375,7 +375,7 @@ int main() {
         std::cerr << "[rts_data_units] FAIL: DataRegistry could not load data/\n";
         return 1;
     }
-    rts::test::loadOldHumans();
+    rts::test::loadOldRaces();
     g_dir = std::filesystem::temp_directory_path() / "rts_data_units";
     std::error_code ec;
     std::filesystem::remove_all(g_dir, ec);

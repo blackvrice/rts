@@ -208,7 +208,9 @@ namespace {
         Field field;
         const std::set<std::string> cannot {
             "worker", "warrior", "pikeman", "cavalry", "knight", "catapult",
-            "orc_worker", "orc_warrior", "orc_banner", "orc_wolf", "orc_champion", "orc_berserker", "orc_ram"
+            "orc_worker", "orc_warrior", "orc_banner", "orc_wolf", "orc_champion", "orc_berserker", "orc_ram",
+            "monster_burrower", "monster_herder", "monster_wolf", "monster_boar", "monster_spider", "monster_basalt",
+            "monster_troll", "monster_ogre", "monster_wyvern"
         };
         const auto flyer = field.add("pegasus", 1000, 1000, TeamId::Enemy);
         const auto soldier = field.add("warrior", 1000, 1000, TeamId::Enemy);
@@ -494,8 +496,8 @@ namespace {
     void testDrawnInTheAir() {
         namespace render = rts::core::render;
         Field field;
-        const auto flyer = field.add("orc_vulture", 1300, 1000, TeamId::Enemy);
-        const auto soldier = field.add("orc_warrior", 1300, 1060, TeamId::Enemy);
+        const auto flyer = field.add("monster_harpy", 1300, 1000, TeamId::Enemy);
+        const auto soldier = field.add("monster_herder", 1300, 1060, TeamId::Enemy);
         const auto archer = field.add("archer", 1000, 1000);
         field.order([&] {
             flyer->holdPosition();
@@ -643,7 +645,7 @@ namespace {
 
 int main() {
     rts::core::data::DataRegistry::global().loadFromDirectory(std::string(rts::core::data::DataRoot));
-    rts::test::loadOldHumans();
+    rts::test::loadOldRaces();
     g_dir = std::filesystem::temp_directory_path() / "rts_air";
     std::filesystem::create_directories(g_dir);
     // Two town halls far from the middle, where the tests place their units.

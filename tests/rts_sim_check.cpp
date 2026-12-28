@@ -141,6 +141,7 @@ struct RunOptions {
     std::string recordSavePath;         // 기록을 저장할 경로 (record일 때)
     bool        captureEntities { true };
     bool        passiveAi { false };    // 적 AI 가 공격하지 않는 규칙으로 돌린다
+    std::vector<std::string> races;     // 있으면 그 종족의 컴퓨터끼리 겨룬다
 };
 
 void recordSample(RunResult& result,
@@ -166,6 +167,14 @@ RunResult runOnce(const RunOptions& opts) {
     rts::core::app::MatchConfig config;
     config.recordReplay = false;
     config.enemyAiPassive = opts.passiveAi;
+    for (std::size_t i = 0; i < opts.races.size(); ++i) {
+        rts::core::model::PlayerSlot slot;
+        slot.id = slot.alliance = static_cast<int>(i) + 1;
+        slot.controller = rts::core::model::PlayerController::Ai;
+        slot.color = rts::core::model::defaultPlayerColor(slot.id);
+        slot.race = rts::core::type::TypeId::intern(opts.races[i]);
+        config.players.push_back(slot);
+    }
 
     rts::core::command::LogicCommandBus   bus;
     rts::core::command::LogicCommandRouter router;
@@ -361,6 +370,7 @@ struct Args {
     std::string replayPath;
     bool        replayRoundtrip { false };
     bool        passiveAi { false };
+    std::vector<std::string> races;
     bool        verbose { false };
     bool        validateData { false };
     std::string dataDir;
@@ -379,6 +389,7 @@ void usage() {
         "  --replay <file>      리플레이를 재생하고 divergence를 검사한다\n"
         "  --replay-roundtrip   기록 -> 저장 -> 재생 -> 해시 비교를 한 번에 수행한다\n"
         "  --passive-ai         적 AI 가 공격하지 않는 규칙으로 돌린다 (기본: 공격함)\n"
+        "  --races A,B          사람 없이 이 종족의 컴퓨터끼리 겨룬다 (예: human,monster)\n"
         "  --verbose            매 틱 해시를 출력한다\n"
         "  --validate-data [dir]  데이터 디렉터리의 타입 정의를 검사한다 (시뮬레이션 미실행)\n";
 }
@@ -417,6 +428,10 @@ std::optional<Args> parseArgs(const int argc, char** argv) {
         else if (a == "--replay")    args.replayPath = next("--replay");
         else if (a == "--replay-roundtrip") args.replayRoundtrip = true;
         else if (a == "--passive-ai") args.passiveAi = true;
+        else if (a == "--races") {
+            std::stringstream names(next("--races"));
+            for (std::string name; std::getline(names, name, ',');) args.races.push_back(name);
+        }
         else if (a == "--verbose")   args.verbose    = true;
         else if (a == "--validate-data") {
             args.validateData = true;
@@ -655,6 +670,7 @@ int main(int argc, char** argv) {
     opts.mapPath    = args.mapPath;
     opts.ticks      = args.ticks;
     opts.passiveAi  = args.passiveAi;
+    opts.races      = args.races;
     opts.saveAtTick = args.saveAt;
     opts.savePath   = tempPath("rts_sim_check_save.json");
     opts.replayPath = args.replayPath;
@@ -817,6 +833,7 @@ int main(int argc, char** argv) {
         RunOptions playback;
         playback.ticks      = args.ticks;
         playback.replayPath = opts.recordSavePath;
+        playback.races      = args.races;  // a replay does not say who is a computer
         const RunResult replayed = runOnce(playback);
         if (!replayed.ok) {
             return 2;

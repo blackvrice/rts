@@ -102,6 +102,9 @@ resources = [
     {"type": "gold", "x": 240, "y": 3180},
     {"type": "gold", "x": 240, "y": 3320},
     {"type": "gold", "x": 240, "y": 3460},
+    {"type": "gold", "x": 140, "y": 3180},
+    {"type": "gold", "x": 140, "y": 3320},
+    {"type": "gold", "x": 140, "y": 3460},
     {"type": "mana", "x": 620, "y": 3720},
     {"type": "mana", "x": 760, "y": 3720},
     # Contested centre expansion (mid-game economy + objective to fight over).
@@ -113,6 +116,9 @@ resources = [
     {"type": "gold", "x": 3880, "y": 520},
     {"type": "gold", "x": 3880, "y": 660},
     {"type": "gold", "x": 3880, "y": 800},
+    {"type": "gold", "x": 3980, "y": 520},
+    {"type": "gold", "x": 3980, "y": 660},
+    {"type": "gold", "x": 3980, "y": 800},
     {"type": "mana", "x": 3380, "y": 360},
     {"type": "mana", "x": 3480, "y": 360},
 ]

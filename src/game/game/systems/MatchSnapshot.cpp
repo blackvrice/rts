@@ -110,8 +110,50 @@ namespace {
             { "runRaw", skills.run.raw() },
             { "facingRaw", { skills.facing.x.raw(), skills.facing.y.raw() } },
             { "revealTicks", skills.revealTicks },
-            { "revealedTo", skills.revealedTo }
+            { "revealedTo", skills.revealedTo },
+            { "calmTicks", skills.calmTicks },
+            { "recoveryTicks", skills.recoveryTicks },
+            { "struckBuilding", entityRef(skills.struckBuilding) }
         };
+    }
+
+    nlohmann::json afflictionsJson(const rts::core::model::Unit::Afflictions& suffers) {
+        nlohmann::json marks = nlohmann::json::array();
+        for (const auto& mark : suffers.marks) {
+            nlohmann::json entry { { "team", mark.team }, { "ticks", mark.ticks } };
+            if (mark.huntsAs.valid()) entry["huntsAs"] = rts::core::data::typeIdJson(mark.huntsAs);
+            marks.push_back(std::move(entry));
+        }
+        return nlohmann::json {
+            { "marks", marks },
+            { "poisonTicks", suffers.poisonTicks },
+            { "poisonBeat", suffers.poisonBeat },
+            { "poisonPerSecond", suffers.poisonPerSecond },
+            { "slowTicks", suffers.slowTicks },
+            { "slowShare", suffers.slowShare },
+            { "stunTicks", suffers.stunTicks }
+        };
+    }
+
+    // A name of the data that belongs to no unit or building, such as what a hunter hunts as.
+    rts::core::type::TypeId nameFromJson(const nlohmann::json& j, const char* key) {
+        const auto name = j.value(key, std::string {});
+        return name.empty() ? rts::core::type::TypeId {} : rts::core::type::TypeId::intern(name);
+    }
+
+    rts::core::model::Unit::Afflictions afflictionsFromJson(const nlohmann::json& j) {
+        rts::core::model::Unit::Afflictions suffers;
+        for (const auto& mark : j.value("marks", nlohmann::json::array())) {
+            suffers.marks.push_back({ .team = mark.value("team", 0), .huntsAs = nameFromJson(mark, "huntsAs"),
+                                      .ticks = mark.value("ticks", 0) });
+        }
+        suffers.poisonTicks = j.value("poisonTicks", 0);
+        suffers.poisonBeat = j.value("poisonBeat", 0);
+        suffers.poisonPerSecond = j.value("poisonPerSecond", 0.0f);
+        suffers.slowTicks = j.value("slowTicks", 0);
+        suffers.slowShare = j.value("slowShare", 0.0f);
+        suffers.stunTicks = j.value("stunTicks", 0);
+        return suffers;
     }
 
     nlohmann::json unitRuntimeJson(const rts::core::model::Unit::RuntimeState& state) {
@@ -154,6 +196,7 @@ namespace {
             { "aside", asideJson(state.aside) },
             { "conversion", conversionJson(state.conversion) },
             { "skills", skillsJson(state.skills) },
+            { "afflictions", afflictionsJson(state.afflictions) },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -219,6 +262,7 @@ namespace {
                 .training = conversion->value("training", false)
             };
         }
+        state.afflictions = afflictionsFromJson(j.value("afflictions", nlohmann::json::object()));
         if (const auto skills = j.find("skills"); skills != j.end() && skills->is_object()) {
             auto& to = state.skills;
             to.stillTicks = skills->value("stillTicks", 0);
@@ -229,6 +273,10 @@ namespace {
             readAnchor(*skills, "facingRaw", to.facing);
             to.revealTicks = skills->value("revealTicks", 0);
             to.revealedTo = skills->value("revealedTo", 0);
+            to.calmTicks = skills->value("calmTicks", 0);
+            to.recoveryTicks = skills->value("recoveryTicks", 0);
+            to.struckBuilding = remapEntityId(
+                entityIdFromJson(skills->value("struckBuilding", nlohmann::json::object())), remap);
         }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
@@ -398,6 +446,8 @@ namespace rts::core::manager::snapshot {
                               { "maxOthers", projectile->splash().maxOthers },
                               { "buildingShare", projectile->splash().buildingShare } } },
                 { "origin", vecJson(projectile->origin()) },
+                { "kind", data::typeIdJson(projectile->blow().kind) },
+                { "special", projectile->blow().special },
                 { "sprite", projectile->spriteKey() }
             });
         }
@@ -552,7 +602,8 @@ namespace rts::core::manager::snapshot {
                                         splash.value("maxOthers", 0),
                                         splash.value("buildingShare", 1.0f) },
                     p.value("sprite", std::string {}),
-                    vecFromJson(p.value("origin", json::object())));
+                    vecFromJson(p.value("origin", json::object())),
+                    { .kind = nameFromJson(p, "kind"), .special = p.value("special", false) });
             }
             return;
         }

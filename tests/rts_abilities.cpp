@@ -384,7 +384,7 @@ namespace {
 
 int main() {
     rts::core::data::DataRegistry::global().loadFromDirectory(std::string(rts::core::data::DataRoot));
-    rts::test::loadOldHumans();
+    rts::test::loadOldRaces();
     g_dir = std::filesystem::temp_directory_path() / "rts_abilities";
     std::filesystem::create_directories(g_dir);
     const std::string field = R"({ "width": 80, "height": 80, "tileSize": 32, "resources": [],

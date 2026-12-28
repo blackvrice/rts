@@ -27,7 +27,10 @@ namespace rts::core::manager {
         constexpr float kAiGatherInterval = 3.0f;     // assign idle workers cadence
         constexpr float kAiDefenseInterval = 1.0f;    // tactical threat scan cadence
         constexpr float kAiWaveInterval = 45.0f;       // send a wave even if undersized
-        constexpr int   kAiMaxWorkers = 6;             // economy worker cap
+        // Workers it wants: as many as find a place at the mines near its hall, within these limits.
+        constexpr int   kAiMinWorkers = 6;
+        constexpr int   kAiMaxWorkers = 16;
+        constexpr float kAiHomeRadius = 640.0f;
         // Armies are measured by what they cost, not by heads: a champion is worth four warriors.
         constexpr int   kAiWaveArmyValue = 450;        // launch once idle soldiers worth this much mass
         constexpr float kAiDefenseRadius = 420.0f;
@@ -67,6 +70,25 @@ namespace rts::core::manager {
                    (cost.mana == 0 || have.mana - cost.mana >= reserved.mana);
         }
 
+        // Places at the gold around the hall and in the mines the player has.
+        int wantedWorkers(const world::GameWorld& world, const int teamId) {
+            const auto hall = queries::findMainBuilding(world, teamId);
+            if (!hall) return kAiMinWorkers;
+            int places = 0;
+            for (const auto& element : world.getElements()) {
+                if (const auto node = std::dynamic_pointer_cast<model::ResourceNode>(element)) {
+                    const bool open = node->type() == model::ResourceNode::ResourceType::Gold && node->remaining() > 0 &&
+                        queries::distanceSq(node->getPosition(), hall->getPosition()) <= kAiHomeRadius * kAiHomeRadius;
+                    places += open ? node->maxGatherers() : 0;
+                } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element);
+                           building && building->getTeamId() == teamId) {
+                    const auto vein = queries::resourceUnder(world, *building);
+                    places += vein && vein->remaining() > 0 ? vein->maxGatherers() : 0;
+                }
+            }
+            return std::clamp(places, kAiMinWorkers, kAiMaxWorkers);
+        }
+
         // What it is, or what it is becoming.
         type::TypeId kindOf(const model::Unit& unit) {
             return unit.isConverting() ? unit.conversion()->target : unit.typeId();
@@ -75,7 +97,7 @@ namespace rts::core::manager {
         int valueOf(const type::TypeId kind) {
             const auto& registry = data::DataRegistry::global();
             const auto cost = registry.fullCost(registry.unitOrDefault(kind));
-            return cost.gold + cost.mana;
+            return (cost.gold + cost.mana) / registry.unitOrDefault(kind).unitsPerOrder;
         }
 
         // What has to stand before the race can have everything it trains: the buildings that train
@@ -452,9 +474,11 @@ namespace rts::core::manager {
             }
             for (int i = 0; i < building->trainQueueSize(); ++i) {
                 const auto queued = building->trainQueueAt(i);
-                if (const auto kind = have.find(queued); kind != have.end()) ++kind->second;
+                if (const auto kind = have.find(queued); kind != have.end()) {
+                    kind->second += registry.unitOrDefault(queued).unitsPerOrder;
+                }
                 workerCount += registry.unitOrDefault(queued).canGather ? 1 : 0;
-                antiAirValue += hitsAir(queued) ? valueOf(queued) : 0;
+                antiAirValue += hitsAir(queued) ? valueOf(queued) * registry.unitOrDefault(queued).unitsPerOrder : 0;
             }
             // The next one is ordered before the building stands empty until the next look at it.
             // Peoples with quick, cheap soldiers would lose the most by that.
@@ -483,6 +507,7 @@ namespace rts::core::manager {
             antiAirValue += hitsAir(kind) ? valueOf(kind) : 0;
             if (const auto known = have.find(kind); known != have.end()) ++known->second;
         }
+        const int wanted = wantedWorkers(world, m_playerId);
         // While the enemy has more in the air than it could answer, those who can come first.
         const bool needsAntiAir = enemyAirValue > antiAirValue;
 
@@ -550,7 +575,7 @@ namespace rts::core::manager {
                 auto kept = reserved;
                 // The hall trains one worker at a time. Without this the barracks would have
                 // spent the gold for the next one before it is done.
-                if (workerCount < kAiMaxWorkers) {
+                if (workerCount < wanted) {
                     kept.gold += nextWorker.gold;
                     kept.mana += nextWorker.mana;
                 }
@@ -566,13 +591,13 @@ namespace rts::core::manager {
                     kept.mana += next.mana;
                 }
                 if (!leaves(resources, cost, kept)) continue;
-            } else if (workerCount >= kAiMaxWorkers) {
+            } else if (workerCount >= wanted) {
                 continue;
             }
             if (!queries::trainRefusal(world, *building, unit).refused()) {
                 ProductionSystem::start(world, *building, unit);
                 resources = world.playerResources(m_playerId);
-                ++have[unit];
+                have[unit] += unitData->unitsPerOrder;
                 workerCount += unitData->canGather ? 1 : 0;
             }
         }
@@ -599,12 +624,13 @@ namespace rts::core::manager {
         using enum model::ResourceNode::ResourceType;
         // At most half of them on mana, and never fewer than the usual share.
         const auto resources = world.playerResources(m_playerId);
+        const bool enoughMana = resources.mana >= kAiPlenty && resources.mana > resources.gold;
         std::optional<model::ResourceNode::ResourceType> scarce;
         if (resources.gold >= kAiPlenty && resources.mana < kAiShort && (onMana + 1) * 2 <= gathering) {
             scarce = Mana;
-        } else if (resources.mana >= kAiPlenty && resources.gold < kAiShort && onMana * kAiManaShare > gathering) {
+        } else if (resources.mana >= kAiPlenty && resources.gold < kAiShort && onMana > 1) {
             scarce = Gold;
-        } else if ((onMana + 1) * kAiManaShare <= gathering) {
+        } else if (!enoughMana && (onMana + 1) * kAiManaShare <= gathering) {
             scarce = Mana;  // the first mine stands only when the workers are all at the gold
         }
 
@@ -620,7 +646,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            const bool toMana = changesOver ? *scarce == Mana : (onMana + 1) * kAiManaShare <= gathering + 1;
+            const bool toMana = changesOver ? *scarce == Mana : !enoughMana && (onMana + 1) * kAiManaShare <= gathering + 1;
             auto resource = queries::findClosestAvailableResource(world, toMana ? Mana : Gold, *worker);
             if (!resource && !changesOver) {
                 resource = queries::findClosestAvailableResource(world, toMana ? Gold : Mana, *worker);

@@ -46,13 +46,14 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
 | `tests/rts_data_units.cpp` | 데이터에만 있는 유닛의 검사 |
 | `tests/rts_data_buildings.cpp` | 데이터에만 있는 건물의 검사 |
-| `tests/rts_races.cpp` | 인간과 오크의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
+| `tests/rts_races.cpp` | 인간과 몬스터의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
 | `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
 | `tests/rts_air.cpp` | 비행 유닛의 검사 |
 | `tests/rts_chase.cpp` | 달아나는 적을 쫓는 유닛의 검사 |
 | `tests/rts_seats.cpp` | 어느 자리에서 시작해도 같게 노는지, AI 가 가까운 적부터 치는지의 검사 |
 | `tests/rts_mana.cpp` | 지맥과 채취소의 검사 |
 | `tests/rts_humans.cpp` | 인간의 검사(전직, 돌진, 방패벽, 전개, "또는" 조건) |
+| `tests/rts_monsters.cpp` | 몬스터의 검사(협공, 한 번에 2기, 독, 감속, 기절, 스스로 낫기) |
 | `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
@@ -117,7 +118,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 선택된 일꾼, 훈련 · 건설이 거절될 이유 |
 | `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
-| `AuraSystem` | 오라가 닿는 유닛의 공격 보너스. 틱이 시작할 때 모두 새로 정하므로 저장하지 않는다 |
+| `AuraSystem` | 오라가 닿는 유닛의 공격 보너스, 방패벽, 쉬는 곳(`rest`)에서 낫는 유닛. 틱이 시작할 때 모두 새로 정하므로 저장하지 않는다 |
 | `CombatSystem` | 치유(싸움보다 먼저)와 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계, 지맥이 누구의 채취소 아래인지(`refreshExtractors`) |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 나올 쪽(`exitPoint`)과 빈자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
@@ -126,7 +127,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
-| `MatchSnapshot` | 세이브 JSON 형식 (v12). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
+| `MatchSnapshot` | 세이브 JSON 형식 (v13). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 · 건물과 서 있는 유닛 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형이나 건물 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
 | `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
@@ -206,7 +207,7 @@ tests/rts_data_buildings.cpp
     리플레이 · 다른 본진을 쓰는 AI · 건설 메뉴 · 그림 없는 건물의 표시. 같은 까닭으로 실행 파일이 따로다.
 
 tests/rts_races.cpp
-    실제 데이터의 인간과 오크: 겹치지 않는 목록 · 맵의 유닛과 건물이 종족의 것으로 바뀌는지 · 남의 건물 명령 ·
+    실제 데이터의 인간과 몬스터: 겹치지 않는 목록 · 맵의 유닛과 건물이 종족의 것으로 바뀌는지 · 남의 건물 명령 ·
     종족마다의 AI · 세이브/로드, 다시 하기, 리플레이 · 건설 메뉴와 B 키 · 로비의 종족 버튼 ·
     전사가 몇 대에 죽는지 · 후반 군대의 비김 · 공성 무기와 건물 · AI가 일꾼을 옮기는지.
 
@@ -239,8 +240,14 @@ tests/rts_humans.cpp
     직접 뽑는 유닛과 자리 나누기 · 선행 조건과 "또는" · 태그 · 전개와 최소 사거리 · 돌진과 장창의 차단 · 방패벽 ·
     나누어 맞는 피해 · 전령의 노출 · 맵의 start_role · 세이브/로드.
 
-tests/old_humans/races.json
-    2단계 전의 휴먼. 규칙 테스트가 `rts::test::loadOldHumans()`로 읽어, 인간의 수치를 바꿔도 흔들리지 않게 한다.
+tests/rts_monsters.cpp
+    몬스터: 다른 종끼리만 협공하는지, 5초 면역, 플레이어마다의 표식 · 둘레 피해는 표식을 남기지 않는지 · 늑대 한 쌍의 값과 인구 ·
+    독 · 그물과 거미줄 · 멧돼지의 기절과 다시 걸리지 않는 2초 · 늑대의 추격 · 지룡의 방어 · 트롤과 저장굴의 회복 ·
+    오우거의 빨라지는 공격 · 하피의 노출 · 싸움 도중 열한 시점의 세이브/로드.
+
+tests/old_races/
+    2단계 전의 휴먼과 4단계 전의 오크, 그때의 금광. 규칙 테스트가 `rts::test::loadOldRaces()`로 읽어, 진영의 수치를 바꿔도
+    흔들리지 않게 한다. 옛 휴먼의 유닛과 건물은 맵이 이름을 쓰므로 `data/`에 남아 있다.
 
 tests/rts_ai.cpp
     AI 의 병력: 공격할 때 한 기도 빠지지 않고 떠나는지 · 도중에 건물을 부순 뒤에도 이어서 가는지 ·

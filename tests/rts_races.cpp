@@ -1,6 +1,6 @@
 // tests/rts_races.cpp
 //
-// Humans and orcs, with the shipped data: who can build and train what and how strong it is, what
+// Humans and monsters, with the shipped data: who can build and train what and how strong it is, what
 // a map gives to a player of another race, how the computer plays them, and that the race survives
 // saves, replays, restarts and the lobby.
 
@@ -51,7 +51,7 @@ namespace {
 
     const rts::core::data::DataRegistry& registry() { return rts::core::data::DataRegistry::global(); }
     TypeId human() { return TypeId::intern("human"); }
-    TypeId orc() { return TypeId::intern("orc"); }
+    TypeId monster() { return TypeId::intern("monster"); }
 
     std::filesystem::path g_dir;  // maps and saves of the tests
 
@@ -130,8 +130,8 @@ namespace {
     // Two peoples that share nothing, and each can go on from a worker and enough gold.
     void testRacesShareNothing() {
         std::set<std::string> taken;
-        expect(registry().races().size() == 2 && registry().races().front().typeId == human() && registry().race(orc()),
-               "there are humans and orcs, humans first");
+        expect(registry().races().size() == 2 && registry().races().front().typeId == human() && registry().race(monster()),
+               "there are humans and monsters, humans first");
         for (const auto& race : registry().races()) {
             bool main = false, army = false, builder = false;
             for (const auto id : race.buildings) {
@@ -161,42 +161,42 @@ namespace {
                                    "human_armory human_quarters human_quarters human_post human_quarters "
                                    "human_citizen human_recruit human_javelineer human_knight human_mage human_pike "
                                    "human_courier human_arbalest human_trebuchet human_alchemist human_skyguard ";
-        const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery orc_workshop "
-                                 "orc_house orc_house orc_aviary orc_house orc_worker orc_warrior orc_shaman orc_wolf orc_shaman "
-                                 "orc_slinger orc_wolf orc_ram orc_ram orc_banner orc_vulture ";
+        const std::string monsters = "monster_den monster_hunting_ground monster_larder monster_beast_lair monster_mire monster_rock_nest "
+                                 "monster_larder monster_larder monster_wind_cliff monster_larder monster_burrower monster_herder monster_netter monster_boar "
+                                 "monster_spider monster_herder monster_wolf monster_venom monster_ogre monster_venom monster_harpy ";
         SimHarness plain(matchConfig());
         expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "human_capital human_citizen ",
                "without a choice everybody is human: " + belongings(plain, TeamId::Player));
-        SimHarness sim(matchConfig(orc(), human()));
-        expect(belongings(sim, TeamId::Player) == orcs, "an orc player gets orcs: " + belongings(sim, TeamId::Player));
+        SimHarness sim(matchConfig(monster(), human()));
+        expect(belongings(sim, TeamId::Player) == monsters, "a monster player gets monsters: " + belongings(sim, TeamId::Player));
         expect(belongings(sim, TeamId::Enemy) == "human_capital human_citizen ", "and the other side stays human");
-        SimHarness against(matchConfig(human(), orc()));
+        SimHarness against(matchConfig(human(), monster()));
         expect(belongings(against, TeamId::Player) == humans &&
-               belongings(against, TeamId::Enemy) == "orc_town_hall orc_worker ", "the computer has a race of its own");
+               belongings(against, TeamId::Enemy) == "monster_den monster_burrower ", "the computer has a race of its own");
         // The same ground is taken, so a map plays the same for both.
         const auto lock = sim.world().acquireReadLock();
         const auto otherLock = plain.world().acquireReadLock();
         expect(sim.world().getElements().size() == plain.world().getElements().size() &&
-               sim.buildings(TeamId::Player, buildingId("orc_barracks")).front()->bodyHalfExtents().x ==
+               sim.buildings(TeamId::Player, buildingId("monster_hunting_ground")).front()->bodyHalfExtents().x ==
                plain.buildings(TeamId::Player, buildingId("human_muster")).front()->bodyHalfExtents().x,
                "the buildings are as large as the ones they stand in for");
         expect(plain.worldHash() != sim.worldHash(), "the hash tells the matches apart");
     }
 
     void testWorkersBuildTheirOwn() {
-        SimHarness sim(matchConfig(orc(), human()));
-        selectFirst<Unit>(sim, "orc_worker");
+        SimHarness sim(matchConfig(monster(), human()));
+        selectFirst<Unit>(sim, "monster_burrower");
         sim.send(command::BuildCommand(buildingId("human_muster"), kSite));
         expect(count(sim, TeamId::Player, "human_muster") == 0 && sim.economy(TeamId::Player).gold == 2000,
                "an order for the building of another race does nothing and costs nothing");
-        sim.send(command::BuildCommand(buildingId("orc_barracks"), kSite));
-        const int left = 2000 - registry().buildingOrDefault(buildingId("orc_barracks")).goldCost;
-        expect(count(sim, TeamId::Player, "orc_barracks") == 2 && sim.economy(TeamId::Player).gold == left,
-               "orcs build an arena");
+        sim.send(command::BuildCommand(buildingId("monster_hunting_ground"), kSite));
+        const int left = 2000 - registry().buildingOrDefault(buildingId("monster_hunting_ground")).goldCost;
+        expect(count(sim, TeamId::Player, "monster_hunting_ground") == 2 && sim.economy(TeamId::Player).gold == left,
+               "monsters build a hunting ground");
 
-        selectFirst<Building>(sim, "orc_barracks");
+        selectFirst<Building>(sim, "monster_hunting_ground");
         sim.send(command::TrainUnitCommand(-1, unitId("human_recruit")));
-        sim.send(command::TrainUnitCommand(-1, unitId("orc_wolf")));
+        sim.send(command::TrainUnitCommand(-1, unitId("monster_wolf")));
         expect(sim.economy(TeamId::Player).gold == left, "nobody trains a human there, or what another building trains");
     }
 
@@ -247,15 +247,17 @@ namespace {
                 }
                 longest = std::max(longest, seconds);
             }
-            // docs/17 chapter 3 and docs/19 chapter 3.1.
-            expect(ordered.size() == (race.typeId == orc() ? 10u : 13u), race.displayName + " have " +
+            // docs/19 chapters 3.1 and 3.2.
+            expect(ordered.size() == (race.typeId == monster() ? 12u : 13u), race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : 1.0f)));  // some have to walk there
             for (std::size_t i = 0; i < ordered.size(); ++i) {
                 const bool isBase = std::ranges::any_of(ordered, [&](const TypeId kind) {
                     return registry().unitOrDefault(kind).convertsFrom == ordered[i];
                 });
-                expect(numberOf(ordered[i]) + (isBase ? static_cast<std::size_t>(recruits) : 0u) == before[i] + 1, std::string(ordered[i].str()) + " comes out");
+                expect(numberOf(ordered[i]) + (isBase ? static_cast<std::size_t>(recruits) : 0u) ==
+                           before[i] + static_cast<std::size_t>(registry().unitOrDefault(ordered[i]).unitsPerOrder),
+                       std::string(ordered[i].str()) + " comes out");
             }
             expect(sim.economy(TeamId::Player).foodUsed == supply + food, race.displayName + " pay their supply");
         }
@@ -355,7 +357,8 @@ namespace {
         const auto cost = registry().fullCost(unit);
         const float seconds = unit.buildTimeSeconds +
             (unit.convertsFrom.valid() ? registry().unitOrDefault(unit.convertsFrom).buildTimeSeconds : 0.0f);
-        return static_cast<float>(cost.gold + cost.mana + 5 * unit.foodCost) + 0.8f * seconds;
+        return (static_cast<float>(cost.gold + cost.mana + 5 * cost.food) + 0.8f * seconds) /
+               static_cast<float>(unit.unitsPerOrder);
     }
 
     using Army = std::vector<std::pair<const char*, int>>;
@@ -397,13 +400,15 @@ namespace {
             { { { "human_recruit", 2 }, { "human_javelineer", 3 }, { "human_shield", 4 }, { "human_pike", 4 },
                 { "human_arbalest", 4 }, { "human_courier", 1 }, { "human_knight", 3 }, { "human_alchemist", 1 },
                 { "human_mage", 2 }, { "human_trebuchet", 1 }, { "human_skyguard", 1 } },
-              { { "orc_warrior", 4 }, { "orc_slinger", 3 }, { "orc_shaman", 4 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
-                { "orc_banner", 1 }, { "orc_champion", 2 }, { "orc_ram", 1 }, { "orc_vulture", 1 } } },
+              { { "monster_herder", 4 }, { "monster_netter", 3 }, { "monster_wolf", 4 }, { "monster_boar", 2 },
+                { "monster_venom", 4 }, { "monster_spider", 2 }, { "monster_troll", 2 }, { "monster_ogre", 1 },
+                { "monster_harpy", 2 }, { "monster_wyvern", 1 } } },
             { { { "human_recruit", 2 }, { "human_javelineer", 4 }, { "human_shield", 5 }, { "human_pike", 5 },
                 { "human_arbalest", 5 }, { "human_courier", 1 }, { "human_knight", 4 }, { "human_alchemist", 1 },
                 { "human_mage", 3 }, { "human_trebuchet", 1 }, { "human_skyguard", 1 }, { "human_glider", 1 } },
-              { { "orc_warrior", 5 }, { "orc_slinger", 4 }, { "orc_shaman", 6 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
-                { "orc_banner", 1 }, { "orc_champion", 3 }, { "orc_ram", 1 }, { "orc_vulture", 2 } } }
+              { { "monster_herder", 5 }, { "monster_netter", 4 }, { "monster_wolf", 4 }, { "monster_boar", 3 },
+                { "monster_venom", 4 }, { "monster_spider", 4 }, { "monster_troll", 2 }, { "monster_ogre", 1 },
+                { "monster_basalt", 1 }, { "monster_harpy", 3 }, { "monster_wyvern", 1 } } }
         };
         const auto costOf = [](const Army& army) {
             float cost = 0.0f;
@@ -424,9 +429,9 @@ namespace {
             "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 2300 },
                            { "type": "town_hall", "team": "enemy", "x": 2300, "y": 200 } ] })";
         float lead = 0.0f;
-        for (const auto& [humans, orcs] : battles) {
-            expect(std::abs(costOf(humans) / costOf(orcs) - 1.0f) < 0.06f, "the two armies cost the same (" +
-                   std::to_string(costOf(humans)) + " and " + std::to_string(costOf(orcs)) + ")");
+        for (const auto& [humans, monsters] : battles) {
+            expect(std::abs(costOf(humans) / costOf(monsters) - 1.0f) < 0.06f, "the two armies cost the same (" +
+                   std::to_string(costOf(humans)) + " and " + std::to_string(costOf(monsters)) + ")");
             for (const bool swapped : { false, true }) {
                 auto config = matchConfig();
                 config.mapPath = path;
@@ -434,8 +439,8 @@ namespace {
                 std::vector<std::shared_ptr<Unit>> west, east;
                 {
                     const auto lock = sim.world().acquireWriteLock();
-                    west = lineUp(sim, TeamId::Player, swapped ? orcs : humans, 1.0f);
-                    east = lineUp(sim, TeamId::Enemy, swapped ? humans : orcs, -1.0f);
+                    west = lineUp(sim, TeamId::Player, swapped ? monsters : humans, 1.0f);
+                    east = lineUp(sim, TeamId::Enemy, swapped ? humans : monsters, -1.0f);
                     for (const auto& unit : west) unit->attackMove({ 1530.0f, unit->getPosition().y });
                     for (const auto& unit : east) unit->attackMove({ 1030.0f, unit->getPosition().y });
                 }
@@ -492,15 +497,15 @@ namespace {
     // The computer without barracks builds the one of its race, and its army comes from there or,
     // because the player has a flyer, from where those are trained who can hit it.
     void testComputerPlaysItsRace() {
-        for (const bool orcs : { false, true }) {
-            SimHarness sim(matchConfig(human(), orcs ? orc() : human()));
+        for (const bool monsters : { false, true }) {
+            SimHarness sim(matchConfig(human(), monsters ? monster() : human()));
             sim.tick(SimHarness::secondsToTicks(50.0f));
             const auto has = belongings(sim, TeamId::Enemy);
-            const bool ownArmy = has.find(orcs ? "orc_barracks" : "human_muster") != std::string::npos &&
-                                 (has.find(orcs ? "orc_warrior" : "human_recruit") != std::string::npos ||
-                                  has.find(orcs ? "orc_slinger" : "human_javelineer") != std::string::npos);
-            const bool foreign = orcs ? has.find("human_") != std::string::npos
-                                      : has.find("orc_") != std::string::npos;
+            const bool ownArmy = has.find(monsters ? "monster_hunting_ground" : "human_muster") != std::string::npos &&
+                                 (has.find(monsters ? "monster_herder" : "human_recruit") != std::string::npos ||
+                                  has.find(monsters ? "monster_netter" : "human_javelineer") != std::string::npos);
+            const bool foreign = monsters ? has.find("human_") != std::string::npos
+                                      : has.find("monster_") != std::string::npos;
             expect(ownArmy && !foreign, "the computer raises an army of its race: " + has);
         }
     }
@@ -518,7 +523,9 @@ namespace {
                            { "type": "worker", "team": "enemy", "x": 1460, "y": 1600 },
                            { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 } ],
                 "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
-                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "mana", "x": 1400, "y": 1760 },
+                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "gold", "x": 1740, "y": 1700 },
+                               { "type": "gold", "x": 1840, "y": 1450 }, { "type": "gold", "x": 1840, "y": 1550 },
+                               { "type": "gold", "x": 1840, "y": 1650 }, { "type": "mana", "x": 1400, "y": 1760 },
                                { "type": "mana", "x": 1500, "y": 1760 } ] })";
             auto config = matchConfig({}, race.typeId);
             config.mapPath = path;  // passive, so that nobody dies and the match goes on
@@ -545,6 +552,7 @@ namespace {
 
     // Two workers in six mine mana. When the gold piles up and the mana is gone a third one joins
     // them; it used to wait for ages for the mana of its machines with thousands of gold in hand.
+    // With more mana than it can use all of them go for the gold.
     void testComputerMovesWorkersToWhatIsScarce() {
         const auto manaWorkers = [](const int gold, const int mana) {
             const auto path = (g_dir / "stock.json").string();
@@ -578,16 +586,16 @@ namespace {
             }).size();
         };
         const auto even = manaWorkers(0, 0), rich = manaWorkers(5000, 0), flush = manaWorkers(0, 5000);
-        expect(even == 2 && rich == 3 && flush == 2, "workers on mana: " + std::to_string(even) + " usually, " +
+        expect(even == 2 && rich == 3 && flush == 0, "workers on mana: " + std::to_string(even) + " usually, " +
                std::to_string(rich) + " with much gold, " + std::to_string(flush) + " with much mana");
     }
 
     // The builder dies on the way. The site used to stay as it was, and with it the whole plan.
     void testComputerFinishesWhatItStarted() {
-        SimHarness sim(matchConfig(human(), orc()));
+        SimHarness sim(matchConfig(human(), monster()));
         {
             const auto lock = sim.world().acquireWriteLock();
-            auto second = std::make_shared<Unit>(unitId("orc_worker"));
+            auto second = std::make_shared<Unit>(unitId("monster_burrower"));
             second->setPosition({ 1560.0f, 1700.0f });
             second->setTeamId(TeamId::Enemy);
             sim.world().addElement(second);
@@ -607,28 +615,28 @@ namespace {
             builder->takeDamage(1000.0f, nullptr);
         }
         expect(sim.tickUntil([&] {
-            const auto barracks = sim.buildings(TeamId::Enemy, buildingId("orc_barracks"));
+            const auto barracks = sim.buildings(TeamId::Enemy, buildingId("monster_hunting_ground"));
             return !barracks.empty() && barracks.front()->isComplete();
         }, SimHarness::secondsToTicks(60.0f)), "another worker finishes it");
     }
 
     void testSavesKeepTheRace() {
-        SimHarness sim(matchConfig(orc(), human()));
+        SimHarness sim(matchConfig(monster(), human()));
         sim.tick(30);
         sim.send(command::SaveGameCommand());
         const auto saved = sim.worldHash();
 
-        // Loaded into a match of humans: from then on it is the orc match, also after a restart.
+        // Loaded into a match of humans: from then on it is the monster match, also after a restart.
         SimHarness other(matchConfig());
         other.send(command::LoadGameCommand());
-        expect(other.worldHash() == saved && other.world().player(TeamId::Player)->race == orc() &&
+        expect(other.worldHash() == saved && other.world().player(TeamId::Player)->race == monster() &&
                other.world().player(TeamId::Enemy)->race == human(), "a save brings back the races");
-        selectFirst<Unit>(other, "orc_worker");
-        other.send(command::BuildCommand(buildingId("orc_barracks"), kSite));
-        expect(count(other, TeamId::Player, "orc_barracks") == 2, "and what they can build");
+        selectFirst<Unit>(other, "monster_burrower");
+        other.send(command::BuildCommand(buildingId("monster_hunting_ground"), kSite));
+        expect(count(other, TeamId::Player, "monster_hunting_ground") == 2, "and what they can build");
         other.send(command::SurrenderCommand());
         other.send(command::RestartCommand());
-        expect(belongings(other, TeamId::Player).starts_with("orc_town_hall "), "a restart keeps them");
+        expect(belongings(other, TeamId::Player).starts_with("monster_den "), "a restart keeps them");
 
         // A save from before there were races, and one whose race has left the data since.
         const auto path = g_dir / "quicksave.json";
@@ -640,15 +648,15 @@ namespace {
         other.send(command::LoadGameCommand());
         expect(other.world().player(TeamId::Player)->race == human() && other.world().player(TeamId::Enemy)->race == human(),
                "without a known race a saved player is human");
-        expect(belongings(other, TeamId::Player).starts_with("orc_town_hall "), "and keeps what is standing there");
+        expect(belongings(other, TeamId::Player).starts_with("monster_den "), "and keeps what is standing there");
     }
 
     void testReplaysKeepTheRace() {
         constexpr int kTicks = 300;
-        SimHarness sim(matchConfig(orc(), orc()));
+        SimHarness sim(matchConfig(monster(), monster()));
         sim.send(command::ToggleRecordCommand());  // restarts the match and records
-        selectFirst<Unit>(sim, "orc_worker");
-        sim.send(command::BuildCommand(buildingId("orc_barracks"), kSite));
+        selectFirst<Unit>(sim, "monster_burrower");
+        sim.send(command::BuildCommand(buildingId("monster_hunting_ground"), kSite));
         sim.tick(kTicks);
         const auto recorded = sim.worldHash();
         sim.send(command::ToggleRecordCommand());  // stop and save
@@ -656,7 +664,7 @@ namespace {
         SimHarness viewer(matchConfig(human(), human()));
         viewer.send(command::PlayReplayCommand());
         viewer.tick(kTicks);
-        expect(viewer.worldHash() == recorded && count(viewer, TeamId::Player, "orc_barracks") == 2,
+        expect(viewer.worldHash() == recorded && count(viewer, TeamId::Player, "monster_hunting_ground") == 2,
                "a replay brings its races along");
 
         // A replay from before there were races shows humans, whatever is chosen for the next match.
@@ -665,7 +673,7 @@ namespace {
         std::ifstream(path) >> doc;
         doc["metadata"].erase("races");
         std::ofstream(path) << doc;
-        SimHarness old(matchConfig(orc(), orc()));
+        SimHarness old(matchConfig(monster(), monster()));
         old.send(command::PlayReplayCommand());
         old.tick();
         expect(belongings(old, TeamId::Player).starts_with("human_capital ") &&
@@ -675,11 +683,11 @@ namespace {
     // The worker's menu offers the buildings of the race, and the build hotkey knows them too.
     void testMenuShowsTheRace() {
         namespace render = rts::core::render;
-        for (const bool orcs : { false, true }) {
+        for (const bool monsters : { false, true }) {
             command::LogicCommandBus logicBus;
             command::LogicCommandRouter logicRouter;
             rts::core::world::GameWorld world;
-            rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, matchConfig(orcs ? orc() : human()));
+            rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, matchConfig(monsters ? monster() : human()));
             command::UICommandRouter uiRouter;
             render::RenderQueue renderQueue;
             rts::core::manager::CameraManager camera;
@@ -707,7 +715,8 @@ namespace {
                     }
                 }
             }
-            expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, Vulture Cliff, Mana Pit, "
+            expect(menu == (monsters ? "Chieftain Den, Larder, Hunting Ground, Crystal Pit, Beast Lair, Mire, Rock Nest, Wind Cliff, "
+                                   "Evolution Nest, Dragon Altar, "
                                  : "Royal Capital, Quarters, Muster Hall, Mana Refinery, Drill Yard, Armory, Courier Post, Royal Smithy, "
                                    "Royal Academy, Mage Spire, "),
                    "the menu is the race's: " + menu);
@@ -734,7 +743,7 @@ namespace {
                     first += option.research ? 0 : 1;
                 }
             }
-            expect(open && second && studied == (orcs ? "" : "Royal Smithy, Mage Spire, ") && first <= 8,
+            expect(open && second && studied == (monsters ? "Evolution Nest, Dragon Altar, " : "Royal Smithy, Mage Spire, ") && first <= 8,
                    "the second page is for research: " + studied);
 
             logicBus.clear();
@@ -745,7 +754,7 @@ namespace {
             while (logicBus.tryPop(sent)) {
                 if (const auto* build = dynamic_cast<const command::BuildCommand*>(sent.get())) ordered = build->building();
             }
-            expect(ordered == buildingId(orcs ? "orc_barracks" : "human_muster"),
+            expect(ordered == buildingId(monsters ? "monster_hunting_ground" : "human_muster"),
                    "the build hotkey starts with the race's army building: " + std::string(ordered.str()));
         }
     }
@@ -776,17 +785,17 @@ namespace {
             expect(at.x > 0.0f, "the lobby shows " + text);
             uiRouter.dispatch(command::MouseLeftPressedCommand({ at.x + 2.0f, at.y + 2.0f }));
         };
-        expect(textAt("YOU: Human").x > 0.0f && textAt("COMPUTER: Orc").x > 0.0f, "it starts with humans against orcs");
+        expect(textAt("YOU: Human").x > 0.0f && textAt("COMPUTER: Monster").x > 0.0f, "it starts with humans against monsters");
         click("YOU: Human");
-        click("COMPUTER: Orc");
-        expect(textAt("YOU: Orc").x > 0.0f && textAt("COMPUTER: Human").x > 0.0f, "a click takes the next race");
+        click("COMPUTER: Monster");
+        expect(textAt("YOU: Monster").x > 0.0f && textAt("COMPUTER: Human").x > 0.0f, "a click takes the next race");
         click("START GAME");
         command::LogicCommandPtr sent;
         expect(logicBus.tryPop(sent) && dynamic_cast<const command::SceneChangeCommand*>(sent.get()), "the match starts");
         SimHarness sim(config);
-        expect(belongings(sim, TeamId::Player).starts_with("orc_town_hall ") &&
+        expect(belongings(sim, TeamId::Player).starts_with("monster_den ") &&
                belongings(sim, TeamId::Enemy).starts_with("human_capital "), "with the races of the buttons");
-        click("YOU: Orc");
+        click("YOU: Monster");
         expect(textAt("YOU: Human").x > 0.0f, "after the last race comes the first one");
         config = {};
     }
@@ -807,8 +816,6 @@ int main() {
     testMapsBringTheRaceItsOwn();
     testWorkersBuildTheirOwn();
     testBuildingsTrainWhatTheyList();
-    testBlowsUntilTheFirstFalls();
-    testSiegeBreaksBuildings();
     testLateArmiesAreEven();
     testHigherBuildingsComeLater();
     testComputerPlaysItsRace();
@@ -819,6 +826,10 @@ int main() {
     testReplaysKeepTheRace();
     testMenuShowsTheRace();
     testLobbyChoosesTheRaces();
+    // Rules measured with the peoples of before.
+    rts::test::loadOldRaces();
+    testBlowsUntilTheFirstFalls();
+    testSiegeBreaksBuildings();
 
     std::filesystem::remove_all(g_dir, ec);
     if (g_failures != 0) {

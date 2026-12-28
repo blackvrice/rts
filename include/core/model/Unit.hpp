@@ -21,6 +21,7 @@
 #include "core/model/components/GatherComponent.hpp"
 #include "core/path/GridTypes.hpp"
 #include "core/sim/Fixed.hpp"
+#include "core/sim/SimClock.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::world {
@@ -99,6 +100,29 @@ namespace rts::core::model {
             sim::FixedVec2 facing {};   // length 1, or 0 before it ever turned anywhere
             int revealTicks { 0 };      // how long `revealedTo` still sees it
             int revealedTo { TeamId::Neutral };
+            int calmTicks { 0 };        // since it was hurt last, up to a limit
+            int recoveryTicks { 0 };    // since it last got HP back by itself
+            // The building its last blow fell on; invalid after a blow on anything else.
+            ecs::EntityId struckBuilding { ecs::InvalidEntityId };
+        };
+
+        // The trace a player's hunters left on it: their mark, or once they have used it up the
+        // time in which they cannot leave another one.
+        struct HuntMark {
+            int team { TeamId::Neutral };
+            type::TypeId huntsAs {};  // who left it; invalid while it is immune
+            int ticks { 0 };
+        };
+
+        // What enemies did to it that goes on for a while. Becoming another kind does not end it.
+        struct Afflictions {
+            std::vector<HuntMark> marks;  // at most one of each player, in the order they came
+            int poisonTicks { 0 };
+            int poisonBeat { 0 };         // since it last took damage from it
+            float poisonPerSecond { 0.0f };
+            int slowTicks { 0 };
+            float slowShare { 0.0f };
+            int stunTicks { 0 };          // counts the time after it too, in which nothing stuns it
         };
 
         struct RuntimeState {
@@ -138,6 +162,7 @@ namespace rts::core::model {
             std::vector<path::GridPos> gridPath;
             std::optional<Conversion> conversion;
             SkillState skills;
+            Afflictions afflictions;
         };
 
         ActionType getAction() const override;
@@ -299,6 +324,20 @@ namespace rts::core::model {
             return (m_tags & static_cast<unsigned char>(tag)) != 0;
         }
 
+        // ===== What enemies did to it =====
+        // The hunters of this player have marked it and may use that.
+        bool isMarkedBy(int team) const noexcept;
+        // They have used it, so for a while they cannot mark it again.
+        bool wasHuntedBy(int team) const noexcept;
+        bool isPoisoned() const noexcept { return m_afflictions.poisonTicks > 0; }
+        bool isSlowed() const noexcept { return m_afflictions.slowTicks > 0; }
+        // Neither walks nor strikes.
+        bool isStunned() const noexcept { return m_afflictions.stunTicks > kStunGuardTicks; }
+        const std::vector<HuntMark>& huntMarks() const noexcept { return m_afflictions.marks; }
+        type::TypeId huntsAs() const noexcept { return m_huntsAs; }
+        // What the place it is at gives back to it. AuraSystem sets it anew in every tick.
+        void setRest(const core::data::RecoveryData& rest) noexcept { m_rest = rest; }
+
         const core::data::AuraData& aura() const noexcept { return m_aura; }
         // What the auras around it add to each hit. AuraSystem sets it anew in every tick, so it
         // is no part of a save or of the WorldHash.
@@ -318,6 +357,7 @@ namespace rts::core::model {
         float getAttackDamage() const;
         float getAttackRange() const;
         float getAttackCooldown() const;
+        // With everything that makes it faster or slower at the moment.
         float getMoveSpeed() const;
         float getArmor() const;
         float getSightRange() const noexcept;
@@ -425,6 +465,9 @@ namespace rts::core::model {
         RuntimeState runtimeState() const;
         void restoreRuntimeState(const RuntimeState& state);
 
+    protected:
+        float sufferBlow(const core::data::Blow& blow, int team) override;
+
     private:
         // 읽기 — 컴포넌트가 없으면 "빈 기본값"을 돌려준다.
         //
@@ -471,6 +514,18 @@ namespace rts::core::model {
         float strikeDamage(const IGameElement& target) const;
         // What the blow sets off besides its damage.
         void applySkillsOf(IGameElement& target);
+        // What it carries to the target, where sufferBlow makes something of it.
+        core::data::Blow blowAt(const IGameElement& target);
+        // From one blow to the next on what it attacks now.
+        float swingSeconds() const;
+        // Takes the HP, whatever its armor. False when that killed it.
+        bool loseHp(float amount);
+        void trackAfflictions();
+        void recover();
+        // Damage a second kind of hunter adds; leaves or uses up the mark of their player.
+        float beHunted(int team, type::TypeId huntsAs);
+        void beStunned(float seconds);
+        void beSlowed(float share, float seconds);
         void updateHold(float dt);
         // An enemy to attack or a friend to heal.
         bool canEngage(const IGameElement* target) const {
@@ -553,6 +608,9 @@ namespace rts::core::model {
         std::optional<Conversion> m_conversion;
         bool m_wayLost { false };
         SkillState m_skills;
+        Afflictions m_afflictions;
+        // Two seconds in which nothing stuns it again (docs/19 chapter 4.5).
+        static constexpr int kStunGuardTicks = 2 * sim::kLogicTickHz;
 
         type::TypeId m_typeId {};
         // 채집할 수 있는 유닛만 이 묶음을 들고 다닌다. applyStaticData 가
@@ -596,6 +654,12 @@ namespace rts::core::model {
         core::data::ShieldWallData m_shieldWall {};
         bool m_inShieldWall = false;
         core::data::RevealData m_reveal {};
+        type::TypeId m_huntsAs {};
+        core::data::SlowData m_slow {};
+        core::data::PursuitData m_pursuit {};
+        core::data::RecoveryData m_recovery {};
+        core::data::RecoveryData m_rest {};
+        float m_wreckingHaste = 0.f;
         bool m_autoAcquiresTargets = true;
         bool m_countsAsArmy = true;
 

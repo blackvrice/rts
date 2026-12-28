@@ -79,7 +79,7 @@ namespace {
         }
         ~ChangedData() {
             expect(registry().loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
-            rts::test::loadOldHumans();
+            rts::test::loadOldRaces();
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
@@ -2330,7 +2330,7 @@ namespace {
         WatchedFight(const std::string& unitType, const int distance) : m_sim(makeMap(unitType, distance)) {
             const auto lock = m_sim.world().acquireWriteLock();
             unit = m_sim.all<rts::core::model::Unit>([](const auto& u) { return u.getTeamId() == TeamId::Player; }).front();
-            victim = m_sim.units(TeamId::Enemy, rts::UnitType::Worker).front();
+            victim = m_sim.all<rts::core::model::Unit>([](const auto& u) { return u.getTeamId() == TeamId::Enemy; }).front();
             victim->holdPosition();  // or it leaves for work
             unit->attack(victim.get());  // workers do not start a fight themselves
             m_view = std::make_unique<rts::core::viewmodel::UnitViewModel>(unit);
@@ -2439,11 +2439,19 @@ namespace {
     // A unit type whose attack sheet has no hitFrame would swing on the shared clock again.
     void testEveryUnitShowsItsBlows() {
         const auto& registry = rts::core::data::DataRegistry::global();
-        for (const auto id : registry.unitTypeIds()) {
+        std::vector<rts::core::type::TypeId> units;
+        for (const auto& race : registry.races()) {
+            for (const auto building : race.buildings) {
+                const auto& produces = registry.buildingOrDefault(building).produces;
+                units.insert(units.end(), produces.begin(), produces.end());
+            }
+        }
+        for (const auto id : units) {
             const std::string type { id.str() };
             // Not too close for its weapon, and long enough for it to set itself up.
             const auto& data = registry.unitOrDefault(id);
             WatchedFight fight(type, data.minRange > 0.0f ? 250 : 60);
+            fight.victim->setHp(1000.0f);
             int shown = 0;
             bool inStep = true;
             for (int t = 0; t < SimHarness::secondsToTicks(1.5f + data.settleSeconds); ++t) {
@@ -3995,7 +4003,8 @@ int main() {
         std::cerr << "[rts_sim_scenarios] FAIL: DataRegistry could not load data/\n";
         return 1;
     }
-    rts::test::loadOldHumans();
+    testEveryUnitShowsItsBlows();  // the old orcs have no pictures any more
+    rts::test::loadOldRaces();
 
     testBuildingsUseTheirData();
     testGatherDeliversGold();
@@ -4055,7 +4064,6 @@ int main() {
     testUnitsNoticeEnemiesAtTheSameDistance();
     testBlowsShowWhenTheyLand();
     testArchersShootTheWayTheyLook();
-    testEveryUnitShowsItsBlows();
     testShadowsLieUnderTheFeet();
     testArrowsFlyAtTheHeightOfTheBow();
     testHitFrameOutsideTheSheetIsIgnored();

@@ -105,7 +105,7 @@ namespace {
         expect(portfolio.tileSize == 16.0f, "portfolio.tmx tile size is 16");
         expect(portfolio.buildings.size() == 8, "portfolio.tmx loads 8 buildings");
         expect(portfolio.units.size() == 28, "portfolio.tmx loads 28 units");
-        expect(portfolio.resources.size() == 14, "portfolio.tmx loads 14 resources");
+        expect(portfolio.resources.size() == 20, "portfolio.tmx loads 20 resources");
         expect(portfolio.blockedTiles.size() > 1000, "portfolio.tmx loads collision tiles");
 
         const float portfolioWorldW = static_cast<float>(portfolio.width) * portfolio.tileSize;
@@ -567,7 +567,7 @@ namespace {
             const auto lock = world.acquireReadLock();
             expect(world.gridWidth() == 256 && world.gridHeight() == 256,
                    "portfolio.tmx default match initializes 256x256 terrain");
-            expect(world.getElements().size() == 50,
+            expect(world.getElements().size() == 56,
                    "portfolio.tmx default match spawns the full entity roster");
         }
 
@@ -1093,7 +1093,7 @@ namespace {
         rts::core::app::MatchConfig config;
         config.recordReplay = false;
         config.mapPath = dataPath("maps/portfolio.json");
-        config.races[config.localPlayerId] = rts::core::type::TypeId::intern("orc");  // the game draws their shadows
+        config.races[config.localPlayerId] = rts::core::type::TypeId::intern("monster");  // the game draws their shadows
         rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
         rts::core::command::UICommandRouter uiRouter;
         render::RenderQueue renderQueue;
@@ -1581,7 +1581,7 @@ int main() {
     testPortfolioGameTicks();
     testCameraBoundsFollowPortfolioMap();
     testBlockedTilesReachTheRenderer();
-    rts::test::loadOldHumans();
+    rts::test::loadOldRaces();
     testRefusalsReachTheScreen();
     testMenuAndPause();
     testAttackAlertsCountPlacesAndTime();

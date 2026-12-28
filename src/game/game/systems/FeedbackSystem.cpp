@@ -1,5 +1,6 @@
 #include "game/game/systems/FeedbackSystem.hpp"
 
+#include <algorithm>
 #include <memory>
 
 #include "core/model/Building.hpp"
@@ -21,8 +22,12 @@ namespace rts::core::manager {
             bool complete = false;
             bool isBuilding = false;
             bool isResource = false;
+            int hunts = 0;
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 hp = unit->getHp();
+                hunts = static_cast<int>(std::ranges::count_if(unit->huntMarks(), [](const auto& mark) {
+                    return !mark.huntsAs.valid();
+                }));
             } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
                 hp = building->getHp();
                 complete = building->isComplete();
@@ -46,6 +51,11 @@ namespace rts::core::manager {
                                      gameElement->getPosition(), 44.0f);
                     world::emitEffect(world, world::EffectType::HitSpark,
                                       model::shownPosition(*gameElement), 34.0f, 0.28f);
+                }
+                // Two kinds have struck together: a bigger flash than a blow alone.
+                if (hunts > prev.hunts) {
+                    world::emitEffect(world, world::EffectType::HitSpark,
+                                      model::shownPosition(*gameElement), 76.0f, 0.45f);
                 }
                 // Buildings gain HP while they are built.
                 if (hp > prev.hp && !isBuilding && !isResource) {
@@ -73,6 +83,7 @@ namespace rts::core::manager {
                 next[id] = ElementSnapshot {
                     .hp = hp,
                     .complete = complete,
+                    .hunts = hunts,
                     .action = action
                 };
             }

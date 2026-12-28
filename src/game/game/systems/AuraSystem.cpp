@@ -4,6 +4,8 @@
 #include <memory>
 #include <vector>
 
+#include "core/data/DataRegistry.hpp"
+#include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
@@ -37,15 +39,41 @@ namespace rts::core::manager {
             unit->setAttackBonus(bonus);
         }
 
+        struct RestingPlace { model::Vector2D at; int team; const data::RestData* rest; };
+        std::vector<RestingPlace> places;
+        for (const auto& element : world.getElements()) {
+            const auto* building = dynamic_cast<const model::Building*>(element.get());
+            if (!building || !building->isComplete() || building->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const auto& rest = data::DataRegistry::global().buildingOrDefault(building->typeId()).rest;
+            if (rest.any()) places.push_back({ building->getPosition(), building->getTeamId(), &rest });
+        }
+        for (const auto& unit : units) {
+            // Two places next to each other give no more than one.
+            data::RecoveryData best {};
+            const bool fights = unit->getAction() == model::ActionType::Attack;
+            for (const auto& [at, team, rest] : places) {
+                if (!fights && team == unit->getTeamId() && unit->huntsAs().valid() && rest->huntsAs == unit->huntsAs() &&
+                    (walk::toFixed(unit->getPosition()) - walk::toFixed(at)).length() <=
+                        sim::Fixed::fromFloat(rest->radius) &&
+                    rest->recovery.amount > best.amount) {
+                    best = rest->recovery;
+                }
+            }
+            unit->setRest(best);
+        }
+
         const auto standsFirm = [](const model::Unit& unit) {
             return unit.shieldWall().any() && unit.hasStoodFor(unit.shieldWall().stillSeconds);
         };
         for (const auto& unit : units) {
-            const bool inWall = standsFirm(*unit) && std::ranges::any_of(units, [&](const auto& next) {
+            const bool alone = unit->shieldWall().radius <= 0.0f;
+            const bool inWall = standsFirm(*unit) && (alone || std::ranges::any_of(units, [&](const auto& next) {
                 return next != unit && standsFirm(*next) && unit->isFriend(*next) &&
                        (walk::toFixed(unit->getPosition()) - walk::toFixed(next->getPosition())).length() <=
                            sim::Fixed::fromFloat(unit->shieldWall().radius);
-            });
+            }));
             unit->setInShieldWall(inWall);
         }
     }

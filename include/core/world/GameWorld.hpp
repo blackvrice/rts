@@ -74,7 +74,7 @@ namespace rts::core::world {
                                data::MovementDomain targetLayer, float angleDeg,
                                float damage, int ownerTeam, ecs::EntityId shooter, float speed,
                                data::WeaponType weapon, data::SplashRadii splash,
-                               const std::string& spriteKey, model::Vector2D origin);
+                               const std::string& spriteKey, model::Vector2D origin, const data::Blow& blow = {});
         // Clears all dynamic state (elements, entity handles, tick, result) so the
         // caller can repopulate a fresh match. Keeps the tile map. Caller holds the
         // write lock.
@@ -94,7 +94,8 @@ namespace rts::core::world {
         void spawnProjectile(model::Vector2D origin, model::IGameElement* target,
                              float damage, data::WeaponType weapon, int ownerTeam,
                              ecs::EntityId shooter,
-                             data::SplashRadii splash, const std::string& spriteKey = {});
+                             data::SplashRadii splash, const std::string& spriteKey = {},
+                             const data::Blow& blow = {});
         const std::vector<std::shared_ptr<model::Projectile>>& projectiles() const;
         void updateProjectiles(float dt);
 

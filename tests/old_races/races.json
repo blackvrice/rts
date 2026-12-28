@@ -1,0 +1,58 @@
+{
+  "_comment": "The peoples of before the six factions: humans until stage 2 (ADR-0024), orcs until stage 4 (ADR-0025). The tests of the rules were written for their numbers and go on with them, whatever becomes of the balance of the real races. Loaded on top of data/ by rts::test::loadOldRaces. The units and buildings of the old humans are still in data/, since the maps name what stands on them by those.",
+
+  "races": [
+    {
+      "id": "human",
+      "displayName": "Human",
+      "buildings": ["town_hall", "house", "barracks", "archery", "monastery", "workshop", "aviary", "refinery"],
+      "standIns": {
+        "town_hall": "town_hall",
+        "house": "house",
+        "barracks": "barracks",
+        "archery": "archery",
+        "monastery": "monastery",
+        "workshop": "workshop",
+        "aviary": "aviary",
+        "refinery": "refinery",
+        "worker": "worker",
+        "warrior": "warrior",
+        "archer": "archer",
+        "knight": "knight",
+        "mage": "mage",
+        "priest": "priest",
+        "pikeman": "pikeman",
+        "cavalry": "cavalry",
+        "ballista": "ballista",
+        "catapult": "catapult",
+        "pegasus": "pegasus"
+      }
+    },
+    {
+      "id": "orc",
+      "displayName": "Orc",
+      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery", "orc_workshop", "orc_aviary", "orc_refinery"],
+      "standIns": {
+        "town_hall": "orc_town_hall",
+        "house": "orc_house",
+        "barracks": "orc_barracks",
+        "archery": "orc_archery",
+        "monastery": "orc_monastery",
+        "workshop": "orc_workshop",
+        "aviary": "orc_aviary",
+        "refinery": "orc_refinery",
+        "worker": "orc_worker",
+        "warrior": "orc_warrior",
+        "archer": "orc_shaman",
+        "knight": "orc_wolf",
+        "mage": "orc_shaman",
+        "priest": "orc_banner",
+        "pikeman": "orc_slinger",
+        "cavalry": "orc_wolf",
+        "ballista": "orc_ram",
+        "catapult": "orc_ram",
+        "pegasus": "orc_vulture"
+      }
+    }
+  ]
+}

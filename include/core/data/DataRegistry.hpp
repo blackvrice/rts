@@ -61,6 +61,9 @@ namespace rts::core::data {
         const BuildingStaticData* buildingById(const std::string& id) const;
         const ResourceStaticData* resourceById(const std::string& id) const;
 
+        // How soldiers of different kinds help each other bring down one enemy.
+        const HuntRule& huntRule() const noexcept { return m_huntRule; }
+
         // The races as races.json lists them; there is always one. The first is the one that
         // maps are written for and that a player without a choice gets.
         const std::vector<RaceStaticData>& races() const noexcept { return m_races; }
@@ -108,6 +111,7 @@ namespace rts::core::data {
         std::unordered_map<std::uint32_t, BuildingStaticData> m_buildings;
         std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
         std::vector<RaceStaticData> m_races;
+        HuntRule m_huntRule {};
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;

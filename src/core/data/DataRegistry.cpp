@@ -45,6 +45,10 @@ namespace rts::core::data {
             return std::nullopt;
         }
 
+        RecoveryData recoveryFrom(const json& r) {
+            return { r.value("amount", 0.0f), r.value("everySeconds", 1.0f), r.value("afterSeconds", 0.0f) };
+        }
+
         // Each entry is a building, or a list of buildings of which one is enough.
         std::vector<AnyBuilding> requirementsFrom(const json& list) {
             std::vector<AnyBuilding> groups;
@@ -373,6 +377,10 @@ namespace rts::core::data {
 
         // ----- Units -----
         if (json doc; readJsonFile(base + "units.json", doc)) {
+            if (doc.contains("huntRule")) {
+                const auto& rule = doc["huntRule"];
+                m_huntRule = { rule.value("markSeconds", 0.0f), rule.value("bonus", 0.0f), rule.value("immuneSeconds", 0.0f) };
+            }
             for (const auto& e : doc.value("units", json::array())) {
                 const auto id = e.value("id", std::string{});
                 if (id.empty()) {
@@ -462,18 +470,45 @@ namespace rts::core::data {
                 }
                 if (e.contains("charge")) {
                     const auto& c = e["charge"];
-                    d.charge = { c.value("distance", 0.0f), c.value("bonus", 0.0f), c.value("reuseSeconds", 0.0f) };
+                    d.charge = { c.value("distance", 0.0f), c.value("bonus", 0.0f), c.value("reuseSeconds", 0.0f),
+                                 c.value("stunSeconds", 0.0f) };
                     if (!requirePositive("charge.distance", id, d.charge.distance)) { allOk = false; continue; }
                 }
                 if (e.contains("shieldWall")) {
                     const auto& w = e["shieldWall"];
                     d.shieldWall = { w.value("radius", 0.0f), w.value("stillSeconds", 0.0f), w.value("reduction", 0.0f) };
-                    if (!requirePositive("shieldWall.radius", id, d.shieldWall.radius)) { allOk = false; continue; }
+                    if (!requirePositive("shieldWall.reduction", id, d.shieldWall.reduction)) { allOk = false; continue; }
                 }
                 if (e.contains("reveal")) {
-                    d.reveal = { e["reveal"].value("seconds", 0.0f), e["reveal"].value("reuseSeconds", 0.0f) };
+                    d.reveal = { e["reveal"].value("seconds", 0.0f), e["reveal"].value("reuseSeconds", 0.0f),
+                                 e["reveal"].value("onlyMarked", false) };
                     if (!requirePositive("reveal.seconds", id, d.reveal.seconds)) { allOk = false; continue; }
                 }
+                if (e.contains("huntsAs")) {
+                    d.huntsAs = type::TypeId::intern(e["huntsAs"].get<std::string>());
+                }
+                if (e.contains("poison")) {
+                    d.poison = { e["poison"].value("perSecond", 0.0f), e["poison"].value("seconds", 0.0f) };
+                    if (!requirePositive("poison.perSecond", id, d.poison.perSecond)) { allOk = false; continue; }
+                }
+                if (e.contains("slow")) {
+                    const auto& s = e["slow"];
+                    d.slow = { s.value("share", 0.0f), s.value("seconds", 0.0f), s.value("reuseSeconds", 0.0f),
+                               s.value("onlyAir", false), s.value("onlyMarked", false) };
+                    if (!requirePositive("slow.share", id, d.slow.share) ||
+                        !requirePositive("1 - slow.share", id, 1.0f - d.slow.share)) { allOk = false; continue; }
+                }
+                if (e.contains("pursuit")) {
+                    d.pursuit = { e["pursuit"].value("hpShare", 0.0f), e["pursuit"].value("speed", 0.0f) };
+                    if (!requirePositive("pursuit.speed", id, d.pursuit.speed)) { allOk = false; continue; }
+                }
+                if (e.contains("recovery")) {
+                    d.recovery = recoveryFrom(e["recovery"]);
+                    if (!requirePositive("recovery.amount", id, d.recovery.amount)) { allOk = false; continue; }
+                }
+                d.wreckingHaste = e.value("wreckingHaste", d.wreckingHaste);
+                d.unitsPerOrder = e.value("unitsPerOrder", d.unitsPerOrder);
+                if (!requirePositive("unitsPerOrder", id, d.unitsPerOrder)) { allOk = false; continue; }
                 // Looked up below, once every unit is known.
                 if (e.contains("convertsFrom")) {
                     d.convertsFrom = type::TypeId::intern(e["convertsFrom"].get<std::string>());
@@ -549,6 +584,11 @@ namespace rts::core::data {
                 d.isResearch      = e.value("isResearch", d.isResearch);
                 d.trainSlots      = e.value("trainSlots", d.trainSlots);
                 if (!requirePositive("trainSlots", id, d.trainSlots)) { allOk = false; continue; }
+                if (e.contains("rest")) {
+                    const auto& r = e["rest"];
+                    d.rest = { type::TypeId::intern(r.value("huntsAs", std::string {})), r.value("radius", 0.0f), recoveryFrom(r) };
+                    if (!requirePositive("rest.radius", id, d.rest.radius)) { allOk = false; continue; }
+                }
                 if (e.contains("extracts")) {
                     const auto* node = resourceById(e["extracts"].get<std::string>());
                     if (!node) {

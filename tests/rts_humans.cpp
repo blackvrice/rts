@@ -179,7 +179,7 @@ namespace {
                                                  .missingUnit = unitId("human_recruit") }) == "전직할 신병이 없습니다",
                "and it says so");
         const auto recruit = base.unit("human_recruit", { 1000.0f, 720.0f });
-        const auto enemy = base.unit("orc_worker", { 1080.0f, 900.0f }, TeamId::Enemy);
+        const auto enemy = base.unit("monster_burrower", { 1080.0f, 900.0f }, TeamId::Enemy);
         base.change([&] { recruit->takeDamage(40.0f, nullptr); });
         base.train(base.yard, "human_shield");
         expect(base.gold() == 1000 - 25 && base.mana() == 1000 - 10 && recruit->isConverting(), "for the extra cost it goes there");
@@ -364,7 +364,7 @@ namespace {
     float firstShot(const char* id, const float distance) {
         Scene scene;
         const auto shooter = scene.unit(id, { 700.0f, 1000.0f });
-        const auto target = scene.building("orc_house", { 1300.0f, 1000.0f }, TeamId::Enemy);
+        const auto target = scene.building("monster_larder", { 1300.0f, 1000.0f }, TeamId::Enemy);
         scene.sim.select(shooter->entityId());
         scene.sim.send(command::MoveCommand({ 1300.0f - distance, 1000.0f }));
         if (!scene.within(20.0f, [&] { return shooter->getAction() != ActionType::Move; })) return -1.0f;
@@ -383,7 +383,7 @@ namespace {
 
         Scene scene;
         const auto machine = scene.unit("human_trebuchet", { 1000.0f, 1000.0f });
-        const auto near = scene.unit("orc_worker", { 1080.0f, 1000.0f }, TeamId::Enemy);
+        const auto near = scene.unit("monster_burrower", { 1080.0f, 1000.0f }, TeamId::Enemy);
         scene.change([&] { near->holdPosition(); });
         scene.wait(6.0f);
         expect(near->getHp() == near->getMaxHp() && !machine->canAttackTarget(near.get()), "it cannot hit what is right beside it");
@@ -412,7 +412,7 @@ namespace {
 
     // docs/20 stage 2: a charge is stopped by a pike.
     void testCharges() {
-        const auto far = knightBlows(400.0f, "orc_champion"), near = knightBlows(110.0f, "orc_champion");
+        const auto far = knightBlows(400.0f, "monster_ogre"), near = knightBlows(110.0f, "monster_ogre");
         const auto pikes = knightBlows(400.0f, "human_pike");
         expect(std::abs(far[0] - near[0] - 14.0f) < 0.01f, "a run of 300 px makes the blow 14 harder (" +
                std::to_string(far[0]) + " and " + std::to_string(near[0]) + ")");
@@ -472,41 +472,41 @@ namespace {
         const auto lost = [](const std::shared_ptr<Unit>& unit) { return unit->getMaxHp() - unit->getHp(); };
         using rts::core::data::damageMultiplier;
         using rts::core::data::WeaponType;
-        const float onLight = damageMultiplier(WeaponType::Magic, rts::core::data::ArmorType::Light);
+        const float onWorker = damageMultiplier(WeaponType::Magic, kind("monster_burrower").armorType);
         Scene scene;
         const auto mage = scene.unit("human_mage", { 1000.0f, 1000.0f });
-        const auto struck = scene.unit("orc_worker", { 1190.0f, 1000.0f }, TeamId::Enemy);
-        const auto close = scene.unit("orc_worker", { 1190.0f, 1055.0f }, TeamId::Enemy);
-        const auto second = scene.unit("orc_worker", { 1240.0f, 1030.0f }, TeamId::Enemy);
-        const auto third = scene.unit("orc_worker", { 1255.0f, 1015.0f }, TeamId::Enemy);
-        const auto above = scene.unit("orc_vulture", { 1200.0f, 1010.0f }, TeamId::Enemy);
+        const auto struck = scene.unit("monster_burrower", { 1190.0f, 1000.0f }, TeamId::Enemy);
+        const auto close = scene.unit("monster_burrower", { 1190.0f, 1055.0f }, TeamId::Enemy);
+        const auto second = scene.unit("monster_burrower", { 1240.0f, 1030.0f }, TeamId::Enemy);
+        const auto third = scene.unit("monster_burrower", { 1255.0f, 1015.0f }, TeamId::Enemy);
+        const auto above = scene.unit("monster_harpy", { 1200.0f, 1010.0f }, TeamId::Enemy);
         for (const auto& unit : { struck, close, second, third, above }) scene.change([&] { unit->holdPosition(); });
         scene.change([&] { mage->attack(struck.get()); });
         expect(scene.within(5.0f, [&] { return lost(struck) > 0.0f; }), "the mage hits");
-        expect(std::abs(lost(struck) - kind("human_mage").attackDamage * onLight) < 0.01f, "in full (" + std::to_string(lost(struck)) + ")");
-        const float passedOn = kind("human_mage").attackDamage * 0.35f * onLight;
+        expect(std::abs(lost(struck) - kind("human_mage").attackDamage * onWorker) < 0.01f, "in full (" + std::to_string(lost(struck)) + ")");
+        const float passedOn = kind("human_mage").attackDamage * 0.35f * onWorker;
         expect(std::abs(lost(close) - passedOn) < 0.01f && std::abs(lost(second) - passedOn) < 0.01f,
                "and passes a third on to two others (" + std::to_string(lost(close)) + ")");
         expect(lost(third) == 0.0f && lost(above) == 0.0f, "not to a third, nor to one in the air");
 
         Scene raid;
         const auto glider = raid.unit("human_glider", { 1000.0f, 1000.0f });
-        const auto worker = raid.unit("orc_worker", { 1130.0f, 1000.0f }, TeamId::Enemy);
-        const auto beside = raid.unit("orc_worker", { 1130.0f, 1060.0f }, TeamId::Enemy);
-        const auto house = raid.building("orc_house", { 1130.0f, 920.0f }, TeamId::Enemy);
+        const auto worker = raid.unit("monster_burrower", { 1130.0f, 1000.0f }, TeamId::Enemy);
+        const auto beside = raid.unit("monster_burrower", { 1130.0f, 1060.0f }, TeamId::Enemy);
+        const auto house = raid.building("monster_larder", { 1130.0f, 920.0f }, TeamId::Enemy);
         raid.change([&] { worker->holdPosition(); beside->holdPosition(); glider->attack(worker.get()); });
         expect(raid.within(5.0f, [&] { return lost(worker) > 0.0f; }), "the glider hits");
         const float wall = house->getMaxHp() - house->getHp();
         const float onWall = kind("human_glider").attackDamage * 0.4f * 0.5f * damageMultiplier(WeaponType::Magic, house->armorType());
-        expect(std::abs(lost(beside) - kind("human_glider").attackDamage * 0.4f * onLight) < 0.01f && std::abs(wall - onWall) < 0.01f,
+        expect(std::abs(lost(beside) - kind("human_glider").attackDamage * 0.4f * onWorker) < 0.01f && std::abs(wall - onWall) < 0.01f,
                "a building beside it takes half of what a soldier does (" + std::to_string(wall) + ")");
     }
 
     void testRidersOfTheSky() {
         Scene scene;
         const auto rider = scene.unit("human_skyguard", { 1000.0f, 1000.0f });
-        const auto walker = scene.unit("orc_worker", { 1080.0f, 1000.0f }, TeamId::Enemy);
-        const auto flyer = scene.unit("orc_vulture", { 1000.0f, 1170.0f }, TeamId::Enemy);
+        const auto walker = scene.unit("monster_burrower", { 1080.0f, 1000.0f }, TeamId::Enemy);
+        const auto flyer = scene.unit("monster_harpy", { 1000.0f, 1170.0f }, TeamId::Enemy);
         scene.change([&] { flyer->holdPosition(); walker->holdPosition(); });
         expect(scene.within(3.0f, [&] { return rider->attackTarget() != nullptr; }) && rider->attackTarget() == flyer.get(),
                "it goes for the flyer, though the worker is nearer");
@@ -518,7 +518,7 @@ namespace {
     void testCouriersPointThemOut() {
         Scene scene;
         const auto courier = scene.unit("human_courier", { 1000.0f, 1000.0f });
-        const auto enemy = scene.unit("orc_champion", { 1060.0f, 1000.0f }, TeamId::Enemy);
+        const auto enemy = scene.unit("monster_ogre", { 1060.0f, 1000.0f }, TeamId::Enemy);
         scene.change([&] { enemy->holdPosition(); courier->attack(enemy.get()); });
         expect(scene.within(4.0f, [&] { return enemy->getHp() < enemy->getMaxHp(); }), "the courier hits it");
         scene.change([&] {
@@ -567,7 +567,7 @@ namespace {
             base.unit("human_shield", { 1200.0f, 1000.0f });
             base.unit("human_shield", { 1200.0f, 1070.0f });
             for (int i = 0; i < 6; ++i) {
-                base.unit(i % 2 ? "orc_slinger" : "orc_warrior", { 1700.0f, 1100.0f + 60.0f * static_cast<float>(i) }, TeamId::Enemy);
+                base.unit(i % 2 ? "monster_venom" : "monster_herder", { 1700.0f, 1100.0f + 60.0f * static_cast<float>(i) }, TeamId::Enemy);
             }
             base.sim.send(command::SelectArmyCommand());
             base.train(base.yard, "human_pike");

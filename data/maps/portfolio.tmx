@@ -3,7 +3,7 @@
      Edit the script and re-run, not this file. Object class = building|unit|resource;
      "kind"/"team" are custom properties. The "collision" tile layer marks blocked
      cells (any non-zero tile). -->
-<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="256" height="256" tilewidth="16" tileheight="16" infinite="0" nextlayerid="3" nextobjectid="51">
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="256" height="256" tilewidth="16" tileheight="16" infinite="0" nextlayerid="3" nextobjectid="57">
  <properties>
   <property name="playerGold" type="int" value="350"/>
   <property name="playerMana" type="int" value="100"/>
@@ -544,67 +544,103 @@
    </properties>
    <point/>
   </object>
-  <object id="40" class="resource" x="620" y="3720">
-   <properties>
-    <property name="kind" value="mana"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="41" class="resource" x="760" y="3720">
-   <properties>
-    <property name="kind" value="mana"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="42" class="resource" x="2320" y="2240">
+  <object id="40" class="resource" x="140" y="3180">
    <properties>
     <property name="kind" value="gold"/>
    </properties>
    <point/>
   </object>
-  <object id="43" class="resource" x="2420" y="2240">
+  <object id="41" class="resource" x="140" y="3320">
    <properties>
     <property name="kind" value="gold"/>
    </properties>
    <point/>
   </object>
-  <object id="44" class="resource" x="2520" y="2040">
+  <object id="42" class="resource" x="140" y="3460">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="43" class="resource" x="620" y="3720">
    <properties>
     <property name="kind" value="mana"/>
    </properties>
    <point/>
   </object>
-  <object id="45" class="resource" x="2600" y="2040">
+  <object id="44" class="resource" x="760" y="3720">
    <properties>
     <property name="kind" value="mana"/>
    </properties>
    <point/>
   </object>
-  <object id="46" class="resource" x="3880" y="520">
+  <object id="45" class="resource" x="2320" y="2240">
    <properties>
     <property name="kind" value="gold"/>
    </properties>
    <point/>
   </object>
-  <object id="47" class="resource" x="3880" y="660">
+  <object id="46" class="resource" x="2420" y="2240">
    <properties>
     <property name="kind" value="gold"/>
    </properties>
    <point/>
   </object>
-  <object id="48" class="resource" x="3880" y="800">
-   <properties>
-    <property name="kind" value="gold"/>
-   </properties>
-   <point/>
-  </object>
-  <object id="49" class="resource" x="3380" y="360">
+  <object id="47" class="resource" x="2520" y="2040">
    <properties>
     <property name="kind" value="mana"/>
    </properties>
    <point/>
   </object>
-  <object id="50" class="resource" x="3480" y="360">
+  <object id="48" class="resource" x="2600" y="2040">
+   <properties>
+    <property name="kind" value="mana"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="49" class="resource" x="3880" y="520">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="50" class="resource" x="3880" y="660">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="51" class="resource" x="3880" y="800">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="52" class="resource" x="3980" y="520">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="53" class="resource" x="3980" y="660">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="54" class="resource" x="3980" y="800">
+   <properties>
+    <property name="kind" value="gold"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="55" class="resource" x="3380" y="360">
+   <properties>
+    <property name="kind" value="mana"/>
+   </properties>
+   <point/>
+  </object>
+  <object id="56" class="resource" x="3480" y="360">
    <properties>
     <property name="kind" value="mana"/>
    </properties>

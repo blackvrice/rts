@@ -121,12 +121,21 @@ data/
 | `settleSeconds` | number | 0 | 멈추고 이만큼 지나야 공격한다 |
 | `minRange` | number | 0 | 이보다 가까운 적은 치지 못한다(월드 단위). 사거리보다 작아야 한다 |
 | `bonusVsAir` / `prefersAir` | number / bool | 0 / false | 나는 적에게 더하는 피해 / 나는 적을 먼저 고른다 |
-| `charge` | object | 없음 | `{ "distance": 150, "bonus": 14, "reuseSeconds": 10 }`. 이만큼 곧게 달린 뒤의 첫 근접 타격에 더한다 |
+| `charge` | object | 없음 | `{ "distance": 150, "bonus": 14, "reuseSeconds": 10 }`. 이만큼 곧게 달린 뒤의 첫 근접 타격에 더한다. `stunSeconds`가 있으면 맞은 유닛이 그동안 기절한다(기계와 건물은 아니다) |
 | `stopsCharges` | bool | false | 서 있을 때 돌진해 오는 땅의 적을 먼저 찌르면 돌진이 끝난다 |
-| `shieldWall` | object | 없음 | `{ "radius": 100, "stillSeconds": 0.8, "reduction": 0.25 }`. 같은 유닛 둘이 `radius` 안에 이만큼 서 있으면 정면 120도의 관통 피해가 준다 |
-| `reveal` | object | 없음 | `{ "seconds": 4, "reuseSeconds": 12 }`. 처음 친 적이 이 동안 안개 속에서도 보인다 |
+| `shieldWall` | object | 없음 | `{ "radius": 100, "stillSeconds": 0.8, "reduction": 0.25 }`. 같은 유닛 둘이 `radius` 안에 이만큼 서 있으면 정면 120도의 관통 피해가 준다. `radius`가 0이면 혼자서도 된다 |
+| `reveal` | object | 없음 | `{ "seconds": 4, "reuseSeconds": 12 }`. 처음 친 적이 이 동안 안개 속에서도 보인다. `onlyMarked`이면 내 사냥 표식이 있는 적만 |
+| `huntsAs` | string | 없음 | 협공할 때의 종. 다른 종끼리만 협공한다. 없으면 표식을 남기지도 쓰지도 않는다([ADR-0025](adr/0025-monsters-and-afflictions.md)) |
+| `poison` | object | 없음 | `{ "perSecond": 3, "seconds": 4 }`. 직접 맞은 생물에게 1초마다. 다시 맞으면 시간만 새로 센다 |
+| `slow` | object | 없음 | `{ "share": 0.35, "seconds": 2, "reuseSeconds": 7, "onlyAir": true }`. 맞은 유닛의 이동 속도를 줄인다. `onlyMarked`이면 표식이 있는 적만. 센 것 하나만 듣는다 |
+| `pursuit` | object | 없음 | `{ "hpShare": 0.35, "speed": 0.15 }`. 체력이 이 비율 아래인 적을 쫓을 때 빨라진다 |
+| `recovery` | object | 없음 | `{ "amount": 6, "everySeconds": 1, "afterSeconds": 6 }`. 이만큼 맞지 않고 때리지 않으면 스스로 낫는다 |
+| `wreckingHaste` | number | 0 | 건물을 이어서 칠 때 줄어드는 공격 주기의 비율 |
+| `unitsPerOrder` | int | 1 | 주문 하나에 나오는 수. 금, 마정석, 시간은 주문 하나의 값이고 **`foodCost`는 한 기의 값**이다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
 | `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
+
+파일 맨 위의 `"huntRule": { "markSeconds": 3, "bonus": 8, "immuneSeconds": 5 }`는 협공의 숫자입니다. 덮어쓰는 파일에 없으면 앞의 값이 남습니다.
 
 이미 있는 유닛의 항목은 부분만 적어도 됩니다. **새 id의 유닛이 안 적은 필드는 위 표의 기본값입니다.**
 
@@ -235,6 +244,7 @@ data/
 | `isDropOff` | bool | false | 자원 반납 지점 |
 | `isMainBuilding` | bool | false | 이걸 모두 잃으면 패배한다 |
 | `extracts` | string | 없음 | 자원 id. 이 건물은 그 자원 위에만 서고, 서 있는 동안 그 자원을 캘 수 있게 한다. `footprint`가 자원과 같아야 한다. 다르면 로그를 남긴다 |
+| `rest` | object | 없음 | `{ "huntsAs": "beast", "radius": 260, "amount": 8, "everySeconds": 2, "afterSeconds": 3 }`. 싸움에서 벗어난 그 종의 유닛이 둘레에서 낫는다. 여럿이 겹쳐도 하나만 듣는다 |
 | `requirements` | (string 또는 string[])[] | `[]` | 완성된 선행 건물의 id. 모두 있어야 한다. 안쪽 목록은 "또는"이다: `["a", ["b", "c"]]`는 a와, b나 c 가운데 하나. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
 | `trainSlots` | int | 1 | 전직하는 유닛을 한 번에 몇이나 훈련하는지. 직접 뽑는 유닛과 자리를 나눠 쓴다 |
 | `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
@@ -271,10 +281,10 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
       "standIns": { "barracks": "human_muster", "warrior": "human_recruit" }   // 옛 맵의 id
     },
     {
-      "id": "orc",
-      "displayName": "Orc",
-      "buildings": ["orc_town_hall", "orc_house", "orc_barracks", "orc_archery", "orc_monastery", "orc_workshop"],
-      "standIns": { "town_hall": "orc_town_hall", "worker": "orc_worker" }
+      "id": "monster",
+      "displayName": "Monster",
+      "buildings": ["monster_den", "monster_larder", "monster_hunting_ground", "monster_crystal_pit", "..."],
+      "standIns": { "barracks": "monster_hunting_ground", "warrior": "monster_herder" }
     }
   ]
 }
@@ -312,10 +322,10 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
     {
       "id": "gold",
       "displayName": "Gold Mine",
-      "initialAmount": 5000,
-      "gatherAmountPerTrip": 10,
+      "initialAmount": 1500,
+      "gatherAmountPerTrip": 8,
       "gatherDurationSeconds": 1.5,
-      "maxGatherers": 3,
+      "maxGatherers": 2,
       "footprintWidth": 2,
       "footprintHeight": 2
     },

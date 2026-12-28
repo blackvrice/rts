@@ -25,6 +25,7 @@ namespace rts::core::manager {
         struct ElementSnapshot {
             float hp { 0.0f };
             bool complete { false };
+            int hunts { 0 };  // of how many players it was the prey just now
             model::ActionType action { model::ActionType::Idle };
         };
 

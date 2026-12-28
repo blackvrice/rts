@@ -34,10 +34,12 @@ namespace rts::core::manager::snapshot {
     // v11: mana instead of wood, and what an empty vein still yields ("depletedGatherAmount").
     // v12: conversions ("conversion"), what skills remember ("skills"), and where a shot came from
     //      ("origin").
-    inline constexpr int kSaveVersion = 12;
-    // Older saves are refused instead of guessed at: the humans of before are gone from
-    // the build menus (ADR-0022, ADR-0024).
-    inline constexpr int kOldestSaveVersion = 12;
+    // v13: what enemies did to a unit ("afflictions"), who struck a shot ("kind", "special"),
+    //      and how long a unit has been left alone.
+    inline constexpr int kSaveVersion = 13;
+    // Older saves are refused instead of guessed at: the orcs in them are gone from the data
+    // (ADR-0022, ADR-0025).
+    inline constexpr int kOldestSaveVersion = 13;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

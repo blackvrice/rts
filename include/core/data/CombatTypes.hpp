@@ -1,6 +1,15 @@
 #pragma once
 
+#include "core/type/TypeId.hpp"
+
 namespace rts::core::data {
+    // Who struck, for what a hit does besides its damage. A shot carries it along, since the one
+    // that sent it may be dead by the time it lands.
+    struct Blow {
+        ::rts::core::type::TypeId kind {};  // the kind of unit; invalid: nothing but damage
+        bool special { false };             // the skill that has to rest between two uses was ready
+    };
+
     // What a unit is made of, one bit each. Skills ask for these instead of the armor type
     // (ADR-0022): only machines are repaired, only the living leave remains, and so on.
     enum class UnitTag : unsigned char {

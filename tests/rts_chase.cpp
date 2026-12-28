@@ -293,7 +293,7 @@ namespace {
 
 int main() {
     rts::core::data::DataRegistry::global().loadFromDirectory(std::string(rts::core::data::DataRoot));
-    rts::test::loadOldHumans();
+    rts::test::loadOldRaces();
     g_dir = std::filesystem::temp_directory_path() / "rts_chase";
     std::filesystem::create_directories(g_dir);
     std::ofstream(g_dir / "empty.json") << R"({ "width": 100, "height": 60, "tileSize": 32, "resources": [],

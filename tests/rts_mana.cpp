@@ -302,8 +302,8 @@ namespace {
 
     // It puts a mine on its own side first, mines, and builds a new one when it falls.
     void testTheComputerMines() {
-        for (const char* race : { "human", "orc" }) {
-            const auto mineId = buildingId(std::string { race } == "human" ? "human_refinery" : "orc_refinery");
+        for (const char* race : { "human", "monster" }) {
+            const auto mineId = buildingId(std::string { race } == "human" ? "human_refinery" : "monster_crystal_pit");
             const Vector2D near { 1600.0f, 1860.0f };
             json map { { "startResources", { { "player", { { "gold", 0 }, { "mana", 0 } } }, { "enemy", { { "gold", 500 }, { "mana", 0 } } } } },
                        { "resources", { at("mana", kVein), at("mana", { 1100.0f, 1700.0f }), at("mana", near),

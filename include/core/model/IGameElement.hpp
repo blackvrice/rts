@@ -112,11 +112,20 @@ namespace rts::core::model {
         // 되돌리는 데 쓰며, 타겟을 갖지 않는 요소는 기본 no-op.
         virtual void setEntityResolver(std::function<IGameElement*(ecs::EntityId)>) {}
 
+        // A hit straight at this one, `from` the place it came from. Blasts and whatever goes on
+        // hurting call takeDamage instead: they mark nobody and set nothing off.
+        void takeHit(const float damage, const data::WeaponType weapon, const Vector2D& from,
+                     const int team, const data::Blow& blow, IGameElement* attacker) {
+            const float extra = sufferBlow(blow, team);
+            takeDamage(shieldedDamage(damage, weapon, from) * data::damageMultiplier(weapon, armorType()) + extra,
+                       attacker);
+        }
+
         // GameWorld가 주입하는 원거리 발사 콜백 (origin, target, damage, weapon, team).
         // 원거리 유닛이 발사 시점에 호출; 그 외 요소는 기본 no-op.
         using ProjectileSpawner = std::function<void(
             const Vector2D&, IGameElement*, float, data::WeaponType, int, data::SplashRadii,
-            const std::string&)>;
+            const std::string&, const data::Blow&)>;
         virtual void setProjectileSpawner(ProjectileSpawner) {}
 
         // Injected by GameWorld: true when two owner ids are enemies (different
@@ -125,6 +134,9 @@ namespace rts::core::model {
         virtual void setRelationQuery(RelationQuery) {}
 
     protected:
+        // What the blow does besides its damage; returns the damage that comes on top.
+        virtual float sufferBlow(const data::Blow&, int /*team*/) { return 0.0f; }
+
         ecs::EntityId m_entityId { ecs::InvalidEntityId };
         sim::FixedVec2 m_bodyHalfExtents {};
     };

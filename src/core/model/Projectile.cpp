@@ -9,16 +9,16 @@ namespace rts::core::model {
     Projectile::Projectile(Vector2D origin, IGameElement* target, float damage,
                             int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                             data::SplashRadii splash, SplashApplier applySplash,
-                            std::string spriteKey)
+                            std::string spriteKey, data::Blow blow)
         : m_position(origin) {
         reset(origin, target, damage, ownerTeamId, shooter, speed, weaponType,
-              splash, std::move(applySplash), std::move(spriteKey));
+              splash, std::move(applySplash), std::move(spriteKey), blow);
     }
 
     void Projectile::reset(Vector2D origin, IGameElement* target, float damage,
                            int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
                            data::SplashRadii splash, SplashApplier applySplash,
-                           std::string spriteKey) {
+                           std::string spriteKey, data::Blow blow) {
         m_position = origin;
         m_target = target;
         m_lastKnownTargetPos = target ? target->getPosition() : origin;
@@ -33,6 +33,7 @@ namespace rts::core::model {
         m_splash = splash;
         m_applySplash = std::move(applySplash);
         m_spriteKey = std::move(spriteKey);
+        m_blow = blow;
         m_expired = false;
         const float dx = m_lastKnownTargetPos.x - m_position.x;
         const float dy = m_lastKnownTargetPos.y - m_position.y;
@@ -60,10 +61,7 @@ namespace rts::core::model {
                 m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
                               m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
-                m_target->takeDamage(
-                    m_target->shieldedDamage(m_damage, m_weaponType, m_origin) *
-                        data::damageMultiplier(m_weaponType, m_target->armorType()),
-                    nullptr);
+                m_target->takeHit(m_damage, m_weaponType, m_origin, m_ownerTeamId, m_blow, nullptr);
                 m_target->noticeShot(m_shooter);
                 if (shares && m_applySplash) {
                     m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
