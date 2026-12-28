@@ -48,7 +48,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지, 화면의 이름과 문구가 한국어로 나오는지 검사 |
 | `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
 | `tests/rts_game_speed.cpp` | 게임 속도: 틱 스레드의 실제 간격, 키와 메뉴, 화면 표시 검사 |
-| `tests/rts_lobby.cpp` | 로비의 맵 고르기: 목록, 고르고 기억하는 것, 화면의 자리와 맵 그림 검사 |
+| `tests/rts_lobby.cpp` | 로비: 첫 화면의 버튼(불러오기, 설정, 종료), 맵 목록, 고르고 기억하는 것, 화면의 자리와 맵 그림 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -98,8 +98,7 @@ core/replay/ReplayLog.cpp          9 KB
 
 | 폴더 | 내용 |
 |---|---|
-| `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
-| `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함. `MapChooser`(맵 고르기 화면) |
+| `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
 | `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
 | `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프) |
 | `game/systems/` | 게임 규칙. 아래 표 |
@@ -212,7 +211,8 @@ tests/rts_game_speed.cpp
     시간을 재므로 CTest 가 다른 테스트와 함께 돌리지 않는다.
 
 tests/rts_lobby.cpp
-    로비의 맵 고르기: maps.json 읽기, 고르기와 뒤로, settings.json 에 남기기, RTS_MAP, 맵 그림.
+    로비: 첫 화면의 버튼, 저장한 판 이어 하기, 소리 크기, maps.json 읽기, 맵 고르기와 뒤로,
+    settings.json 에 남기기, RTS_MAP, 맵 그림.
 
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.

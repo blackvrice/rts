@@ -1,4 +1,5 @@
-// The lobby: which maps it offers, how one is chosen and remembered, and what its page looks like.
+// The lobby: the buttons of its first page, which maps it offers, how one is chosen and remembered,
+// and what its pages look like.
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,7 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/world/GameWorld.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/lobby/LobbyUIManager.hpp"
 
@@ -73,6 +75,8 @@ namespace {
         struct Frame {
             std::vector<render::DrawText> texts;
             std::vector<render::DrawRect> rects;
+            std::vector<float> volumes;  // sent to the sound
+            int sounds { 0 };
 
             bool has(const std::string& text) const {
                 return std::ranges::any_of(texts, [&](const auto& t) { return t.text == text; });
@@ -110,6 +114,8 @@ namespace {
             for (const auto& item : m_queue.commands()) {
                 if (const auto* text = std::get_if<render::DrawText>(&item.data)) frame.texts.push_back(*text);
                 if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) frame.rects.push_back(*rect);
+                if (const auto* volume = std::get_if<render::SetVolume>(&item.data)) frame.volumes.push_back(volume->volume);
+                if (std::holds_alternative<render::PlaySound>(item.data)) ++frame.sounds;
             }
             return frame;
         }
@@ -120,6 +126,10 @@ namespace {
             m_router.dispatch(command::MouseLeftPressedCommand(Vector2D {
                 (box->rect.left() + box->rect.right()) * 0.5f, (box->rect.top() + box->rect.bottom()) * 0.5f }));
             return true;
+        }
+        void escape() {
+            m_router.dispatch(command::KeyPressedCommand(rts::core::model::Key::Escape,
+                rts::core::model::Scan::Unknown, rts::core::model::KeyModifier::None, false));
         }
         // Did the lobby ask for the match?
         bool started() {
@@ -277,6 +287,137 @@ namespace {
         }
     }
 
+    void testContinuing(const Folder& folder) {
+        auto& session = SessionContext::instance();
+        session.setMatchConfig({ .saveDirectory = folder.path() });
+        const std::string save = session.matchConfig().quickSavePath();
+        std::uint64_t hash = 0;
+        const auto fieldMap = kData + "/maps/skirmish.json";
+        {
+            Lobby lobby;
+            const auto off = lobby.frame();
+            expect(lobby.click("불러오기") && !lobby.started() && !session.takeSaveToContinue(), "nothing was saved yet");
+            expect(off.boxOf("불러오기") && off.boxOf("리플레이") &&
+                   off.boxOf("불러오기")->color != off.boxOf("리플레이")->color, "and the button shows it");
+
+            // A match on the map that is not the default, a while after its start.
+            command::LogicCommandBus bus;
+            command::LogicCommandRouter router;
+            rts::core::world::GameWorld world;
+            rts::core::manager::GameLogicManager logic(bus, router, world, { .mapPath = fieldMap, .recordReplay = false });
+            for (int i = 0; i < 90; ++i) logic.tick(1.0f / 30.0f);
+            hash = world.worldHash();
+            expect(logic.saveMatch(save), "the match is saved");
+            expect(lobby.click("불러오기") && !lobby.started(), "this lobby was opened before the save");
+        }
+        Lobby lobby;
+        session.setReplayToPlay("old.json");
+        expect(lobby.click("불러오기") && lobby.started() && !session.takeReplayToPlay(), "go on from the save");
+        // Looks at the match, gives it up and tells whether a replay was kept.
+        const auto play = [&](auto&& look) {
+            command::LogicCommandBus bus;
+            command::LogicCommandRouter router;
+            rts::core::world::GameWorld world;
+            auto config = session.matchConfig();
+            rts::core::manager::GameLogicManager logic(bus, router, world, config);
+            look(world);
+            std::error_code ec;
+            std::filesystem::remove_all(SessionContext::replaysDir(), ec);
+            router.dispatch(command::SurrenderCommand {});
+            logic.tick(1.0f / 30.0f);
+            return !std::filesystem::is_empty(SessionContext::replaysDir());
+        };
+        const bool savedRecorded = play([&](const auto& world) {
+            expect(world.worldHash() == hash && world.currentTick() == 90, "the match is as it was");
+            const auto events = rts::core::world::saveEvents(world);
+            expect(events.size() == 1 && events.front().notice == rts::core::world::SaveNotice::Loaded, "and says so");
+        });
+        expect(!savedRecorded, "a match from a save leaves no replay");
+        const bool nextRecorded = play([&](const auto& world) {
+            expect(world.currentTick() == 0 && world.worldHash() != hash, "only once: the next match is new");
+        });
+        expect(nextRecorded, "and recorded");
+
+        // A file that cannot be read.
+        std::ofstream(save) << "{ \"tick\": 5,";
+        expect(lobby.click("불러오기") && !lobby.started() && !session.takeSaveToContinue(), "a torn save starts nothing");
+        expect(lobby.frame().has("저장한 게임을 읽지 못했습니다"), "and the lobby tells");
+        lobby.click("설정");
+        lobby.escape();
+        expect(!lobby.frame().has("저장한 게임을 읽지 못했습니다"), "until the player goes on");
+        session.setSaveToContinue();  // it was torn after the click
+        const bool newRecorded = play([&](const auto& world) {
+            expect(world.currentTick() == 0 && !world.getElements().empty(), "then a new match begins");
+        });
+        expect(newRecorded, "and is recorded");
+        std::filesystem::remove(save);
+    }
+
+    void testTheMenu(const Folder& folder) {
+        auto& session = SessionContext::instance();
+        folder.write("settings.json", R"({ "volume": 85, "map": "field" })");
+        session.useSettingsFile(folder.settings());
+        session.setMatchConfig({ .saveDirectory = folder.path() });
+        Lobby lobby;
+        for (const char* page : { "게임 시작", "리플레이", "설정" }) {
+            lobby.click(page);
+            expect(!lobby.frame().has("게임 종료"), std::string(page) + " opens a page");
+            lobby.escape();
+            expect(lobby.frame().has("게임 종료") && !lobby.started(), std::string(page) + ": Esc goes back");
+            lobby.click(page);
+            expect(lobby.click("뒤로") && lobby.frame().has("게임 종료"), std::string(page) + ": so does the button");
+        }
+
+        lobby.click("설정");
+        auto frame = lobby.frame();
+        expect(frame.has("소리 크기 85%") && frame.volumes.empty() && frame.sounds == 0, "the volume as it was");
+        lobby.click("크게");
+        frame = lobby.frame();
+        expect(frame.has("소리 크기 95%") && frame.volumes == std::vector { 95.0f } && frame.sounds == 1, "louder, and heard");
+        expect(lobby.frame().volumes.empty(), "said once");
+        lobby.click("크게");
+        lobby.click("크게");
+        expect(lobby.frame().has("소리 크기 100%"), "no louder than that");
+        for (int i = 0; i < 12; ++i) lobby.click("작게");
+        expect(lobby.frame().has("소리 크기 0%"), "down to nothing");
+        const auto kept = UserSettings::load(folder.settings());
+        expect(kept.volume == 0 && kept.map == "field", "kept in the file, next to the map");
+
+        for (const Vector2D size : { Vector2D { 1280.0f, 720.0f }, { 1920.0f, 1080.0f }, { 3840.0f, 2160.0f } }) {
+            Lobby other(size);
+            const std::string at = std::to_string(static_cast<int>(size.x)) + ": ";
+            for (const char* page : { "", "설정" }) {
+                if (*page) other.click(page);
+                const auto now = other.frame();
+                for (std::size_t i = 0; i < now.texts.size(); ++i) {
+                    const auto& text = now.texts[i];
+                    const float bottom = text.pos.y + static_cast<float>(text.size) * 1.3f;
+                    expect(text.pos.y >= 0.0f && bottom <= size.y, at + text.text + " is on the screen");
+                    for (std::size_t k = 0; k < i; ++k) {
+                        const auto& above = now.texts[k];
+                        if (std::abs(above.pos.x - text.pos.x) > 1.0f) continue;
+                        expect(bottom <= above.pos.y || above.pos.y + static_cast<float>(above.size) * 1.3f <= text.pos.y,
+                               at + text.text + " and " + above.text + " are apart");
+                    }
+                }
+                for (std::size_t i = 1; i < now.rects.size(); ++i) {
+                    for (const auto& text : now.texts) {
+                        const float bottom = text.pos.y + static_cast<float>(text.size) * 1.3f;
+                        const auto& r = now.rects[i].rect;
+                        expect(r.contains(text.pos) || bottom <= r.top() || text.pos.y >= r.bottom() ||
+                               text.pos.x < r.left() || text.pos.x > r.right(), at + text.text + " is off the other buttons");
+                    }
+                }
+            }
+        }
+
+        // Last: nothing takes it back.
+        expect(!session.exitRequested(), "nobody asked to leave");
+        lobby.escape();
+        lobby.click("게임 종료");
+        expect(session.exitRequested() && !lobby.started(), "the game ends");
+    }
+
     void testThePicture() {
         SessionContext::instance().setMatchConfig({});
         Lobby lobby;
@@ -322,11 +463,14 @@ int main() {
     }
     {
         const Folder folder;
+        _putenv_s("LOCALAPPDATA", folder.path().c_str());  // the player's own replays stay out of reach
         testTheList(folder);
         testChoosing(folder);
         testOddSettings(folder);
         testThePage(folder);
         testThePicture();
+        testContinuing(folder);
+        testTheMenu(folder);
     }
 
     if (g_failures != 0) {

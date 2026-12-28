@@ -86,7 +86,7 @@ namespace rts::core::manager {
         bool saveGame(const std::string& path);
         bool loadGame(const std::string& path);
         // Loads the quick-save slot and tells the player how it went.
-        void loadQuickSave();
+        bool loadQuickSave();
         // Quick-save slot and F6/F7 replay slot inside MatchConfig::saveDirectory
         // (default <data>/saves).
         std::string saveDirectory() const;

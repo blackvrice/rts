@@ -38,7 +38,7 @@ namespace rts::platform::win32 {
         void pollEvents() override;
         void* getNativeHandle() override { return m_window; }
 
-        void close() { m_closeRequested = true; }
+        void close() override { m_closeRequested = true; }
 
         // Client size in physical pixels; 0x0 while minimized.
         int width() const { return m_width; }

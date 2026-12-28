@@ -16,9 +16,6 @@
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameScene.hpp"
 #include "game/game/GameUIManager.hpp"
-#include "game/login/LoginLogicManager.hpp"
-#include "game/login/LoginScene.hpp"
-#include "game/login/LoginUIManager.hpp"
 #include "game/lobby/LobbyLogicManager.hpp"
 #include "game/lobby/LobbyScene.hpp"
 #include "game/lobby/LobbyUIManager.hpp"
@@ -141,31 +138,6 @@ namespace rts::core {
             }
         );
 
-        // Login Scene
-        di.registerScoped<scene::LoginScene>(
-            [](DIContainer &di) {
-                return std::make_shared<scene::LoginScene>(
-                    di.resolve<manager::LoginUIManager>(),
-                    di.resolve<manager::LoginLogicManager>()
-                );
-            }
-        );
-        di.registerScoped<manager::LoginUIManager>(
-            [](DIContainer &di) {
-                auto &router = *di.resolve<command::UICommandRouter>();
-                auto &logicBus = *di.resolve<command::LogicCommandBus>();
-                auto &queue = *di.resolve<render::RenderQueue>();
-                return std::make_shared<manager::LoginUIManager>(router, logicBus, queue);
-            }
-        );
-        di.registerScoped<manager::LoginLogicManager>(
-            [](DIContainer &di) {
-                auto &bus = *di.resolve<command::LogicCommandBus>();
-                auto &router = *di.resolve<command::LogicCommandRouter>();
-                return std::make_shared<manager::LoginLogicManager>(bus, router);
-            }
-        );
-
         // Lobby Scene (main menu)
         di.registerScoped<scene::LobbyScene>(
             [](DIContainer &di) {
@@ -285,6 +257,9 @@ namespace rts::core {
             // Apply any scene change requested this frame (after input dispatch, so the
             // UI router can be safely reset). Safe even while the logic thread runs.
             m_sceneManager->applyPendingScene();
+            if (app::SessionContext::instance().exitRequested()) {
+                window.close();
+            }
 
             m_sceneManager->update();
 

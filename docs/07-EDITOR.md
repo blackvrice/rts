@@ -31,10 +31,10 @@ RTS.exe -> 메인 메뉴 -> "맵 에디터"
 ## 2. 씬 구조
 
 ```text
-LoginScene -> LobbyScene ─┬─> GameScene
-                          └─> EditorScene ──(테스트 플레이)──> GameScene
-                                    ▲                              │
-                                    └──────────(ESC 복귀)──────────┘
+LobbyScene ─┬─> GameScene
+            └─> EditorScene ──(테스트 플레이)──> GameScene
+                      ▲                              │
+                      └──────────(ESC 복귀)──────────┘
 ```
 
 `EditorScene`은 `GameScene`과 같은 `GameWorld`를 씁니다. 다만

@@ -62,10 +62,15 @@ namespace rts::core::manager {
             setupInitialWorld(m_config.mapPath.empty() ? defaultMapPath() : m_config.mapPath);
         }
 
-        // If the lobby asked us to play back a specific replay, load it now;
-        // otherwise record this live match so it can be reviewed afterwards.
-        if (auto replay = core::app::SessionContext::instance().takeReplayToPlay()) {
+        // If the lobby asked us to play back a specific replay or to go on from the
+        // save, load it now; otherwise record this live match so it can be reviewed
+        // afterwards. A save that cannot be loaded leaves the player in a new match.
+        auto& session = core::app::SessionContext::instance();
+        const bool fromSave = session.takeSaveToContinue();
+        if (auto replay = session.takeReplayToPlay()) {
             startReplayFrom(*replay);
+        } else if (fromSave && loadQuickSave()) {
+            // Not recorded: a replay starts at the first tick of its map.
         } else if (m_config.recordReplay) {
             beginRecording();
         }
@@ -385,13 +390,11 @@ namespace rts::core::manager {
     }
 
     std::string GameLogicManager::saveDirectory() const {
-        return m_config.saveDirectory.empty()
-            ? std::string(core::data::DataRoot) + "/saves"
-            : m_config.saveDirectory;
+        return m_config.savesFolder();
     }
 
     std::string GameLogicManager::quickSavePath() const {
-        return saveDirectory() + "/quicksave.json";
+        return m_config.quickSavePath();
     }
 
     std::string GameLogicManager::defaultMapPath() {
@@ -549,7 +552,7 @@ namespace rts::core::manager {
         return true;
     }
 
-    void GameLogicManager::loadQuickSave() {
+    bool GameLogicManager::loadQuickSave() {
         const std::string path = quickSavePath();
         std::error_code ec;
         auto notice = world::SaveNotice::NothingToLoad;
@@ -562,6 +565,7 @@ namespace rts::core::manager {
         }
         auto lock = m_world.acquireWriteLock();
         world::emitSaveNotice(m_world, notice);
+        return notice == world::SaveNotice::Loaded;
     }
 
     // =========================================================

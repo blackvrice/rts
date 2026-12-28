@@ -200,16 +200,11 @@ add_executable(RTS
         include/game/game/ResultScreen.hpp
         include/game/PlayerColors.hpp
         include/game/game/CommandTooltip.hpp
-        include/game/login/LoginScene.hpp
-        src/game/login/LoginScene.cpp
-        include/game/login/LoginLogicManager.hpp
-        include/game/login/LoginUIManager.hpp
         include/game/lobby/LobbyLogicManager.hpp
         include/game/lobby/LobbyUIManager.hpp
         include/game/lobby/MapChooser.hpp
         include/game/lobby/LobbyScene.hpp
         src/game/lobby/LobbyScene.cpp
-        src/game/login/LoginUIManager.cpp
         include/core/ui/TextBox.hpp
         include/core/ui/Signal.hpp
         src/core/ui/TextBox.cpp
@@ -239,7 +234,6 @@ add_executable(RTS
         src/platform/sonoryta/SonorytaAudioManager.cpp
         include/platform/AssetPaths.hpp.in
         include/core/render/RenderContext.hpp
-        src/game/login/LoginLogicManager.cpp
         src/game/lobby/LobbyLogicManager.cpp
         src/game/lobby/LobbyUIManager.cpp
         src/game/lobby/MapChooser.cpp

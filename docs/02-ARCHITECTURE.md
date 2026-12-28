@@ -443,7 +443,7 @@ O  벽시계 기준 틱 간격을 33ms에서 50ms로 -> 틱 수열은 동일. �
 ## 8. 씬과 DI
 
 ```text
-LoginScene -> LobbyScene -> GameScene
+LobbyScene -> GameScene
 ```
 
 `SceneManager`가 전환을 담당하고, `DIContainer`가 씬 스코프의 객체 수명을 관리합니다.

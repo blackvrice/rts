@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/data/DataPaths.hpp"
 #include "core/model/PlayerSlot.hpp"
 
 namespace rts::core::app {
@@ -40,6 +41,10 @@ namespace rts::core::app {
         // <data>/saves. Tests point it at a temp folder so they never overwrite a
         // developer's own save files.
         std::string saveDirectory;
+        std::string savesFolder() const {
+            return saveDirectory.empty() ? std::string(data::DataRoot) + "/saves" : saveDirectory;
+        }
+        std::string quickSavePath() const { return savesFolder() + "/quicksave.json"; }
 
         // Defaults overridden by environment variables (developer convenience):
         //   RTS_PASSIVE_AI=1      -> enemyAiPassive = true
