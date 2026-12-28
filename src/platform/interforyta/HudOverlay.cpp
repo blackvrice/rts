@@ -360,12 +360,17 @@ namespace rts::platform::interforyta {
                                     {{"{hp}", formatRounded(selection.hp)}, {"{max}", formatRounded(selection.maxHp)}}));
         if (selection.hasCombatStats) {
             const float statsY = info.y + 86.0f;
-            drawStatIcon(canvas, {info.x, statsY}, textures.load(kAttackIcon), kWarning);
-            canvas.hudText({info.x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage) +
-                           (selection.attackBonus > 0.0f ? " +" + formatRounded(selection.attackBonus) : ""));
-            drawStatIcon(canvas, {info.x + 78.0f, statsY}, textures.load(kArmorIcon), kMineral);
-            canvas.hudText({info.x + 102.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
-            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim,
+            float x = info.x;
+            if (selection.armed) {
+                drawStatIcon(canvas, {x, statsY}, textures.load(kAttackIcon), kWarning);
+                canvas.hudText({x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage) +
+                               (selection.attackBonus > 0.0f ? " +" + formatRounded(selection.attackBonus) : ""));
+                x += 78.0f;
+            }
+            drawStatIcon(canvas, {x, statsY}, textures.load(kArmorIcon), kMineral);
+            canvas.hudText({x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
+            // Without a weapon it is how far the unit helps others.
+            canvas.hudText({x + 78.0f, statsY + 2.0f}, kTextDim,
                            text("hud.range", {{"{range}", formatRounded(selection.attackRange)}}) +
                            (selection.groundOnly ? text("hud.ground_only") : ""));
         }

@@ -1144,13 +1144,14 @@ namespace rts::core::manager {
                     selection.hp = unit->getHp();
                     selection.maxHp = unit->getMaxHp();
                     selection.hasCombatStats = true;
+                    selection.armed = unit->isArmed();
                     selection.attackDamage = unit->getAttackDamage();
                     selection.attackBonus = unit->attackBonus();
                     if (unit->isHealing()) selection.action = texts.text("state.heal");
                     if (unit->isReshaping()) selection.action = texts.text(unit->reshaping()->target.valid() ? "state.fuse" : "state.split");
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
-                    selection.groundOnly = !unit->attacksAir();
+                    selection.groundOnly = unit->isArmed() && !unit->attacksAir();
                     selection.kind = (unit->canBuild() || unit->canGather())
                         ? core::render::HudSelectionKind::Worker
                         : core::render::HudSelectionKind::CombatUnit;

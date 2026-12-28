@@ -615,7 +615,8 @@ namespace {
     // The panel says so before a player finds out in a fight.
     void testPanelTellsWhoCannotHitFlyers() {
         namespace render = rts::core::render;
-        for (const auto* id : { "warrior", "archer" }) {
+        for (const auto* id : { "warrior", "archer", "fae_lantern", "fae_pollen" }) {
+            const bool armed = !std::string(id).starts_with("fae_");
             command::LogicCommandBus logicBus;
             command::LogicCommandRouter logicRouter;
             rts::core::world::GameWorld world;
@@ -639,9 +640,10 @@ namespace {
             bool shown = false;
             for (const auto& item : renderQueue.commands()) {
                 const auto* panel = std::get_if<render::UpdateHudSelection>(&item.data);
-                shown = shown || (panel && panel->hasCombatStats && panel->groundOnly == (std::string(id) == "warrior"));
+                shown = shown || (panel && panel->hasCombatStats && panel->armed == armed &&
+                                   panel->attackRange > 0.0f && panel->groundOnly == (std::string(id) == "warrior"));
             }
-            expect(shown, "the panel knows whether the " + std::string(id) + " reaches flyers");
+            expect(shown, "the panel knows whether the " + std::string(id) + " has a weapon and reaches flyers");
         }
     }
 }

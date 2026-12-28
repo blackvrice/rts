@@ -430,6 +430,8 @@ namespace rts::core::model {
         // Flyers pass over water, walls, buildings and everything that walks (docs/17 chapter 2.2).
         bool isFlying() const noexcept { return m_domain == core::data::MovementDomain::Air; }
         bool attacksAir() const noexcept { return m_attacksAir; }
+        // Some only help others and hurt nobody.
+        bool isArmed() const noexcept { return m_attacksGround || m_attacksAir; }
         float attackHitRadius() const noexcept override { return m_collisionRadius; }
         // 공격 가능 대상 판정: 살아있는 적(다른 팀, 중립 자원 제외)이며
         // 이 유닛의 지상/공중 공격 능력이 대상 레이어를 커버할 때만 true.

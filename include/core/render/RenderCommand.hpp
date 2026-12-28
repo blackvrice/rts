@@ -210,6 +210,7 @@ namespace rts::core::render {
         float hp {};
         float maxHp {};
         bool hasCombatStats {};
+        bool armed {};  // without a weapon there is no damage to show
         float attackDamage {};
         float attackBonus {};  // on top of it, from auras
         float armor {};
