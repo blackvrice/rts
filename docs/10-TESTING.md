@@ -54,8 +54,10 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        CTest: rts_sim_scenarios / data_validate
 
 추가됨 (2026-12-27):
-       tests/rts_buildings.cpp      건물 수리와 이어 짓기, 건물이 보여 주는 색과 불, 그리는 순서
+       tests/rts_buildings.cpp      건물 수리와 이어 짓기, 건물이 보여 주는 색과 불
        CTest: rts_buildings
+       tests/rts_drawing.cpp        그리는 순서, 화살과 불꽃의 높이
+       CTest: rts_drawing
        tests/rts_command_card.cpp   명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것
        CTest: rts_command_card
        rts_sim_scenarios.cpp 는 80 KB 를 훨씬 넘었다. 새 규칙 테스트는 이처럼 주제별 파일을 새로

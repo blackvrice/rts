@@ -1,8 +1,7 @@
 // tests/rts_buildings.cpp
 //
 // What workers do for buildings that stand already, and what buildings show: repairs and their
-// price, finishing a site that its builder left, the colours of the bars and of a new site, fire, and
-// what is drawn over what around a building.
+// price, finishing a site that its builder left, the colours of the bars and of a new site, and fire.
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +11,6 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -606,143 +604,6 @@ namespace {
         expect(green, "a free site is green and see-through");
     }
 
-    // The renderer draws from first to last, and the game emitted flashes before the units and buildings
-    // that they are on: a blow against a building could not be seen.
-    void testWhatLiesOverWhat() {
-        namespace model = rts::core::model;
-        namespace render = rts::core::render;
-        namespace world_ns = rts::core::world;
-        {
-            render::RenderQueue queue;
-            for (int i = 0; i < 200; ++i) {
-                queue.emplace(render::RenderLayer::World, i % 2, render::DrawCircle { .cx = static_cast<float>(i) });
-            }
-            queue.sort();
-            float before = -1.0f;
-            bool kept = queue.commands().size() == 200;
-            for (std::size_t i = 0; i < queue.commands().size(); ++i) {
-                const float x = std::get<render::DrawCircle>(queue.commands()[i].data).cx;
-                if (i == 100) before = -1.0f;
-                kept = kept && static_cast<int>(x) % 2 == (i < 100 ? 0 : 1) && x > before;
-                before = x;
-            }
-            expect(kept, "what is at the same height keeps its order, or units that overlap would flicker");
-        }
-
-        command::LogicCommandBus logicBus;
-        command::LogicCommandRouter logicRouter;
-        world_ns::GameWorld world;
-        rts::core::app::MatchConfig config;
-        config.recordReplay = false;
-        config.enemyAiPassive = true;
-        config.mapPath = testMap("sim_economy.json");
-        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
-        command::UICommandRouter uiRouter;
-        render::RenderQueue renderQueue;
-        rts::core::manager::CameraManager camera;
-        camera.setViewportSize({ 1280.0f, 720.0f });
-        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
-        logic.tick(rts::core::sim::kFixedDeltaSeconds);  // the player's units look around
-
-        // Everything at one place: a burning hall with a flag, a worker about to build on it, a shot,
-        // a hit and what a siege shot leaves on the ground.
-        std::shared_ptr<model::Building> hall;
-        std::shared_ptr<model::Unit> worker;
-        std::shared_ptr<ResourceNode> gold;
-        {
-            const auto lock = world.acquireWriteLock();
-            for (const auto& element : world.getElements()) {
-                const auto building = std::dynamic_pointer_cast<model::Building>(element);
-                if (building && building->getTeamId() == world.localPlayerId()) hall = building;
-                if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) worker = unit;
-                const auto node = std::dynamic_pointer_cast<ResourceNode>(element);
-                if (node && node->type() == ResourceNode::ResourceType::Gold) gold = node;
-            }
-        }
-        expect(hall && worker && gold, "the map has a hall, a worker and gold");
-        if (!hall || !worker || !gold) return;
-        const auto at = hall->getPosition();
-        logicRouter.dispatch(command::SelectEntityCommand(worker->entityId().index, worker->entityId().generation));
-        uiRouter.dispatch(command::BuildMenuSelectCommand(static_cast<int>(BuildingType::Barracks)));
-        uiRouter.dispatch(command::MouseMoveCommand(at - camera.position()));
-        {
-            const auto lock = world.acquireWriteLock();
-            hall->setSelected(true);
-            gold->setSelected(true);
-            hall->setHp(hall->getMaxHp() * 0.2f);
-            hall->setRally({ .point = at });
-            worker->setPosition(at);
-            world_ns::emitEffect(world, world_ns::EffectType::HitSpark, at, 34.0f, 0.3f);
-            world_ns::emitEffect(world, world_ns::EffectType::ScorchDecal, at, 26.0f, 7.0f, 0x24160D66u);
-            world.spawnProjectile(std::make_shared<model::Projectile>(
-                at, hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
-                rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "arrow.png"));
-        }
-        {
-            const auto lock = world.acquireReadLock();
-            ui.syncWithWorld();
-            ui.render();
-        }
-
-        const auto& commands = renderQueue.commands();
-        // Where the matching commands of the world begin and end in the queue.
-        struct Span { std::ptrdiff_t first { -1 }, last { -1 }; };
-        const auto spanOf = [&](const auto& matches) {
-            Span span;
-            for (std::size_t i = 0; i < commands.size(); ++i) {
-                if (commands[i].layer != render::RenderLayer::World || !matches(commands[i].data)) continue;
-                if (span.first < 0) span.first = static_cast<std::ptrdiff_t>(i);
-                span.last = static_cast<std::ptrdiff_t>(i);
-            }
-            return span;
-        };
-        const auto sprite = [&](const std::string& part) {
-            return spanOf([&](const auto& data) {
-                const auto* drawn = std::get_if<render::DrawSprite>(&data);
-                return drawn && drawn->texturePath.find(part) != std::string::npos;
-            });
-        };
-        const auto circle = [&](const float radius) {
-            return spanOf([&](const auto& data) {
-                const auto* drawn = std::get_if<render::DrawCircle>(&data);
-                return drawn && drawn->radius == radius;
-            });
-        };
-        const auto rect = [&](const bool ghost) {
-            return spanOf([&](const auto& data) {
-                const auto* drawn = std::get_if<render::DrawRect>(&data);
-                return drawn && ((drawn->color & 0xFF) != 0xFF) == ghost;  // only the footprint is see-through
-            });
-        };
-        const auto kind = [&]<typename T>(std::type_identity<T>) {
-            return spanOf([](const auto& data) { return std::holds_alternative<T>(data); });
-        };
-        const std::pair<const char*, Span> fromTheGroundUp[] {
-            { "the water", kind(std::type_identity<render::DrawTerrain> {}) },
-            { "a scorch mark", circle(26.0f) },
-            { "the ring of a building", circle(60.0f) },
-            { "a building", sprite("Buildings/") },
-            { "its fire", sprite("Particle FX/Fire_") },
-            { "the ring of a unit", circle(34.0f) },
-            { "a unit", sprite("Units/") },
-            { "a shot", sprite("arrow.png") },
-            { "the bars of a building", rect(false) },
-            { "a new site", rect(true) },
-            { "a hit", sprite("Particle FX/Explosion_01") },
-            { "a rally flag", kind(std::type_identity<render::DrawFlag> {}) },
-            { "the fog", kind(std::type_identity<render::DrawFog> {}) },
-        };
-        for (std::size_t i = 0; i < std::size(fromTheGroundUp); ++i) {
-            const auto& [name, span] = fromTheGroundUp[i];
-            expect(span.first >= 0, std::string(name) + " is drawn");
-            if (i == 0) continue;
-            const auto& [below, under] = fromTheGroundUp[i - 1];
-            expect(under.last < span.first, std::string(name) + " lies over " + below);
-        }
-        expect(circle(38.0f).first >= 0 && circle(38.0f).last < sprite("Resources/").first,
-               "the ring of a resource does not tint its picture");
-    }
-
     // Loading or starting over replaces every building, resource and projectile. The old ones stayed on the
     // screen under the new ones, and still stood there after the new building had fallen.
     void testReplacedWorldLeavesNoPictures() {
@@ -889,7 +750,6 @@ int main() {
     testSaveAndReplayKeepRepairs();
     testAlliesRepairTheirOwn();
     testColoursOfBuildings();
-    testWhatLiesOverWhat();
     testReplacedWorldLeavesNoPictures();
     testDamagedBuildingsBurn();
 

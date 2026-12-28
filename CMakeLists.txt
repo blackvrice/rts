@@ -433,6 +433,14 @@ if(BUILD_TESTING)
         target_link_libraries(rts_buildings PRIVATE rts_sim)
         add_test(NAME rts_buildings COMMAND rts_buildings)
 
+        # What is drawn over what, and how high shots and flashes are.
+        add_executable(rts_drawing tests/rts_drawing.cpp)
+        target_include_directories(rts_drawing PRIVATE tests)
+        target_compile_definitions(rts_drawing PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_drawing PRIVATE rts_sim)
+        add_test(NAME rts_drawing COMMAND rts_drawing)
+
         # What the command card says about its buttons.
         add_executable(rts_command_card tests/rts_command_card.cpp)
         target_include_directories(rts_command_card PRIVATE tests)
@@ -495,7 +503,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

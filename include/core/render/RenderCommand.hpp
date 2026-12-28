@@ -51,6 +51,7 @@ namespace rts::core::render {
         float framesPerSecond { 0.0f };
         float clockOffset { 0.0f };  // seconds this picture is ahead of the animation clock
         bool trimTransparent { false };
+        bool centered { false };  // trimmed art sits in the middle of the box, not at its bottom
         bool showInHud { false };
         float rotation { 0.0f };
         bool flipX { false };  // mirror horizontally (unit facing left)

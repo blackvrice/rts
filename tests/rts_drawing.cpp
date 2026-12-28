@@ -1,0 +1,323 @@
+// tests/rts_drawing.cpp
+//
+// Where the game draws what the rules know only by its place on the ground: what lies over what, and
+// how high shots and flashes are.
+
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "core/app/MatchConfig.hpp"
+#include "core/command/CommandRouterBase.hpp"
+#include "core/command/LogicCommand.hpp"
+#include "core/command/LogicCommandBus.hpp"
+#include "core/command/UICommand.hpp"
+#include "core/data/DataPaths.hpp"
+#include "core/data/DataRegistry.hpp"
+#include "core/manager/CameraManager.hpp"
+#include "core/model/Building.hpp"
+#include "core/model/PlayerSlot.hpp"
+#include "core/model/Projectile.hpp"
+#include "core/model/ResourceNode.hpp"
+#include "core/model/Unit.hpp"
+#include "core/render/RenderCommand.hpp"
+#include "core/render/RenderQueue.hpp"
+#include "core/sim/SimClock.hpp"
+#include "core/viewmodel/ProjectileViewModel.hpp"
+#include "core/viewmodel/ViewSyncContext.hpp"
+#include "core/world/GameWorld.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/GameLogicManager.hpp"
+#include "game/game/GameUIManager.hpp"
+
+namespace {
+    using rts::core::model::BuildingType;
+    using rts::core::model::ResourceNode;
+    namespace TeamId = rts::core::model::TeamId;
+    namespace command = rts::core::command;
+
+    int g_failures = 0;
+
+    void expect(const bool condition, const std::string& message) {
+        if (!condition) {
+            std::cerr << "[rts_drawing] FAIL: " << message << '\n';
+            ++g_failures;
+        }
+    }
+
+    std::string testMap(const char* name) {
+        return (std::filesystem::path(RTS_TEST_DATA_DIR) / "maps" / name).string();
+    }
+
+    // The renderer draws from first to last, and the game emitted flashes before the units and buildings
+    // that they are on: a blow against a building could not be seen.
+    void testWhatLiesOverWhat() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        {
+            render::RenderQueue queue;
+            for (int i = 0; i < 200; ++i) {
+                queue.emplace(render::RenderLayer::World, i % 2, render::DrawCircle { .cx = static_cast<float>(i) });
+            }
+            queue.sort();
+            float before = -1.0f;
+            bool kept = queue.commands().size() == 200;
+            for (std::size_t i = 0; i < queue.commands().size(); ++i) {
+                const float x = std::get<render::DrawCircle>(queue.commands()[i].data).cx;
+                if (i == 100) before = -1.0f;
+                kept = kept && static_cast<int>(x) % 2 == (i < 100 ? 0 : 1) && x > before;
+                before = x;
+            }
+            expect(kept, "what is at the same height keeps its order, or units that overlap would flicker");
+        }
+
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        world_ns::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = testMap("sim_economy.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);  // the player's units look around
+
+        // Everything at one place: a burning hall with a flag, a worker about to build on it, a shot,
+        // a hit and what a siege shot leaves on the ground.
+        std::shared_ptr<model::Building> hall;
+        std::shared_ptr<model::Unit> worker;
+        std::shared_ptr<ResourceNode> gold;
+        {
+            const auto lock = world.acquireWriteLock();
+            for (const auto& element : world.getElements()) {
+                const auto building = std::dynamic_pointer_cast<model::Building>(element);
+                if (building && building->getTeamId() == world.localPlayerId()) hall = building;
+                if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) worker = unit;
+                const auto node = std::dynamic_pointer_cast<ResourceNode>(element);
+                if (node && node->type() == ResourceNode::ResourceType::Gold) gold = node;
+            }
+        }
+        expect(hall && worker && gold, "the map has a hall, a worker and gold");
+        if (!hall || !worker || !gold) return;
+        const auto at = hall->getPosition();
+        logicRouter.dispatch(command::SelectEntityCommand(worker->entityId().index, worker->entityId().generation));
+        uiRouter.dispatch(command::BuildMenuSelectCommand(static_cast<int>(BuildingType::Barracks)));
+        uiRouter.dispatch(command::MouseMoveCommand(at - camera.position()));
+        {
+            const auto lock = world.acquireWriteLock();
+            hall->setSelected(true);
+            gold->setSelected(true);
+            hall->setHp(hall->getMaxHp() * 0.2f);
+            hall->setRally({ .point = at });
+            worker->setPosition(at);
+            world_ns::emitEffect(world, world_ns::EffectType::HitSpark, at, 34.0f, 0.3f);
+            world_ns::emitEffect(world, world_ns::EffectType::ScorchDecal, at, 26.0f, 7.0f, 0x24160D66u);
+            world.spawnProjectile(std::make_shared<model::Projectile>(
+                at, hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
+                rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "arrow.png"));
+        }
+        {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+        }
+
+        const auto& commands = renderQueue.commands();
+        // Where the matching commands of the world begin and end in the queue.
+        struct Span { std::ptrdiff_t first { -1 }, last { -1 }; };
+        const auto spanOf = [&](const auto& matches) {
+            Span span;
+            for (std::size_t i = 0; i < commands.size(); ++i) {
+                if (commands[i].layer != render::RenderLayer::World || !matches(commands[i].data)) continue;
+                if (span.first < 0) span.first = static_cast<std::ptrdiff_t>(i);
+                span.last = static_cast<std::ptrdiff_t>(i);
+            }
+            return span;
+        };
+        const auto sprite = [&](const std::string& part) {
+            return spanOf([&](const auto& data) {
+                const auto* drawn = std::get_if<render::DrawSprite>(&data);
+                return drawn && drawn->texturePath.find(part) != std::string::npos;
+            });
+        };
+        const auto circle = [&](const float radius) {
+            return spanOf([&](const auto& data) {
+                const auto* drawn = std::get_if<render::DrawCircle>(&data);
+                return drawn && drawn->radius == radius;
+            });
+        };
+        const auto rect = [&](const bool ghost) {
+            return spanOf([&](const auto& data) {
+                const auto* drawn = std::get_if<render::DrawRect>(&data);
+                return drawn && ((drawn->color & 0xFF) != 0xFF) == ghost;  // only the footprint is see-through
+            });
+        };
+        const auto kind = [&]<typename T>(std::type_identity<T>) {
+            return spanOf([](const auto& data) { return std::holds_alternative<T>(data); });
+        };
+        const std::pair<const char*, Span> fromTheGroundUp[] {
+            { "the water", kind(std::type_identity<render::DrawTerrain> {}) },
+            { "a scorch mark", circle(26.0f) },
+            { "the ring of a building", circle(60.0f) },
+            { "a building", sprite("Buildings/") },
+            { "its fire", sprite("Particle FX/Fire_") },
+            { "the ring of a unit", circle(34.0f) },
+            { "a unit", sprite("Units/") },
+            { "a shot", sprite("arrow.png") },
+            { "the bars of a building", rect(false) },
+            { "a new site", rect(true) },
+            { "a hit", sprite("Particle FX/Explosion_01") },
+            { "a rally flag", kind(std::type_identity<render::DrawFlag> {}) },
+            { "the fog", kind(std::type_identity<render::DrawFog> {}) },
+        };
+        for (std::size_t i = 0; i < std::size(fromTheGroundUp); ++i) {
+            const auto& [name, span] = fromTheGroundUp[i];
+            expect(span.first >= 0, std::string(name) + " is drawn");
+            if (i == 0) continue;
+            const auto& [below, under] = fromTheGroundUp[i - 1];
+            expect(under.last < span.first, std::string(name) + " lies over " + below);
+        }
+        expect(circle(38.0f).first >= 0 && circle(38.0f).last < sprite("Resources/").first,
+               "the ring of a resource does not tint its picture");
+    }
+
+    // In the rules an arrow flies from feet to feet. It was drawn there too, and so were the flashes at
+    // both ends; and turned, it was stretched to a square.
+    void testShotsFlyAtTheHeightOfTheBow() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        using rts::core::viewmodel::ProjectileViewModel;
+        command::LogicCommandBus logicBus;
+        command::LogicCommandRouter logicRouter;
+        world_ns::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = testMap("sim_economy.json");
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);  // the player's units look around
+
+        std::shared_ptr<model::Unit> worker;
+        std::shared_ptr<model::Building> hall;
+        {
+            const auto lock = world.acquireWriteLock();
+            for (const auto& element : world.getElements()) {
+                if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) worker = unit;
+                const auto building = std::dynamic_pointer_cast<model::Building>(element);
+                if (building && building->getTeamId() == world.localPlayerId()) hall = building;
+            }
+        }
+        expect(worker && hall, "the map has a worker and a hall");
+        if (!worker || !hall) return;
+
+        // Where the middles of the pictures with this name are.
+        const auto middlesOf = [&](const std::string& texture) {
+            const auto lock = world.acquireReadLock();
+            ui.syncWithWorld();
+            ui.render();
+            std::vector<model::Vector2D> middles;
+            for (const auto& item : renderQueue.commands()) {
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (sprite && sprite->texturePath == texture) {
+                    middles.push_back({ sprite->x + sprite->w * 0.5f, sprite->y + sprite->h * 0.5f });
+                }
+            }
+            return middles;
+        };
+        const auto near = [](const float a, const float b) { return std::abs(a - b) < 0.01f; };
+        const auto above = [&](const model::Vector2D& middle, const model::Vector2D& place, const float height) {
+            return near(middle.x, place.x) && near(place.y - middle.y, height);
+        };
+        const float kBow = ProjectileViewModel::kFlightHeight;
+        expect(kBow > 30.0f && kBow < 60.0f, "the bow is at the chest of a unit");
+
+        // A shot from the worker to the hall, down the road that arrows take in the game.
+        const auto from = worker->getPosition();
+        {
+            const auto lock = world.acquireWriteLock();
+            world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Pierce, TeamId::Enemy,
+                                  rts::core::ecs::EntityId {}, {}, "arrow.png");
+        }
+        const auto shot = middlesOf("Particle FX/Fire_01.png");
+        expect(shot.size() == 1 && above(shot[0], from, kBow), "a shot flashes at the bow");
+
+        std::shared_ptr<model::Projectile> arrow;
+        {
+            const auto lock = world.acquireReadLock();
+            if (!world.projectiles().empty()) arrow = world.projectiles().front();
+        }
+        expect(arrow != nullptr, "the arrow is on its way");
+        if (!arrow) return;
+        ProjectileViewModel view(arrow);
+        model::Vector2D impact {};
+        int seen = 0;
+        for (int tick = 1; tick < 90 && !arrow->expired(); ++tick) {
+            view.update({ .tick = static_cast<rts::core::sim::TickCount>(tick), .tickAlpha = 1.0f });
+            render::RenderQueue queue;
+            view.buildRenderCommands(queue);
+            const auto* sprite = queue.commands().size() == 1
+                ? std::get_if<render::DrawSprite>(&queue.commands()[0].data) : nullptr;
+            expect(sprite && above({ sprite->x + sprite->w * 0.5f, sprite->y + sprite->h * 0.5f }, arrow->position(), kBow),
+                   "an arrow flies as high as the bow all the way");
+            // The renderer keeps the shape of trimmed art. In the middle of the box it turns around itself.
+            expect(sprite && sprite->trimTransparent && sprite->centered && sprite->rotation == arrow->angleDeg(),
+                   "an arrow keeps its shape and points where it flies");
+            ++seen;
+            logic.tick(rts::core::sim::kFixedDeltaSeconds);
+            impact = arrow->position();
+        }
+        expect(seen >= 3 && arrow->expired(), "the arrow was seen in flight and hit the hall");
+
+        // One flash where the arrow ends, and one on the hall because it lost health.
+        const auto hits = middlesOf("Particle FX/Explosion_01.png");
+        expect(hits.size() == 2 && above(hits[0], impact, kBow) && above(hits[1], hall->getPosition(), kBow),
+               "a hit flashes on the body, not at the feet");
+
+        // Dust and blasts belong to the ground.
+        for (const auto& [type, texture] : { std::pair { world_ns::EffectType::DeathBurst, "Particle FX/Dust_02.png" },
+                                             std::pair { world_ns::EffectType::ConstructionDust, "Particle FX/Dust_01.png" },
+                                             std::pair { world_ns::EffectType::Explosion, "Particle FX/Explosion_02.png" } }) {
+            {
+                const auto lock = world.acquireWriteLock();
+                world_ns::emitEffect(world, type, from, 30.0f, 0.5f);
+            }
+            const auto low = middlesOf(texture);
+            expect(low.size() == 1 && above(low[0], from, 0.0f), std::string(texture) + " stays on the ground");
+        }
+    }
+}
+
+int main() {
+    if (!rts::core::data::DataRegistry::global().loadFromDirectory(rts::core::data::DataRoot)) {
+        std::cerr << "[rts_drawing] FAIL: the game data does not load\n";
+        return 1;
+    }
+    testWhatLiesOverWhat();
+    testShotsFlyAtTheHeightOfTheBow();
+
+    if (g_failures != 0) {
+        std::cerr << "[rts_drawing] " << g_failures << " check(s) failed\n";
+        return 1;
+    }
+    std::cout << "[rts_drawing] all checks passed\n";
+    return 0;
+}

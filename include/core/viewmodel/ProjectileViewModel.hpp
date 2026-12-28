@@ -8,6 +8,10 @@ namespace rts::core::viewmodel {
 
     class ProjectileViewModel : public IViewModel {
     public:
+        // Shots fly between the feet of two units in the rules. On screen they leave the bow
+        // and strike the chest, this far above; the flashes at both ends are drawn as high.
+        static constexpr float kFlightHeight = 44.0f;
+
         explicit ProjectileViewModel(std::shared_ptr<model::Projectile> proj);
 
         // 투사체는 GameWorld 가 매 틱 전진시킨다. 유닛보다 훨씬 빠르므로 (틱당
