@@ -208,6 +208,7 @@ namespace rts::core::render {
         float buildProgress01 { 0.0f };   // construction completion
         float trainProgress01 { 0.0f };   // front-of-queue training completion
         int trainQueueCount { 0 };
+        int trainQueueCapacity { 0 };     // of all buildings that the queue is spread over
         // Portraits for every selected unit (capped); portraits.size()<=selectedCount.
         std::vector<HudPortrait> portraits {};
         // Constructible buildings for a worker's build submenu.

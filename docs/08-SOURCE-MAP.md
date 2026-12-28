@@ -45,7 +45,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
 | `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이 검사 |
-| `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받는지 검사 |
+| `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).

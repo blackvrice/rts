@@ -287,6 +287,110 @@ namespace {
         }
     }
 
+    // Several barracks train as one. The youngest of them is still a site.
+    void testBarracksThatTrainTogether() {
+        using rts::core::world::RefusalReason;
+        Card card;
+        card.have(9000, 9000);
+        const auto put = [&](const Vector2D& at, const int team) {
+            auto building = std::make_shared<Building>(BuildingType::Barracks, at, team);
+            const auto lock = card.sim.world().acquireWriteLock();
+            card.sim.world().addElement(building);
+            return building;
+        };
+        const auto second = put({ 1200.0f, 900.0f }, TeamId::Player), site = put({ 900.0f, 1200.0f }, TeamId::Player);
+        const auto unpicked = put({ 1200.0f, 1200.0f }, TeamId::Player), enemy = put({ 1500.0f, 900.0f }, TeamId::Enemy);
+        site->beginConstruction(20.0f, 80.0f);
+        const auto pick = [&](const std::vector<std::shared_ptr<Building>>& buildings) {
+            card.sim.select(buildings.front()->entityId());
+            for (const auto& building : buildings) {
+                if (building == buildings.front()) continue;
+                card.sim.send(command::SelectCommand(building->getPosition(), building->getPosition(), true));
+            }
+        };
+        const auto queues = [&] {
+            std::string text;
+            for (const auto& building : { card.barracks, second, site, unpicked, enemy }) {
+                text += (text.empty() ? "" : " ") + std::to_string(building->trainQueueSize());
+            }
+            return text;
+        };
+        const auto train = [&](const int times) {
+            for (int i = 0; i < times; ++i) card.sim.send(command::TrainUnitCommand(-1, -1));
+        };
+        const auto cancel = [&] { card.sim.send(command::CancelProductionCommand(-1)); };
+
+        // Whatever was picked first, the oldest is filled first.
+        pick({ enemy, site, second, card.barracks });
+        expect(card.hud().selectedCount == 4, "four are selected");
+        const int gold = card.sim.world().playerResources(TeamId::Player).gold;
+        const int price = rts::core::data::DataRegistry::global().unit(rts::UnitType::Warrior).cost().gold;
+        std::string steps;
+        for (int i = 0; i < 5; ++i) {
+            train(1);
+            steps += queues() + "; ";
+        }
+        expectShown(steps, "1 0 0 0 0; 1 1 0 0 0; 2 1 0 0 0; 2 2 0 0 0; 3 2 0 0 0; ", "five orders");
+        expect(card.sim.world().playerResources(TeamId::Player).gold == gold - 5 * price, "each unit is paid once");
+
+        // The panel shows the units of all of them. Those that are under way come first.
+        card.sim.tick(30);
+        const auto together = card.hud();
+        expect(together.trainQueueCount == 5 && together.trainQueue.size() == 5 && together.trainQueueCapacity == 10,
+               "the panel shows five of ten places, and none for the site");
+        for (std::size_t i = 0; i < together.trainQueue.size(); ++i) {
+            expect((together.trainQueue[i].progress01 > 0.0f) == (i < 2), "two units are under way, place " + std::to_string(i));
+        }
+        expect(together.trainProgress01 == together.trainQueue.front().progress01, "the bar is that of the first unit");
+
+        // Cancelling goes the same way back, and the money returns.
+        steps.clear();
+        for (int i = 0; i < 6; ++i) {
+            cancel();
+            steps += queues() + "; ";
+        }
+        expectShown(steps, "2 2 0 0 0; 2 1 0 0 0; 1 1 0 0 0; 1 0 0 0 0; 0 0 0 0 0; 0 0 0 0 0; ", "six times cancel");
+        expect(card.sim.world().playerResources(TeamId::Player).gold == gold, "all the money is back");
+
+        // A barracks that is busy already is left alone until the other one has caught up.
+        pick({ second });
+        train(3);
+        expect(card.hud().trainQueueCapacity == 5, "one barracks has five places");
+        pick({ card.barracks, second, site });
+        train(2);
+        expectShown(queues(), "2 3 0 0 0", "two orders next to a busy barracks");
+        cancel();
+        expectShown(queues(), "2 2 0 0 0", "the longest queue gives one back");
+
+        // Full is when all of them are. Then the button is locked, and the order gets one answer.
+        train(5);
+        expect(!card.hud().trainOptions.at(0).locked, "one place is left");
+        train(1);
+        const auto& refusals = rts::core::world::refusalEvents(card.sim.world());
+        expect(card.hud().trainOptions.at(0).locked && refusals.empty(), "no place is left");
+        train(1);
+        expectShown(queues(), "5 5 0 0 0", "ten units");
+        expect(refusals.size() == 1 && refusals.front().refusal.reason == RefusalReason::QueueFull, "the queue is full");
+
+        // As soon as the site is finished it helps.
+        site->advanceConstruction(20.0f);
+        expect(site->isComplete() && !card.hud().trainOptions.at(0).locked && card.hud().trainQueueCapacity == 15,
+               "a finished site brings five places");
+        train(1);
+        expectShown(queues(), "5 5 1 0 0", "the finished site trains");
+
+        // The panel describes the oldest one. If that is a site, the others train all the same.
+        card.barracks->beginConstruction(20.0f, 80.0f);
+        const auto shownSite = card.hud();
+        expect(shownSite.underConstruction && !shownSite.trainOptions.at(0).locked, "a site does not lock the others");
+        train(1);
+        expectShown(queues(), "0 5 2 0 0", "an older site is passed over");
+        pick({ card.barracks });
+        train(1);
+        expect(refusals.back().refusal.reason == RefusalReason::UnderConstruction && queues() == "0 5 2 0 0",
+               "a site on its own refuses");
+    }
+
     // Two workers, one of them on an island. The site is free for the one that would go there, so
     // its colour and the answer to the order are the same, whoever was picked first.
     void testSeveralWorkers() {
@@ -361,6 +465,7 @@ int main() {
     testBuildingsThatCannotTrain();
     testBuildings();
     testSeveralBuildings();
+    testBarracksThatTrainTogether();
     testSeveralWorkers();
 
     if (g_failures != 0) {

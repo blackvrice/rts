@@ -193,6 +193,24 @@ namespace rts::core::manager {
             return "command.build." + std::string { id.empty() ? std::string_view { "barracks" } : id };
         }
 
+        // What the buildings train, those that are under way first and then place by place.
+        void fillTrainQueue(core::render::UpdateHudSelection& selection,
+                            const std::vector<std::shared_ptr<core::model::Building>>& producers) {
+            for (int place = 0; place < core::model::Building::kMaxTrainQueue; ++place) {
+                for (const auto& producer : producers) {
+                    if (place >= producer->trainQueueSize()) continue;
+                    const auto type = producer->trainQueueAt(place);
+                    selection.trainQueue.push_back(
+                        { static_cast<int>(type), core::data::unitStaticDataFor(type).displayName,
+                          trainCommandIconKey(type), place == 0 ? producer->trainProgress() : 0.0f });
+                }
+            }
+            selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
+            selection.trainQueueCapacity = core::model::Building::kMaxTrainQueue *
+                static_cast<int>(std::ranges::count_if(producers, &core::model::Building::isComplete));
+            selection.trainProgress01 = selection.trainQueue.empty() ? 0.0f : selection.trainQueue.front().progress01;
+        }
+
         void emitRuntimeEffect(core::render::RenderQueue& queue,
                                const core::world::ActiveEffect& effect) {
             const float duration = effect.duration > 0.0f ? effect.duration : 0.1f;
@@ -1069,20 +1087,16 @@ namespace rts::core::manager {
                     selection.producesUnits = !bdata.produces.empty();
                     selection.underConstruction = !building->isComplete();
                     selection.buildProgress01 = building->buildProgress01();
-                    selection.trainProgress01 = building->trainProgress();
-                    selection.trainQueueCount = building->trainQueueSize();
-                    for (int i = 0; i < building->trainQueueSize(); ++i) {
-                        const auto queuedType = building->trainQueueAt(i);
-                        const auto& queuedData = core::data::unitStaticDataFor(queuedType);
-                        selection.trainQueue.push_back(
-                            { static_cast<int>(queuedType), queuedData.displayName,
-                              trainCommandIconKey(queuedType),
-                              i == 0 ? building->trainProgress() : 0.0f });
-                    }
+                    // Several of one type train as one, so the queue is that of all of them.
+                    const auto producers = selection.takesOrders
+                        ? queries::selectedProducers(m_world, m_world.localPlayerId()) : std::vector { building };
+                    fillTrainQueue(selection, producers);
+                    const auto trainer = selection.takesOrders
+                        ? queries::nextToTrain(m_world, m_world.localPlayerId()) : building;
                     // Production list: one entry per unit, locked while an order for it is refused.
                     for (const auto ut : bdata.produces) {
-                        const auto refusal = queries::trainRefusal(m_world, *building, ut);
-                        auto tooltip = trainTooltip(m_world, *building, ut, refusal);
+                        const auto refusal = queries::trainRefusal(m_world, *trainer, ut);
+                        auto tooltip = trainTooltip(m_world, *trainer, ut, refusal);
                         if (ut == bdata.produces.front()) tooltip.hotkey = "T";  // trains the default unit
                         selection.trainOptions.push_back(
                             { static_cast<int>(ut), core::data::unitStaticDataFor(ut).displayName,

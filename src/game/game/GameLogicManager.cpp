@@ -193,14 +193,14 @@ namespace rts::core::manager {
             m_orders.hold(own);
         });
 
-        // Production and construction act on one building or worker of the selection.
+        // Each order for production or construction goes to one building or worker of the selection.
         onOrder<command::TrainUnitCommand>([this](const auto&, const auto& cmd) {
-            if (auto building = queries::selectedBuilding(m_world, m_world.localPlayerId())) {
+            if (auto building = queries::nextToTrain(m_world, m_world.localPlayerId())) {
                 m_production.train(m_world, *building, cmd.unitTypeId());
             }
         });
         onOrder<command::CancelProductionCommand>([this](const auto&, const auto&) {
-            if (auto building = queries::selectedBuilding(m_world, m_world.localPlayerId())) {
+            if (auto building = queries::nextToCancel(m_world, m_world.localPlayerId())) {
                 m_production.cancelLast(m_world, *building);
             }
         });
