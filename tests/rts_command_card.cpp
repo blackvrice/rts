@@ -147,7 +147,7 @@ namespace {
             for (const auto& item : m_queue.commands()) {
                 const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
                 if (!sprite || !sprite->showInHud) continue;
-                found += sprite->texturePath.contains("/Gold/") ? "gold" : sprite->texturePath.contains("/Wood/") ? "wood" : "?";
+                found += sprite->texturePath.contains("/Gold/") ? "gold" : sprite->texturePath.contains("/Wood/") ? "wood" : sprite->texturePath;
             }
             return found;
         }
@@ -537,11 +537,26 @@ namespace {
     void testThePictures() {
         const auto& registry = rts::core::data::DataRegistry::global();
         Card card;
-        for (const auto& [building, id] : { std::pair { card.hall, "town_hall" }, std::pair { card.barracks, "barracks" } }) {
-            const auto* inTheGame = registry.sprite("building." + std::string { id } + ".blue");
-            const auto panel = card.selected(*building);
-            expect(inTheGame && panel.portraits.size() == 1 && panel.portraits[0].iconPath == inTheGame->texture,
-                   std::string { id } + " looks in the panel as it does in the game");
+        const auto enemyHall = card.sim.buildings(TeamId::Enemy, BuildingType::TownHall).front();
+        const auto looksRight = [&](const Building& building, const std::string& picture, const bool inSight) {
+            const auto portraits = card.selected(building).portraits;
+            expect(portraits.size() == 1, picture + ": one is selected");
+            expectShown(portraits.at(0).iconPath, picture, "the portrait");
+            expectShown(card.pictureInTheHud(), inSight ? picture : "", "the picture from the game");
+        };
+        looksRight(*card.hall, "Buildings/Blue Buildings/Castle.png", true);
+        looksRight(*card.barracks, "Buildings/Blue Buildings/Barracks.png", true);
+        looksRight(*enemyHall, "Buildings/Red Buildings/Castle.png", false);
+        {
+            const auto lock = card.sim.world().acquireWriteLock();
+            card.barracks->setTeamId(TeamId::Enemy);
+            card.worker->setPosition(card.barracks->getPosition() + Vector2D { 0.0f, 120.0f });
+        }
+        card.sim.tick();  // now the worker sees it
+        looksRight(*card.barracks, "Buildings/Red Buildings/Barracks.png", true);
+        {
+            const auto lock = card.sim.world().acquireWriteLock();
+            card.barracks->setTeamId(TeamId::Player);
         }
         const auto* fallback = registry.sprite("command.default");
         const auto hasPicture = [&](const std::string& key) {
@@ -549,6 +564,16 @@ namespace {
             expect(clip && fallback && clip->texture != fallback->texture, key + " has a picture of its own");
         };
         hasPicture("command.cancel");
+        // The buttons of a worker and of a soldier, which stand side by side.
+        for (const std::vector<std::string> card : { std::vector<std::string> { "move", "stop", "hold", "gather", "build", "repair", "attack_move" },
+                                                     std::vector<std::string> { "move", "stop", "hold", "attack_move", "patrol" } }) {
+            std::set<std::string> pictures;
+            for (const auto& command : card) {
+                hasPicture("command." + command);
+                if (const auto* clip = registry.sprite("command." + command)) pictures.insert(clip->texture);
+            }
+            expect(pictures.size() == card.size(), "no two buttons of a card have the same picture");
+        }
         for (const auto& option : card.selected(*card.barracks).trainOptions) hasPicture(option.iconKey);
         for (const auto& option : card.selected(*card.worker).buildOptions) hasPicture(option.iconKey);
     }

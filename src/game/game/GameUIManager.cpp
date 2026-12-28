@@ -1036,7 +1036,10 @@ namespace rts::core::manager {
                 portrait.hp01 = maxHp > 0.0f ? unit->getHp() / maxHp : 0.0f;
             } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
                 portrait.kind = core::render::HudSelectionKind::Building;
-                portrait.iconPath = core::data::buildingStaticDataFor(building->buildingType()).portrait;
+                // The data has one portrait for all players. The picture in the game has the owner's colour.
+                const auto* picture = core::data::DataRegistry::global().sprite(core::viewmodel::buildingSpriteKey(*building));
+                portrait.iconPath = picture ? picture->texture
+                    : core::data::buildingStaticDataFor(building->buildingType()).portrait;
                 const float maxHp = building->getMaxHp();
                 portrait.hp01 = maxHp > 0.0f ? building->getHp() / maxHp : 0.0f;
             } else if (std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
