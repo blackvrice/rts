@@ -13,14 +13,6 @@
 #include "core/model/PlayerSlot.hpp"
 
 namespace {
-    // 건물의 문자열 id 로 스프라이트 키를 만든다. enum 비교가 있던 자리다.
-    std::string buildingSpriteKey(const std::string_view buildingId, int teamId) {
-        // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
-        const std::string team = rts::core::model::usesBlueSprites(teamId) ? "blue" : "red";
-        const std::string id { buildingId.empty() ? std::string_view { "barracks" } : buildingId };
-        return "building." + id + "." + team;
-    }
-
     // Shares of the health at which the bar changes its colour: there the building starts to burn,
     // and there it burns badly.
     constexpr float kDamaged = 0.5f;
@@ -49,6 +41,13 @@ namespace {
 }
 
 namespace rts::core::viewmodel {
+
+    std::string buildingSpriteKey(const model::Building& building) {
+        // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
+        const std::string team = model::usesBlueSprites(building.getTeamId()) ? "blue" : "red";
+        const auto id = building.typeId().str();
+        return "building." + std::string { id.empty() ? std::string_view { "barracks" } : id } + "." + team;
+    }
 
     BuildingViewModel::BuildingViewModel(std::shared_ptr<model::Building> building)
         : m_building(std::move(building)) {}
@@ -79,8 +78,7 @@ namespace rts::core::viewmodel {
         }
 
         // Building sprite resolved from data (data/animations.json).
-        if (const auto* clip = core::data::DataRegistry::global().sprite(
-                buildingSpriteKey(m_building->typeId().str(), m_building->getTeamId()))) {
+        if (const auto* clip = core::data::DataRegistry::global().sprite(buildingSpriteKey(*m_building))) {
             out.emplace(render::RenderLayer::World, 5,
                 render::DrawSprite{
                     .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,
@@ -90,7 +88,8 @@ namespace rts::core::viewmodel {
                     .sourceW = clip->sourceW, .sourceH = clip->sourceH,
                     .frameCount   = clip->frameCount,
                     .framesPerSecond = clip->fps,
-                    .trimTransparent = clip->trim
+                    .trimTransparent = clip->trim,
+                    .showInHud = m_building->state().selected
                 });
 
             // Buildings next to each other must not flicker as one.

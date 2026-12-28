@@ -191,7 +191,7 @@ data/
 
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
-| `portrait` | string | `""` | 선택 패널의 그림. 게임 속 그림(`building.<id>.blue`)과 같은 파일을 씁니다. 비면 `--validate-data`가 실패합니다 |
+| `portrait` | string | `""` | 선택 패널의 그림. 패널은 주인의 색에 맞는 게임 속 그림(`building.<id>.<blue\|red>`)을 먼저 쓰고, 그 클립이 없을 때만 이것을 씁니다. 비면 `--validate-data`가 실패합니다 |
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
 | `produces` | string[] | `[]` | 유닛 id. 비면 생산 건물이 아님 |
 | `providesSupply` | int | 0 | |

@@ -104,9 +104,6 @@ namespace rts::platform::interforyta {
 
         // The selected unit's current world frame.
         void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const TextureRegion& sprite) {
-            if (!sprite.texture || sprite.source.w <= 0 || sprite.source.h <= 0) {
-                return;
-            }
             const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
                             {portrait.max.x - 14.0f, portrait.max.y - 10.0f}};
             canvas.fill(inner.min, inner.max, {5, 10, 15, 230});
@@ -334,9 +331,12 @@ namespace rts::platform::interforyta {
                                          const TextureRegion& liveSprite) {
         auto& textures = canvas.textures();
         const Box portrait{{status.min.x + 18.0f, status.min.y + 44.0f}, {status.min.x + 150.0f, status.max.y - 18.0f}};
-        drawPortrait(canvas, portrait, selection.portraits.empty()
+        // Only one of the two pictures: they differ in size, so the lower one would look out behind the other.
+        const bool live = selection.selectedCount == 1 && liveSprite.texture &&
+                          liveSprite.source.w > 0 && liveSprite.source.h > 0;
+        drawPortrait(canvas, portrait, live ? nullptr : selection.portraits.empty()
             ? textures.load(kAvatar) : portraitArt(textures, selection.portraits.front()));
-        if (selection.selectedCount == 1) {
+        if (live) {
             drawLivePortrait(canvas, portrait, liveSprite);
         }
         if (selection.hasPrimaryUnit && selection.maxHp > 0.0f) {
