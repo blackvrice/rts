@@ -11,6 +11,8 @@
 #include <variant>
 #include <vector>
 
+#include <process.h>
+
 #include <nlohmann/json.hpp>
 
 #include "core/command/LogicCommand.hpp"
@@ -58,11 +60,12 @@ namespace {
         expect(got == wanted, what + ": " + shown(got) + " instead of " + shown(wanted));
     }
 
-    // Keeps its saves in a folder of its own.
+    // Keeps its saves in a folder of its own, also when two builds run this test at once.
     class Match {
     public:
         explicit Match(const char* map)
-            : m_dir((std::filesystem::temp_directory_path() / "rts_match_record").string()), sim(config(map, m_dir)) {
+            : m_dir((std::filesystem::temp_directory_path() / ("rts_match_record_" + std::to_string(_getpid()))).string()),
+              sim(config(map, m_dir)) {
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
