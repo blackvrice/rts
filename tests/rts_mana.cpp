@@ -260,6 +260,33 @@ namespace {
     }
 
     // Saved while the mine goes up, while they mine, and right after it fell.
+    // Fourteen workers and seven mines on one side of the hall. The loaded ones and the empty ones
+    // cross each other all the time. They used to bring 80 to 850 a minute, not 1,400.
+    void testManyWorkersPassEachOther() {
+        const std::vector<Vector2D> mines { { 1740, 1400 }, { 1740, 1500 }, { 1740, 1600 }, { 1740, 1700 },
+                                            { 1840, 1450 }, { 1840, 1550 }, { 1840, 1650 } };
+        json units = json::array(), resources = json::array();
+        for (const auto& mine : mines) resources.push_back(at("gold", mine));
+        for (int i = 0; i < 14; ++i) units.push_back(at("worker", { 1590.0f + 55.0f * (i % 2), 1340.0f + 55.0f * (i / 2) }, "player"));
+        SimHarness sim(match({ { "units", units }, { "resources", resources },
+                               { "buildings", { at("town_hall", { 1500.0f, 1500.0f }, "player"),
+                                                at("town_hall", { 200.0f, 200.0f }, "enemy") } } }));
+        const auto workers = sim.units(TeamId::Player, unitId("human_citizen"));
+        for (std::size_t i = 0; i < workers.size(); ++i) {
+            sim.select(workers[i]->entityId());
+            sim.send(command::GatherCommand(mines[(6 * i + i / 7) % 7]));
+        }
+        int least = 1000000, before = sim.economy(TeamId::Player).gold;
+        for (int minute = 0; minute < 4; ++minute) {
+            sim.tick(SimHarness::secondsToTicks(60.0f));
+            const int now = sim.economy(TeamId::Player).gold;
+            least = std::min(least, now - before);
+            before = now;
+        }
+        expect(workers.size() == 14 && least >= 1100,
+               "fourteen workers keep bringing gold (" + std::to_string(least) + " in the worst minute)");
+    }
+
     void testSavesAndReplays() {
         for (const int savedAt : { 120, 1200, 1400 }) {
             const auto play = [savedAt](const bool throughSave) {
@@ -352,6 +379,7 @@ int main() {
     testClicksGoToTheMine();
     testTheMineFalls();
     testAnEmptyVeinStillYieldsALittle();
+    testManyWorkersPassEachOther();
     testSavesAndReplays();
     testTheComputerMines();
 

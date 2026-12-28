@@ -514,8 +514,6 @@ namespace {
 
     // In a long match the computer raises houses in time and every building of its race, and
     // trains all of its kinds. It used to stop at the supply of its town hall with one kind.
-    // The mines lie on both sides of the hall: with all seven on one side the workers block each
-    // other (a known fault, see DEVELOPMENT_LOG.md of 2026-12-28), and that is not what this is about.
     void testComputerReachesTheHigherUnits() {
         for (const auto& race : registry().races()) {
             const auto path = (g_dir / "rich.json").string();
@@ -528,25 +526,41 @@ namespace {
                            { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 } ],
                 "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
                                { "type": "gold", "x": 1740, "y": 1600 }, { "type": "gold", "x": 1740, "y": 1700 },
-                               { "type": "gold", "x": 1260, "y": 1420 }, { "type": "gold", "x": 1260, "y": 1540 },
-                               { "type": "gold", "x": 1260, "y": 1660 }, { "type": "mana", "x": 1400, "y": 1760 },
+                               { "type": "gold", "x": 1840, "y": 1450 }, { "type": "gold", "x": 1840, "y": 1550 },
+                               { "type": "gold", "x": 1840, "y": 1650 }, { "type": "mana", "x": 1400, "y": 1760 },
                                { "type": "mana", "x": 1500, "y": 1760 } ] })";
             auto config = matchConfig({}, race.typeId);
             config.mapPath = path;  // passive, so that nobody dies and the match goes on
             SimHarness sim(config);
             std::vector<TypeId> missing;
-            const bool all = sim.tickUntil([&] {
+            std::set<TypeId> trained;
+            const auto hasAll = [&] {
                 missing.clear();
                 for (const auto building : race.buildings) {
                     const auto& data = registry().buildingOrDefault(building);
                     // An altar only turns spirits it has into others. The computer trains those it wants.
                     if (!data.isMainBuilding && data.attunes.kinds.empty() && sim.buildings(TeamId::Enemy, building).empty()) missing.push_back(building);
                     for (const auto unit : data.produces) {
-                        if (sim.units(TeamId::Enemy, unit).empty()) missing.push_back(unit);
+                        const auto units = sim.units(TeamId::Enemy, unit);
+                        if (!units.empty()) trained.insert(unit);
+                        if (!trained.contains(unit)) missing.push_back(unit);
                     }
                 }
                 return missing.empty();
-            }, SimHarness::secondsToTicks(540.0f));  // it takes them 6.5 to 8 minutes
+            };
+            bool all = false;
+            for (int i = 0; i < 54 && !all; ++i) {  // nine minutes
+                all = sim.tickUntil(hasAll, SimHarness::secondsToTicks(10.0f));
+                // Nobody attacks here, so its army would fill the supply before the last kind has
+                // its turn. Soldiers fall now and then, as in a real match.
+                if (sim.economy(TeamId::Enemy).foodUsed < 140) continue;
+                for (const auto kind : trained) {
+                    const auto units = sim.units(TeamId::Enemy, kind);
+                    if (units.empty() || !units.front()->countsAsArmy()) continue;
+                    const auto lock = sim.world().acquireWriteLock();
+                    units.front()->takeDamage(100000.0f, nullptr);
+                }
+            }
             std::string names;
             for (const auto id : missing) names += " " + std::string(id.str());
             expect(all, "the computer gets to everything " + race.displayName + " have within 9 minutes, but not to" + names);

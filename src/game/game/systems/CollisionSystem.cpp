@@ -202,6 +202,13 @@ namespace rts::core::manager {
         const auto yields = [hasTurn](const model::Unit& other) {
             return hasTurn && (other.isWaitingToGather() || other.getAction() == model::ActionType::Idle);
         };
+        // Those that bring something back and those that go for more walk the same line in opposite
+        // directions. With a dozen of them the two rows used to stop each other for minutes.
+        const auto passes = [&](const model::Unit& other) {
+            return unit.getAction() == model::ActionType::Gather && other.getAction() == model::ActionType::Gather &&
+                   unit.isReturningCargo() != other.isReturningCargo() &&
+                   world.areAllies(unit.getTeamId(), other.getTeamId());
+        };
 
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
@@ -214,7 +221,7 @@ namespace rts::core::manager {
                 otherUnit->isFlying() != unit.isFlying() ||
                 otherUnit->getAction() == model::ActionType::Dead ||
                 (atWork && otherUnit->hasWorkRoute()) ||
-                yields(*otherUnit)) {
+                yields(*otherUnit) || passes(*otherUnit)) {
                 ++otherOrdinal;
                 continue;
             }

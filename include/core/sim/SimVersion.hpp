@@ -110,7 +110,8 @@ namespace rts::core::sim {
     //                    수치로 돌아갔다. AI 가 일꾼을 캘 자리만큼 둔다. 저장은 v13 부터 읽는다.
     //   v40 (2026-12-28) 요정족이 셋째 진영으로 들어왔다(건물 10, 유닛 15). 정령의 융합과 분리, 등불의 표식,
     //                    사거리 감소, 띠 모양 둘레 피해, 멈춰 있을 때만 서는 오라와 방어. 저장은 v13 부터 읽는다.
-    inline constexpr std::uint32_t kSimVersion = 40;
+    //   v41 (2026-12-28) 짐을 든 일꾼과 캐러 가는 일꾼이 서로 밀지 않는다. 붐비는 광산의 수입이 두 배쯤 된다.
+    inline constexpr std::uint32_t kSimVersion = 41;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
