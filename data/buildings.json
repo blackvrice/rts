@@ -20,7 +20,7 @@
     {
       "id": "barracks",
       "displayName": "Barracks",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "Buildings/Blue Buildings/Barracks.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,

@@ -69,6 +69,14 @@ namespace {
         expect(got == wanted, what + ": \"" + got + "\" instead of \"" + wanted + "\"");
     }
 
+    const Vector2D kScreen { 1920.0f, 1080.0f };
+
+    struct ResultScreen {
+        render::DrawRect ground {};
+        std::vector<render::DrawText> texts {};
+        bool groundIsFirst { false };
+    };
+
     // sim_economy, where the player has a town hall and a worker, with a barracks on top of that.
     class Card {
     public:
@@ -115,6 +123,23 @@ namespace {
         }
         render::HudTrainOption train(const std::size_t index) { return selected(*barracks).trainOptions.at(index); }
         render::HudBuildOption build(const std::size_t index) { return selected(*worker).buildOptions.at(index); }
+
+        // What lies over the match but is no part of the console.
+        ResultScreen resultScreen() {
+            m_camera.setViewportSize(kScreen);
+            hud();
+            ResultScreen screen;
+            for (const auto& item : m_queue.commands()) {
+                if (item.layer != render::RenderLayer::UI) continue;
+                if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) {
+                    screen.ground = *rect;
+                    screen.groundIsFirst = screen.texts.empty();
+                } else if (const auto* text = std::get_if<render::DrawText>(&item.data)) {
+                    screen.texts.push_back(*text);
+                }
+            }
+            return screen;
+        }
 
         // The resources whose picture is sent to the panel by the last frame.
         std::string pictureInTheHud() const {
@@ -508,6 +533,48 @@ namespace {
         expect(card.pictureInTheHud() == "gold", "the panel shows the picture of the gold mine");
     }
 
+    // The renderer puts a note in place of a picture that is missing.
+    void testThePictures() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        Card card;
+        for (const auto& [building, id] : { std::pair { card.hall, "town_hall" }, std::pair { card.barracks, "barracks" } }) {
+            const auto* inTheGame = registry.sprite("building." + std::string { id } + ".blue");
+            const auto panel = card.selected(*building);
+            expect(inTheGame && panel.portraits.size() == 1 && panel.portraits[0].iconPath == inTheGame->texture,
+                   std::string { id } + " looks in the panel as it does in the game");
+        }
+        const auto* fallback = registry.sprite("command.default");
+        const auto hasPicture = [&](const std::string& key) {
+            const auto* clip = registry.sprite(key);
+            expect(clip && fallback && clip->texture != fallback->texture, key + " has a picture of its own");
+        };
+        hasPicture("command.cancel");
+        for (const auto& option : card.selected(*card.barracks).trainOptions) hasPicture(option.iconKey);
+        for (const auto& option : card.selected(*card.worker).buildOptions) hasPicture(option.iconKey);
+    }
+
+    // The match goes on behind the result, so its words need a dark ground.
+    void testTheResultCanBeRead() {
+        using rts::core::world::GameResult;
+        Card card;
+        expect(card.resultScreen().texts.empty(), "a running match shows no result");
+        for (const auto result : { GameResult::Victory, GameResult::Defeat }) {
+            {
+                const auto lock = card.sim.world().acquireWriteLock();
+                card.sim.world().setGameResult(result);
+            }
+            const auto [ground, texts, groundIsFirst] = card.resultScreen();
+            expect(texts.size() == 2 && groundIsFirst, "the ground lies under the result and its hint");
+            expect((ground.color & 0xFFu) >= 0x80u && (ground.color >> 8) == 0, "the ground is dark");
+            expect(ground.rect.left() <= 0.0f && ground.rect.right() >= kScreen.x, "the ground is as wide as the screen");
+            for (const auto& text : texts) {
+                expect(ground.rect.top() < text.pos.y &&
+                       ground.rect.bottom() > text.pos.y + static_cast<float>(text.size) * 1.3f,
+                       "the ground holds \"" + text.text + "\"");
+            }
+        }
+    }
+
     // A key that is missing from data/strings shows up on the screen as it is, and most of them are used
     // by the renderer, which no test can run. So this reads the keys from the code.
     void testEveryKeyHasItsText() {
@@ -606,6 +673,8 @@ int main() {
     testSeveralWorkers();
     testThePanelIsTranslated();
     testTheRoleOfAUnit();
+    testThePictures();
+    testTheResultCanBeRead();
     testEveryKeyHasItsText();
 
     if (g_failures != 0) {

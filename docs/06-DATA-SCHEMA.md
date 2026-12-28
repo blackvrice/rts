@@ -191,6 +191,7 @@ data/
 
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
+| `portrait` | string | `""` | 선택 패널의 그림. 게임 속 그림(`building.<id>.blue`)과 같은 파일을 씁니다. 비면 `--validate-data`가 실패합니다 |
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
 | `produces` | string[] | `[]` | 유닛 id. 비면 생산 건물이 아님 |
 | `providesSupply` | int | 0 | |
@@ -297,6 +298,9 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 **`animations.json`은 시드를 대체합니다** (오버레이가 아님).
 파일이 있으면 그것이 전부이고, 없으면 코드 시드를 씁니다.
 다른 데이터 파일과 규칙이 다르므로 주의하십시오. `[현재]`
+
+유닛을 추가하면 훈련 버튼의 그림 `command.train.<id>`를, 건물을 추가하면 건설 버튼의 그림 `command.build.<id>`를 함께 넣습니다.
+없으면 버튼에 음표(`command.default`)가 나오므로 `--validate-data`가 실패로 알립니다.
 
 ### `strings/ko.json`
 

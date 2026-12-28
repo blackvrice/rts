@@ -75,7 +75,7 @@ namespace rts::core::data {
         return BuildingStaticData {
             .buildingType = ::rts::core::model::BuildingType::Barracks,
             .displayName = "Barracks",
-            .portrait = "Buildings/Blue Buildings/House1.png",
+            .portrait = "Buildings/Blue Buildings/Barracks.png",
             .maxHp = 800.0f,
             .footprintWidth = 3,
             .footprintHeight = 3,
