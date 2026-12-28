@@ -579,6 +579,8 @@ int validateData(const std::string& dir) {
     std::vector<std::string> keys {
         "menu.title", "menu.volume", "menu.surrender_question",
         "pause.title", "pause.hint", "result.hint", "result.replay_hint",
+        "result.time", "result.you", "result.ally", "result.enemy",
+        "result.gold", "result.wood", "result.trained", "result.lost",
         "alert.unit", "alert.building",
         "tooltip.hotkey", "tooltip.time", "tooltip.needs"
     };

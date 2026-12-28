@@ -31,6 +31,8 @@ namespace rts::core::manager::snapshot {
     //     shooter of an arrow that was in the air.
     // v10: what new workers gather at a rally point ("rallyGather"), on buildings and on
     //      units still waiting for room.
+    //      Later v10 saves also have the "record" of the match. It is no simulation state, so the
+    //      version stays: a save without it loads as before, and its result shows no numbers.
     inline constexpr int kSaveVersion = 10;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
@@ -52,4 +54,7 @@ namespace rts::core::manager::snapshot {
     void restore(world::GameWorld& world,
                  const nlohmann::json& doc,
                  const std::function<void(model::Building&)>& onBuilding);
+
+    // Restores the numbers of the result screen. Call it after the tick and the result are set.
+    void restoreRecord(world::GameWorld& world, const nlohmann::json& doc);
 }

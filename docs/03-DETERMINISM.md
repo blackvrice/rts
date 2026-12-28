@@ -401,7 +401,7 @@ math.random            -> 4.1 위반
 [ ] 정렬에 동점이 남지 않는가 (EntityId tie-break 있는가)
 [ ] 포인터 값에 의존하지 않는가
 [ ] 새 float 연산을 시뮬레이션에 넣지 않았는가
-[ ] 새 상태를 worldHash에 넣었는가
+[ ] 새 상태를 worldHash에 넣었는가 (규칙이 읽지 않는 값은 예외: terrainRevision, MatchRecord)
 [ ] 새 상태를 save/load에 넣었는가
 [ ] 틱 내 실행 순서를 바꾸지 않았는가 (바꿨다면 의도적인가)
 [ ] 스레드 결과를 완료 순서가 아니라 고정 순서로 적용하는가

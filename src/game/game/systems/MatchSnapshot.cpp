@@ -231,6 +231,22 @@ namespace {
 }
 
 namespace rts::core::manager::snapshot {
+    void restoreRecord(world::GameWorld& world, const nlohmann::json& doc) {
+        const auto saved = doc.value("record", nlohmann::json::object());
+        world::MatchRecord record;
+        record.complete = saved.value("complete", false);
+        const auto endTick = world.gameResult() == world::GameResult::InProgress
+            ? 0u : static_cast<std::uint64_t>(world.currentTick());
+        record.endTick = static_cast<sim::TickCount>(saved.value("endTick", endTick));
+        for (const auto& p : saved.value("players", nlohmann::json::array())) {
+            record.players[p.value("player", model::TeamId::Neutral)] = {
+                .goldGathered = p.value("gold", 0), .woodGathered = p.value("wood", 0),
+                .unitsTrained = p.value("trained", 0), .unitsLost = p.value("lost", 0)
+            };
+        }
+        world.setRecord(std::move(record));
+    }
+
     nlohmann::json capture(
         const world::GameWorld& world,
         const std::string& mapPath,
@@ -268,6 +284,19 @@ namespace rts::core::manager::snapshot {
             });
         }
         doc["players"] = players;
+
+        json recorded = json::array();
+        for (const auto& [player, r] : world.record().players) {
+            recorded.push_back({
+                { "player", player }, { "gold", r.goldGathered }, { "wood", r.woodGathered },
+                { "trained", r.unitsTrained }, { "lost", r.unitsLost }
+            });
+        }
+        doc["record"] = {
+            { "players", recorded },
+            { "endTick", static_cast<std::uint64_t>(world.record().endTick) },
+            { "complete", world.record().complete }
+        };
 
         json entities = json::array();
         for (const auto& el : world.getElements()) {

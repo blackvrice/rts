@@ -153,6 +153,7 @@ namespace rts::core::world {
         m_entityByIndex.clear();
         m_currentTick = 0;
         m_gameResult = GameResult::InProgress;
+        m_record = {};
         onCollisionChanged();
     }
 
@@ -660,6 +661,9 @@ namespace rts::core::world {
             const ecs::EntityId id = gameElement->entityId();
             if (m_entities.isAlive(id) &&
                 gameElement->getAction() == model::ActionType::Dead) {
+                if (m_gameResult == GameResult::InProgress && std::dynamic_pointer_cast<model::Unit>(element)) {
+                    ++m_record.players[gameElement->getTeamId()].unitsLost;
+                }
                 m_entities.destroy(id);
                 m_entityByIndex.erase(id.index);
                 anyRemoved = true;
@@ -845,6 +849,24 @@ namespace rts::core::world {
 
     void GameWorld::setPlayerResources(const int playerId, const model::PlayerResourceState& resources) {
         m_playerResources[playerId] = resources;
+    }
+
+    void GameWorld::setGameResult(const GameResult result) noexcept {
+        if (m_gameResult == GameResult::InProgress && result != GameResult::InProgress) {
+            m_record.endTick = m_currentTick;
+        }
+        m_gameResult = result;
+    }
+
+    void GameWorld::recordGathered(const int playerId, const int gold, const int wood) {
+        if (m_gameResult != GameResult::InProgress) return;
+        auto& record = m_record.players[playerId];
+        record.goldGathered += gold;
+        record.woodGathered += wood;
+    }
+
+    void GameWorld::recordTrained(const int playerId) {
+        if (m_gameResult == GameResult::InProgress) ++m_record.players[playerId].unitsTrained;
     }
 
     manager::PathManager& GameWorld::path() {

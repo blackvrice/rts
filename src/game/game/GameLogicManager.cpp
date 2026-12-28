@@ -514,6 +514,7 @@ namespace rts::core::manager {
         // The elements joined the world alive, so the dead still occupy their tiles.
         m_world.onCollisionChanged();
         m_world.setCurrentTick(static_cast<core::sim::TickCount>(doc.value<std::uint64_t>("tick", 0)));
+        snapshot::restoreRecord(m_world, doc);
         world::rebuildSpatialIndex(m_world);
         // v4 saves are exact, so the saved economy is authoritative (a tick-0 save
         // still has the map's initial food values; the next tick recounts them).
