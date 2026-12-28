@@ -190,10 +190,7 @@ namespace rts::platform::interforyta::hud {
         if (art) {
             const Box inner = box.inset(10.0f);
             canvas.image(art, inner.min, inner.max);
-            return;
         }
-        const Vector2D center{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f};
-        canvas.fill({center.x - 42.0f, center.y - 42.0f}, {center.x + 42.0f, center.y + 42.0f}, {42, 98, 108, 255});
     }
 
     UiColor healthColor(const float ratio) {

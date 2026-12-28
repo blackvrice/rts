@@ -1055,6 +1055,10 @@ namespace rts::core::manager {
                     const auto workplace = std::dynamic_pointer_cast<core::model::Building>(
                         m_world.resolve(unit->buildTargetId()));
                     selection.primaryName = unitName(unit->unitType());
+                    selection.about = unitAbout(unit->unitType());
+                    auto matchups = unitMatchups(unit->unitType());
+                    selection.strongAgainst = std::move(matchups.strongAgainst);
+                    selection.weakAgainst = std::move(matchups.weakAgainst);
                     selection.action = texts.text(workplace && workplace->isComplete()
                         ? "state.repair" : stateKey(unit->getAction()));
                     selection.hp = unit->getHp();
@@ -1068,6 +1072,7 @@ namespace rts::core::manager {
                         : core::render::HudSelectionKind::CombatUnit;
                 } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
                     selection.primaryName = buildingName(building->buildingType());
+                    selection.about = buildingAbout(building->buildingType());
                     selection.action = texts.text(!building->isComplete() ? "state.build"
                         : building->trainQueueSize() > 0 ? "state.train" : "state.idle");
                     selection.hp = building->getHp();
@@ -1093,8 +1098,9 @@ namespace rts::core::manager {
                               refusal.refused(), trainCommandIconKey(ut), std::move(tooltip) });
                     }
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
-                    selection.primaryName = texts.text(
-                        resource->type() == core::model::ResourceNode::ResourceType::Gold ? "resource.gold" : "resource.wood");
+                    const bool isGold = resource->type() == core::model::ResourceNode::ResourceType::Gold;
+                    selection.primaryName = texts.text(isGold ? "resource.gold" : "resource.wood");
+                    selection.about = texts.text(isGold ? "resource.gold.about" : "resource.wood.about");
                     selection.hp = resource->remaining();
                     selection.maxHp = resource->totalAmount();
                     selection.kind = core::render::HudSelectionKind::Resource;
