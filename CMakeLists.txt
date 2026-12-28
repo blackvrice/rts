@@ -113,6 +113,7 @@ add_executable(RTS
         include/core/ecs/EntityId.hpp
         include/core/ecs/EntityManager.hpp
         include/core/sim/SimClock.hpp
+        include/core/sim/GameSpeed.hpp
         include/core/sim/SimVersion.hpp
         include/core/sim/Fixed.hpp
         src/core/sim/Fixed.cpp
@@ -453,6 +454,13 @@ if(BUILD_TESTING)
         target_link_libraries(rts_match_record PRIVATE rts_sim)
         add_test(NAME rts_match_record COMMAND rts_match_record)
 
+        # The game speed, with the real logic thread.
+        add_executable(rts_game_speed tests/rts_game_speed.cpp src/core/thread/LogicThread.cpp)
+        target_link_libraries(rts_game_speed PRIVATE rts_sim)
+        add_test(NAME rts_game_speed COMMAND rts_game_speed)
+        # It measures time, which other tests at the same moment would spoil.
+        set_tests_properties(rts_game_speed PROPERTIES RUN_SERIAL TRUE)
+
         # What the command card says about its buttons.
         add_executable(rts_command_card tests/rts_command_card.cpp)
         target_include_directories(rts_command_card PRIVATE tests)
@@ -516,7 +524,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

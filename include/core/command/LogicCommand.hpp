@@ -45,6 +45,18 @@ namespace rts::core::command {
     class PauseGameCommand final : public LogicCommand {
     };
 
+    // Changes how fast the ticks follow each other. It is no order: it counts in a pause and in a
+    // replay too, and is not recorded.
+    class SetGameSpeedCommand final : public LogicCommand {
+    public:
+        explicit SetGameSpeedCommand(const int percent) : m_percent(percent) {
+        }
+        int percent() const noexcept { return m_percent; }
+
+    private:
+        int m_percent;
+    };
+
     // Resets the match to its initial state (handled only once the game is over).
     class RestartCommand final : public LogicCommand {
     };

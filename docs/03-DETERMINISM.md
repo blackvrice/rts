@@ -51,6 +51,7 @@ using TickCount = std::uint64_t;
 
 `tick(dt)`의 `dt`는 **항상 `kFixedDeltaSeconds`** 입니다.
 측정된 벽시계 델타를 시뮬레이션에 넣는 순간 결정론이 죽습니다.
+게임 속도(`core/sim/GameSpeed.hpp`)도 틱 사이의 간격만 바꿉니다. 해시, 세이브, 리플레이에 들어가지 않습니다.
 
 ```text
 금지:  auto dt = clock.restart().asSeconds();  unit.update(dt);

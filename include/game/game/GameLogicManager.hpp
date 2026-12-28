@@ -47,6 +47,7 @@ namespace rts::core::manager {
         void update() override;
 
         void tick(float dt) override;
+        int speedPercent() const override { return m_speedPercent; }
 
         // ── Headless / tooling ──────────────────────────────────────────────
         // tests/rts_sim_check.cpp (결정론 회귀 하네스이자 미래의 워크샵 맵 검증
@@ -146,5 +147,6 @@ namespace rts::core::manager {
         // The player stopped the match. Not part of the match itself: neither a save nor a
         // replay knows about it, and a restart or a load leaves it alone.
         bool m_paused { false };
+        int m_speedPercent { sim::kNormalSpeed };  // stays for the next match of this scene
     };
 } // namespace rts::manager

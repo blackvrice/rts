@@ -147,6 +147,12 @@ namespace rts::core::manager {
         m_router.on<command::ResumeGameCommand>([this](const command::ResumeGameCommand &) {
             m_paused = false;
         });
+        m_router.on<command::SetGameSpeedCommand>([this](const command::SetGameSpeedCommand &cmd) {
+            // Any other number could stop the thread or let it run without a rest.
+            if (std::ranges::find(sim::kGameSpeeds, cmd.percent()) != sim::kGameSpeeds.end()) {
+                m_speedPercent = cmd.percent();
+            }
+        });
         m_router.on<command::SurrenderCommand>([this](const command::SurrenderCommand &cmd) {
             if (!acceptPlayerCommand(cmd)) return;
             auto lock = m_world.acquireWriteLock();

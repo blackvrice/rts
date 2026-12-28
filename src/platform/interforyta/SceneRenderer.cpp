@@ -410,10 +410,10 @@ float4 PS(VertexOutput input) : SV_Target0 {
         solidRect(x - 1.0f, top, 2.0f, kPole, kWood);
     }
 
-    void SceneRenderer::advanceAnimation(const bool running) {
+    void SceneRenderer::advanceAnimation(const float speed) {
         const auto now = std::chrono::steady_clock::now();
-        if (running && m_lastFrameAt != std::chrono::steady_clock::time_point{}) {
-            m_animationSeconds += std::chrono::duration<double>(now - m_lastFrameAt).count();
+        if (m_lastFrameAt != std::chrono::steady_clock::time_point{}) {
+            m_animationSeconds += std::chrono::duration<double>(now - m_lastFrameAt).count() * speed;
         }
         m_lastFrameAt = now;
     }

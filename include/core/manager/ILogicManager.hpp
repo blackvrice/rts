@@ -8,6 +8,7 @@
 #include <core/command/LogicCommandBus.hpp>
 
 #include "core/command/CommandRouterBase.hpp"
+#include "core/sim/GameSpeed.hpp"
 
 namespace rts::core::manager {
     class ILogicManager {
@@ -21,6 +22,9 @@ namespace rts::core::manager {
         virtual void update() = 0;
 
         virtual void tick(float dt) = 0;
+
+        // How fast the ticks follow each other (core/sim/GameSpeed.hpp).
+        virtual int speedPercent() const { return sim::kNormalSpeed; }
 
     protected:
         command::LogicCommandBus &m_bus;
