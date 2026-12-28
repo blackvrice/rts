@@ -25,6 +25,7 @@ namespace rts::core::manager {
                 case Reason::NothingToGather:   return "refusal.nothing_to_gather";
                 case Reason::NeedsExtractor:    return "refusal.needs_extractor";
                 case Reason::NeedsResource:     return "refusal.needs_resource";
+                case Reason::NothingToConvert:  return "refusal.nothing_to_convert";
             }
             return "";
         }
@@ -49,6 +50,11 @@ namespace rts::core::manager {
             const std::string key = "building." + std::string(building->typeId.str());
             const auto name = registry.text(key);
             fill(text, "{building}", name == key ? building->displayName : name);
+        }
+        if (const auto* unit = registry.unit(refusal.missingUnit)) {
+            const std::string key = "unit." + std::string(unit->typeId.str());
+            const auto name = registry.text(key);
+            fill(text, "{unit}", name == key ? unit->displayName : name);
         }
         return text;
     }

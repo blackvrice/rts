@@ -88,6 +88,32 @@ namespace {
         };
     }
 
+    nlohmann::json conversionJson(const std::optional<rts::core::model::Unit::Conversion>& conversion) {
+        if (!conversion) {
+            return nullptr;
+        }
+        return nlohmann::json {
+            { "target", rts::core::data::typeIdJson(conversion->target) },
+            { "building", entityRef(conversion->building) },
+            { "progress", conversion->progress },
+            { "training", conversion->training }
+        };
+    }
+
+    nlohmann::json skillsJson(const rts::core::model::Unit::SkillState& skills) {
+        // Raw 16.16 integers, as for the anchors below.
+        return nlohmann::json {
+            { "stillTicks", skills.stillTicks },
+            { "cooldownTicks", skills.cooldownTicks },
+            { "lastSpotRaw", { skills.lastSpot.x.raw(), skills.lastSpot.y.raw() } },
+            { "runFromRaw", { skills.runFrom.x.raw(), skills.runFrom.y.raw() } },
+            { "runRaw", skills.run.raw() },
+            { "facingRaw", { skills.facing.x.raw(), skills.facing.y.raw() } },
+            { "revealTicks", skills.revealTicks },
+            { "revealedTo", skills.revealedTo }
+        };
+    }
+
     nlohmann::json unitRuntimeJson(const rts::core::model::Unit::RuntimeState& state) {
         nlohmann::json queue = nlohmann::json::array();
         for (const auto& order : state.orderQueue) {
@@ -126,6 +152,8 @@ namespace {
             { "lingerAnchorRaw", { state.lingerAnchor.x.raw(), state.lingerAnchor.y.raw() } },
             { "lingerTicks", state.lingerTicks },
             { "aside", asideJson(state.aside) },
+            { "conversion", conversionJson(state.conversion) },
+            { "skills", skillsJson(state.skills) },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -181,6 +209,26 @@ namespace {
         if (const auto aside = j.find("aside"); aside != j.end() && aside->is_object()) {
             readAnchor(*aside, "postRaw", state.aside.emplace().post);
             state.aside->ticks = aside->value("ticks", 0);
+        }
+        if (const auto conversion = j.find("conversion"); conversion != j.end() && conversion->is_object()) {
+            state.conversion = rts::core::model::Unit::Conversion {
+                .target = rts::core::data::unitIdFromJson(conversion->value("target", nlohmann::json {})),
+                .building = remapEntityId(
+                    entityIdFromJson(conversion->value("building", nlohmann::json::object())), remap),
+                .progress = conversion->value("progress", 0.0f),
+                .training = conversion->value("training", false)
+            };
+        }
+        if (const auto skills = j.find("skills"); skills != j.end() && skills->is_object()) {
+            auto& to = state.skills;
+            to.stillTicks = skills->value("stillTicks", 0);
+            to.cooldownTicks = skills->value("cooldownTicks", 0);
+            readAnchor(*skills, "lastSpotRaw", to.lastSpot);
+            readAnchor(*skills, "runFromRaw", to.runFrom);
+            to.run = rts::core::sim::Fixed::fromRaw(skills->value("runRaw", 0));
+            readAnchor(*skills, "facingRaw", to.facing);
+            to.revealTicks = skills->value("revealTicks", 0);
+            to.revealedTo = skills->value("revealedTo", 0);
         }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
@@ -345,7 +393,11 @@ namespace rts::core::manager::snapshot {
                 { "weapon", static_cast<int>(projectile->weaponType()) },
                 { "splash", { { "inner", projectile->splash().inner },
                               { "mid", projectile->splash().mid },
-                              { "outer", projectile->splash().outer } } },
+                              { "outer", projectile->splash().outer },
+                              { "share", projectile->splash().share },
+                              { "maxOthers", projectile->splash().maxOthers },
+                              { "buildingShare", projectile->splash().buildingShare } } },
+                { "origin", vecJson(projectile->origin()) },
                 { "sprite", projectile->spriteKey() }
             });
         }
@@ -495,8 +547,12 @@ namespace rts::core::manager::snapshot {
                     static_cast<data::WeaponType>(p.value("weapon", 0)),
                     data::SplashRadii { splash.value("inner", 0.0f),
                                         splash.value("mid", 0.0f),
-                                        splash.value("outer", 0.0f) },
-                    p.value("sprite", std::string {}));
+                                        splash.value("outer", 0.0f),
+                                        splash.value("share", 0.0f),
+                                        splash.value("maxOthers", 0),
+                                        splash.value("buildingShare", 1.0f) },
+                    p.value("sprite", std::string {}),
+                    vecFromJson(p.value("origin", json::object())));
             }
             return;
         }

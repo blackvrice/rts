@@ -116,6 +116,15 @@ namespace rts::core::model {
         m_attacksAir = staticData.attacksAir;
         m_healAmount = staticData.healAmount;
         m_aura = staticData.aura;
+        m_tags = staticData.tags;
+        m_settleSeconds = staticData.settleSeconds;
+        m_minRange = staticData.minRange;
+        m_bonusVsAir = staticData.bonusVsAir;
+        m_prefersAir = staticData.prefersAir;
+        m_charge = staticData.charge;
+        m_stopsCharges = staticData.stopsCharges;
+        m_shieldWall = staticData.shieldWall;
+        m_reveal = staticData.reveal;
         // 컴포넌트의 유무 = 능력의 유무. 데이터가 능력을 정하는 지점이다.
         if (staticData.canGather) {
             if (!m_gather) m_gather.emplace();
@@ -199,7 +208,7 @@ namespace rts::core::model {
     }
 
     void Unit::moveTo(const Vector2D& target) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();
@@ -268,6 +277,7 @@ namespace rts::core::model {
         // (neutral resources are gathered, own and allied units are never hit).
         if (m_teamId == TeamId::Neutral) return false;
         if (!isEnemyOwner(target->getTeamId())) return false;
+        if (isTooClose(*target)) return false;
         // Air/ground targeting capability must cover the target's layer.
         switch (target->movementDomain()) {
             case core::data::MovementDomain::Ground: return m_attacksGround;
@@ -284,7 +294,7 @@ namespace rts::core::model {
         const auto* unit = canHeal() ? dynamic_cast<const Unit*>(target) : nullptr;
         return unit && unit != this && unit->m_action != ActionType::Dead && isFriend(*unit) &&
                unit->m_hp < unit->m_maxHp &&
-               unit->m_armorType != core::data::ArmorType::Fortified;  // a machine (ADR-0015)
+               !unit->has(core::data::UnitTag::Machine);
     }
 
     bool Unit::isHealing() const {
@@ -302,7 +312,7 @@ namespace rts::core::model {
     }
 
     void Unit::beginAttack(IGameElement* target, bool preserveAttackMove, bool preservePatrol) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         if (!canEngage(target)) return;
 
         m_attackRetargetRequested = false;
@@ -329,7 +339,7 @@ namespace rts::core::model {
     }
 
     void Unit::attackMove(const Vector2D& target) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearPatrolOrder();
@@ -344,7 +354,7 @@ namespace rts::core::model {
     }
 
     void Unit::patrol(const Vector2D& a, const Vector2D& b) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();
@@ -362,7 +372,7 @@ namespace rts::core::model {
     }
 
     void Unit::holdEngage(IGameElement* target) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         if (!canEngage(target)) return;
 
         if (!isInWeaponRange(*target)) {
@@ -406,6 +416,9 @@ namespace rts::core::model {
         case ActionType::Build:
             updateBuild(dt, nullptr);
             break;
+        case ActionType::Train:
+            walkToConversion(dt, nullptr);
+            break;
         default:
             break;
         }
@@ -420,7 +433,8 @@ namespace rts::core::model {
         // friends that are well again.
         IGameElement* target = attackTarget();
         const bool healed = isHealing() && isBetweenSwings() && !canHealTarget(target);
-        if (!target || target->getAction() == ActionType::Dead || healed || !fightsInPlace(*target)) {
+        if (!target || target->getAction() == ActionType::Dead || healed || !fightsInPlace(*target) ||
+            (isBetweenSwings() && isTooClose(*target))) {
             m_attackTargetId = ecs::InvalidEntityId;
             m_animationAction = ActionType::Hold;
             breakOffSwing(dt);
@@ -523,6 +537,7 @@ namespace rts::core::model {
     }
 
     void Unit::trackMoveProgress() {
+        trackSkills();
         if (m_action != ActionType::Idle) {
             m_aside.reset();  // it has something else to do now
         }
@@ -733,7 +748,8 @@ namespace rts::core::model {
             return;
 
         IGameElement* target = attackTarget();
-        if (!target || target->getAction() == ActionType::Dead) {
+        if (!target || target->getAction() == ActionType::Dead ||
+            (isBetweenSwings() && isTooClose(*target))) {
             endAttack();
             return;
         }
@@ -775,6 +791,9 @@ namespace rts::core::model {
         // unchanged; the damage lands at the fire point between the two phases.
         switch (m_attackPhase) {
             case AttackPhase::Ready:
+                if (!hasStoodFor(m_settleSeconds)) {
+                    break;
+                }
                 m_attackPhase = AttackPhase::PreCast;
                 attackTimer = attackCooldown * kAttackWindupFraction;
                 break;
@@ -785,14 +804,18 @@ namespace rts::core::model {
                     // arrival); melee units land the hit immediately.
                     if (auto* ally = isHealing() ? dynamic_cast<Unit*>(&target) : nullptr) {
                         ally->setHp(ally->m_hp + m_healAmount);
-                    } else if (isRanged() && m_fireProjectile) {
-                        m_fireProjectile(
-                            m_position, &target, attackDamage + m_attackBonus, m_weaponType, m_teamId, m_splash,
-                            projectileSpriteKey());
                     } else {
-                        target.takeDamage(
-                            (attackDamage + m_attackBonus) * core::data::damageMultiplier(m_weaponType, target.armorType()),
-                            this);
+                        const float damage = strikeDamage(target);
+                        applySkillsOf(target);
+                        if (isRanged() && m_fireProjectile) {
+                            m_fireProjectile(m_position, &target, damage, m_weaponType, m_teamId, m_splash,
+                                             projectileSpriteKey());
+                        } else {
+                            target.takeDamage(
+                                target.shieldedDamage(damage, m_weaponType, m_position) *
+                                    core::data::damageMultiplier(m_weaponType, target.armorType()),
+                                this);
+                        }
                     }
                     m_attackPhase = AttackPhase::Cooldown;
                     attackTimer = attackCooldown * (1.0f - kAttackWindupFraction);
@@ -802,6 +825,174 @@ namespace rts::core::model {
                 recoverFromSwing(dt);
                 break;
         }
+    }
+
+    float Unit::strikeDamage(const IGameElement& target) const {
+        const bool air = target.movementDomain() == core::data::MovementDomain::Air;
+        return attackDamage + m_attackBonus + (air ? m_bonusVsAir : 0.0f) + (isCharging() ? m_charge.bonus : 0.0f);
+    }
+
+    namespace {
+        int ticksOf(const float seconds) {
+            return static_cast<int>(std::lround(seconds * static_cast<float>(sim::kLogicTickHz)));
+        }
+    }
+
+    void Unit::applySkillsOf(IGameElement& target) {
+        if (isCharging()) {
+            loseCharge();
+        }
+        auto* victim = dynamic_cast<Unit*>(&target);
+        if (!victim) {
+            return;
+        }
+        if (m_stopsCharges && victim->isCharging()) {
+            victim->loseCharge();
+        }
+        if (m_reveal.any() && m_skills.cooldownTicks == 0) {
+            victim->reveal(m_teamId, m_reveal.seconds);
+            m_skills.cooldownTicks = ticksOf(m_reveal.reuseSeconds);
+        }
+    }
+
+    bool Unit::hasStoodFor(const float seconds) const noexcept {
+        return m_skills.stillTicks >= ticksOf(seconds);
+    }
+
+    bool Unit::isTooClose(const IGameElement& target) const {
+        return m_minRange > 0.0f && distanceToBody(target) < sim::Fixed::fromFloat(m_minRange);
+    }
+
+    bool Unit::isCharging() const {
+        return m_charge.any() && m_skills.cooldownTicks == 0 &&
+               (m_skills.lastSpot - m_skills.runFrom).length() >= sim::Fixed::fromFloat(m_charge.distance);
+    }
+
+    void Unit::loseCharge() {
+        m_skills.runFrom = m_skills.lastSpot;
+        m_skills.run = {};
+        m_skills.cooldownTicks = ticksOf(m_charge.reuseSeconds);
+    }
+
+    void Unit::reveal(const int toTeam, const float seconds) {
+        m_skills.revealedTo = toTeam;
+        m_skills.revealTicks = ticksOf(seconds);
+    }
+
+    float Unit::shieldedDamage(const float amount, const core::data::WeaponType weapon, const Vector2D& from) const {
+        if (!m_inShieldWall || weapon != core::data::WeaponType::Pierce) {
+            return amount;
+        }
+        // In front is up to 60 degrees to either side: cos >= 1/2, squared to stay in whole numbers.
+        const auto way = toFixed(from) - toFixed(m_position);
+        const std::int64_t wayX = way.x.toInt(), wayY = way.y.toInt();
+        const std::int64_t faceX = m_skills.facing.x.raw() >> 6, faceY = m_skills.facing.y.raw() >> 6;
+        const std::int64_t along = wayX * faceX + wayY * faceY;
+        const bool inFront = along > 0 &&
+            4 * along * along >= (wayX * wayX + wayY * wayY) * (faceX * faceX + faceY * faceY);
+        return inFront ? amount * (1.0f - m_shieldWall.reduction) : amount;
+    }
+
+    void Unit::trackSkills() {
+        constexpr int kStillLimit = 10 * sim::kLogicTickHz;  // nothing asks for more
+        const bool walks = m_animationAction == ActionType::Move;
+        m_skills.stillTicks = walks ? 0 : std::min(m_skills.stillTicks + 1, kStillLimit);
+        m_skills.cooldownTicks = std::max(0, m_skills.cooldownTicks - 1);
+        m_skills.revealTicks = std::max(0, m_skills.revealTicks - 1);
+        if (!m_charge.any() && !m_shieldWall.any()) {
+            return;
+        }
+
+        const sim::FixedVec2 position = toFixed(m_position);
+        const sim::FixedVec2 step = position - m_skills.lastSpot;
+        const sim::Fixed length = step.length();
+        m_skills.lastSpot = position;
+        // Longer than any step: it was put here, by the map or by the building it comes out of.
+        constexpr sim::Fixed kPlaced = sim::Fixed::fromInt(64);
+        if (m_shieldWall.any()) {
+            // It takes some way to turn round: a unit steps a little past its goal and comes back.
+            constexpr sim::Fixed kTurn = sim::Fixed::fromInt(24);
+            const IGameElement* target = walks ? nullptr : attackTarget();
+            const sim::FixedVec2 way = target ? toFixed(target->getPosition()) - position : position - m_skills.runFrom;
+            const sim::Fixed distance = way.length();
+            const bool turns = target ? distance > sim::Fixed {} : walks && length <= kPlaced && distance >= kTurn;
+            if (turns) {
+                m_skills.facing = { way.x / distance, way.y / distance };
+            }
+            if (turns || !walks || length > kPlaced) {
+                m_skills.runFrom = position;
+            }
+            return;
+        }
+
+        // The run goes on while it swings at the end of it.
+        const bool strikes = m_animationAction == ActionType::Attack && m_attackPhase == AttackPhase::PreCast;
+        if (!walks && !strikes) {
+            m_skills.runFrom = position;
+            m_skills.run = {};
+            return;
+        }
+        m_skills.run += length;
+        const sim::FixedVec2 way = position - m_skills.runFrom;
+        const sim::Fixed ahead = way.length();
+        if (length > kPlaced || ahead * sim::Fixed::fromInt(10) < m_skills.run * sim::Fixed::fromInt(9)) {
+            m_skills.runFrom = position;  // it turned
+            m_skills.run = {};
+            return;
+        }
+        // Only the last stretch counts, or a turn after a long way would not be noticed.
+        const sim::Fixed kept = sim::Fixed::fromFloat(m_charge.distance) + sim::Fixed::fromInt(16);
+        if (ahead > kept) {
+            const sim::Fixed part = kept / ahead;
+            m_skills.runFrom = position - way * part;
+            m_skills.run = kept;
+        }
+    }
+
+    void Unit::beginConversion(const type::TypeId target, const Building& building) {
+        if (!takesOrders()) return;
+        idle();
+        clearOrderQueue();
+        m_attackPhase = AttackPhase::Ready;
+        m_conversion = Conversion { .target = target, .building = building.entityId() };
+        m_wayLost = false;
+        m_action = ActionType::Train;
+        m_animationAction = ActionType::Move;
+        m_moveTarget = building.getPosition();
+        m_finalTargetWorld = m_moveTarget;
+    }
+
+    void Unit::endConversion() {
+        m_conversion.reset();
+        m_wayLost = false;
+        if (m_action == ActionType::Dead) return;
+        m_gridPath.clear();
+        m_action = ActionType::Idle;
+        m_animationAction = ActionType::Idle;
+        resetMoveProgress();
+    }
+
+    void Unit::becomeKind(const core::data::UnitStaticData& kind) {
+        const float share = m_maxHp > 0.0f ? m_hp / m_maxHp : 1.0f;
+        endConversion();
+        applyStaticData(kind);
+        // A wounded one stays wounded, but nobody dies of it.
+        m_hp = std::max(1.0f, m_maxHp * share);
+        m_attackPhase = AttackPhase::Ready;
+        attackTimer = 0.0f;
+        m_attackBonus = 0.0f;
+        m_inShieldWall = false;
+        m_skills = {};
+        m_skills.lastSpot = m_skills.runFrom = toFixed(m_position);
+    }
+
+    void Unit::walkToConversion(const float dt, const world::GridTransform* tf) {
+        const auto* building = m_conversion ? resolveBuilding(m_conversion->building) : nullptr;
+        if (!building || building->getAction() == ActionType::Dead || m_conversion->training) {
+            m_animationAction = ActionType::Idle;
+            return;
+        }
+        m_animationAction = walkToWork(*building, kBuildReach, dt, tf) ? ActionType::Idle : ActionType::Move;
     }
 
     void Unit::breakOffSwing(const float dt) {
@@ -839,6 +1030,7 @@ namespace rts::core::model {
             clearPatrolOrder();
             clearOrderQueue();
             clearGatherState(true);
+            m_conversion.reset();
             return;
         }
 
@@ -971,7 +1163,7 @@ namespace rts::core::model {
     }
 
     void Unit::idle() {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_aside.reset();
         m_attackRetargetRequested = false;
         clearGatherState(true);
@@ -992,7 +1184,7 @@ namespace rts::core::model {
     }
 
     void Unit::holdPosition() {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();
@@ -1028,7 +1220,7 @@ namespace rts::core::model {
     void Unit::setMoveTargetWithPath(const std::vector<path::GridPos>& gridPath,
                                  const Vector2D& finalWorldTarget)
     {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         m_gridPath.clear();
@@ -1047,7 +1239,7 @@ namespace rts::core::model {
     void Unit::setAttackMoveTargetWithPath(const std::vector<path::GridPos>& gridPath,
                                            const Vector2D& finalWorldTarget)
     {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         m_gridPath.clear();
@@ -1069,7 +1261,7 @@ namespace rts::core::model {
                                       const Vector2D& from,
                                       const Vector2D& to)
     {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();
@@ -1093,7 +1285,7 @@ namespace rts::core::model {
     void Unit::setPatrolTargetWithPath(const std::vector<path::GridPos>& gridPath,
                                        const Vector2D& finalWorldTarget)
     {
-        if (m_action == ActionType::Dead || !m_patrolActive) return;
+        if (!takesOrders() || !m_patrolActive) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         m_gridPath.clear();
@@ -1114,7 +1306,7 @@ namespace rts::core::model {
     }
 
     void Unit::enqueueOrder(const UnitOrder& order) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_orderQueue.push_back(order);
     }
 
@@ -1168,7 +1360,9 @@ namespace rts::core::model {
             .lingerAnchor = m_lingerAnchor,
             .lingerTicks = m_lingerTicks,
             .aside = m_aside,
-            .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end())
+            .gridPath = std::vector<path::GridPos>(m_gridPath.begin(), m_gridPath.end()),
+            .conversion = m_conversion,
+            .skills = m_skills
         };
     }
 
@@ -1213,6 +1407,8 @@ namespace rts::core::model {
         m_lingerAnchor = state.lingerAnchor;
         m_lingerTicks = state.lingerTicks;
         m_aside = state.aside;
+        m_conversion = state.conversion;
+        m_skills = state.skills;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -1226,7 +1422,7 @@ namespace rts::core::model {
 
 
     void Unit::stop() {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();
@@ -1250,7 +1446,7 @@ namespace rts::core::model {
     }
 
     void Unit::gather(ResourceNode* resource, Building* dropOff) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
 
         m_attackRetargetRequested = false;
         clearGatherState(true);
@@ -1290,6 +1486,8 @@ namespace rts::core::model {
             updateGather(dt, &tf);
         } else if (m_action == ActionType::Build) {
             updateBuild(dt, &tf);
+        } else if (m_action == ActionType::Train) {
+            walkToConversion(dt, &tf);
         }
     }
 
@@ -1304,6 +1502,9 @@ namespace rts::core::model {
         float reach = 0.0f;
         if (m_action == ActionType::Build) {
             target = resolveBuilding(buildState().targetSiteId);
+            reach = kBuildReach;
+        } else if (m_action == ActionType::Train && m_conversion && !m_conversion->training) {
+            target = resolveBuilding(m_conversion->building);
             reach = kBuildReach;
         } else if (isWaitingToGather() ||
                    (m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToResource)) {
@@ -1321,7 +1522,8 @@ namespace rts::core::model {
     }
 
     bool Unit::hasWorkRoute() const noexcept {
-        return (m_action == ActionType::Gather || m_action == ActionType::Build) && !m_gridPath.empty();
+        return (m_action == ActionType::Gather || m_action == ActionType::Build || m_action == ActionType::Train) &&
+               !m_gridPath.empty();
     }
 
     void Unit::setWorkRoute(const path::Path& cells) {
@@ -1524,7 +1726,7 @@ namespace rts::core::model {
     }
 
     void Unit::buildAt(Building* site) {
-        if (m_action == ActionType::Dead) return;
+        if (!takesOrders()) return;
         m_attackRetargetRequested = false;
         clearGatherState(true);
         clearAttackMoveOrder();

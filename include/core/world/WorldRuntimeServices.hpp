@@ -66,7 +66,8 @@ namespace rts::core::world {
         SiteOutOfReach,
         NothingToGather,
         NeedsExtractor,  // workers cannot use the resource without a building on it
-        NeedsResource    // the building goes up only on a resource
+        NeedsResource,   // the building goes up only on a resource
+        NothingToConvert  // no unit of the kind it is made of is free
     };
 
     struct OrderRefusal {
@@ -74,6 +75,7 @@ namespace rts::core::world {
         int missingGold { 0 };  // both only for NotEnoughResources
         int missingMana { 0 };
         type::TypeId missingBuilding {};  // only for MissingBuilding
+        type::TypeId missingUnit {};      // only for NothingToConvert
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
     };

@@ -82,7 +82,7 @@ namespace {
         explicit Scene(const json& changes = json::object()) : sim(match(changes)) { find(); }
         void find() {
             const auto lock = sim.world().acquireReadLock();
-            workers = sim.units(TeamId::Player, unitId("worker"));
+            workers = sim.units(TeamId::Player, unitId("human_citizen"));
             for (const auto& node : sim.resources(Type::Mana)) {
                 (node->getPosition().distanceTo(kVein) < 1.0f ? vein : otherVein) = node;
             }
@@ -95,13 +95,13 @@ namespace {
         }
         std::shared_ptr<Building> mine(const int team = TeamId::Player) {
             const auto lock = sim.world().acquireReadLock();
-            const auto found = sim.buildings(team, buildingId("refinery"));
+            const auto found = sim.buildings(team, buildingId("human_refinery"));
             return found.empty() ? nullptr : found.front();
         }
         // Puts a finished one there, as the map or a cheat would.
         std::shared_ptr<Building> place(const Vector2D& position, const int team = TeamId::Player) {
             const auto lock = sim.world().acquireWriteLock();
-            auto building = std::make_shared<Building>(buildingId("refinery"), position, team);
+            auto building = std::make_shared<Building>(buildingId("human_refinery"), position, team);
             sim.world().addElement(building);
             return building;
         }
@@ -125,7 +125,7 @@ namespace {
         std::shared_ptr<ResourceNode> vein, otherVein;
     };
 
-    const auto kMine = buildingId("refinery");
+    const auto kMine = buildingId("human_refinery");
 
     void testABareVeinGivesNothing() {
         for (const bool rightClick : { true, false }) {
@@ -150,7 +150,7 @@ namespace {
         expect(game.lastRefusal() == RefusalReason::NeedsResource && !game.mine(), "not on plain ground");
         game.sim.send(command::BuildCommand(kMine, { 320.0f, 640.0f }));
         expect(!game.mine(), "nor on gold");
-        game.sim.send(command::BuildCommand(buildingId("house"), kVein));
+        game.sim.send(command::BuildCommand(buildingId("human_quarters"), kVein));
         expect(game.lastRefusal() == RefusalReason::BlockedSite, "and nothing else on a vein");
 
         game.sim.send(command::BuildCommand(kMine, { kVein.x + 21.0f, kVein.y - 17.0f }));
@@ -303,7 +303,7 @@ namespace {
     // It puts a mine on its own side first, mines, and builds a new one when it falls.
     void testTheComputerMines() {
         for (const char* race : { "human", "orc" }) {
-            const auto mineId = buildingId(std::string { race } == "human" ? "refinery" : "orc_refinery");
+            const auto mineId = buildingId(std::string { race } == "human" ? "human_refinery" : "orc_refinery");
             const Vector2D near { 1600.0f, 1860.0f };
             json map { { "startResources", { { "player", { { "gold", 0 }, { "mana", 0 } } }, { "enemy", { { "gold", 500 }, { "mana", 0 } } } } },
                        { "resources", { at("mana", kVein), at("mana", { 1100.0f, 1700.0f }), at("mana", near),

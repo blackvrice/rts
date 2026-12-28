@@ -13,10 +13,13 @@ namespace rts::core::data {
         None
     };
 
-    // A gate that must be satisfied before a unit/building/upgrade is available:
-    // every listed building must be completed and every listed upgrade researched.
+    // Buildings of which one is enough: "A or B". A plain requirement has a single entry.
+    using AnyBuilding = std::vector<::rts::core::type::TypeId>;
+
+    // A gate that must be satisfied before a unit/building/upgrade is available: one building of
+    // every group must be completed and every listed upgrade researched.
     struct Requirement {
-        std::vector<::rts::core::type::TypeId> requiredBuildings {};
+        std::vector<AnyBuilding> requiredBuildings {};
         std::vector<UpgradeType> requiredUpgrades {};
 
         bool empty() const noexcept {

@@ -46,7 +46,8 @@ namespace rts::core::manager {
                     const command::PatrolCommand& cmd);
         void gather(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                     const command::GatherCommand& cmd);
-        void stop(const SelectionSystem::SelectedList& selected);
+        // Also calls off the conversion of a unit that is becoming another kind.
+        void stop(world::GameWorld& world, const SelectionSystem::SelectedList& selected);
         void hold(const SelectionSystem::SelectedList& selected);
 
         // Starts the next queued order for every idle unit that has one (tick pass).

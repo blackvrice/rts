@@ -160,6 +160,7 @@ namespace rts::core::render {
     // One constructible building shown in a worker's build submenu.
     struct HudBuildOption {
         type::TypeId building {};
+        bool research { false };  // on the second page
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
@@ -168,6 +169,7 @@ namespace rts::core::render {
     // One trainable unit shown in a production building's command card.
     struct HudTrainOption {
         type::TypeId unit {};
+        bool finishedElsewhere { false };  // made here only in part: it goes on to another building
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
@@ -177,7 +179,7 @@ namespace rts::core::render {
     struct HudProductionQueueItem {
         std::string label;
         std::string iconKey {};
-        float progress01 { 0.0f };  // front item uses train progress; queued items stay 0
+        float progress01 { 0.0f };  // stays 0 for those that wait
     };
 
     struct UpdateHudSelection {
@@ -207,6 +209,7 @@ namespace rts::core::render {
         // Constructible buildings for a worker's build submenu.
         std::vector<HudBuildOption> buildOptions {};
         bool buildMenuOpen { false };  // the submenu takes the place of the worker's commands
+        bool buildMenuResearch { false };  // its second page is the one that is open
         // Trainable units for a selected production building.
         std::vector<HudTrainOption> trainOptions {};
         // Actual in-progress/queued units for a selected production building.

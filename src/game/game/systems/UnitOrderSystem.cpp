@@ -10,6 +10,7 @@
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
@@ -211,12 +212,13 @@ namespace rts::core::manager {
                          resource->getPosition(), 46.0f);
     }
 
-    void UnitOrderSystem::stop(const SelectionSystem::SelectedList& selected) {
+    void UnitOrderSystem::stop(world::GameWorld& world, const SelectionSystem::SelectedList& selected) {
         m_movement.cancelQueuedPaths(selected);
         for (const auto& weak : selected) {
             if (auto element = weak.lock(); element && element->getAction() != model::ActionType::Dead) {
                 if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                     unit->clearOrderQueue();
+                    ConversionSystem::cancel(world, *unit);
                 }
                 element->stop();
             }

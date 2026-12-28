@@ -388,7 +388,10 @@ namespace rts::platform::interforyta {
         if (selection.producesUnits && selection.takesOrders) {
             const float producesY = info.y + 84.0f;
             canvas.hudText({listX, producesY - 17.0f}, kTextDim, "Produces");
-            const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
+            // What it only begins is in the command card and would not fit here.
+            const auto here = std::ranges::count(selection.trainOptions, false,
+                                                 &core::render::HudTrainOption::finishedElsewhere);
+            const int options = std::min(static_cast<int>(here), kMaxCells);
             for (int i = 0; i < options; ++i) {
                 const auto& option = selection.trainOptions[static_cast<std::size_t>(i)];
                 const Box box = cellAt(i, producesY);
@@ -407,7 +410,7 @@ namespace rts::platform::interforyta {
             const int queued = std::min(static_cast<int>(selection.trainQueue.size()), kMaxCells);
             for (int i = 0; i < queued; ++i) {
                 const auto& item = selection.trainQueue[static_cast<std::size_t>(i)];
-                drawCell(cellAt(i, queueY), item.iconKey, false, false, i == 0 ? item.progress01 : 0.0f);
+                drawCell(cellAt(i, queueY), item.iconKey, false, false, item.progress01);
             }
         }
 
@@ -448,6 +451,7 @@ namespace rts::platform::interforyta {
             case HudSelectionKind::Worker:
                 if (selection.buildMenuOpen) {
                     for (const auto& option : selection.buildOptions) {
+                        if (option.research != selection.buildMenuResearch) continue;
                         commands.push_back({option.label, option.iconKey, "", Kind::SelectBuild, {},
                                             option.building, option.locked});
                     }
@@ -457,6 +461,10 @@ namespace rts::platform::interforyta {
                                 {"Gather", "command.gather", "G", Kind::Action, Action::Gather},
                                 {"Build", "command.build", "B", Kind::OpenBuildMenu, Action::Build},
                                 attackMove};
+                    // A race with more buildings than one page has room for keeps some apart.
+                    if (std::ranges::contains(selection.buildOptions, true, &core::render::HudBuildOption::research)) {
+                        commands.push_back({"Research", "command.research_menu", "", Kind::OpenResearchMenu});
+                    }
                 }
                 break;
             case HudSelectionKind::CombatUnit:
@@ -516,9 +524,11 @@ namespace rts::platform::interforyta {
                 m_uiBus.push(std::make_unique<core::command::GameplayInputCommand>(command.action));
                 break;
             case CommandButton::Kind::OpenBuildMenu:
+            case CommandButton::Kind::OpenResearchMenu:
             case CommandButton::Kind::CloseBuildMenu:
                 m_uiBus.push(std::make_unique<core::command::ShowBuildMenuCommand>(
-                    command.kind == CommandButton::Kind::OpenBuildMenu));
+                    command.kind != CommandButton::Kind::CloseBuildMenu,
+                    command.kind == CommandButton::Kind::OpenResearchMenu));
                 break;
             case CommandButton::Kind::SelectBuild:
                 m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.target));

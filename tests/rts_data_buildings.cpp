@@ -202,9 +202,12 @@ namespace {
     void testPrerequisites() {
         SimHarness sim(matchConfig());
         const auto& registry = rts::core::data::DataRegistry::global();
-        expect(registry.unit(unitId("pupil"))->requirement.requiredBuildings == std::vector { buildingId("guild") } &&
-               registry.building(buildingId("spire"))->requirements == std::vector { buildingId("guild") } &&
-               registry.building(buildingId("guild"))->requirements == std::vector { buildingId("barracks") },
+        const auto needs = [](const char* id) {
+            return std::vector<rts::core::data::AnyBuilding> { { buildingId(id) } };
+        };
+        expect(registry.unit(unitId("pupil"))->requirement.requiredBuildings == needs("guild") &&
+               registry.building(buildingId("spire"))->requirements == needs("guild") &&
+               registry.building(buildingId("guild"))->requirements == needs("barracks"),
                "a prerequisite may come later in the data; one that never comes is dropped");
 
         selectWorker(sim);
@@ -310,7 +313,9 @@ namespace {
         SimHarness sim(matchConfig());
         sim.tick(SimHarness::secondsToTicks(30.0f));
         const auto tents = built(sim, TeamId::Enemy, "war_tent");
-        expect(tents.size() == 1 && tents.front()->isComplete(), "the computer builds where its army comes from");
+        // the gold may have been enough for a second one
+        expect(std::ranges::any_of(tents, [](const auto& tent) { return tent->isComplete(); }),
+               "the computer builds where its army comes from");
         expect(built(sim, TeamId::Enemy, "barracks").empty(), "and no barracks, which it cannot have");
         const auto lock = sim.world().acquireReadLock();
         expect(!sim.units(TeamId::Enemy, rts::UnitType::Archer).empty(), "it trains its army there");
@@ -432,6 +437,7 @@ int main() {
         std::cerr << "[rts_data_buildings] FAIL: DataRegistry could not load data/\n";
         return 1;
     }
+    rts::test::loadOldHumans();
     g_dir = std::filesystem::temp_directory_path() / "rts_data_buildings";
     std::error_code ec;
     std::filesystem::remove_all(g_dir, ec);

@@ -140,7 +140,7 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 |---|---|
 | **정수 전용** | `world`, `startResources`, 모든 타일 좌표는 정수. 실수 발견 시 로드 거부. |
 | **문자열 id** | `race`, `aiProfile`, 타입 id는 전부 문자열. enum 인덱스를 파일에 쓰지 않는다. |
-| **종족** | 맵의 유닛과 건물은 첫 종족(휴먼)의 id로 적는다. 다른 종족의 참가자에게는 `races.json`의 `standIns`가 바꿔 세운다([ADR-0014](adr/0014-races.md)). `race`는 맵이 종족을 정해야 할 때만 적는 계획이고, 지금은 로비에서 고른다. |
+| **종족** | 본진과 일꾼은 id 대신 `"start_role": "main_building"`, `"worker"`로 적는다. 참가자의 종족이 자기 것을 세운다([ADR-0024](adr/0024-recruits-become-other-soldiers.md)). 옛 맵의 `town_hall`과 `worker`도 같은 뜻으로 읽는다. 다른 id는 `races.json`의 `standIns`로 바꾼다. 지금의 JSON 맵은 `type` 자리에, Tiled 맵은 `kind` 자리에 `start_role`을 쓴다. `race`는 맵이 종족을 정해야 할 때만 적는 계획이고, 지금은 로비에서 고른다. |
 | **locale 참조** | 값이 `@`로 시작하면 `locale/<lang>.json`의 키로 해석. 없으면 `en` → 키 자체 순으로 폴백. |
 | **슬롯** | `slot`은 0부터 연속. `maxPlayers`는 배열 길이로 유도하므로 별도 필드 없음. |
 | **팀 번호** | 1부터. `0`은 중립(Neutral) 예약, `-1`은 적대적 중립 예약. |
@@ -186,10 +186,10 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 ```jsonc
 {
   "entities": [
-    { "type": "town_hall", "owner": 0, "tile": [16, 18], "hpPercent": 100,
+    { "start_role": "main_building", "owner": 0, "tile": [16, 18], "hpPercent": 100,
       "tag": "player_main_base", "props": { "rallyTile": [18, 21] } },
 
-    { "type": "worker", "owner": 0, "tile": [18, 20],
+    { "start_role": "worker", "owner": 0, "tile": [18, 20],
       "count": 5, "facing": 4, "tag": "starting_workers" },
 
     { "type": "gold", "owner": -1, "tile": [24, 20], "amount": 1500 }
@@ -200,6 +200,7 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 | 필드 | 의미 |
 |---|---|
 | `type` | 룰셋에서 해석되는 문자열 id. 미해석 시 로드 거부. |
+| `start_role` | `type` 대신. `main_building` 또는 `worker`. 주인의 종족이 자기 본진이나 일꾼을 세운다. |
 | `owner` | 플레이어 슬롯. `-1` = 중립. |
 | `tile` | 타일 좌표(정수). 건물은 footprint 좌상단, 유닛은 타일 중심에 스폰. |
 | `subtile` | 선택. `[dx, dy]`, `logicTilePixels` 내의 정수 오프셋. 유닛 미세 배치용. |

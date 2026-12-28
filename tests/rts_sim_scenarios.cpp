@@ -79,6 +79,7 @@ namespace {
         }
         ~ChangedData() {
             expect(registry().loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
+            rts::test::loadOldHumans();
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
@@ -2440,10 +2441,12 @@ namespace {
         const auto& registry = rts::core::data::DataRegistry::global();
         for (const auto id : registry.unitTypeIds()) {
             const std::string type { id.str() };
-            WatchedFight fight(type, 60);
+            // Not too close for its weapon, and long enough for it to set itself up.
+            const auto& data = registry.unitOrDefault(id);
+            WatchedFight fight(type, data.minRange > 0.0f ? 250 : 60);
             int shown = 0;
             bool inStep = true;
-            for (int t = 0; t < SimHarness::secondsToTicks(1.5f); ++t) {
+            for (int t = 0; t < SimHarness::secondsToTicks(1.5f + data.settleSeconds); ++t) {
                 const auto sprite = fight.next();
                 if (!fight.unit->swing()) continue;
                 ++shown;
@@ -3992,6 +3995,7 @@ int main() {
         std::cerr << "[rts_sim_scenarios] FAIL: DataRegistry could not load data/\n";
         return 1;
     }
+    rts::test::loadOldHumans();
 
     testBuildingsUseTheirData();
     testGatherDeliversGold();

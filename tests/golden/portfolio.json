@@ -2,13 +2,13 @@
   "_comment": "리팩터링 회귀 기준값. 갱신 규칙은 tests/golden/README.md 참조.",
   "map": "<default>",
   "ticks": 90,
-  "simVersion": 37,
+  "simVersion": 38,
   "recordedAt": "2026-12-28",
-  "recordedBy": "da0d99b + mana veins and mines instead of wood (new map, new hashes)",
+  "recordedBy": "464349a + the new humans, promotion of recruits, the AI keeps recruits and builds a second muster hall",
   "note": "의도적으로 게임을 바꾼 커밋에서만 갱신한다. 리팩터링 커밋에서는 절대 갱신하지 않는다.",
   "hashes": {
-    "0": "0x89f6392e76029f06",
-    "30": "0x2c3099f673464951",
-    "90": "0x1becab67cc6c8518"
+    "0": "0x617220ecdeceb373",
+    "30": "0xd0d5176928d55c5b",
+    "90": "0x4565ef1b4b3fe4dd"
   }
 }

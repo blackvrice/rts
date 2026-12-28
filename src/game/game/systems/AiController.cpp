@@ -39,6 +39,14 @@ namespace rts::core::manager {
         constexpr int   kAiSupplyMargin = 10;
         // Army it wants for each building that trains one before it puts up the next one.
         constexpr int   kAiArmyValuePerTier = 300;
+        // Buildings may cost less than the soldiers they stand in the way of, so twice their price
+        // is not enough to call it money to spare. This much gold has to be left as well.
+        constexpr int   kAiSpareGold = 300;
+        // So many of the building its first soldiers come from, once the gold piles up beside it.
+        constexpr int   kAiMusterHalls = 2;
+        // Units others are made of fight well for what they cost. It wants this many of them before
+        // it turns any into something dearer.
+        constexpr int   kAiBaseSoldiers = 8;
         // A kind may be this many ahead of the rarest one before it has to wait for it.
         constexpr int   kAiMixSlack = 2;
         // Mana to spare: at least this much, and half as much again as there is gold. Soldiers cost
@@ -57,6 +65,46 @@ namespace rts::core::manager {
                     const model::Cost& reserved) {
             return (cost.gold == 0 || have.gold - cost.gold >= reserved.gold) &&
                    (cost.mana == 0 || have.mana - cost.mana >= reserved.mana);
+        }
+
+        // What it is, or what it is becoming.
+        type::TypeId kindOf(const model::Unit& unit) {
+            return unit.isConverting() ? unit.conversion()->target : unit.typeId();
+        }
+
+        int valueOf(const type::TypeId kind) {
+            const auto& registry = data::DataRegistry::global();
+            const auto cost = registry.fullCost(registry.unitOrDefault(kind));
+            return cost.gold + cost.mana;
+        }
+
+        // What has to stand before the race can have everything it trains: the buildings that train
+        // it, and whatever those and their units ask for. Of "A or B" only the first, and only when
+        // none of them stands.
+        std::set<type::TypeId> neededBuildings(const data::RaceStaticData& race, const std::set<type::TypeId>& owned) {
+            const auto& registry = data::DataRegistry::global();
+            std::set<type::TypeId> needed;
+            std::vector<type::TypeId> open;
+            for (const auto id : race.buildings) {
+                if (registry.producesArmy(registry.buildingOrDefault(id))) open.push_back(id);
+            }
+            const auto ask = [&](const std::vector<data::AnyBuilding>& groups) {
+                for (const auto& group : groups) {
+                    const bool met = std::ranges::any_of(group, [&](const auto id) { return owned.contains(id); });
+                    if (!met && !group.empty()) open.push_back(group.front());
+                }
+            };
+            while (!open.empty()) {
+                const auto id = open.back();
+                open.pop_back();
+                if (!needed.insert(id).second) continue;
+                const auto& building = registry.buildingOrDefault(id);
+                ask(building.requirements);
+                for (const auto unit : building.produces) {
+                    ask(registry.unitOrDefault(unit).requirement.requiredBuildings);
+                }
+            }
+            return needed;
         }
     }
 
@@ -110,7 +158,6 @@ namespace rts::core::manager {
 
     int AiController::armyValue(
         const world::GameWorld& world, const int teamId, const bool idleOnly) {
-        const auto& registry = data::DataRegistry::global();
         int value = 0;
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
@@ -119,8 +166,7 @@ namespace rts::core::manager {
                 unit->countsAsArmy() &&
                 unit->getAction() != model::ActionType::Dead &&
                 (!idleOnly || unit->isWaitingForOrders())) {
-                const auto cost = registry.unitOrDefault(unit->typeId()).cost();
-                value += cost.gold + cost.mana;
+                value += valueOf(kindOf(*unit));
             }
         }
         return value;
@@ -148,6 +194,7 @@ namespace rts::core::manager {
         std::set<type::TypeId> owned;
         int supply = 0;
         int armyBuildings = 0;
+        std::map<type::TypeId, int> standing;  // of each kind, to look up only
         for (const auto& element : world.getElements()) {
             const auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (!building || building->getTeamId() != m_playerId ||
@@ -155,6 +202,7 @@ namespace rts::core::manager {
                 continue;
             }
             owned.insert(building->typeId());
+            ++standing[building->typeId()];
             supply += registry.buildingOrDefault(building->typeId()).providesSupply;
             armyBuildings += building->producesArmy() ? 1 : 0;
         }
@@ -172,6 +220,10 @@ namespace rts::core::manager {
         };
         const auto unownedArmyBuilding = [&](const data::BuildingStaticData& building) {
             return registry.producesArmy(building) && !owned.contains(building.typeId);
+        };
+        const auto needed = neededBuildings(queries::raceOf(world, m_playerId), owned);
+        const auto unownedNeeded = [&](const data::BuildingStaticData& building) {
+            return needed.contains(building.typeId) && !owned.contains(building.typeId);
         };
 
         if (armyBuildings == 0) {
@@ -192,14 +244,28 @@ namespace rts::core::manager {
         });
         if (mine && nextVein(world, *mine)) return mine;
 
-        const auto* next = firstOf(unownedArmyBuilding);
+        // One building makes one soldier at a time. When those are cheap it cannot spend what comes
+        // in, so with enough for another one and a soldier on top, there is another one.
+        const auto* first = firstOf([&](const data::BuildingStaticData& building) {
+            return registry.producesArmy(building);
+        });
+        if (first && standing[first->typeId] < kAiMusterHalls) {
+            int soldier = 0;
+            for (const auto unit : first->produces) {
+                soldier = std::max(soldier, registry.unitOrDefault(unit).goldCost);
+            }
+            if (resources.gold >= first->goldCost + soldier) return first;
+        }
+
+        const auto* next = firstOf(unownedNeeded);
         if (!next) {
             return nullptr;
         }
         // Soldiers first, or an early attack finds nobody at home. With money to spare it
         // does not wait for them.
         const auto cost = next->cost();
-        const bool rich = resources.gold >= cost.gold * 2 && resources.mana >= cost.mana * 2;
+        const bool rich = resources.gold >= cost.gold + std::max(cost.gold, kAiSpareGold) &&
+                          resources.mana >= cost.mana * 2;
         const bool defended =
             armyValue(world, m_playerId, false) >= kAiArmyValuePerTier * armyBuildings;
         return rich || defended ? next : nullptr;
@@ -366,10 +432,7 @@ namespace rts::core::manager {
         int workerCount = 0;
         model::Cost nextWorker {};
         std::map<type::TypeId, int> have;  // soldiers of each kind it can train, those in training too
-        const auto valueOf = [&registry](const type::TypeId unit) {
-            const auto cost = registry.unitOrDefault(unit).cost();
-            return cost.gold + cost.mana;
-        };
+        const auto tech = queries::buildTechState(world, m_playerId);
         const auto hitsAir = [&registry](const type::TypeId unit) {
             return registry.unitOrDefault(unit).countsAsArmy && registry.unitOrDefault(unit).attacksAir;
         };
@@ -382,17 +445,23 @@ namespace rts::core::manager {
                 continue;
             }
             for (const auto unit : registry.buildingOrDefault(building->typeId()).produces) {
-                have.try_emplace(unit, 0);
+                if (tech::TechTreeValidator::canProduce(tech, unit).ok) {
+                    have.try_emplace(unit, 0);
+                }
                 if (registry.unitOrDefault(unit).canGather) nextWorker = registry.unitOrDefault(unit).cost();
             }
             for (int i = 0; i < building->trainQueueSize(); ++i) {
                 const auto queued = building->trainQueueAt(i);
-                ++have[queued];
+                if (const auto kind = have.find(queued); kind != have.end()) ++kind->second;
                 workerCount += registry.unitOrDefault(queued).canGather ? 1 : 0;
                 antiAirValue += hitsAir(queued) ? valueOf(queued) : 0;
             }
             // The next one is ordered before the building stands empty until the next look at it.
             // Peoples with quick, cheap soldiers would lose the most by that.
+            const auto trainees = queries::conversionsAt(world, *building).size();
+            if (trainees > static_cast<std::size_t>(registry.buildingOrDefault(building->typeId()).trainSlots)) {
+                continue;
+            }
             if (building->trainQueueSize() == 0 ||
                 (building->trainQueueSize() == 1 && building->trainTimeLeft() <= kAiProduceInterval)) {
                 ready.push_back(building);
@@ -410,8 +479,9 @@ namespace rts::core::manager {
                 continue;
             }
             workerCount += unit->canGather() ? 1 : 0;
-            antiAirValue += hitsAir(unit->typeId()) ? valueOf(unit->typeId()) : 0;
-            if (const auto kind = have.find(unit->typeId()); kind != have.end()) ++kind->second;
+            const auto kind = kindOf(*unit);
+            antiAirValue += hitsAir(kind) ? valueOf(kind) : 0;
+            if (const auto known = have.find(kind); known != have.end()) ++known->second;
         }
         // While the enemy has more in the air than it could answer, those who can come first.
         const bool needsAntiAir = enemyAirValue > antiAirValue;
@@ -419,7 +489,7 @@ namespace rts::core::manager {
         auto resources = world.playerResources(m_playerId);
         const bool spareMana = resources.mana >= kAiSpareMana && resources.mana * 2 > resources.gold * 3;
         const auto manaPercent = [&registry](const type::TypeId unit) {
-            const auto cost = registry.unitOrDefault(unit).cost();
+            const auto cost = registry.fullCost(registry.unitOrDefault(unit));
             return cost.mana * 100 / std::max(1, cost.gold + cost.mana);
         };
 
@@ -446,7 +516,7 @@ namespace rts::core::manager {
             }
             return rarest;
         };
-        std::vector<type::TypeId> soldiers;
+        std::vector<type::TypeId> soldiers;  // each once: what a building only begins is not in it
         for (const auto id : queries::raceOf(world, m_playerId).buildings) {
             const auto& produces = registry.buildingOrDefault(id).produces;
             soldiers.insert(soldiers.end(), produces.begin(), produces.end());
@@ -456,12 +526,25 @@ namespace rts::core::manager {
             // 병력을 생산하지 않는 건물은 경제 건물이다 — 일꾼 상한을 적용하고
             // 집결점을 주지 않는다. "타운홀인가"가 아니라 "무엇을 생산하는가"로 가른다.
             const bool army = building->producesArmy();
-            const auto unit = army ? rarestOf(registry.buildingOrDefault(building->typeId()).produces)
-                                   : ProductionSystem::defaultUnitFor(building->typeId());
+            const auto& buildingData = registry.buildingOrDefault(building->typeId());
+            // A kind made of another needs one of those that stands about, or else the building that
+            // trains those makes the whole of it.
+            auto offers = buildingData.produces;
+            std::erase_if(offers, [&](const type::TypeId kind) {
+                const auto base = registry.unitOrDefault(kind).convertsFrom;
+                const auto recruit = base.valid() ? queries::findConvertible(world, *building, base) : nullptr;
+                return base.valid() && !(recruit && recruit->isWaitingForOrders());
+            });
+            offers.insert(offers.end(), buildingData.sendsOnTo.begin(), buildingData.sendsOnTo.end());
+            std::erase_if(offers, [&](const type::TypeId kind) {
+                const auto base = have.find(registry.unitOrDefault(kind).convertsFrom);
+                return base != have.end() && base->second < kAiBaseSoldiers;
+            });
+            const auto unit = army ? rarestOf(offers) : ProductionSystem::defaultUnitFor(building->typeId());
             const auto* unitData = registry.unit(unit);
-            if (!unitData) continue;  // the building trains nothing
+            if (!unitData) continue;  // the building trains nothing, or nothing right now
 
-            const auto cost = unitData->cost();
+            const auto cost = queries::trainCost(*building, *unitData);
             if (army) {
                 building->setRally({ .point = rallyPoint(world) });
                 auto kept = reserved;
@@ -478,7 +561,7 @@ namespace rts::core::manager {
                 const bool ahead = rarest.valid() && have.at(unit) > have.at(rarest) + kAiMixSlack;
                 const bool noHelp = rarest.valid() && needsAntiAir && !hitsAir(unit) && hitsAir(rarest);
                 if (ahead || noHelp) {
-                    const auto next = registry.unitOrDefault(rarest).cost();
+                    const auto next = registry.fullCost(registry.unitOrDefault(rarest));
                     kept.gold += next.gold;
                     kept.mana += next.mana;
                 }
@@ -486,13 +569,13 @@ namespace rts::core::manager {
             } else if (workerCount >= kAiMaxWorkers) {
                 continue;
             }
-            if (resources.canAfford(cost) && building->trainUnit(unit)) {
-                resources.pay(cost);
+            if (!queries::trainRefusal(world, *building, unit).refused()) {
+                ProductionSystem::start(world, *building, unit);
+                resources = world.playerResources(m_playerId);
                 ++have[unit];
                 workerCount += unitData->canGather ? 1 : 0;
             }
         }
-        world.setPlayerResources(m_playerId, resources);
     }
 
     void AiController::updateWorkers(world::GameWorld& world, const float dt) {

@@ -19,7 +19,8 @@ namespace rts::core::tech {
     struct TechResult {
         bool ok { false };
         LockReason reason { LockReason::None };
-        // The first unmet building prerequisite (valid when reason == MissingBuilding).
+        // The first unmet building prerequisite, or the first choice where one of several would do
+        // (valid when reason == MissingBuilding).
         ::rts::core::type::TypeId missingBuilding {};
 
         explicit operator bool() const noexcept { return ok; }

@@ -24,7 +24,8 @@ namespace rts::core::model {
         Gather,
         Build,
         Cast,
-        Dead
+        Dead,
+        Train  // becomes another kind of unit at a building; last, so that saved numbers stay
     };
 
     namespace TeamId {
@@ -61,6 +62,10 @@ namespace rts::core::model {
         // A shot landed here. Shots pass no attacker to takeDamage, which strikes back at once:
         // the shooter may be out of reach, so going after it is up to CombatSystem.
         virtual void noticeShot(ecs::EntityId /*shooter*/) {}
+        // What is left of a hit that comes from `from`, before the armor takes its part.
+        virtual float shieldedDamage(const float amount, data::WeaponType, const Vector2D& /*from*/) const {
+            return amount;
+        }
 
 
         // 작업

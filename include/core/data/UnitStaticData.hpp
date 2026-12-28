@@ -17,6 +17,32 @@ namespace rts::core::data {
         constexpr bool any() const noexcept { return radius > 0.0f; }
     };
 
+    // A run straight ahead that ends in a harder blow.
+    struct ChargeData {
+        float distance { 0.0f };      // run-up in world units
+        float bonus { 0.0f };         // damage added to the blow at its end
+        float reuseSeconds { 0.0f };  // until it can charge again
+
+        constexpr bool any() const noexcept { return distance > 0.0f; }
+    };
+
+    // Soldiers with shields that stand together take less damage from arrows in front of them.
+    struct ShieldWallData {
+        float radius { 0.0f };        // to the next one of the wall
+        float stillSeconds { 0.0f };  // how long both have to stand first
+        float reduction { 0.0f };     // part of pierce damage it keeps off
+
+        constexpr bool any() const noexcept { return radius > 0.0f; }
+    };
+
+    // The first enemy it hits stays in sight of its player for a while.
+    struct RevealData {
+        float seconds { 0.0f };
+        float reuseSeconds { 0.0f };
+
+        constexpr bool any() const noexcept { return seconds > 0.0f; }
+    };
+
     struct UnitStaticData {
         std::string displayName { "Unit" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -44,6 +70,19 @@ namespace rts::core::data {
         // attack. 0: the unit cannot heal.
         float healAmount { 0.0f };
         AuraData aura {};
+        unsigned char tags { static_cast<unsigned char>(UnitTag::Living) };  // UnitTag bits
+        // Has to stand this long before it strikes: a machine sets itself up, a crossbow aims.
+        float settleSeconds { 0.0f };
+        float minRange { 0.0f };      // to the edge of the target's body; nothing closer can be hit
+        float bonusVsAir { 0.0f };    // damage added against flyers, before the armor type counts
+        bool prefersAir { false };    // looks for flyers first
+        ChargeData charge {};
+        bool stopsCharges { false };  // its blow ends the charge of the one it hits
+        ShieldWallData shieldWall {};
+        RevealData reveal {};
+        // The kind this one is made of. A building that produces it turns one of those into it;
+        // goldCost and manaCost come on top of theirs, foodCost is the whole of it.
+        ::rts::core::type::TypeId convertsFrom {};
 
         // ── 능력 (capability) ──────────────────────────────────────────────
         // "일꾼인가"가 아니라 "무엇을 할 수 있는가"를 묻기 위한 플래그.
@@ -65,6 +104,7 @@ namespace rts::core::data {
         ::rts::core::model::Cost cost() const {
             return { goldCost, manaCost, foodCost };
         }
+        bool has(const UnitTag tag) const noexcept { return (tags & static_cast<unsigned char>(tag)) != 0; }
     };
 
     inline UnitStaticData warriorUnitStaticData() {

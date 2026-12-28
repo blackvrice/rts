@@ -180,7 +180,9 @@ add_executable(RTS
         include/game/game/systems/ConstructionSystem.hpp
         src/game/game/systems/ConstructionSystem.cpp
         include/game/game/systems/AuraSystem.hpp
+        include/game/game/systems/ConversionSystem.hpp
         src/game/game/systems/AuraSystem.cpp
+        src/game/game/systems/ConversionSystem.cpp
         include/game/game/systems/CombatSystem.hpp
         src/game/game/systems/CombatSystem.cpp
         include/game/game/systems/UnitOrderSystem.hpp
@@ -387,6 +389,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/ProductionSystem.cpp
                 src/game/game/systems/ConstructionSystem.cpp
                 src/game/game/systems/AuraSystem.cpp
+                src/game/game/systems/ConversionSystem.cpp
                 src/game/game/systems/CombatSystem.cpp
                 src/game/game/systems/UnitOrderSystem.cpp
                 src/game/game/systems/AiController.cpp
@@ -472,6 +475,12 @@ if(BUILD_TESTING)
         target_link_libraries(rts_mana PRIVATE rts_sim)
         add_test(NAME rts_mana COMMAND rts_mana)
 
+        # The new humans: recruits that become other soldiers, and their skills
+        add_executable(rts_humans tests/rts_humans.cpp)
+        target_include_directories(rts_humans PRIVATE tests)
+        target_link_libraries(rts_humans PRIVATE rts_sim)
+        add_test(NAME rts_humans COMMAND rts_humans)
+
         # Soldiers of the AI carry out the order they got instead of being called back.
         add_executable(rts_ai tests/rts_ai.cpp)
         target_include_directories(rts_ai PRIVATE tests)
@@ -532,7 +541,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_ai rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_ai rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

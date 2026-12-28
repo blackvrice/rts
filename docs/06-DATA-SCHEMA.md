@@ -115,6 +115,16 @@ data/
 | `attacksGround` / `attacksAir` | bool | `true` | 그 층의 유닛을 공격할 수 있다. 건물은 땅이다. **새 근접 유닛과 공성 유닛은 `attacksAir: false`를 꼭 적는다** |
 | `goldCost` / `manaCost` / `foodCost` | int | 0 | |
 | `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
+| `splash.share` / `maxOthers` / `buildingShare` | number / int / number | 없음 / 제한 없음 / 1 | `share`가 있으면 거리에 따라 줄지 않고 `outer` 안의 가까운 적 `maxOthers`기에게 피해의 그만큼을 준다. 건물에는 `buildingShare`를 더 곱한다 |
+| `tags` | string[] | `[]` | `living`, `machine`, `undead`, `spirit`, `summoned`. 안 적으면 생물이다. 치유는 생물에게만 듣는다. 모르는 태그가 있으면 로그를 남기고 그 유닛을 읽지 않는다 |
+| `convertsFrom` | string | 없음 | 이 유닛은 그 유닛이 전직한 것이다. 값과 시간은 **추가분**만 적는다. 한 번만 된다(그 유닛이 또 전직한 것이면 거절). 이 유닛을 `produces`에 적은 건물이 훈련 시설이고, 바탕 유닛을 뽑는 건물의 메뉴에도 저절로 나온다 |
+| `settleSeconds` | number | 0 | 멈추고 이만큼 지나야 공격한다 |
+| `minRange` | number | 0 | 이보다 가까운 적은 치지 못한다(월드 단위). 사거리보다 작아야 한다 |
+| `bonusVsAir` / `prefersAir` | number / bool | 0 / false | 나는 적에게 더하는 피해 / 나는 적을 먼저 고른다 |
+| `charge` | object | 없음 | `{ "distance": 150, "bonus": 14, "reuseSeconds": 10 }`. 이만큼 곧게 달린 뒤의 첫 근접 타격에 더한다 |
+| `stopsCharges` | bool | false | 서 있을 때 돌진해 오는 땅의 적을 먼저 찌르면 돌진이 끝난다 |
+| `shieldWall` | object | 없음 | `{ "radius": 100, "stillSeconds": 0.8, "reduction": 0.25 }`. 같은 유닛 둘이 `radius` 안에 이만큼 서 있으면 정면 120도의 관통 피해가 준다 |
+| `reveal` | object | 없음 | `{ "seconds": 4, "reuseSeconds": 12 }`. 처음 친 적이 이 동안 안개 속에서도 보인다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
 | `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
 
@@ -225,7 +235,9 @@ data/
 | `isDropOff` | bool | false | 자원 반납 지점 |
 | `isMainBuilding` | bool | false | 이걸 모두 잃으면 패배한다 |
 | `extracts` | string | 없음 | 자원 id. 이 건물은 그 자원 위에만 서고, 서 있는 동안 그 자원을 캘 수 있게 한다. `footprint`가 자원과 같아야 한다. 다르면 로그를 남긴다 |
-| `requirements` | string[] | `[]` | 완성된 선행 건물의 id. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
+| `requirements` | (string 또는 string[])[] | `[]` | 완성된 선행 건물의 id. 모두 있어야 한다. 안쪽 목록은 "또는"이다: `["a", ["b", "c"]]`는 a와, b나 c 가운데 하나. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
+| `trainSlots` | int | 1 | 전직하는 유닛을 한 번에 몇이나 훈련하는지. 직접 뽑는 유닛과 자리를 나눠 쓴다 |
+| `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 
 이미 있는 건물의 항목은 부분만 적어도 됩니다. **새 id의 건물이 안 적은 필드는 위 표의 기본값입니다.**
@@ -239,8 +251,8 @@ data/
 3. `strings/ko.json`에 `building.<id>`로 이름을 넣는다("병영부터 지어야 합니다"에 쓴다). 없으면 `displayName`이 나온다.
 4. 처음부터 서 있게 하려면 맵의 `buildings`(`"type"`, Tiled 맵은 `kind`)에 그 id를 적는다.
 
-- **건설 메뉴의 차례**는 종족의 `buildings`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다.
-- **AI**는 이 차례에서 병력을 뽑는 건물을 하나씩 짓습니다. 인구가 모자라면 `providesSupply`가 있고 본진이 아닌 첫 건물을 짓습니다. `extracts`가 있는 건물은 자기 쪽 지맥에 하나씩 짓습니다. 그 밖의 건물은 짓지 않습니다.
+- **건설 메뉴의 차례**는 종족의 `buildings`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다. `isResearch`인 건물은 두 번째 메뉴에 따로 나옵니다.
+- **AI**는 이 차례에서 병력을 뽑는 건물과, 그 건물과 유닛이 요구하는 건물을 하나씩 짓습니다. 첫 병력 건물은 금이 남으면 둘까지 짓습니다. 인구가 모자라면 `providesSupply`가 있고 본진이 아닌 첫 건물을 짓습니다. `extracts`가 있는 건물은 자기 쪽 지맥에 하나씩 짓습니다. 그 밖의 건물은 짓지 않습니다.
 - 그림이 없는 건물은 차지하는 땅만큼 팀 색의 사각형으로 그려집니다. 그림이나 `ko.json`의 이름이 없으면 `data_validate` 테스트가 실패합니다.
 - 맵, `requirements`, 세이브, 리플레이에 있는 **모르는 건물 id는 로그를 남기고 건너뜁니다.**
 
@@ -255,7 +267,8 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
     {
       "id": "human",                      // 필수. 첫 종족은 맵이 쓰는 id의 주인이다
       "displayName": "Human",             // 로비의 버튼
-      "buildings": ["town_hall", "house", "barracks", "archery", "monastery", "workshop"]
+      "buildings": ["human_capital", "human_quarters", "human_muster", "..."],
+      "standIns": { "barracks": "human_muster", "warrior": "human_recruit" }   // 옛 맵의 id
     },
     {
       "id": "orc",
@@ -275,7 +288,8 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 | `standIns` | object | `{}` | 맵의 id → 이 종족의 id. 유닛은 유닛으로, 건물은 건물로만 바꾼다 |
 
 - 뽑을 수 있는 유닛은 적지 않습니다. 종족의 건물이 `produces`로 정합니다.
-- **첫 종족의 자리를 바꾸지 않습니다.** 맵, 종족이 없던 때의 세이브와 리플레이가 모두 첫 종족으로 읽힙니다([ADR-0014](adr/0014-races.md)).
+- 맵의 본진과 일꾼은 역할로 적으므로 `standIns`에 넣지 않아도 됩니다. 역할은 종족의 본진(`isMainBuilding`)과, 그 건물이 뽑는 일꾼(`canGather`)입니다.
+- **첫 종족의 자리를 바꾸지 않습니다.** 종족이 없던 때의 세이브와 리플레이가 모두 첫 종족으로 읽힙니다([ADR-0014](adr/0014-races.md)).
 - 목록에 없는 건물을 지으라는 명령은 로그를 남기고 무시합니다. 값도 치르지 않습니다.
 - `data_validate`가 종족마다 본진이 일꾼을 뽑는지, 병력을 뽑는 건물이 있는지, 첫 종족의 건물과 유닛이 모두 `standIns`에 있는지 확인합니다.
 - 세이브의 모르는 종족은 첫 종족으로 읽습니다. 이미 서 있는 유닛과 건물은 그대로입니다.

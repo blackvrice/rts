@@ -34,11 +34,19 @@ namespace rts::core::manager {
                                 const EconomySystem& economy);
 
         // Player train order on a building. An invalid unit trains the building's
-        // default unit. Checks tech, queue room and cost, then pays.
+        // default unit. Checks tech, queue room and cost, then pays. A kind that is made of another
+        // one calls a free unit of that kind in; at the building that trains those it joins the
+        // queue as what it will become (see ConversionSystem).
         void train(world::GameWorld& world, model::Building& building, type::TypeId ordered) const;
 
-        // Removes the last queued unit and refunds its cost to the owner.
+        // Carries out such an order that nothing stops (queries::trainRefusal).
+        static void start(world::GameWorld& world, model::Building& building, type::TypeId unit);
+
+        // Removes the last queued unit, or else the last conversion, and refunds its cost to the owner.
         void cancelLast(world::GameWorld& world, model::Building& building) const;
+
+        // True when a live opposing-team element sits near the point (rally on foe).
+        static bool isEnemyNear(const world::GameWorld& world, const model::Vector2D& point, int team);
 
         // Drops buffered spawns (match restart / load).
         void clear() { m_pendingSpawns.clear(); }
@@ -69,9 +77,6 @@ namespace rts::core::manager {
         // flyer every tile of the map is free.
         static std::optional<model::Vector2D> findFreeSpawnPosition(
             const world::GameWorld& world, const model::Vector2D& anchor, bool flying);
-
-        // True when a live opposing-team element sits near the point (rally on foe).
-        static bool isEnemyNear(const world::GameWorld& world, const model::Vector2D& point, int team);
 
         std::vector<PendingSpawn> m_pendingSpawns;
     };

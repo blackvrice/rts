@@ -1,6 +1,12 @@
 #pragma once
 
 namespace rts::core::data {
+    // What a unit is made of, one bit each. Skills ask for these instead of the armor type
+    // (ADR-0022): only machines are repaired, only the living leave remains, and so on.
+    enum class UnitTag : unsigned char {
+        Living = 1, Machine = 2, Undead = 4, Spirit = 8, Summoned = 16
+    };
+
     // Damage class of an attack.
     enum class WeaponType { Normal, Pierce, Siege, Magic };
     // Defensive class of a target (units and buildings).
@@ -16,8 +22,14 @@ namespace rts::core::data {
         float inner { 0.0f };
         float mid { 0.0f };
         float outer { 0.0f };
+        // Above 0 the shot hits its target in full, and the closest `maxOthers` (0: all) of the
+        // other enemies within `outer` of it take this share. The zones above do not count then.
+        float share { 0.0f };
+        int maxOthers { 0 };
+        float buildingShare { 1.0f };  // of that share, for buildings among the others
 
         bool any() const noexcept { return outer > 0.0f; }
+        bool sharesTheHit() const noexcept { return any() && share > 0.0f; }
     };
 
     // Damage fraction at a given distance from the splash center.

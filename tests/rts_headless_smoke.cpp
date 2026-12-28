@@ -39,6 +39,7 @@
 #include "game/game/GameUIManager.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/lobby/LobbyUIManager.hpp"
+#include "sim/SimHarness.hpp"
 
 namespace {
     int g_failures = 0;
@@ -1580,6 +1581,7 @@ int main() {
     testPortfolioGameTicks();
     testCameraBoundsFollowPortfolioMap();
     testBlockedTilesReachTheRenderer();
+    rts::test::loadOldHumans();
     testRefusalsReachTheScreen();
     testMenuAndPause();
     testAttackAlertsCountPlacesAndTime();

@@ -396,7 +396,8 @@ namespace rts::core::manager::queries {
         if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
         const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
         const auto* data = registry.unit(unit);
-        if (!data || std::find(produces.begin(), produces.end(), unit) == produces.end()) {
+        const bool here = std::ranges::contains(produces, unit);
+        if (!data || (!here && !std::ranges::contains(registry.buildingOrDefault(building.typeId()).sendsOnTo, unit))) {
             return { .reason = world::RefusalReason::NotTrainedHere };
         }
         const int team = building.getTeamId();
@@ -404,10 +405,69 @@ namespace rts::core::manager::queries {
                 buildTechState(world, team), unit)); tech.refused()) {
             return tech;
         }
-        if (building.trainQueueSize() >= model::Building::kMaxTrainQueue) {
+        if (!here) {
+            // It leaves here unfinished, so there has to be a place that finishes it.
+            type::TypeId finisher {};
+            for (const auto id : raceOf(world, team).buildings) {
+                if (std::ranges::contains(registry.buildingOrDefault(id).produces, unit)) {
+                    finisher = id;
+                    break;
+                }
+            }
+            if (!buildTechState(world, team).hasBuilding(finisher)) {
+                return { .reason = world::RefusalReason::MissingBuilding, .missingBuilding = finisher };
+            }
+        }
+        const auto load = static_cast<std::size_t>(building.trainQueueSize()) + conversionsAt(world, building).size();
+        if (load >= static_cast<std::size_t>(model::Building::kMaxTrainQueue)) {
             return { .reason = world::RefusalReason::QueueFull };
         }
-        return costRefusal(world.playerResources(team), data->cost());
+        if (here && data->convertsFrom.valid() && !findConvertible(world, building, data->convertsFrom)) {
+            return { .reason = world::RefusalReason::NothingToConvert, .missingUnit = data->convertsFrom };
+        }
+        return costRefusal(world.playerResources(team), trainCost(building, *data));
+    }
+
+    model::Cost trainCost(const model::Building& building, const data::UnitStaticData& unit) {
+        const auto& registry = data::DataRegistry::global();
+        const bool here = std::ranges::contains(registry.buildingOrDefault(building.typeId()).produces, unit.typeId);
+        return here && unit.convertsFrom.valid() ? registry.conversionCost(unit) : registry.fullCost(unit);
+    }
+
+    std::vector<std::shared_ptr<model::Unit>> conversionsAt(
+        const world::GameWorld& world, const model::Building& building) {
+        std::vector<std::shared_ptr<model::Unit>> units;
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (unit && unit->isConverting() && unit->conversion()->building == building.entityId() &&
+                unit->getAction() != model::ActionType::Dead) {
+                units.push_back(std::move(unit));
+            }
+        }
+        std::ranges::sort(units, {}, [](const auto& unit) {
+            return std::pair { -unit->conversion()->progress, unit->entityId().index };
+        });
+        return units;
+    }
+
+    std::shared_ptr<model::Unit> findConvertible(
+        const world::GameWorld& world, const model::Building& building, const type::TypeId base) {
+        std::shared_ptr<model::Unit> best;
+        std::pair<bool, float> bestRank;
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!unit || unit->typeId() != base || unit->getTeamId() != building.getTeamId() ||
+                unit->isConverting() || unit->attackTarget() || unit->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const std::pair rank { !unit->isWaitingForOrders(),
+                                   distanceSq(unit->getPosition(), building.getPosition()) };
+            if (!best || rank < bestRank) {
+                bestRank = rank;
+                best = std::move(unit);
+            }
+        }
+        return best;
     }
 
     world::OrderRefusal buildRefusal(

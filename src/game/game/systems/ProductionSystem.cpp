@@ -1,5 +1,6 @@
 #include "game/game/systems/ProductionSystem.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -13,6 +14,7 @@
 #include "core/path/IGridQuery.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
@@ -138,8 +140,11 @@ namespace rts::core::manager {
         spawns.swap(m_pendingSpawns);
 
         for (const auto& spawn : spawns) {
-            const bool flying = data::DataRegistry::global().unitOrDefault(spawn.unit).domain ==
-                                data::MovementDomain::Air;
+            // What is made of another kind comes out as that one and goes on to be converted.
+            const auto& registry = data::DataRegistry::global();
+            const auto base = registry.unitOrDefault(spawn.unit).convertsFrom;
+            const auto kind = base.valid() ? base : spawn.unit;
+            const bool flying = registry.unitOrDefault(kind).domain == data::MovementDomain::Air;
             const auto position = findFreeSpawnPosition(world, spawn.anchor, flying);
             if (!position) {
                 // No room around the building yet — hold the unit and retry next tick.
@@ -147,7 +152,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            auto unit = std::make_shared<model::Unit>(spawn.unit);
+            auto unit = std::make_shared<model::Unit>(kind);
             unit->setPosition(*position);
             unit->setTeamId(spawn.team);
             world.addElement(unit);
@@ -156,7 +161,7 @@ namespace rts::core::manager {
             world::emitEffect(world, world::EffectType::ConstructionDust,
                               *position, 42.0f, 0.45f);
 
-            if (!spawn.rally) {
+            if ((base.valid() && ConversionSystem::sendOn(world, *unit, spawn.unit)) || !spawn.rally) {
                 continue;
             }
             const auto& [point, gather] = *spawn.rally;
@@ -221,22 +226,34 @@ namespace rts::core::manager {
             world::emitRefusal(world, building.getTeamId(), refusal);
             return;
         }
+        start(world, building, unit);
+    }
 
-        building.trainUnit(unit);
+    void ProductionSystem::start(world::GameWorld& world, model::Building& building, const type::TypeId unit) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& data = registry.unitOrDefault(unit);
+        const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
+        if (data.convertsFrom.valid() && std::ranges::contains(produces, unit)) {
+            queries::findConvertible(world, building, data.convertsFrom)->beginConversion(unit, building);
+        } else {
+            building.trainUnit(unit);
+        }
         auto resources = world.playerResources(building.getTeamId());
-        resources.pay(data::DataRegistry::global().unitOrDefault(unit).cost());
+        resources.pay(queries::trainCost(building, data));
         world.setPlayerResources(building.getTeamId(), resources);
     }
 
     void ProductionSystem::cancelLast(world::GameWorld& world, model::Building& building) const {
         const auto cancelled = building.cancelLastTrain();
         if (!cancelled) {
+            ConversionSystem::cancelLast(world, building);
             return;
         }
 
         // Refund the cancelled unit's cost to the owning player.
         auto resources = world.playerResources(building.getTeamId());
-        resources.refund(data::DataRegistry::global().unitOrDefault(*cancelled).cost());
+        const auto& registry = data::DataRegistry::global();
+        resources.refund(registry.fullCost(registry.unitOrDefault(*cancelled)));
         world.setPlayerResources(building.getTeamId(), resources);
     }
 }

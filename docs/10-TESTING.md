@@ -56,7 +56,7 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
 추가됨 (2026-12-26):
        tests/rts_data_units.cpp     데이터에만 있는 유닛이 맵 · 생산 · 세이브 · 리플레이 · 화면에 자기 모습으로 나오는가
        tests/rts_data_buildings.cpp 데이터에만 있는 건물이 맵 · 건설 · 선행 조건 · 세이브 · 리플레이 · 화면에서 그런가
-       tests/rts_races.cpp          휴먼과 오크가 자기 것만 짓고 뽑는가, 종족이 세이브 · 리플레이 · 다시 하기 · 로비를 지나도 그대로인가,
+       tests/rts_races.cpp          인간과 오크가 자기 것만 짓고 뽑는가, 종족이 세이브 · 리플레이 · 다시 하기 · 로비를 지나도 그대로인가,
                                    전사가 몇 대에 죽는가, 같은 값의 후반 군대가 비슷한가, AI가 상위 유닛까지 가는가,
                                    공성 무기가 사거리 끝에서 건물을 부수는가, AI가 모자란 자원으로 일꾼을 옮기는가
        tests/rts_abilities.cpp      치유가 싸움보다 먼저이고 명령을 이어 가는가, 오라가 거리 안에서만 한 번 더해지는가,
@@ -69,16 +69,18 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    건물과 집결 자리가 방향을 돌리면 그대로 돌아가는가, 넷이 하면 저마다 가까운 적을 치는가
        tests/rts_mana.cpp           채취소가 지맥 위에만 서는가, 무너지면 매장량이 남고 일꾼이 풀려나는가,
                                    저장해도 같은가, AI 가 채취소를 짓고 다시 짓는가
+       tests/rts_humans.cpp         전직하다 죽거나 시설이 무너지면 값이 맞는가, 연속 예약이 차례로 끝나는가, 장창이 돌진을 끊는가,
+                                   방패벽 · 전개 · 최소 사거리 · 나누어 맞는 피해가 설계대로인가, 훈련 중에 저장해도 같은가
        tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가,
                                    병영이 놀지 않는가, 마정석이 남으면 마정석을 쓰는 유닛을 더 뽑는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
-              rts_seats / rts_mana / rts_ai
+              rts_seats / rts_mana / rts_humans / rts_ai
 
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선
 ```
 
-CTest 는 모두 15개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
+CTest 는 모두 17개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지

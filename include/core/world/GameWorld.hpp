@@ -74,7 +74,7 @@ namespace rts::core::world {
                                data::MovementDomain targetLayer, float angleDeg,
                                float damage, int ownerTeam, ecs::EntityId shooter, float speed,
                                data::WeaponType weapon, data::SplashRadii splash,
-                               const std::string& spriteKey);
+                               const std::string& spriteKey, model::Vector2D origin);
         // Clears all dynamic state (elements, entity handles, tick, result) so the
         // caller can repopulate a fresh match. Keeps the tile map. Caller holds the
         // write lock.
@@ -199,7 +199,12 @@ namespace rts::core::world {
         // the ground does not reach flyers, nor one in the air those below.
         void applySplashDamage(const model::Vector2D& center, float damage,
                                data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
-                               const data::SplashRadii& splash, data::MovementDomain layer);
+                               const data::SplashRadii& splash, data::MovementDomain layer,
+                               const model::IGameElement* struck);
+        // The same for a shot that hit `struck` and passes a share on (SplashRadii::sharesTheHit).
+        void shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
+                      ecs::EntityId shooter, const data::SplashRadii& splash, data::MovementDomain layer,
+                      const model::IGameElement* struck);
 
         // Rebuilds the cached structure-occupancy grid (building/resource footprints)
         // so multi-tile walkability is an O(1) lookup instead of a per-query scan.

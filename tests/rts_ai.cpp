@@ -188,12 +188,14 @@ namespace {
     void testBarracksNeverStandEmpty() {
         SimHarness sim(match(sixWorkers(), baseWith({ "barracks" }), PlayerController::Human, 5000, 3000));
         sim.tick(SimHarness::secondsToTicks(6.0f));  // it has seen them by then
+        const auto first = sim.buildings(1, buildingId("barracks")).front();
         int empty = 0;
         int most = 0;
         for (int tick = 0; tick < SimHarness::secondsToTicks(45.0f); ++tick) {
             sim.tick();
             const auto lock = sim.world().acquireReadLock();
             for (const auto& barracks : sim.buildings(1, buildingId("barracks"))) {
+                if (barracks != first) continue;  // the second one it puts up starts empty
                 empty += barracks->trainQueueSize() == 0 ? 1 : 0;
                 most = std::max(most, barracks->trainQueueSize());
             }
@@ -224,6 +226,7 @@ int main() {
     std::error_code ec;
     std::filesystem::create_directories(g_dir, ec);
     rts::core::data::DataRegistry::global().loadFromDirectory(std::string { rts::core::data::DataRoot });
+    rts::test::loadOldHumans();
 
     testTheWholeWaveLeaves();
     testTheWaveGoesOnAfterAFight();

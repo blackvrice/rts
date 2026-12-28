@@ -1,11 +1,32 @@
 {
-  "_comment": "What each people can build. What it trains is in the 'produces' of its buildings (buildings.json). Maps name the units and buildings of the first race; standIns says what takes their places for a player of another race.",
+  "_comment": "What each people can build. What it trains is in the 'produces' of its buildings (buildings.json). Maps give the main building and the workers by start_role. Whatever else stands on them is named by the units and buildings of the humans of before, and standIns says what takes their places for each race.",
 
   "races": [
     {
       "id": "human",
       "displayName": "Human",
-      "buildings": ["town_hall", "house", "barracks", "archery", "monastery", "workshop", "aviary", "refinery"]
+      "buildings": ["human_capital", "human_quarters", "human_muster", "human_refinery", "human_drill_yard", "human_armory", "human_post", "human_smithy", "human_academy", "human_spire"],
+      "standIns": {
+        "town_hall": "human_capital",
+        "house": "human_quarters",
+        "barracks": "human_muster",
+        "archery": "human_drill_yard",
+        "monastery": "human_academy",
+        "workshop": "human_armory",
+        "aviary": "human_post",
+        "refinery": "human_refinery",
+        "worker": "human_citizen",
+        "warrior": "human_recruit",
+        "archer": "human_javelineer",
+        "knight": "human_knight",
+        "mage": "human_mage",
+        "priest": "human_alchemist",
+        "pikeman": "human_pike",
+        "cavalry": "human_courier",
+        "ballista": "human_arbalest",
+        "catapult": "human_trebuchet",
+        "pegasus": "human_skyguard"
+      }
     },
     {
       "id": "orc",

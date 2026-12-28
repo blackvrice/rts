@@ -47,3 +47,4 @@
 | [0021](0021-ai-attacks-the-nearest-enemy.md) | AI는 자기 본진에서 가장 가까운 적을 친다 | Accepted | 2026-12-27 |
 | [0022](0022-six-factions.md) | 여섯 진영으로 간다. 자원은 금과 마정석, 기술은 MP로 쓴다 | Accepted | 2026-12-28 |
 | [0023](0023-mana-mines.md) | 채취소는 지맥 위의 건물이다. 매장량은 지맥에 남고, 누가 캘 수 있는지는 매 틱 다시 구한다 | Accepted | 2026-12-28 |
+| [0024](0024-recruits-become-other-soldiers.md) | 전직은 같은 유닛의 종류를 바꾸고, 맵은 종족 대신 역할을 적는다 | Accepted | 2026-12-28 |

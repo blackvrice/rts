@@ -411,7 +411,7 @@ namespace {
             Field field;
             field.order([&] {
                 field.sim.world().restoreProjectile({ 900.0f, 1000.0f }, nullptr, { 1000.0f, 1000.0f }, layer, 0.0f, 10.0f,
-                                                    TeamId::Player, {}, 300.0f, {}, {}, "");
+                                                    TeamId::Player, {}, 300.0f, {}, {}, "", { 900.0f, 1000.0f });
             });
             return field.sim.worldHash();
         };
@@ -643,6 +643,7 @@ namespace {
 
 int main() {
     rts::core::data::DataRegistry::global().loadFromDirectory(std::string(rts::core::data::DataRoot));
+    rts::test::loadOldHumans();
     g_dir = std::filesystem::temp_directory_path() / "rts_air";
     std::filesystem::create_directories(g_dir);
     // Two town halls far from the middle, where the tests place their units.

@@ -81,6 +81,26 @@ namespace rts::core::model {
             int ticks { 0 };  // to stay away; negative on the way back
         };
 
+        // On its way to become another kind of unit, or in training for it.
+        struct Conversion {
+            type::TypeId target {};
+            ecs::EntityId building { ecs::InvalidEntityId };
+            float progress { 0.0f };  // seconds of training
+            bool training { false };  // has a place in the building; before that it walks or waits
+        };
+
+        // What the skills of a unit remember from tick to tick (see trackSkills).
+        struct SkillState {
+            int stillTicks { 0 };       // since it last walked, up to a limit
+            int cooldownTicks { 0 };    // until it can charge or reveal again
+            sim::FixedVec2 lastSpot {};
+            sim::FixedVec2 runFrom {};  // where the present straight run (or turn) began
+            sim::Fixed run {};          // way walked since then
+            sim::FixedVec2 facing {};   // length 1, or 0 before it ever turned anywhere
+            int revealTicks { 0 };      // how long `revealedTo` still sees it
+            int revealedTo { TeamId::Neutral };
+        };
+
         struct RuntimeState {
             ActionType action { ActionType::Idle };
             ActionType animationAction { ActionType::Idle };
@@ -116,6 +136,8 @@ namespace rts::core::model {
             // Remaining path waypoints (next first). Saves before v4 lack them;
             // such units resume without a path, as they used to.
             std::vector<path::GridPos> gridPath;
+            std::optional<Conversion> conversion;
+            SkillState skills;
         };
 
         ActionType getAction() const override;
@@ -237,6 +259,45 @@ namespace rts::core::model {
         void healEngage(IGameElement* target);
         // Own and allied units.
         bool isFriend(const Unit& other) const;
+
+        // ===== Becoming another kind of unit (ConversionSystem) =====
+        // It stays on the map as what it is and takes no other orders until it is done.
+        bool isConverting() const noexcept { return m_conversion.has_value(); }
+        const std::optional<Conversion>& conversion() const noexcept { return m_conversion; }
+        void beginConversion(type::TypeId target, const Building& building);
+        // Stands at the building and waits for a place.
+        bool isAtConversion() const noexcept { return m_conversion && m_animationAction == ActionType::Idle; }
+        void startTraining() { m_conversion->training = true; }
+        // Returns the seconds it has been trained for.
+        float advanceTraining(const float dt) { return m_conversion->progress += dt; }
+        // Drops it and stands idle, as it was before.
+        void endConversion();
+        // There is no way to the building. Read and answered in the same tick.
+        void loseWayToConversion() noexcept { m_wayLost = true; }
+        bool hasLostWay() const noexcept { return m_wayLost; }
+        // Turns into another kind: the same unit with the same share of its HP.
+        void becomeKind(const core::data::UnitStaticData& kind);
+
+        // ===== Skills =====
+        // Long enough on one spot; walking starts it over, being pushed does not.
+        bool hasStoodFor(float seconds) const noexcept;
+        // Nearer to its body than the weapon can hit.
+        bool isTooClose(const IGameElement& target) const;
+        bool prefersAir() const noexcept { return m_prefersAir; }
+        // It ran straight ahead far enough for a harder blow.
+        bool isCharging() const;
+        void loseCharge();
+        const core::data::ShieldWallData& shieldWall() const noexcept { return m_shieldWall; }
+        // Set anew in every tick by AuraSystem, like the attack bonus.
+        void setInShieldWall(const bool value) noexcept { m_inShieldWall = value; }
+        bool isInShieldWall() const noexcept { return m_inShieldWall; }
+        float shieldedDamage(float amount, core::data::WeaponType weapon, const Vector2D& from) const override;
+        void reveal(int toTeam, float seconds);
+        // Whose player sees it even in the fog; neutral when nobody does.
+        int revealedTo() const noexcept { return m_skills.revealTicks > 0 ? m_skills.revealedTo : TeamId::Neutral; }
+        bool has(const core::data::UnitTag tag) const noexcept {
+            return (m_tags & static_cast<unsigned char>(tag)) != 0;
+        }
 
         const core::data::AuraData& aura() const noexcept { return m_aura; }
         // What the auras around it add to each hit. AuraSystem sets it anew in every tick, so it
@@ -402,6 +463,14 @@ namespace rts::core::model {
         }
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
+        // Neither dead nor busy becoming something else.
+        bool takesOrders() const noexcept { return m_action != ActionType::Dead && !m_conversion; }
+        void walkToConversion(float dt, const world::GridTransform* tf);
+        void trackSkills();
+        // Damage of the blow or the shot it lands on `target` now.
+        float strikeDamage(const IGameElement& target) const;
+        // What the blow sets off besides its damage.
+        void applySkillsOf(IGameElement& target);
         void updateHold(float dt);
         // An enemy to attack or a friend to heal.
         bool canEngage(const IGameElement* target) const {
@@ -481,6 +550,9 @@ namespace rts::core::model {
         sim::FixedVec2 m_lingerAnchor{};    // the same over a wider area and a longer time
         int m_lingerTicks { 0 };
         std::optional<SteppedAside> m_aside;
+        std::optional<Conversion> m_conversion;
+        bool m_wayLost { false };
+        SkillState m_skills;
 
         type::TypeId m_typeId {};
         // 채집할 수 있는 유닛만 이 묶음을 들고 다닌다. applyStaticData 가
@@ -514,6 +586,16 @@ namespace rts::core::model {
         float m_healAmount = 0.f;
         core::data::AuraData m_aura {};
         float m_attackBonus = 0.f;
+        unsigned char m_tags = static_cast<unsigned char>(core::data::UnitTag::Living);
+        float m_settleSeconds = 0.f;
+        float m_minRange = 0.f;
+        float m_bonusVsAir = 0.f;
+        bool m_prefersAir = false;
+        core::data::ChargeData m_charge {};
+        bool m_stopsCharges = false;
+        core::data::ShieldWallData m_shieldWall {};
+        bool m_inShieldWall = false;
+        core::data::RevealData m_reveal {};
         bool m_autoAcquiresTargets = true;
         bool m_countsAsArmy = true;
 

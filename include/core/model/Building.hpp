@@ -102,6 +102,12 @@ namespace rts::core::model {
         // when the queue was empty.
         std::optional<type::TypeId> cancelLastTrain();
         void setUnitSpawnFn(UnitSpawnFn fn);
+        // Units of its team it is converting right now. They take up places like the one in the
+        // queue does. ConversionSystem counts them anew in every tick.
+        void setTrainees(const int count) noexcept { m_trainees = count; }
+        int trainees() const noexcept { return m_trainees; }
+        // Room for one more, next to the trainees and the unit in training.
+        bool hasFreeSlot() const noexcept;
         int trainQueueSize() const { return static_cast<int>(m_trainQueue.size()); }
         // Invalid when there is no such entry.
         type::TypeId trainQueueAt(int i) const noexcept;
@@ -115,7 +121,8 @@ namespace rts::core::model {
         void restoreRuntimeState(const RuntimeState& state);
 
     private:
-        // Training time for the front-of-queue unit, from its static data; 0 without one.
+        // Training time for the front-of-queue unit, from its static data; 0 without one. One that is
+        // made of another kind leaves here as that kind, after the time that one takes.
         float currentTrainTime() const;
 
         type::TypeId m_typeId;
@@ -124,6 +131,7 @@ namespace rts::core::model {
         float m_hp;
         int m_teamId;
         float m_trainTimer = 0.f;
+        int m_trainees = 0;
         std::deque<type::TypeId> m_trainQueue;
         UnitSpawnFn m_spawnFn;
         std::optional<Rally> m_rally {};

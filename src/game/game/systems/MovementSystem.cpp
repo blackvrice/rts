@@ -672,6 +672,11 @@ namespace {
             return true;
         }
 
+        if (worker.isConverting()) {
+            worker.loseWayToConversion();
+            return false;
+        }
+
         // No way there: go as far as possible, like units sent after a target out of reach.
         if (route) {
             rts::core::path::Path cells { world.gridTransform().worldToGrid(worker.getPosition()) };
@@ -947,7 +952,8 @@ namespace rts::core::manager {
                         unit->updateAttack(dt, world.gridTransform());
                     }
                 } else if (unit->getAction() == model::ActionType::Gather ||
-                           unit->getAction() == model::ActionType::Build) {
+                           unit->getAction() == model::ActionType::Build ||
+                           unit->getAction() == model::ActionType::Train) {
                     if (!workRoutes) {
                         workRoutes.emplace(world);
                     }
@@ -969,7 +975,8 @@ namespace rts::core::manager {
                 const auto act = unit->getAction();
                 const bool obeysCollision = act != model::ActionType::Dead &&
                                             act != model::ActionType::Gather &&
-                                            act != model::ActionType::Build;
+                                            act != model::ActionType::Build &&
+                                            act != model::ActionType::Train;
                 if (obeysCollision &&
                     CollisionSystem::entersBlockedTerrain(world, *unit, previousPosition, unit->getPosition())) {
                     // Pushed off its path, the unit would cut a corner. It gets a new path

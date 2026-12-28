@@ -15,7 +15,7 @@
   },
   "buildings": [
     {
-      "type": "town_hall",
+      "start_role": "main_building",
       "team": "player",
       "x": 560,
       "y": 3360
@@ -33,7 +33,7 @@
       "y": 3240
     },
     {
-      "type": "town_hall",
+      "start_role": "main_building",
       "team": "enemy",
       "x": 3440,
       "y": 620
@@ -65,25 +65,25 @@
   ],
   "units": [
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "player",
       "x": 360,
       "y": 3240
     },
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "player",
       "x": 410,
       "y": 3240
     },
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "player",
       "x": 360,
       "y": 3300
     },
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "player",
       "x": 410,
       "y": 3300
@@ -155,19 +155,19 @@
       "y": 1640
     },
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "enemy",
       "x": 3650,
       "y": 440
     },
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "enemy",
       "x": 3700,
       "y": 440
     },
     {
-      "type": "worker",
+      "start_role": "worker",
       "team": "enemy",
       "x": 3750,
       "y": 440

@@ -90,6 +90,8 @@ namespace rts::core::manager {
                     return "Casting";
                 case core::model::ActionType::Dead:
                     return "Dead";
+                case core::model::ActionType::Train:
+                    return "Training";
             }
 
             return "Unknown";
@@ -339,7 +341,9 @@ namespace rts::core::manager {
 
         router.on<command::ShowBuildMenuCommand>(
             [this](const command::ShowBuildMenuCommand &cmd) {
-                if (!isPaused()) m_buildMenuOpen = cmd.open();
+                if (isPaused()) return;
+                m_buildMenuOpen = cmd.open();
+                m_buildMenuResearch = cmd.research();
             }
         );
 
@@ -1089,13 +1093,25 @@ namespace rts::core::manager {
                             { registry.unitOrDefault(queued).displayName, trainCommandIconKey(queued),
                               i == 0 ? building->trainProgress() : 0.0f });
                     }
-                    // Production list: one entry per unit, locked while an order for it is refused.
-                    for (const auto offered : bdata.produces) {
-                        selection.trainOptions.push_back(
-                            { offered, registry.unitOrDefault(offered).displayName,
-                              queries::trainRefusal(m_world, *building, offered).refused(),
-                              trainCommandIconKey(offered) });
+                    // Those that are becoming another kind here, the ones nearest to it first.
+                    for (const auto& trainee : queries::conversionsAt(m_world, *building)) {
+                        const auto& conversion = *trainee->conversion();
+                        const auto& kind = registry.unitOrDefault(conversion.target);
+                        const float progress = conversion.progress / std::max(kind.buildTimeSeconds, 0.1f);
+                        if (selection.trainQueue.empty()) selection.trainProgress01 = progress;
+                        selection.trainQueue.push_back(
+                            { kind.displayName, trainCommandIconKey(conversion.target), progress });
+                        ++selection.trainQueueCount;
                     }
+                    // Production list: one entry per unit, locked while an order for it is refused.
+                    const auto offer = [&](const core::type::TypeId kind, const bool finishedElsewhere) {
+                        selection.trainOptions.push_back(
+                            { kind, finishedElsewhere, registry.unitOrDefault(kind).displayName,
+                              queries::trainRefusal(m_world, *building, kind).refused(),
+                              trainCommandIconKey(kind) });
+                    };
+                    for (const auto kind : bdata.produces) offer(kind, false);
+                    for (const auto kind : bdata.sendsOnTo) offer(kind, true);
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
                     selection.hp = resource->remaining();
                     selection.maxHp = resource->totalAmount();
@@ -1111,7 +1127,8 @@ namespace rts::core::manager {
             const auto& registry = core::data::DataRegistry::global();
             for (const auto building : queries::raceOf(m_world, m_world.localPlayerId()).buildings) {
                 selection.buildOptions.push_back(
-                    { building, registry.buildingOrDefault(building).displayName,
+                    { building, registry.buildingOrDefault(building).isResearch,
+                      registry.buildingOrDefault(building).displayName,
                       queries::buildRefusal(m_world, m_world.localPlayerId(), building).refused(),
                       buildCommandIconKey(building) });
             }
@@ -1120,6 +1137,7 @@ namespace rts::core::manager {
         m_buildMenuOpen = m_buildMenuOpen && selection.takesOrders &&
                           selection.kind == core::render::HudSelectionKind::Worker;
         selection.buildMenuOpen = m_buildMenuOpen;
+        selection.buildMenuResearch = m_buildMenuResearch;
 
         m_renderQueue.emplace(
             core::render::RenderLayer::UI,

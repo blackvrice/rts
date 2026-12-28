@@ -154,6 +154,7 @@ namespace rts::core::manager {
 
         GameMenu m_menu;
         bool m_buildMenuOpen { false };  // the worker's build submenu in the command card
+        bool m_buildMenuResearch { false };  // its second page
         bool m_pausedByKey { false };
         bool m_pauseSent { false };      // what the simulation was told last
         bool m_volumeChanged { true };   // the audio has yet to hear of the volume

@@ -7,8 +7,10 @@ namespace rts::core::model {
 
     float Building::currentTrainTime() const {
         if (m_trainQueue.empty()) return 0.f;
-        return ::rts::core::data::DataRegistry::global()
-            .unitOrDefault(m_trainQueue.front()).buildTimeSeconds;
+        const auto& registry = ::rts::core::data::DataRegistry::global();
+        const auto& unit = registry.unitOrDefault(m_trainQueue.front());
+        return unit.convertsFrom.valid() ? registry.unitOrDefault(unit.convertsFrom).buildTimeSeconds
+                                         : unit.buildTimeSeconds;
     }
 
     Building::Building(const type::TypeId typeId, Vector2D pos, int teamId)
@@ -108,6 +110,11 @@ namespace rts::core::model {
         return cancelled;
     }
 
+    bool Building::hasFreeSlot() const noexcept {
+        const int slots = ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).trainSlots;
+        return m_trainees + (m_trainTimer > 0.f ? 1 : 0) < slots;
+    }
+
     void Building::setUnitSpawnFn(UnitSpawnFn fn) {
         m_spawnFn = std::move(fn);
     }
@@ -161,6 +168,7 @@ namespace rts::core::model {
         // Construction progress is driven by workers (advanceConstruction), not the
         // building's own tick. An incomplete building cannot train.
         if (m_hp <= 0.f || !m_completed || m_trainQueue.empty()) return;
+        if (m_trainTimer <= 0.f && !hasFreeSlot()) return;
 
         m_trainTimer += dt;
         if (m_trainTimer >= currentTrainTime()) {

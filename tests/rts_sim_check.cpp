@@ -536,19 +536,30 @@ int validateData(const std::string& dir) {
                 // 일꾼은 본진에서 나와야 한다. 병영에서만 나오면 병영을 지을 사람이 없다.
                 gathers = gathers || (d.isMainBuilding && registry.unitOrDefault(unit).canGather);
                 builds = builds || (d.isMainBuilding && registry.unitOrDefault(unit).canBuild);
+                const auto base = registry.unitOrDefault(unit).convertsFrom;
+                if (base.valid() && !trains(base)) {
+                    problem("종족 '" + sid + "' 는 '" + std::string(unit.str()) + "' 의 바탕 '" +
+                            std::string(base.str()) + "' 를 뽑지 못합니다");
+                }
+                if (base.valid() && registry.text("unit." + std::string(base.str())) == "unit." + std::string(base.str())) {
+                    problem("유닛 '" + std::string(base.str()) + "' 의 이름이 strings/ko.json 에 없습니다");
+                }
             }
         }
         if (!gathers || !builds) problem("종족 '" + sid + "' 의 본진이 일꾼을 뽑지 못합니다");
         if (!fights) problem("종족 '" + sid + "' 에 병력을 뽑는 건물이 없습니다");
 
-        // 맵은 첫 종족의 id 로 적는다. 대역이 빠지면 오크 진영에 휴먼 건물이 선다.
-        for (const auto onMap : registry.races().front().buildings) {
-            if (!std::ranges::contains(race.buildings, race.standInFor(onMap))) {
-                problem("종족 '" + sid + "' 의 standIns 에 건물 '" + std::string(onMap.str()) + "' 가 없습니다");
-            }
-            for (const auto unit : registry.buildingOrDefault(onMap).produces) {
-                if (!trains(race.standInFor(unit))) {
-                    problem("종족 '" + sid + "' 의 standIns 에 유닛 '" + std::string(unit.str()) + "' 이 없습니다");
+        // 맵은 한 벌의 옛 id 로 적고 종족마다 대역을 둔다. 한 종족에서 빠지면 그 진영에 남의 건물이 선다.
+        std::vector<rts::core::type::TypeId> onMaps = registry.buildingTypeIds();
+        std::ranges::copy(registry.unitTypeIds(), std::back_inserter(onMaps));
+        for (const auto onMap : onMaps) {
+            const bool named = std::ranges::any_of(registry.races(), [onMap](const auto& other) {
+                return other.standIns.contains(onMap.index());
+            });
+            if (named) {
+                const auto mine = race.standInFor(onMap);
+                if (!std::ranges::contains(race.buildings, mine) && !trains(mine)) {
+                    problem("종족 '" + sid + "' 의 standIns 에 '" + std::string(onMap.str()) + "' 의 대역이 없습니다");
                 }
             }
         }
@@ -574,9 +585,10 @@ int validateData(const std::string& dir) {
         { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingMana = 1 },
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
-         r <= static_cast<int>(RefusalReason::NothingToGather); ++r) {
+         r <= static_cast<int>(RefusalReason::NothingToConvert); ++r) {
         refusals.push_back({ .reason = static_cast<RefusalReason>(r),
-                             .missingBuilding = registry.races().front().buildings.front() });
+                             .missingBuilding = registry.races().front().buildings.front(),
+                             .missingUnit = registry.workerOf(registry.races().front()) });
     }
     for (const auto& refusal : refusals) {
         const auto text = rts::core::manager::refusalText(refusal);

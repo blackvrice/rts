@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/data/UnitStaticData.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
@@ -152,6 +153,16 @@ namespace rts::core::manager::queries {
     // The HUD locks its buttons by the same answer the order gets.
     world::OrderRefusal trainRefusal(const world::GameWorld& world, const model::Building& building,
                                      type::TypeId unit);
+    // What the building's owner pays for that order: the whole unit, or what comes on top of the
+    // recruit it is made of there.
+    model::Cost trainCost(const model::Building& building, const data::UnitStaticData& unit);
+    // The units that go to the building, wait there or are trained there to become another kind.
+    std::vector<std::shared_ptr<model::Unit>> conversionsAt(const world::GameWorld& world,
+                                                            const model::Building& building);
+    // The unit of kind `base` the building would convert next: one that has nothing to do first,
+    // then the nearest. None that fights, none that is being converted already.
+    std::shared_ptr<model::Unit> findConvertible(const world::GameWorld& world, const model::Building& building,
+                                                 type::TypeId base);
     // The same for putting up a building, before a site is chosen.
     world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, type::TypeId building);
 

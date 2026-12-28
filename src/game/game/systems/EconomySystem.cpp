@@ -195,7 +195,9 @@ namespace rts::core::manager {
                 if (unit->getAction() == model::ActionType::Dead) continue;
                 const auto it = tally.find(unit->getTeamId());
                 if (it == tally.end()) continue;
-                it->second.used += registry.unitOrDefault(unit->typeId()).foodCost;
+                // One that becomes something else takes the food of that from the start.
+                const auto kind = unit->isConverting() ? unit->conversion()->target : unit->typeId();
+                it->second.used += registry.unitOrDefault(kind).foodCost;
                 if (unit->countsAsArmy()) ++it->second.army;
             }
         }

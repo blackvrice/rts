@@ -21,6 +21,14 @@ namespace rts::core::manager {
         // are widened by this much before the per-target range check.
         constexpr float kMaxTargetBodyRadius = 200.0f;
 
+        // Distance from center to center. For a unit that goes for flyers first, everything on the
+        // ground comes after every flyer: this is more than any map is wide.
+        float rankedDistanceSq(const model::Unit& unit, const model::IGameElement& target) {
+            constexpr float kAfterFlyers = 1.0e9f;
+            const bool later = unit.prefersAir() && target.movementDomain() != data::MovementDomain::Air;
+            return queries::distanceSq(target.getPosition(), unit.getPosition()) + (later ? kAfterFlyers : 0.0f);
+        }
+
         // Closest attackable enemy whose body starts within the unit's acquisition range. A building is
         // noticed by its edge: measured to the center, a unit stopped by the walls of
         // a large one never got close enough to see it. Candidates are still ranked
@@ -44,10 +52,7 @@ namespace rts::core::manager {
                     continue;
                 }
 
-                const float candidateDistanceSq = queries::distanceSq(
-                    candidate->getPosition(),
-                    unit.getPosition()
-                );
+                const float candidateDistanceSq = rankedDistanceSq(unit, *candidate);
                 if (candidateDistanceSq >= bestDistanceSq) {
                     continue;
                 }
@@ -281,10 +286,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            const float candidateDistanceSq = queries::distanceSq(
-                candidate->getPosition(),
-                unit.getPosition()
-            );
+            const float candidateDistanceSq = rankedDistanceSq(unit, *candidate);
             if (candidateDistanceSq < bestDistanceSq && unit.isInWeaponRange(*candidate)) {
                 bestDistanceSq = candidateDistanceSq;
                 bestTarget = candidate;

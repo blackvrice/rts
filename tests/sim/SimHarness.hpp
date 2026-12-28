@@ -16,6 +16,7 @@
 #include "core/command/CommandRouterBase.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
+#include "core/data/DataPaths.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
@@ -35,6 +36,13 @@ namespace rts::test {
     // The same for a building in data/buildings.json.
     inline core::type::TypeId buildingId(const std::string_view id) {
         return core::type::TypeId::intern(id);
+    }
+
+    // Turns the humans back into those the tests of the rules were written for. Only the race: the
+    // units and buildings are the ones in data/. Call it after the real data is loaded.
+    inline void loadOldHumans() {
+        core::data::DataRegistry::global().loadFromDirectory(
+            std::string { core::data::DataRoot } + "/../tests/old_humans");
     }
 
     class SimHarness {

@@ -27,6 +27,13 @@ namespace rts::core::data {
         int manaCost { 0 };
         // Unit types this building can train; produces.front() is the default.
         std::vector<::rts::core::type::TypeId> produces {};
+        // Kinds other buildings of its race make out of what this one trains. It takes orders for
+        // them and sends the new unit there. Worked out from the data, not written in it.
+        std::vector<::rts::core::type::TypeId> sendsOnTo {};
+        // How many units it can work on at the same time: the one in training and those it converts.
+        int trainSlots { 1 };
+        // In the worker's second page of buildings, for research and the like.
+        bool isResearch { false };
         // Population capacity contributed while completed.
         int providesSupply { 0 };
         // Whether workers can return gathered resources here.
@@ -37,8 +44,8 @@ namespace rts::core::data {
         // 비추고, AI 의 집결·공격 기준점이 된다. "타운홀인가"를 대신한다.
         // docs/13-ROLE-SURVEY.md
         bool isMainBuilding { false };
-        // Building types that must exist (completed) before this can be built.
-        std::vector<::rts::core::type::TypeId> requirements {};
+        // Building types that must exist (completed) before this can be built: one of each group.
+        std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).
         std::vector<UpgradeType> requiredUpgrades {};
         // Defensive class for weapon/armor effectiveness (buildings are fortified).
@@ -86,7 +93,7 @@ namespace rts::core::data {
                           ::rts::core::type::TypeId::intern("marine") },
             .providesSupply = 0,
             .isDropOff = false,
-            .requirements = { ::rts::core::type::TypeId::intern("town_hall") }
+            .requirements = { { ::rts::core::type::TypeId::intern("town_hall") } }
         };
     }
 

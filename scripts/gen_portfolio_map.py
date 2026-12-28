@@ -50,11 +50,11 @@ for bx, by in [(150, 150), (175, 145), (110, 160), (165, 168), (140, 175)]:
 # --- Entities (world pixels) -------------------------------------------------
 buildings = [
     # Player base, bottom-left.
-    {"type": "town_hall", "team": "player", "x": 560,  "y": 3360},
+    {"start_role": "main_building", "team": "player", "x": 560,  "y": 3360},
     {"type": "barracks",  "team": "player", "x": 900,  "y": 3360},
     {"type": "house",     "team": "player", "x": 760,  "y": 3240},
     # Enemy base, top-right (the assault objective).
-    {"type": "town_hall", "team": "enemy",  "x": 3440, "y": 620},
+    {"start_role": "main_building", "team": "enemy",  "x": 3440, "y": 620},
     {"type": "barracks",  "team": "enemy",  "x": 3060, "y": 620},
     {"type": "barracks",  "team": "enemy",  "x": 3440, "y": 980},
     {"type": "house",     "team": "enemy",  "x": 3216, "y": 512},
@@ -63,10 +63,10 @@ buildings = [
 
 units = [
     # Player workers (resource demo).
-    {"type": "worker", "team": "player", "x": 360, "y": 3240},
-    {"type": "worker", "team": "player", "x": 410, "y": 3240},
-    {"type": "worker", "team": "player", "x": 360, "y": 3300},
-    {"type": "worker", "team": "player", "x": 410, "y": 3300},
+    {"start_role": "worker", "team": "player", "x": 360, "y": 3240},
+    {"start_role": "worker", "team": "player", "x": 410, "y": 3240},
+    {"start_role": "worker", "team": "player", "x": 360, "y": 3300},
+    {"start_role": "worker", "team": "player", "x": 410, "y": 3300},
     # Player starting army (selection / control / combat demo).
     {"type": "warrior", "team": "player", "x": 720,  "y": 3520},
     {"type": "warrior", "team": "player", "x": 784,  "y": 3520},
@@ -81,9 +81,9 @@ units = [
     {"type": "warrior", "team": "enemy", "x": 2200, "y": 1640},
     {"type": "archer",  "team": "enemy", "x": 2264, "y": 1640},
     # Enemy workers.
-    {"type": "worker", "team": "enemy", "x": 3650, "y": 440},
-    {"type": "worker", "team": "enemy", "x": 3700, "y": 440},
-    {"type": "worker", "team": "enemy", "x": 3750, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3650, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3700, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3750, "y": 440},
     # Enemy garrison (final large-scale battle).
     {"type": "warrior", "team": "enemy", "x": 3260, "y": 820},
     {"type": "warrior", "team": "enemy", "x": 3324, "y": 820},
@@ -129,11 +129,11 @@ def footprint_tiles(width_t, height_t, px, py):
 
 
 # --- Validation: no entity footprint should sit on a blocked tile -----------
-FOOT = {"town_hall": (4, 4), "barracks": (3, 3), "house": (2, 2),
+FOOT = {"main_building": (4, 4), "barracks": (3, 3), "house": (2, 2),
         "gold": (2, 2), "mana": (2, 2)}
 problems = []
 for e in buildings + resources:
-    fw, fh = FOOT[e["type"]]
+    fw, fh = FOOT[e.get("start_role") or e["type"]]
     for t in footprint_tiles(fw, fh, e["x"], e["y"]):
         if t in blocked:
             problems.append((e, t))
@@ -202,10 +202,13 @@ def write_tmx():
         obj_lines.append('  </object>')
         oid += 1
 
+    def named(e):
+        return ("start_role", e["start_role"]) if "start_role" in e else ("kind", e["type"])
+
     for b in buildings:
-        emit("building", b["x"], b["y"], [("kind", b["type"]), ("team", b["team"])])
+        emit("building", b["x"], b["y"], [named(b), ("team", b["team"])])
     for u in units:
-        emit("unit", u["x"], u["y"], [("kind", u["type"]), ("team", u["team"])])
+        emit("unit", u["x"], u["y"], [named(u), ("team", u["team"])])
     for r in resources:
         emit("resource", r["x"], r["y"], [("kind", r["type"])])
 

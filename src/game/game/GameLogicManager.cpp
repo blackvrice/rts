@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include <axiontela/io/FileIo.hpp>
@@ -26,6 +27,7 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/MatchSnapshot.hpp"
@@ -81,7 +83,14 @@ namespace rts::core::manager {
             auto lock = m_world.acquireWriteLock();
             if (inputLocked()) return;
             // Enemies and allies can be selected too, to look at them.
-            const auto own = m_selection.ownedBy(m_world.localPlayerId());
+            auto own = m_selection.ownedBy(m_world.localPlayerId());
+            if constexpr (!std::is_same_v<Command, command::StopCommand>) {
+                // Those that are becoming another kind of unit only listen to a stop.
+                std::erase_if(own, [](const auto& weak) {
+                    const auto unit = std::dynamic_pointer_cast<core::model::Unit>(weak.lock());
+                    return unit && unit->isConverting();
+                });
+            }
             if (own.empty()) return;
             handler(own, cmd);
         });
@@ -185,7 +194,7 @@ namespace rts::core::manager {
             m_orders.patrol(m_world, own, cmd);
         });
         onOrder<command::StopCommand>([this](const auto& own, const auto&) {
-            m_orders.stop(own);
+            m_orders.stop(m_world, own);
         });
         onOrder<command::HoldPositionCommand>([this](const auto& own, const auto&) {
             m_orders.hold(own);
@@ -249,6 +258,7 @@ namespace rts::core::manager {
         m_world.advanceTick();
         world::updateRuntimeServices(m_world, dt);
         m_economy.refreshExtractors(m_world);
+        ConversionSystem::refresh(m_world);
         m_auras.update(m_world);
         m_movement.update(m_world, dt, m_collision);
         world::rebuildSpatialIndex(m_world);
@@ -259,6 +269,7 @@ namespace rts::core::manager {
         m_orders.handleQueuedOrders(m_world);
         m_economy.applyReadyResourceDeliveries(m_world);
         m_economy.handleGatherRedirects(m_world);
+        ConversionSystem::update(m_world, m_movement, dt);
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
         m_world.updateFog();
@@ -310,16 +321,22 @@ namespace rts::core::manager {
             m_world.setPlayerResources(slot.id, makeResources(start.gold, start.mana));
         }
 
-        // Maps are written for the first race; the others bring their own.
+        // Every race brings its own main building and workers. Everything else on a map is named
+        // in one vocabulary, and the races say what stands in for it.
+        const auto& registry = core::data::DataRegistry::global();
         for (const auto& b : map.buildings) {
-            const auto type = queries::raceOf(m_world, b.teamId).standInFor(b.type);
+            const auto& race = queries::raceOf(m_world, b.teamId);
+            const auto main = b.role ? registry.mainBuildingOf(race) : core::type::TypeId {};
+            const auto type = main.valid() ? main : race.standInFor(b.type);
             auto building = std::make_shared<core::model::Building>(type, b.position, b.teamId);
             m_production.registerBuildingSpawn(m_world, *building);
             m_world.addElement(building);
         }
 
         for (const auto& u : map.units) {
-            auto unit = std::make_shared<core::model::Unit>(queries::raceOf(m_world, u.teamId).standInFor(u.type));
+            const auto& race = queries::raceOf(m_world, u.teamId);
+            const auto worker = u.role ? registry.workerOf(race) : core::type::TypeId {};
+            auto unit = std::make_shared<core::model::Unit>(worker.valid() ? worker : race.standInFor(u.type));
             unit->setPosition(u.position);
             unit->setTeamId(u.teamId);
             m_world.addElement(unit);

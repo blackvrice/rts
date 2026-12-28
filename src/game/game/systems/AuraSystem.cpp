@@ -36,5 +36,17 @@ namespace rts::core::manager {
             }
             unit->setAttackBonus(bonus);
         }
+
+        const auto standsFirm = [](const model::Unit& unit) {
+            return unit.shieldWall().any() && unit.hasStoodFor(unit.shieldWall().stillSeconds);
+        };
+        for (const auto& unit : units) {
+            const bool inWall = standsFirm(*unit) && std::ranges::any_of(units, [&](const auto& next) {
+                return next != unit && standsFirm(*next) && unit->isFriend(*next) &&
+                       (walk::toFixed(unit->getPosition()) - walk::toFixed(next->getPosition())).length() <=
+                           sim::Fixed::fromFloat(unit->shieldWall().radius);
+            });
+            unit->setInShieldWall(inWall);
+        }
     }
 }

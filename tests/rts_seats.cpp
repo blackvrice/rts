@@ -480,6 +480,7 @@ int main() {
     std::error_code ec;
     std::filesystem::create_directories(g_dir, ec);
     rts::core::data::DataRegistry::global().loadFromDirectory(std::string { rts::core::data::DataRoot });
+    rts::test::loadOldHumans();
 
     testUnitsComeOutTowardsTheRally();
     testWithoutARally();

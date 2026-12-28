@@ -192,7 +192,8 @@ namespace rts::core::manager {
             return std::nullopt;
         }
         const bool atWork = unit.getAction() == model::ActionType::Gather ||
-                            unit.getAction() == model::ActionType::Build;
+                            unit.getAction() == model::ActionType::Build ||
+                            unit.getAction() == model::ActionType::Train;
         // Those that wait for a slot stand all around the resource. They are pushed aside, and
         // do not push back.
         const bool hasTurn = atWork && !unit.isWaitingToGather();

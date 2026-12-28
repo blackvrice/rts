@@ -68,6 +68,13 @@ namespace rts::core::data {
         const RaceStaticData& raceOrDefault(type::TypeId id) const;
         // Whether a building of this kind trains a unit that counts as army.
         bool producesArmy(const BuildingStaticData& building) const;
+        // What a unit of this kind costs from nothing: one that is made of another includes it.
+        model::Cost fullCost(const UnitStaticData& unit) const;
+        // What it costs to make it of the unit it is made of, food included.
+        model::Cost conversionCost(const UnitStaticData& unit) const;
+        // What a player of the race begins with. Invalid when the race has none.
+        type::TypeId mainBuildingOf(const RaceStaticData& race) const;
+        type::TypeId workerOf(const RaceStaticData& race) const;
 
         // ── 열거 (검증 도구용) ──────────────────────────────────────────
         // 등록된 모든 타입을 **id 문자열 오름차순**으로 돌려준다.
@@ -92,6 +99,8 @@ namespace rts::core::data {
         DataRegistry();
         void seedDefaults();
         void seedSprites();
+        // Fills BuildingStaticData::sendsOnTo of the buildings of every race.
+        void linkConversions();
 
         // 정적 데이터는 전부 **TypeId::index() 로** 저장한다. enum 에 없는 id 도
         // 담을 수 있어야 맵/룰셋이 새 타입을 정의할 수 있다 (요구사항 1).

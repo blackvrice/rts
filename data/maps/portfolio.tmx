@@ -276,7 +276,7 @@
  <objectgroup id="2" name="objects">
   <object id="1" class="building" x="560" y="3360">
    <properties>
-    <property name="kind" value="town_hall"/>
+    <property name="start_role" value="main_building"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
@@ -297,7 +297,7 @@
   </object>
   <object id="4" class="building" x="3440" y="620">
    <properties>
-    <property name="kind" value="town_hall"/>
+    <property name="start_role" value="main_building"/>
     <property name="team" value="enemy"/>
    </properties>
    <point/>
@@ -332,28 +332,28 @@
   </object>
   <object id="9" class="unit" x="360" y="3240">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
   </object>
   <object id="10" class="unit" x="410" y="3240">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
   </object>
   <object id="11" class="unit" x="360" y="3300">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
   </object>
   <object id="12" class="unit" x="410" y="3300">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
@@ -437,21 +437,21 @@
   </object>
   <object id="24" class="unit" x="3650" y="440">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="enemy"/>
    </properties>
    <point/>
   </object>
   <object id="25" class="unit" x="3700" y="440">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="enemy"/>
    </properties>
    <point/>
   </object>
   <object id="26" class="unit" x="3750" y="440">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="enemy"/>
    </properties>
    <point/>

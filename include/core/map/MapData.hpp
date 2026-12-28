@@ -30,15 +30,19 @@ namespace rts::core::map {
         // 1v1 slots), plus any owner of a placed building/unit or startResources key.
         std::vector<int> playerIds() const;
 
+        // `role` marks what every player begins with: the main building and the workers. Those are
+        // the ones of the player's race; `type` is only for a race that has none.
         struct BuildingSpawn {
             ::rts::core::type::TypeId type;
             int teamId;  // owner player id (0 = neutral)
             model::Vector2D position;
+            bool role { false };
         };
         struct UnitSpawn {
             ::rts::core::type::TypeId type;
             int teamId;  // owner player id (0 = neutral)
             model::Vector2D position;
+            bool role { false };
         };
         struct ResourceSpawn {
             ::rts::core::model::ResourceNode::ResourceType type;

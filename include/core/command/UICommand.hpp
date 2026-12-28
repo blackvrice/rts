@@ -201,16 +201,19 @@ namespace rts::core::command {
     class SelectIdleWorkerCommand final : public UICommand {
     };
 
-    // The Build button of a worker opens its submenu, Cancel closes it.
+    // The Build button of a worker opens its submenu, Research the second page of it, and Cancel
+    // closes it.
     class ShowBuildMenuCommand final : public UICommand {
     public:
-        explicit ShowBuildMenuCommand(bool open)
-            : m_open(open) {}
+        explicit ShowBuildMenuCommand(bool open, bool research = false)
+            : m_open(open), m_research(research) {}
 
         bool open() const noexcept { return m_open; }
+        bool research() const noexcept { return m_research; }
 
     private:
         bool m_open;
+        bool m_research;
     };
 
     // Chosen from a worker's build submenu: arm placement of this building type.

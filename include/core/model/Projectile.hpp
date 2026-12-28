@@ -14,10 +14,10 @@ namespace rts::core::model {
     class Projectile {
     public:
         // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
-        // radii, layer the blast is in).
+        // radii, layer the blast is in, the one hit already or null).
         using SplashApplier = std::function<void(
             const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii,
-            data::MovementDomain)>;
+            data::MovementDomain, const IGameElement*)>;
 
         Projectile(Vector2D origin, IGameElement* target, float damage,
                    int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
@@ -31,9 +31,10 @@ namespace rts::core::model {
         void tick(float dt);
 
         // Save/load: reset() aims at the target's current position; a restored shot
-        // needs the saved aim point, heading and layer instead.
+        // needs the saved aim point, heading, layer and starting point instead.
         void restoreFlight(Vector2D lastKnownTargetPosition, float angleDeg,
-                           data::MovementDomain targetLayer) noexcept {
+                           data::MovementDomain targetLayer, Vector2D origin) noexcept {
+            m_origin = origin;
             m_lastKnownTargetPos = lastKnownTargetPosition;
             m_angleDeg = angleDeg;
             m_targetLayer = targetLayer;

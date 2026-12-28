@@ -145,9 +145,11 @@ namespace {
                            std::string(unit.str()) + " is trained by one race only");
                     builder = builder || registry().unitOrDefault(unit).canBuild;
                 }
-                for (const auto needed : building.requirements) {
-                    expect(std::ranges::find(race.buildings, needed) != race.buildings.end(),
-                           std::string(id.str()) + " needs only what its own race builds");
+                for (const auto& anyOf : building.requirements) {
+                    for (const auto needed : anyOf) {
+                        expect(std::ranges::find(race.buildings, needed) != race.buildings.end(),
+                               std::string(id.str()) + " needs only what its own race builds");
+                    }
                 }
             }
             expect(main && army && builder, race.displayName + " have a main building, an army and builders");
@@ -155,18 +157,19 @@ namespace {
     }
 
     void testMapsBringTheRaceItsOwn() {
-        const std::string humans = "town_hall barracks house archery monastery workshop house house aviary house "
-                                   "worker warrior archer knight mage pikeman cavalry ballista catapult priest "
-                                   "pegasus ";
+        const std::string humans = "human_capital human_muster human_quarters human_drill_yard human_academy "
+                                   "human_armory human_quarters human_quarters human_post human_quarters "
+                                   "human_citizen human_recruit human_javelineer human_knight human_mage human_pike "
+                                   "human_courier human_arbalest human_trebuchet human_alchemist human_skyguard ";
         const std::string orcs = "orc_town_hall orc_barracks orc_house orc_archery orc_monastery orc_workshop "
                                  "orc_house orc_house orc_aviary orc_house orc_worker orc_warrior orc_shaman orc_wolf orc_shaman "
                                  "orc_slinger orc_wolf orc_ram orc_ram orc_banner orc_vulture ";
         SimHarness plain(matchConfig());
-        expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "town_hall worker ",
+        expect(belongings(plain, TeamId::Player) == humans && belongings(plain, TeamId::Enemy) == "human_capital human_citizen ",
                "without a choice everybody is human: " + belongings(plain, TeamId::Player));
         SimHarness sim(matchConfig(orc(), human()));
         expect(belongings(sim, TeamId::Player) == orcs, "an orc player gets orcs: " + belongings(sim, TeamId::Player));
-        expect(belongings(sim, TeamId::Enemy) == "town_hall worker ", "and the other side stays human");
+        expect(belongings(sim, TeamId::Enemy) == "human_capital human_citizen ", "and the other side stays human");
         SimHarness against(matchConfig(human(), orc()));
         expect(belongings(against, TeamId::Player) == humans &&
                belongings(against, TeamId::Enemy) == "orc_town_hall orc_worker ", "the computer has a race of its own");
@@ -175,7 +178,7 @@ namespace {
         const auto otherLock = plain.world().acquireReadLock();
         expect(sim.world().getElements().size() == plain.world().getElements().size() &&
                sim.buildings(TeamId::Player, buildingId("orc_barracks")).front()->bodyHalfExtents().x ==
-               plain.buildings(TeamId::Player, buildingId("barracks")).front()->bodyHalfExtents().x,
+               plain.buildings(TeamId::Player, buildingId("human_muster")).front()->bodyHalfExtents().x,
                "the buildings are as large as the ones they stand in for");
         expect(plain.worldHash() != sim.worldHash(), "the hash tells the matches apart");
     }
@@ -183,8 +186,8 @@ namespace {
     void testWorkersBuildTheirOwn() {
         SimHarness sim(matchConfig(orc(), human()));
         selectFirst<Unit>(sim, "orc_worker");
-        sim.send(command::BuildCommand(buildingId("barracks"), kSite));
-        expect(count(sim, TeamId::Player, "barracks") == 0 && sim.economy(TeamId::Player).gold == 2000,
+        sim.send(command::BuildCommand(buildingId("human_muster"), kSite));
+        expect(count(sim, TeamId::Player, "human_muster") == 0 && sim.economy(TeamId::Player).gold == 2000,
                "an order for the building of another race does nothing and costs nothing");
         sim.send(command::BuildCommand(buildingId("orc_barracks"), kSite));
         const int left = 2000 - registry().buildingOrDefault(buildingId("orc_barracks")).goldCost;
@@ -192,7 +195,7 @@ namespace {
                "orcs build an arena");
 
         selectFirst<Building>(sim, "orc_barracks");
-        sim.send(command::TrainUnitCommand(-1, unitId("warrior")));
+        sim.send(command::TrainUnitCommand(-1, unitId("human_recruit")));
         sim.send(command::TrainUnitCommand(-1, unitId("orc_wolf")));
         expect(sim.economy(TeamId::Player).gold == left, "nobody trains a human there, or what another building trains");
     }
@@ -202,6 +205,26 @@ namespace {
     void testBuildingsTrainWhatTheyList() {
         for (const auto& race : registry().races()) {
             SimHarness sim(matchConfig(race.typeId));
+            int recruits = 0;
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                float x = 500.0f;
+                for (const auto building : race.buildings) {
+                    // What the map does not have, and the units others are made of.
+                    if (sim.buildings(TeamId::Player, building).empty()) {
+                        sim.world().addElement(std::make_shared<Building>(building, Vector2D { x, 1100.0f }, TeamId::Player));
+                        x += 200.0f;
+                    }
+                    for (const auto kind : registry().buildingOrDefault(building).produces) {
+                        const auto base = registry().unitOrDefault(kind).convertsFrom;
+                        if (!base.valid()) continue;
+                        auto recruit = std::make_shared<Unit>(base);
+                        recruit->setPosition({ 500.0f + 60.0f * static_cast<float>(recruits++), 800.0f });
+                        recruit->setTeamId(TeamId::Player);
+                        sim.world().addElement(recruit);
+                    }
+                }
+            }
             sim.tick();  // counts the supply
             const int supply = sim.economy(TeamId::Player).foodUsed;
             int food = 0;
@@ -219,17 +242,20 @@ namespace {
                     selectFirst<Building>(sim, std::string(building.str()).c_str());
                     sim.send(command::TrainUnitCommand(-1, unit));
                     ordered.push_back(unit);
-                    food += registry().unitOrDefault(unit).foodCost;
+                    food += registry().conversionCost(registry().unitOrDefault(unit)).food;
                     seconds += registry().unitOrDefault(unit).buildTimeSeconds;
                 }
                 longest = std::max(longest, seconds);
             }
-            // docs/17 chapter 3.
-            expect(ordered.size() == (race.typeId == orc() ? 10u : 11u), race.displayName + " have " +
+            // docs/17 chapter 3 and docs/19 chapter 3.1.
+            expect(ordered.size() == (race.typeId == orc() ? 10u : 13u), race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
-            sim.tick(SimHarness::secondsToTicks(longest + 1.0f));
+            sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : 1.0f)));  // some have to walk there
             for (std::size_t i = 0; i < ordered.size(); ++i) {
-                expect(numberOf(ordered[i]) == before[i] + 1, std::string(ordered[i].str()) + " comes out");
+                const bool isBase = std::ranges::any_of(ordered, [&](const TypeId kind) {
+                    return registry().unitOrDefault(kind).convertsFrom == ordered[i];
+                });
+                expect(numberOf(ordered[i]) + (isBase ? static_cast<std::size_t>(recruits) : 0u) == before[i] + 1, std::string(ordered[i].str()) + " comes out");
             }
             expect(sim.economy(TeamId::Player).foodUsed == supply + food, race.displayName + " pay their supply");
         }
@@ -322,10 +348,14 @@ namespace {
         }
     }
 
-    // docs/15 chapter 4.1: what an army costs with its supply and its time in the barracks.
+    // docs/15 chapter 4.1: what an army costs with its supply and its time in the barracks. The
+    // price and the time of the recruit it is made of are part of it.
     float fullCost(const TypeId id) {
         const auto& unit = registry().unitOrDefault(id);
-        return static_cast<float>(unit.goldCost + unit.manaCost + 5 * unit.foodCost) + 0.8f * unit.buildTimeSeconds;
+        const auto cost = registry().fullCost(unit);
+        const float seconds = unit.buildTimeSeconds +
+            (unit.convertsFrom.valid() ? registry().unitOrDefault(unit.convertsFrom).buildTimeSeconds : 0.0f);
+        return static_cast<float>(cost.gold + cost.mana + 5 * unit.foodCost) + 0.8f * seconds;
     }
 
     using Army = std::vector<std::pair<const char*, int>>;
@@ -364,12 +394,14 @@ namespace {
     // clearly: the plan allows 20 % on average (chapter 4.2). A single battle swings much more.
     void testLateArmiesAreEven() {
         const std::pair<Army, Army> battles[] = {
-            { { { "warrior", 7 }, { "pikeman", 3 }, { "archer", 7 }, { "cavalry", 2 }, { "knight", 4 }, { "mage", 3 },
-                { "priest", 1 }, { "ballista", 1 }, { "catapult", 1 }, { "pegasus", 2 } },
+            { { { "human_recruit", 2 }, { "human_javelineer", 3 }, { "human_shield", 4 }, { "human_pike", 4 },
+                { "human_arbalest", 4 }, { "human_courier", 1 }, { "human_knight", 3 }, { "human_alchemist", 1 },
+                { "human_mage", 2 }, { "human_trebuchet", 1 }, { "human_skyguard", 1 } },
               { { "orc_warrior", 4 }, { "orc_slinger", 3 }, { "orc_shaman", 4 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
                 { "orc_banner", 1 }, { "orc_champion", 2 }, { "orc_ram", 1 }, { "orc_vulture", 1 } } },
-            { { { "warrior", 10 }, { "pikeman", 5 }, { "archer", 10 }, { "cavalry", 2 }, { "knight", 5 }, { "mage", 4 },
-                { "priest", 2 }, { "ballista", 1 }, { "catapult", 1 }, { "pegasus", 2 } },
+            { { { "human_recruit", 2 }, { "human_javelineer", 4 }, { "human_shield", 5 }, { "human_pike", 5 },
+                { "human_arbalest", 5 }, { "human_courier", 1 }, { "human_knight", 4 }, { "human_alchemist", 1 },
+                { "human_mage", 3 }, { "human_trebuchet", 1 }, { "human_skyguard", 1 }, { "human_glider", 1 } },
               { { "orc_warrior", 5 }, { "orc_slinger", 4 }, { "orc_shaman", 6 }, { "orc_wolf", 2 }, { "orc_berserker", 2 },
                 { "orc_banner", 1 }, { "orc_champion", 3 }, { "orc_ram", 1 }, { "orc_vulture", 2 } } }
         };
@@ -417,48 +449,43 @@ namespace {
         expect(std::abs(lead) <= 0.2f, "neither race wins by much (" + std::to_string(lead) + ")");
     }
 
-    // A player with a town hall only: a house goes up at once, the higher buildings wait for the
-    // first one.
+    // Every building goes up next to those it asks for, and not when one of them is missing.
     void testHigherBuildingsComeLater() {
+        const auto path = (g_dir / "bare.json").string();
+        std::ofstream(path) << R"({ "width": 64, "height": 64, "tileSize": 32, "resources": [],
+            "startResources": { "player": { "gold": 2000, "mana": 1000 }, "enemy": { "gold": 0, "mana": 0 } },
+            "buildings": [ { "start_role": "main_building", "team": "player", "x": 256, "y": 256 },
+                           { "start_role": "main_building", "team": "enemy", "x": 1700, "y": 1700 } ],
+            "units": [ { "start_role": "worker", "team": "player", "x": 500, "y": 700 } ] })";
         for (const auto& race : registry().races()) {
-            const auto path = (g_dir / "bare.json").string();
-            std::ofstream(path) << R"({ "width": 64, "height": 64, "tileSize": 32, "resources": [],
-                "startResources": { "player": { "gold": 2000, "mana": 1000 }, "enemy": { "gold": 0, "mana": 0 } },
-                "buildings": [ { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
-                               { "type": "town_hall", "team": "enemy", "x": 1700, "y": 1700 } ],
-                "units": [ { "type": "worker", "team": "player", "x": 500, "y": 700 } ] })";
-            auto config = matchConfig(race.typeId);
-            config.mapPath = path;
-            SimHarness sim(config);
-            const auto own = [&race](const char* humanId) { return race.standInFor(buildingId(humanId)); };
-            const auto builds = [&](const char* humanId, const Vector2D& at) {
-                selectFirst<Unit>(sim, std::string(race.standInFor(unitId("worker")).str()).c_str());
-                sim.send(command::BuildCommand(own(humanId), at));
-                const auto lock = sim.world().acquireReadLock();
-                return !sim.buildings(TeamId::Player, own(humanId)).empty();
-            };
-            expect(!builds("archery", { 900.0f, 500.0f }) && !builds("monastery", { 900.0f, 700.0f }) &&
-                   !builds("workshop", { 1200.0f, 500.0f }) && !builds("aviary", { 1500.0f, 500.0f }),
-                   race.displayName + " cannot start with the higher buildings");
-            expect(builds("house", { 600.0f, 300.0f }), race.displayName + " can start with a house");
-            {
-                const auto lock = sim.world().acquireWriteLock();
-                sim.world().addElement(std::make_shared<Building>(own("barracks"), Vector2D { 700.0f, 900.0f }, TeamId::Player));
+            for (const auto id : race.buildings) {
+                const auto& data = registry().buildingOrDefault(id);
+                if (data.isMainBuilding || data.extracts) continue;
+                // Once with everything it asks for, then without one of them at a time.
+                for (int without = -1; without < static_cast<int>(data.requirements.size()); ++without) {
+                    const bool missesMain = without >= 0 && registry().buildingOrDefault(
+                        data.requirements[static_cast<std::size_t>(without)].front()).isMainBuilding;
+                    if (missesMain) continue;  // the match would be over
+                    auto config = matchConfig(race.typeId);
+                    config.mapPath = path;
+                    SimHarness sim(config);
+                    {
+                        const auto lock = sim.world().acquireWriteLock();
+                        float x = 900.0f;
+                        for (int i = 0; i < static_cast<int>(data.requirements.size()); ++i) {
+                            const auto needed = data.requirements[static_cast<std::size_t>(i)].front();
+                            if (i == without || registry().buildingOrDefault(needed).isMainBuilding) continue;
+                            sim.world().addElement(std::make_shared<Building>(needed, Vector2D { x, 1000.0f }, TeamId::Player));
+                            x += 300.0f;
+                        }
+                    }
+                    selectFirst<Unit>(sim, std::string(registry().workerOf(race).str()).c_str());
+                    sim.send(command::BuildCommand(id, { 900.0f, 500.0f }));
+                    const auto lock = sim.world().acquireReadLock();
+                    expect(sim.buildings(TeamId::Player, id).empty() == (without >= 0),
+                           std::string(id.str()) + (without >= 0 ? " waits for what it needs" : " goes up once that stands"));
+                }
             }
-            expect(!builds("workshop", { 1200.0f, 500.0f }), race.displayName + " need more than barracks for machines");
-            expect(builds("archery", { 900.0f, 500.0f }) && builds("monastery", { 900.0f, 700.0f }),
-                   race.displayName + " build them next to their barracks");
-            {
-                const auto lock = sim.world().acquireWriteLock();
-                sim.world().addElement(std::make_shared<Building>(own("archery"), Vector2D { 1200.0f, 900.0f }, TeamId::Player));
-            }
-            expect(builds("workshop", { 1200.0f, 500.0f }), race.displayName + " build machines next to the second one");
-            expect(!builds("aviary", { 1500.0f, 500.0f }), race.displayName + " need the third one for flyers");
-            {
-                const auto lock = sim.world().acquireWriteLock();
-                sim.world().addElement(std::make_shared<Building>(own("monastery"), Vector2D { 1500.0f, 900.0f }, TeamId::Player));
-            }
-            expect(builds("aviary", { 1500.0f, 500.0f }), race.displayName + " have flyers after that");
         }
     }
 
@@ -469,10 +496,10 @@ namespace {
             SimHarness sim(matchConfig(human(), orcs ? orc() : human()));
             sim.tick(SimHarness::secondsToTicks(50.0f));
             const auto has = belongings(sim, TeamId::Enemy);
-            const bool ownArmy = has.find(orcs ? "orc_barracks" : " barracks") != std::string::npos &&
-                                 (has.find(orcs ? "orc_warrior" : " warrior") != std::string::npos ||
-                                  has.find(orcs ? "orc_slinger" : " archer") != std::string::npos);
-            const bool foreign = orcs ? has.find(" warrior") != std::string::npos || has.find(" barracks") != std::string::npos
+            const bool ownArmy = has.find(orcs ? "orc_barracks" : "human_muster") != std::string::npos &&
+                                 (has.find(orcs ? "orc_warrior" : "human_recruit") != std::string::npos ||
+                                  has.find(orcs ? "orc_slinger" : "human_javelineer") != std::string::npos);
+            const bool foreign = orcs ? has.find("human_") != std::string::npos
                                       : has.find("orc_") != std::string::npos;
             expect(ownArmy && !foreign, "the computer raises an army of its race: " + has);
         }
@@ -539,8 +566,9 @@ namespace {
             SimHarness sim(config);
             {
                 const auto lock = sim.world().acquireWriteLock();  // so that nobody has to build
-                sim.world().addElement(std::make_shared<Building>(buildingId("refinery"), Vector2D { 1400.0f, 1760.0f }, TeamId::Enemy));
-                sim.world().addElement(std::make_shared<Building>(buildingId("barracks"), Vector2D { 1300.0f, 1400.0f }, TeamId::Enemy));
+                sim.world().addElement(std::make_shared<Building>(buildingId("human_refinery"), Vector2D { 1400.0f, 1760.0f }, TeamId::Enemy));
+                sim.world().addElement(std::make_shared<Building>(buildingId("human_muster"), Vector2D { 1300.0f, 1400.0f }, TeamId::Enemy));
+                sim.world().addElement(std::make_shared<Building>(buildingId("human_muster"), Vector2D { 1300.0f, 1200.0f }, TeamId::Enemy));
             }
             sim.tick(SimHarness::secondsToTicks(9.0f));
             const auto lock = sim.world().acquireReadLock();
@@ -640,8 +668,8 @@ namespace {
         SimHarness old(matchConfig(orc(), orc()));
         old.send(command::PlayReplayCommand());
         old.tick();
-        expect(belongings(old, TeamId::Player).starts_with("town_hall ") &&
-               belongings(old, TeamId::Enemy).starts_with("town_hall "), "an old replay stays one of humans");
+        expect(belongings(old, TeamId::Player).starts_with("human_capital ") &&
+               belongings(old, TeamId::Enemy).starts_with("human_capital "), "an old replay stays one of humans");
     }
 
     // The worker's menu offers the buildings of the race, and the build hotkey knows them too.
@@ -680,8 +708,34 @@ namespace {
                 }
             }
             expect(menu == (orcs ? "Chief Tent, Hide Hut, Arena, Drum Altar, Wolf Pen, Log Workshop, Vulture Cliff, Mana Pit, "
-                                 : "Town Hall, House, Barracks, Archery Range, Royal Academy, Workshop, Pegasus Stable, Mana Refinery, "),
+                                 : "Royal Capital, Quarters, Muster Hall, Mana Refinery, Drill Yard, Armory, Courier Post, Royal Smithy, "
+                                   "Royal Academy, Mage Spire, "),
                    "the menu is the race's: " + menu);
+
+            // The second page is for what the race studies in, and each page fits on the command card.
+            bool open = false, second = false;
+            std::string studied;
+            int first = 0;
+            uiRouter.dispatch(command::ShowBuildMenuCommand(true, true));
+            {
+                const auto lock = world.acquireReadLock();
+                ui.syncWithWorld();
+                ui.render();
+            }
+            for (const auto& item : renderQueue.commands()) {
+                const auto* s = std::get_if<render::UpdateHudSelection>(&item.data);
+                if (!s) continue;
+                open = s->buildMenuOpen;
+                second = s->buildMenuResearch;
+                studied.clear();
+                first = 0;
+                for (const auto& option : s->buildOptions) {
+                    if (option.research) studied += option.label + ", ";
+                    first += option.research ? 0 : 1;
+                }
+            }
+            expect(open && second && studied == (orcs ? "" : "Royal Smithy, Mage Spire, ") && first <= 8,
+                   "the second page is for research: " + studied);
 
             logicBus.clear();
             uiRouter.dispatch(command::GameplayInputCommand(command::GameplayInputAction::Build));
@@ -691,7 +745,7 @@ namespace {
             while (logicBus.tryPop(sent)) {
                 if (const auto* build = dynamic_cast<const command::BuildCommand*>(sent.get())) ordered = build->building();
             }
-            expect(ordered == buildingId(orcs ? "orc_barracks" : "barracks"),
+            expect(ordered == buildingId(orcs ? "orc_barracks" : "human_muster"),
                    "the build hotkey starts with the race's army building: " + std::string(ordered.str()));
         }
     }
@@ -731,7 +785,7 @@ namespace {
         expect(logicBus.tryPop(sent) && dynamic_cast<const command::SceneChangeCommand*>(sent.get()), "the match starts");
         SimHarness sim(config);
         expect(belongings(sim, TeamId::Player).starts_with("orc_town_hall ") &&
-               belongings(sim, TeamId::Enemy).starts_with("town_hall "), "with the races of the buttons");
+               belongings(sim, TeamId::Enemy).starts_with("human_capital "), "with the races of the buttons");
         click("YOU: Orc");
         expect(textAt("YOU: Human").x > 0.0f, "after the last race comes the first one");
         config = {};
