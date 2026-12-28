@@ -22,6 +22,7 @@
 #include "core/data/DataRegistry.hpp"
 #include "core/manager/CameraManager.hpp"
 #include "core/manager/ILogicManager.hpp"
+#include "core/model/Building.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/sim/GameSpeed.hpp"
@@ -234,6 +235,29 @@ namespace {
         expect(match.speed() == 150, "a replay has a speed too");
     }
 
+    // Enter restarts from the result screen, so it must not do so before that is there.
+    void testNoRestartBeforeTheResult() {
+        Match match;
+        match.tick(1);
+        {
+            const auto lock = match.world.acquireWriteLock();
+            for (const auto& element : match.world.getElements()) {
+                const auto building = std::dynamic_pointer_cast<rts::core::model::Building>(element);
+                if (building && building->getTeamId() == match.world.localPlayerId()) building->takeDamage(100000.0f, nullptr);
+            }
+        }
+        match.tick(1);
+        expect(match.world.gameResult() == rts::core::world::GameResult::Defeat, "without a hall it is a defeat");
+        match.tick(44);
+        match.press(Key::Enter);
+        match.takeCommands();
+        expect(match.world.currentTick() == 46, "Enter does nothing while the hall falls");
+        match.tick(1);
+        match.press(Key::Enter);
+        match.takeCommands();
+        expect(match.world.currentTick() == 0, "and restarts when the result is there");
+    }
+
     void testTheMenu() {
         Match match;
         match.press(Key::Escape);
@@ -274,6 +298,7 @@ int main() {
     testTheSteps();
     testThePace();
     testTheKeysAndTheSign();
+    testNoRestartBeforeTheResult();
     testTheMenu();
     testOnlyTheSpeedsThereAre();
     testTheMatchStaysTheSame();

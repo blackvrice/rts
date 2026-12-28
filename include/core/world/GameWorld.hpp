@@ -152,7 +152,8 @@ namespace rts::core::world {
         void setPlayerResources(int playerId, const model::PlayerResourceState& resources);
 
         GameResult gameResult() const noexcept { return m_gameResult; }
-        void setGameResult(GameResult result);
+        // buildingFell: a Town Hall that fell in this tick decided it, not a surrender.
+        void setGameResult(GameResult result, bool buildingFell = false);
 
         // What the players did until the match was decided. The simulation goes on after that,
         // and these calls then change nothing. Lost units are counted by pruneDeadEntities.
