@@ -34,11 +34,12 @@ namespace rts::core::thread {
 
         // Fixed 30Hz simulation step (see core/sim/SimClock.hpp). dt is constant
         // by design so the simulation is reproducible from the same tick sequence.
-        constexpr auto TICK = sim::kLogicTickInterval;
+        // The game speed changes only how long the thread waits between two steps.
         constexpr float dt = sim::kFixedDeltaSeconds;
         auto nextTick = clock::now();
 
         while (isRunning()) {
+            auto interval = sim::tickInterval(sim::kNormalSpeed);
             {
                 // The SceneManager holds m_tickMutex for the duration of a scene swap;
                 // blocking here keeps command dispatch, tick, and the manager's
@@ -55,16 +56,17 @@ namespace rts::core::thread {
                     m_inTick.store(true, std::memory_order_release);
                     m_logic->tick(dt);
                     m_inTick.store(false, std::memory_order_release);
+                    interval = sim::tickInterval(m_logic->speedPercent());
                 }
             }
             // 3️⃣ 다음 tick 시점 계산
-            nextTick += TICK;
+            nextTick += interval;
 
             // 4️⃣ 정확한 대기 (드리프트 방지)
             std::this_thread::sleep_until(nextTick);
 
             // 5️⃣ 밀린 경우 보정 (폭주 방지)
-            if (clock::now() > nextTick + TICK * 2) {
+            if (clock::now() > nextTick + interval * 2) {
                 nextTick = clock::now();
             }
         }

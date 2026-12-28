@@ -150,6 +150,7 @@ Lua 스크립트가 월드를 직접 변경하지 않고 `LogicCommand`를 발�
 loop:
   while bus.tryPop(cmd): router.dispatch(*cmd)   // 도착한 명령을 즉시 적용
   logic->tick(dt)                                 // dt = 1/30 고정
+  nextTick += tickInterval(logic->speedPercent()) // 게임 속도는 간격만 바꾼다. dt 는 그대로다
   sleep_until(nextTick)                           // 드리프트 보정
   if (2틱 이상 밀림) nextTick = now                // 폭주 방지 (틱을 버린다)
 ```

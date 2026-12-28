@@ -55,7 +55,7 @@ namespace rts::platform::interforyta {
         void finish();
 
         // Once per frame. Animations stand still while the match does.
-        void advanceAnimation(bool running);
+        void advanceAnimation(float speed);
         // Current animation frame of a sprite sheet, trimmed when the sprite asks for it.
         SourceRect currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) const;
 

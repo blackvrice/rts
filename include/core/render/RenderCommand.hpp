@@ -261,6 +261,11 @@ namespace rts::core::render {
         float volume { 70.0f };
     };
 
+    // How fast moving pictures play in this frame; 1 without it.
+    struct SetAnimationSpeed {
+        float speed { 1.0f };
+    };
+
     // How loud every sound is from now on, 0..100.
     struct SetVolume {
         float volume { 100.0f };
@@ -322,6 +327,7 @@ namespace rts::core::render {
         UpdateHudCursor,
         PlaySound,
         SetVolume,
+        SetAnimationSpeed,
         UpdateMinimap
     >;
 

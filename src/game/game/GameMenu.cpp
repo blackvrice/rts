@@ -1,5 +1,6 @@
 #include "game/game/GameMenu.hpp"
 
+#include <format>
 #include <string>
 
 #include "core/data/DataRegistry.hpp"
@@ -41,9 +42,16 @@ namespace rts::core::manager {
             case Choice::Leave:            return "menu.leave";
             case Choice::VolumeDown:       return "menu.volume_down";
             case Choice::VolumeUp:         return "menu.volume_up";
+            case Choice::Slower:           return "menu.slower";
+            case Choice::Faster:           return "menu.faster";
             case Choice::Back:             return "menu.back";
         }
         return "";
+    }
+
+    std::string GameMenu::speedText(const int percent) {
+        const auto& registry = data::DataRegistry::global();
+        return std::format("{} {:g}{}", registry.text("speed.title"), percent / 100.0, registry.text("speed.times"));
     }
 
     void GameMenu::back() noexcept {
@@ -60,7 +68,7 @@ namespace rts::core::manager {
                 rows = mainRows(match);
                 break;
             case Page::Settings:
-                rows = { { Choice::VolumeDown, Choice::VolumeUp }, { Choice::Back } };
+                rows = { { Choice::VolumeDown, Choice::VolumeUp }, { Choice::Slower, Choice::Faster }, { Choice::Back } };
                 hint = true;
                 break;
             case Page::ConfirmSurrender:
@@ -101,7 +109,7 @@ namespace rts::core::manager {
     }
 
     render::UpdateGameMenu GameMenu::view(const Match match, const model::Vector2D& viewport,
-                                          const model::Vector2D& mouse, const int volume) const {
+                                          const model::Vector2D& mouse, const int volume, const int speed) const {
         const auto& registry = data::DataRegistry::global();
         render::UpdateGameMenu view;
         switch (m_page) {
@@ -112,7 +120,7 @@ namespace rts::core::manager {
                 break;
             case Page::Settings:
                 view.title = registry.text("menu.settings");
-                view.hint = registry.text("menu.volume") + " " + std::to_string(volume) + "%";
+                view.hint = registry.text("menu.volume") + " " + std::to_string(volume) + "%      " + speedText(speed);
                 break;
             case Page::ConfirmSurrender:
                 view.title = registry.text("menu.surrender");

@@ -903,7 +903,7 @@ namespace {
                                                        { 1920.0f, 1080.0f }, { 3840.0f, 2160.0f } }) {
             rts::core::manager::GameMenu menu;
             menu.open();
-            const auto panel = menu.view(rts::core::manager::GameMenu::Match::Playing, size, {}, 0).panel;
+            const auto panel = menu.view(rts::core::manager::GameMenu::Match::Playing, size, {}, 0, 100).panel;
             // The console's height (HudOverlay::layout) and the notice above it.
             const float free = size.y - std::clamp(size.y * 0.24f, 220.0f, 270.0f) - 52.0f;
             expect(panel.top() > 0.0f && panel.bottom() < free, "the menu leaves the console and the notice free");
@@ -981,13 +981,13 @@ namespace {
         press(Key::Escape);
         click("설정");
         frame = renderFrame();
-        expect(frame.menu.hint == "소리 크기 100%" && frame.volume < 0.0f, "the settings show the volume");
+        expect(frame.menu.hint == "소리 크기 100%      게임 속도 1배" && frame.volume < 0.0f, "the settings show the volume");
         click("작게");
         frame = renderFrame();
-        expect(frame.menu.hint == "소리 크기 90%" && frame.volume == 90.0f, "the volume goes down");
+        expect(frame.menu.hint == "소리 크기 90%      게임 속도 1배" && frame.volume == 90.0f, "the volume goes down");
         expect(rts::core::app::UserSettings::load(settingsFile).volume == 90, "the volume is kept in the file");
         for (int i = 0; i < 12; ++i) click("작게");
-        expect(renderFrame().menu.hint == "소리 크기 0%", "the volume ends at 0");
+        expect(renderFrame().menu.hint == "소리 크기 0%      게임 속도 1배", "the volume ends at 0");
         click("크게");
         press(Key::Escape);
         expect(renderFrame().labels() == playing, "Esc goes back from the settings to the menu");

@@ -47,6 +47,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이 검사 |
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지, 화면의 이름과 문구가 한국어로 나오는지 검사 |
 | `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
+| `tests/rts_game_speed.cpp` | 게임 속도: 틱 스레드의 실제 간격, 키와 메뉴, 화면 표시 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -72,7 +73,7 @@ CMakeLists.txt       빌드 정의
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
 | `replay/` | `ReplayLog` | 명령 직렬화 + 해시 체크포인트 |
 | `scene/` | `IScene` | |
-| `sim/` | `SimClock`(고정 dt), `Fixed`(16.16), `SimVersion`(규칙 버전) | [03](03-DETERMINISM.md) |
+| `sim/` | `SimClock`(고정 dt), `GameSpeed`(게임 속도와 틱 간격), `Fixed`(16.16), `SimVersion`(규칙 버전) | [03](03-DETERMINISM.md) |
 | `tech/` | `TechTreeValidator` | |
 | `thread/` | `LogicThread`, `AudioThread`, `ThreadBase` | A* 병렬 계산은 `axiontela::JobSystem` |
 | `type/` | `SceneType`, `TypeId` | `TypeId` = 문자열 id 로 식별되는 타입 핸들. worldHash 에는 `stableHash()` 만 넣는다 ([03](03-DETERMINISM.md) H2) |
@@ -204,6 +205,10 @@ tests/rts_match_record.cpp
     결과 화면: 모은 자원과 훈련하고 잃은 유닛과 병력을 세는 법, 저장과 불러오기, 승패 뒤에 멈추는지,
     표와 그래프의 자리.
 
+tests/rts_game_speed.cpp
+    게임 속도: 실제 LogicThread 가 틱을 돌리는 간격, 키와 설정 메뉴, 왼쪽 위의 표시, 같은 틱이면 같은 해시.
+    시간을 재므로 CTest 가 다른 테스트와 함께 돌리지 않는다.
+
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
     월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
@@ -270,6 +275,7 @@ external/json/       nlohmann/json 단일 헤더
 | 명령 버튼의 설명 창 | 훈련 · 건설: `CommandTooltip.cpp` → `HudTrainOption` / `HudBuildOption` 의 `tooltip`. 나머지: `strings/ko.json` 의 `command.*` → `HudOverlay::tooltipOf`. 그리기는 `HudWidgets::drawTooltip` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
 | 결과 화면의 숫자 | `GameWorld::recordGathered` / `recordTrained` / `recordArmies` / `pruneDeadEntities` → `MatchRecord` → `ResultScreen.cpp` |
+| 게임 속도 | `GameUIManager::changeSpeed` → `SetGameSpeedCommand` → `GameLogicManager::speedPercent` → `LogicThread::run`. 그림은 `SetAnimationSpeed` → `SceneRenderer::advanceAnimation` |
 | 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |

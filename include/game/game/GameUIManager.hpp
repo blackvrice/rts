@@ -8,6 +8,7 @@
 #include "core/model/Building.hpp"  // BuildingType (member by value)
 #include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/sim/GameSpeed.hpp"
 #include "core/sim/SimClock.hpp"
 #include "game/game/AttackAlerts.hpp"
 #include "game/game/GameMenu.hpp"
@@ -88,6 +89,7 @@ namespace rts::core::manager {
         void handleEscape();
         void choose(GameMenu::Choice choice);
         void changeVolume(int by);
+        void changeSpeed(int percent);
 
         // Whether the player can give orders now: not after the match, in a replay or in a pause.
         bool canOrder() const;
@@ -112,6 +114,8 @@ namespace rts::core::manager {
         };
         // Where the player's selected buildings send what they train. Needs a read lock.
         std::vector<ShownRally> shownRallies() const;
+        // The speed for the pictures, and a sign while the match does not run at its normal speed.
+        void renderSpeed();
         void renderMenu();
         void syncTerrain();
 
@@ -154,6 +158,7 @@ namespace rts::core::manager {
         bool m_buildMenuOpen { false };  // the worker's build submenu in the command card
         bool m_pausedByKey { false };
         bool m_pauseSent { false };      // what the simulation was told last
+        int m_speedPercent { core::sim::kNormalSpeed };
         bool m_volumeChanged { true };   // the audio has yet to hear of the volume
 
         // ── 틱 간 보간용 시계 (docs/02-ARCHITECTURE.md 7.1) ─────────────────
