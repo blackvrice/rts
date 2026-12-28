@@ -196,6 +196,7 @@ add_executable(RTS
         include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
+        include/game/game/ResultScreen.hpp
         include/game/game/CommandTooltip.hpp
         include/game/login/LoginScene.hpp
         src/game/login/LoginScene.cpp
@@ -242,6 +243,7 @@ add_executable(RTS
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
+        src/game/game/ResultScreen.cpp
         src/game/game/CommandTooltip.cpp
         src/game/game/GameLogicManager.cpp
         include/core/factory/SceneFacotry.hpp
@@ -274,6 +276,7 @@ add_executable(RTS
         src/core/viewmodel/UnitViewModel.cpp
         include/core/map/TileMapSoA.hpp
         include/core/world/GameWorld.hpp
+        include/core/world/MatchRecord.hpp
         include/core/world/WorldRuntimeServices.hpp
         src/core/world/WorldRuntimeServices.cpp
         include/core/manager/PathManager.hpp
@@ -373,6 +376,7 @@ if(BUILD_TESTING)
                 src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
+                src/game/game/ResultScreen.cpp
                 src/game/game/CommandTooltip.cpp
                 src/game/game/GameLogicManager.cpp
                 src/game/game/systems/AttackRoutePlanner.cpp
@@ -440,6 +444,14 @@ if(BUILD_TESTING)
                 RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
         target_link_libraries(rts_drawing PRIVATE rts_sim)
         add_test(NAME rts_drawing COMMAND rts_drawing)
+
+        # What the result screen says about the match.
+        add_executable(rts_match_record tests/rts_match_record.cpp)
+        target_include_directories(rts_match_record PRIVATE tests)
+        target_compile_definitions(rts_match_record PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_match_record PRIVATE rts_sim)
+        add_test(NAME rts_match_record COMMAND rts_match_record)
 
         # What the command card says about its buttons.
         add_executable(rts_command_card tests/rts_command_card.cpp)

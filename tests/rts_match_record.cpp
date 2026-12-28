@@ -1,0 +1,381 @@
+// The numbers of the result screen: what is counted, that they survive a save, and how they are shown.
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "core/command/LogicCommand.hpp"
+#include "core/data/DataPaths.hpp"
+#include "core/data/DataRegistry.hpp"
+#include "core/model/Building.hpp"
+#include "core/model/ResourceNode.hpp"
+#include "core/model/Unit.hpp"
+#include "core/render/RenderCommand.hpp"
+#include "core/render/RenderQueue.hpp"
+#include "core/world/GameWorld.hpp"
+#include "game/game/ResultScreen.hpp"
+#include "sim/SimHarness.hpp"
+
+namespace {
+    using rts::core::model::BuildingType;
+    using rts::core::model::Vector2D;
+    using rts::core::world::GameResult;
+    using rts::core::world::MatchRecord;
+    using rts::core::world::PlayerRecord;
+    using rts::test::SimHarness;
+    using Resource = rts::core::model::ResourceNode::ResourceType;
+    namespace TeamId = rts::core::model::TeamId;
+    namespace command = rts::core::command;
+    namespace render = rts::core::render;
+
+    int g_failures = 0;
+
+    void expect(const bool condition, const std::string& message) {
+        if (!condition) {
+            std::cerr << "[rts_match_record] FAIL: " << message << '\n';
+            ++g_failures;
+        }
+    }
+
+    // "120 gold, 0 wood, 1 trained, 0 lost"
+    std::string shown(const PlayerRecord& r) {
+        return std::to_string(r.goldGathered) + " gold, " + std::to_string(r.woodGathered) + " wood, " +
+               std::to_string(r.unitsTrained) + " trained, " + std::to_string(r.unitsLost) + " lost";
+    }
+
+    void expectRecord(const PlayerRecord& got, const PlayerRecord& wanted, const std::string& what) {
+        expect(got == wanted, what + ": " + shown(got) + " instead of " + shown(wanted));
+    }
+
+    // Keeps its saves in a folder of its own.
+    class Match {
+    public:
+        explicit Match(const char* map)
+            : m_dir((std::filesystem::temp_directory_path() / "rts_match_record").string()), sim(config(map, m_dir)) {
+            std::error_code ec;
+            std::filesystem::remove_all(m_dir, ec);
+        }
+        ~Match() {
+            std::error_code ec;
+            std::filesystem::remove_all(m_dir, ec);
+        }
+
+        MatchRecord record() {
+            const auto lock = sim.world().acquireReadLock();
+            return sim.world().record();
+        }
+        PlayerRecord of(const int player) { return record().players[player]; }
+        int gold() {
+            const auto lock = sim.world().acquireReadLock();
+            return sim.world().playerResources(TeamId::Player).gold;
+        }
+        void decide(const GameResult result) {
+            const auto lock = sim.world().acquireWriteLock();
+            sim.world().setGameResult(result);
+        }
+        // Sends the first worker of sim_economy to work.
+        void gather(const Resource type) {
+            rts::core::ecs::EntityId worker;
+            Vector2D at;
+            {
+                const auto lock = sim.world().acquireReadLock();
+                worker = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
+                at = sim.resources(type).front()->getPosition();
+            }
+            sim.select(worker);
+            sim.send(command::GatherCommand(at));
+        }
+        std::string saveFile() const { return m_dir + "/quicksave.json"; }
+
+    private:
+        static rts::core::app::MatchConfig config(const char* map, const std::string& dir) {
+            rts::core::app::MatchConfig config;
+            config.mapPath = (std::filesystem::path(RTS_TEST_DATA_DIR) / "maps" / map).string();
+            config.enemyAiPassive = true;
+            config.recordReplay = false;
+            config.saveDirectory = dir;
+            return config;
+        }
+        std::string m_dir;
+
+    public:
+        SimHarness sim;
+    };
+
+    // What the workers bring counts, not what the player has.
+    void testGatheringAndTraining() {
+        Match match("sim_economy.json");
+        const int start = match.gold();
+        match.gather(Resource::Gold);
+        match.sim.tick(SimHarness::secondsToTicks(30.0f));
+        const int gold = match.gold() - start;
+        expect(gold > 0, "the worker brings gold");
+        expectRecord(match.of(TeamId::Player), { .goldGathered = gold }, "gold only");
+
+        match.gather(Resource::Wood);
+        match.sim.tick(SimHarness::secondsToTicks(30.0f));
+        const int allGold = match.gold() - start;  // the gold it still had when it was sent away
+        const int wood = [&] {
+            const auto lock = match.sim.world().acquireReadLock();
+            return match.sim.world().playerResources(TeamId::Player).wood - 300;
+        }();
+        expect(wood > 0, "the worker brings wood");
+        expectRecord(match.of(TeamId::Player), { .goldGathered = allGold, .woodGathered = wood }, "gold and wood");
+
+        rts::core::ecs::EntityId hall;
+        {
+            const auto lock = match.sim.world().acquireReadLock();
+            hall = match.sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
+        }
+        match.sim.select(hall);
+        match.sim.send(command::TrainUnitCommand(-1, -1));
+        match.sim.send(command::TrainUnitCommand(-1, -1));
+        match.sim.send(command::CancelProductionCommand(-1));
+        const auto before = match.of(TeamId::Player);
+        expect(before.unitsTrained == 0, "a unit in the queue is not trained yet");
+        const bool trained = match.sim.tickUntil([&] {
+            return match.sim.units(TeamId::Player, rts::UnitType::Worker).size() == 2;
+        }, SimHarness::secondsToTicks(60.0f));
+        const auto after = match.of(TeamId::Player);
+        expect(trained && after.unitsTrained == 1 && after.unitsLost == 0, "one worker is trained: " + shown(after));
+        expect(after.goldGathered == allGold, "spending and taking back money is no gathering");
+        expectRecord(match.of(TeamId::Enemy), {}, "the enemy did nothing");
+    }
+
+    void testABattle() {
+        Match match("sim_combat.json");
+        Vector2D hall;
+        {
+            const auto lock = match.sim.world().acquireReadLock();
+            hall = match.sim.buildings(TeamId::Enemy, BuildingType::TownHall).front()->getPosition();
+        }
+        match.sim.send(command::SelectCommand({ 960.0f, 960.0f }, { 1120.0f, 1120.0f }));
+        match.sim.send(command::AttackMoveCommand(-1, hall));
+        const bool won = match.sim.tickUntil([&] {
+            return match.sim.world().gameResult() == GameResult::Victory;
+        }, SimHarness::secondsToTicks(150.0f));
+        expect(won, "the army wins");
+        const auto left = [&] {
+            const auto lock = match.sim.world().acquireReadLock();
+            return match.sim.units(TeamId::Player, rts::UnitType::Warrior).size() +
+                   match.sim.units(TeamId::Player, rts::UnitType::Archer).size();
+        }();
+        // The hall that fell is no unit, and the units of the map were never trained.
+        expectRecord(match.of(TeamId::Enemy), { .unitsLost = 1 }, "the enemy lost its warrior");
+        expectRecord(match.of(TeamId::Player), { .unitsLost = 8 - static_cast<int>(left) }, "the player");
+        expect(match.record().endTick == match.sim.world().currentTick(), "the match ends in the tick of the victory");
+
+        // The dead stay in the world, and the match goes on behind the result.
+        const auto decided = match.record();
+        {
+            const auto lock = match.sim.world().acquireWriteLock();
+            match.sim.units(TeamId::Player, rts::UnitType::Archer).front()->takeDamage(10000.0f, nullptr);
+        }
+        match.sim.tick(60);
+        expect(match.record() == decided, "nothing is counted after the end");
+
+        match.sim.send(command::RestartCommand());
+        expect(match.record() == MatchRecord {}, "a new match starts at zero");
+    }
+
+    void testNothingIsGatheredAfterTheEnd() {
+        Match match("sim_economy.json");
+        match.gather(Resource::Gold);
+        {
+            const auto lock = match.sim.world().acquireReadLock();
+            match.sim.buildings(TeamId::Player, BuildingType::TownHall).front()->trainUnit(rts::UnitType::Worker);
+        }
+        const int start = match.gold();
+        match.decide(GameResult::Defeat);
+        match.sim.tick(SimHarness::secondsToTicks(30.0f));
+        const auto lock = match.sim.world().acquireReadLock();
+        expect(match.sim.world().playerResources(TeamId::Player).gold > start &&
+               match.sim.units(TeamId::Player, rts::UnitType::Worker).size() == 2, "the work goes on after the end");
+        expect(match.sim.world().record().players.empty(), "but it is not counted");
+    }
+
+    void testSaving() {
+        const int before = SimHarness::secondsToTicks(20.0f), after = SimHarness::secondsToTicks(20.0f);
+        MatchRecord reference;
+        {
+            Match match("sim_economy.json");
+            match.gather(Resource::Gold);
+            match.sim.tick(before + after);
+            match.decide(GameResult::Victory);
+            reference = match.record();
+        }
+        Match match("sim_economy.json");
+        match.gather(Resource::Gold);
+        match.sim.tick(before);
+        const auto saved = match.record();
+        expect(saved.players.at(TeamId::Player).goldGathered > 0, "there is something to save");
+        match.sim.send(command::SaveGameCommand());
+        match.sim.tick(after);
+        match.sim.send(command::LoadGameCommand());
+        expect(match.record() == saved, "the record comes back with the save");
+        match.sim.tick(after);
+        match.decide(GameResult::Victory);
+        expect(match.record() == reference, "a loaded match ends with the record of one that never stopped");
+
+        // Every number has its own place in the file.
+        const PlayerRecord all { .goldGathered = 1, .woodGathered = 2, .unitsTrained = 3, .unitsLost = 4 };
+        {
+            const auto lock = match.sim.world().acquireWriteLock();
+            match.sim.world().setRecord({ .players = { { 1, all }, { 2, { .unitsLost = 5 } } }, .endTick = 77 });
+        }
+        const auto written = match.record();
+        match.sim.send(command::SaveGameCommand());
+        match.sim.send(command::LoadGameCommand());
+        expect(match.record() == written, "all of the record is saved");
+
+        // A save from before there were records.
+        nlohmann::json doc;
+        std::ifstream(match.saveFile()) >> doc;
+        doc.erase("record");
+        std::ofstream(match.saveFile()) << doc;
+        match.sim.send(command::LoadGameCommand());
+        const auto old = match.record();
+        expect(!old.complete && old.players.empty() && old.endTick == match.sim.world().currentTick(),
+               "an old save has no record, but its time");
+        match.sim.send(command::SaveGameCommand());
+        match.sim.send(command::LoadGameCommand());
+        expect(!match.record().complete, "saving it again does not make it whole");
+    }
+
+    struct Screen {
+        render::DrawRect band {};
+        std::vector<render::DrawText> texts {};
+
+        bool has(const std::string& text) const {
+            return std::ranges::any_of(texts, [&](const auto& t) { return t.text == text; });
+        }
+        // The texts in the line of this label, from left to right.
+        std::vector<std::string> row(const std::string& label) const {
+            std::vector<std::pair<float, std::string>> cells;
+            const auto at = std::ranges::find_if(texts, [&](const auto& t) { return t.text == label; });
+            for (const auto& text : texts) {
+                if (at != texts.end() && text.pos.y == at->pos.y) cells.emplace_back(text.pos.x, text.text);
+            }
+            std::ranges::sort(cells);
+            std::vector<std::string> result;
+            for (auto& cell : cells) result.push_back(std::move(cell.second));
+            return result;
+        }
+    };
+
+    Screen draw(Match& match, const Vector2D& size) {
+        render::RenderQueue queue;
+        const auto lock = match.sim.world().acquireReadLock();
+        rts::core::manager::renderResultScreen(queue, match.sim.world(), size);
+        Screen screen;
+        for (const auto& item : queue.commands()) {
+            if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) screen.band = *rect;
+            if (const auto* text = std::get_if<render::DrawText>(&item.data)) screen.texts.push_back(*text);
+        }
+        return screen;
+    }
+
+    // Every text is in the band, the band is clear of the console, and no two texts touch.
+    void expectFits(const Screen& screen, const Vector2D& size, const std::string& what) {
+        const float console = size.y - std::clamp(size.y * 0.24f, 220.0f, 270.0f);  // HudOverlay::layout
+        expect(screen.band.rect.top() >= 0.0f && screen.band.rect.bottom() <= console, what + ": the band is clear of the console");
+        for (std::size_t i = 0; i < screen.texts.size(); ++i) {
+            const auto& a = screen.texts[i];
+            expect(a.pos.y > screen.band.rect.top() &&
+                   a.pos.y + static_cast<float>(a.size) * 1.3f < screen.band.rect.bottom(), what + ": the band holds " + a.text);
+            expect(a.pos.x > 80.0f && a.pos.x < size.x - 80.0f, what + ": the screen holds " + a.text);
+            for (std::size_t j = i + 1; j < screen.texts.size(); ++j) {
+                const auto& b = screen.texts[j];
+                const bool sameLine = std::abs(a.pos.y - b.pos.y) < 24.0f;
+                expect(!sameLine || std::abs(a.pos.x - b.pos.x) >= 100.0f, what + ": " + a.text + " and " + b.text + " touch");
+            }
+        }
+    }
+
+    void testTheScreen() {
+        const Vector2D large { 1920.0f, 1080.0f }, small { 1280.0f, 720.0f };
+        using Row = std::vector<std::string>;
+        {
+            Match match("sim_combat.json");
+            expect(draw(match, large).texts.empty(), "a running match shows no result");
+            match.sim.tick(65 * rts::core::sim::kLogicTickHz + 29);
+            match.decide(GameResult::Victory);
+            {
+                const auto lock = match.sim.world().acquireWriteLock();
+                auto record = match.sim.world().record();
+                record.players = { { TeamId::Player, { 1200, 340, 12, 3 } }, { TeamId::Enemy, { 900, 80, 7, 9 } } };
+                match.sim.world().setRecord(record);
+            }
+            const auto screen = draw(match, large);
+            expect(screen.has("승리") && screen.has("경기 시간 1:05"), "the result and the time");
+            expect(screen.row("나") == Row { "나", "상대" }, "one column for each side");
+            expect(screen.row("모은 금") == Row { "모은 금", "1200", "900" }, "gold");
+            expect(screen.row("모은 목재") == Row { "모은 목재", "340", "80" }, "wood");
+            expect(screen.row("훈련한 유닛") == Row { "훈련한 유닛", "12", "7" }, "trained");
+            expect(screen.row("잃은 유닛") == Row { "잃은 유닛", "3", "9" }, "lost");
+            expectFits(screen, large, "two players");
+            expectFits(draw(match, small), small, "two players on a small screen");
+
+            {
+                const auto lock = match.sim.world().acquireWriteLock();
+                auto record = match.sim.world().record();
+                record.complete = false;
+                match.sim.world().setRecord(record);
+            }
+            const auto old = draw(match, large);
+            expect(old.texts.size() == 3 && old.has("경기 시간 1:05"), "an old save shows the time but no numbers");
+            expectFits(old, large, "an old save");
+        }
+        {
+            Match match("sim_ffa4.json");
+            match.decide(GameResult::Defeat);
+            const auto screen = draw(match, small);
+            expect(screen.has("패배") && screen.has("경기 시간 0:00"), "a defeat at once");
+            expect(screen.row("나") == Row { "나", "상대 1", "상대 2", "상대 3" }, "several enemies are numbered");
+            expectFits(screen, small, "four players");
+        }
+        {
+            // Player 3 is an ally: next to the player, whatever its number.
+            Match match("sim_ffa4.json");
+            {
+                const auto lock = match.sim.world().acquireWriteLock();
+                auto players = match.sim.world().players();
+                for (auto& slot : players) if (slot.id == 3) slot.alliance = 1;
+                match.sim.world().setPlayers(players, 1);
+                match.sim.world().setRecord({ .players = { { 1, { .goldGathered = 10 } }, { 2, { .goldGathered = 20 } },
+                                                           { 3, { .goldGathered = 30 } }, { 4, { .goldGathered = 40 } } } });
+                match.sim.world().setGameResult(GameResult::Victory);
+            }
+            const auto screen = draw(match, large);
+            expect(screen.row("나") == Row { "나", "동맹", "상대 1", "상대 2" }, "allies come before enemies");
+            expect(screen.row("모은 금") == Row { "모은 금", "10", "30", "20", "40" }, "each column has its player's numbers");
+        }
+    }
+}
+
+int main() {
+    if (!rts::core::data::DataRegistry::global().loadFromDirectory(rts::core::data::DataRoot)) {
+        std::cerr << "[rts_match_record] FAIL: the game data does not load\n";
+        return 1;
+    }
+    testGatheringAndTraining();
+    testABattle();
+    testNothingIsGatheredAfterTheEnd();
+    testSaving();
+    testTheScreen();
+
+    if (g_failures != 0) {
+        std::cerr << "[rts_match_record] " << g_failures << " check(s) failed\n";
+        return 1;
+    }
+    std::cout << "[rts_match_record] all checks passed\n";
+    return 0;
+}

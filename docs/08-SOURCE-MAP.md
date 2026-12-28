@@ -46,6 +46,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
 | `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이 검사 |
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지, 화면의 이름과 문구가 한국어로 나오는지 검사 |
+| `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -77,7 +78,7 @@ CMakeLists.txt       빌드 정의
 | `type/` | `SceneType`, `TypeId` | `TypeId` = 문자열 id 로 식별되는 타입 핸들. worldHash 에는 `stableHash()` 만 넣는다 ([03](03-DETERMINISM.md) H2) |
 | `ui/` | `SelectBox`, `TextBox`, `Signal` | |
 | `viewmodel/` | `Unit`/`Building`/`ResourceNode`/`Projectile` ViewModel, `ViewSyncContext`, `TickInterpolator` | 모델 → RenderQueue. 틱 간 보간이 여기 있다 ([02](02-ARCHITECTURE.md) 7.1) |
-| `world/` | `GameWorld`, `GameWorldGridQuery`, `GridTransform`, `WorldRuntimeServices` | |
+| `world/` | `GameWorld`, `GameWorldGridQuery`, `GridTransform`, `MatchRecord`(결과 화면의 숫자. 해시에 없다), `WorldRuntimeServices` | |
 
 ### 주요 파일 몇 개
 
@@ -97,7 +98,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `login/` | `LoginScene`, `LoginUIManager`, `LoginLogicManager` |
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 리플레이 브라우저 포함 |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패와 경기 기록) |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -199,6 +200,9 @@ tests/rts_command_card.cpp
     훈련 · 건설 버튼의 설명 창: 이름, 비용, 시간, 필요 건물, 단축키, 빨간 항목과 버튼 잠금이 맞는지.
     그리기(HudWidgets::drawTooltip)는 보지 않는다.
 
+tests/rts_match_record.cpp
+    결과 화면: 모은 자원과 훈련하고 잃은 유닛을 세는 법, 저장과 불러오기, 승패 뒤에 멈추는지, 표의 자리.
+
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
     월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
@@ -264,6 +268,7 @@ external/json/       nlohmann/json 단일 헤더
 | 화면의 문구 | `data/strings/ko.json`. 코드에서는 `DataRegistry::text(키)`, 유닛과 건물의 이름은 `CommandTooltip` 의 `unitName` / `buildingName` |
 | 명령 버튼의 설명 창 | 훈련 · 건설: `CommandTooltip.cpp` → `HudTrainOption` / `HudBuildOption` 의 `tooltip`. 나머지: `strings/ko.json` 의 `command.*` → `HudOverlay::tooltipOf`. 그리기는 `HudWidgets::drawTooltip` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
+| 결과 화면의 숫자 | `GameWorld::recordGathered` / `recordTrained` / `pruneDeadEntities` → `MatchRecord` → `ResultScreen.cpp` |
 | 세이브/로드 | `systems/MatchSnapshot.cpp`(형식) + `GameLogicManager`(파일) |
 | 리플레이 | `core/replay/ReplayLog.cpp` + `GameLogicManager::acceptPlayerCommand` |
 | WorldHash | `GameWorld::worldHash` |

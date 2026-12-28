@@ -589,7 +589,7 @@ namespace {
                 card.sim.world().setGameResult(result);
             }
             const auto [ground, texts, groundIsFirst] = card.resultScreen();
-            expect(texts.size() == 2 && groundIsFirst, "the ground lies under the result and its hint");
+            expect(texts.size() >= 3 && groundIsFirst, "the ground lies under the result, the numbers and the hint");
             expect((ground.color & 0xFFu) >= 0x80u && (ground.color >> 8) == 0, "the ground is dark");
             expect(ground.rect.left() <= 0.0f && ground.rect.right() >= kScreen.x, "the ground is as wide as the screen");
             for (const auto& text : texts) {

@@ -11,6 +11,7 @@
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "core/data/CombatTypes.hpp"
@@ -20,6 +21,7 @@
 #include "core/model/PlayerSlot.hpp"
 #include "core/sim/SimClock.hpp"
 #include "core/world/GridTransform.hpp"
+#include "core/world/MatchRecord.hpp"
 
 namespace rts::core::map {
     struct TileMapSoA;
@@ -150,7 +152,14 @@ namespace rts::core::world {
         void setPlayerResources(int playerId, const model::PlayerResourceState& resources);
 
         GameResult gameResult() const noexcept { return m_gameResult; }
-        void setGameResult(GameResult result) noexcept { m_gameResult = result; }
+        void setGameResult(GameResult result) noexcept;
+
+        // What the players did until the match was decided. The simulation goes on after that,
+        // and these calls then change nothing. Lost units are counted by pruneDeadEntities.
+        const MatchRecord& record() const noexcept { return m_record; }
+        void setRecord(MatchRecord record) { m_record = std::move(record); }
+        void recordGathered(int playerId, int gold, int wood);
+        void recordTrained(int playerId);
 
         // True while a replay is being played back: the UI reads this (like
         // gameResult) to ignore live player input so the viewer can only watch.
@@ -236,6 +245,7 @@ namespace rts::core::world {
         uint64_t m_terrainRevision { 0 };
         sim::TickCount m_currentTick { 0 };
         GameResult m_gameResult { GameResult::InProgress };
+        MatchRecord m_record;
         bool m_replayActive { false };
         mutable std::shared_mutex m_mutex;
     };

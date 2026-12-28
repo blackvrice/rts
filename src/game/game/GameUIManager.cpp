@@ -46,6 +46,7 @@
 #include "game/game/CommandTooltip.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
+#include "game/game/ResultScreen.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 
@@ -1416,46 +1417,7 @@ namespace rts::core::manager {
                 });
         }
 
-        // Victory / defeat banner centered on screen once the match is decided.
-        const auto result = m_world.gameResult();
-        if (result != core::world::GameResult::InProgress) {
-            const auto& vp = m_camera.viewportSize();
-            const bool won = result == core::world::GameResult::Victory;
-            // A band across the whole screen: the match goes on behind the words, whatever their length.
-            m_renderQueue.emplace(
-                core::render::RenderLayer::UI,
-                -51,
-                core::render::DrawRect {
-                    .rect = { { 0.0f, vp.y * 0.5f - 36.0f }, { vp.x, vp.y * 0.5f + 92.0f } },
-                    .border_color = won ? 0x33FF66A0u : 0xFF3333A0u,
-                    .color = 0x000000B4u
-                }
-            );
-            m_renderQueue.emplace(
-                core::render::RenderLayer::UI,
-                -50,
-                core::render::DrawText {
-                    .pos = { vp.x * 0.5f, vp.y * 0.5f - 24.0f },
-                    .color = won ? 0x33FF66FFu : 0xFF3333FFu,
-                    .fontId = 1u,
-                    .size = 48,
-                    .text = texts.text(won ? "result.victory" : "result.defeat"),
-                    .centered = true
-                }
-            );
-            m_renderQueue.emplace(
-                core::render::RenderLayer::UI,
-                -50,
-                core::render::DrawText {
-                    .pos = { vp.x * 0.5f, vp.y * 0.5f + 36.0f },
-                    .color = 0xFFFFFFFFu,
-                    .fontId = 1u,
-                    .size = 20,
-                    .text = texts.text(m_world.isReplayActive() ? "result.replay_hint" : "result.hint"),
-                    .centered = true
-                }
-            );
-        }
+        renderResultScreen(m_renderQueue, m_world, m_camera.viewportSize());
 
         // Flashes lie above every unit, whoever emitted them first.
         m_renderQueue.sort();

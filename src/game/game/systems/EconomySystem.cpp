@@ -137,6 +137,8 @@ namespace rts::core::manager {
             }
 
             world.setPlayerResources(unit->getTeamId(), resources);
+            const bool gold = delivery->type == model::ResourceNode::ResourceType::Gold;
+            world.recordGathered(unit->getTeamId(), gold ? delivery->amount : 0, gold ? 0 : delivery->amount);
             world::emitSound(world, world::SoundCue::ResourceGather,
                              unit->getPosition(), 35.0f);
             world::emitEffect(world, world::EffectType::ResourceGather,
