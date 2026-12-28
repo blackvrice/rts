@@ -470,6 +470,19 @@ namespace rts::platform::interforyta {
             case HudSelectionKind::CombatUnit:
                 commands = {move, stop, hold, attackMove,
                             {"Patrol", "command.patrol", "P", Kind::Action, Action::Patrol}};
+                // The card has nine places. What spirits can do together comes before what a right
+                // click and the P key do as well.
+                if (selection.fuseOptions.size() + (selection.showsSplit ? 1 : 0) > 4) {
+                    commands = {stop, hold, attackMove};
+                }
+                for (const auto& option : selection.fuseOptions) {
+                    commands.push_back({option.label, option.iconKey, "", Kind::SelectFusion, {},
+                                        option.unit, option.locked});
+                }
+                if (selection.showsSplit && commands.size() < 9) {
+                    commands.push_back({"Split", "command.split", "", Kind::Action, Action::Split, {},
+                                        selection.splitLocked});
+                }
                 break;
             case HudSelectionKind::Resource:
             case HudSelectionKind::None:
@@ -532,6 +545,9 @@ namespace rts::platform::interforyta {
                 break;
             case CommandButton::Kind::SelectBuild:
                 m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.target));
+                break;
+            case CommandButton::Kind::SelectFusion:
+                m_uiBus.push(std::make_unique<core::command::FuseMenuSelectCommand>(command.target));
                 break;
             case CommandButton::Kind::SelectTrain:
                 m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.target));

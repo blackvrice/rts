@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 
 #include "core/data/CombatTypes.hpp"
@@ -13,6 +14,8 @@ namespace rts::core::data {
     struct AuraData {
         float radius { 0.0f };       // world units, from center to center
         float attackBonus { 0.0f };  // damage added to every hit, before the armor type counts
+        float pierceCut { 0.0f };    // part of pierce damage it keeps off
+        float stillSeconds { 0.0f }; // it works only while its bearer has stood that long
 
         constexpr bool any() const noexcept { return radius > 0.0f; }
     };
@@ -68,8 +71,64 @@ namespace rts::core::data {
         float reuseSeconds { 0.0f };  // 0: with every hit
         bool onlyAir { false };
         bool onlyMarked { false };    // only those with a hunting mark of its player
+        int everyHits { 0 };          // above 0: only each of that many hits, in place of reuseSeconds
 
         constexpr bool any() const noexcept { return share > 0.0f; }
+    };
+
+    // Lights up the nearest enemy unit by itself, whatever it does. That does not show it in the
+    // fog; UnitStaticData::rangeVsLit says who makes something of it.
+    struct LightData {
+        float radius { 0.0f };
+        float seconds { 0.0f };
+        float everySeconds { 0.0f };
+
+        constexpr bool any() const noexcept { return radius > 0.0f; }
+    };
+
+    // Runs faster for a moment after each shot.
+    struct HasteData {
+        float seconds { 0.0f };
+        float speed { 0.0f };  // added share of its own speed
+
+        constexpr bool any() const noexcept { return speed > 0.0f; }
+    };
+
+    // Takes blows better while it stands.
+    struct BraceData {
+        float stillSeconds { 0.0f };
+        float armor { 0.0f };
+
+        constexpr bool any() const noexcept { return armor > 0.0f; }
+    };
+
+    // From time to time something bursts where its target stands, and all enemies around that it
+    // could attack suffer from it.
+    struct BurstData {
+        float radius { 0.0f };
+        float seconds { 0.0f };
+        float everySeconds { 0.0f };
+        float slowShare { 0.0f };
+        float rangeCut { 0.0f };  // share of the range of shooters it takes away, siege weapons aside
+
+        constexpr bool any() const noexcept { return radius > 0.0f; }
+    };
+
+    // Each `everyHits`th blow on buildings does more damage, whatever the armor.
+    struct BreachData {
+        int everyHits { 0 };
+        float bonus { 0.0f };
+
+        constexpr bool any() const noexcept { return everyHits > 0; }
+    };
+
+    // Two spirits that stand together become one and part again (UnitStaticData::fusedFrom). The
+    // same for all of them, so it stands once in units.json. How long it takes to become one is
+    // the buildTimeSeconds of what comes of it.
+    struct FusionRule {
+        float reach { 0.0f };         // between the two, from center to center
+        float splitSeconds { 0.0f };
+        float restSeconds { 0.0f };   // after either, until the next one
     };
 
     // Runs faster after an enemy that has little HP left.
@@ -115,6 +174,7 @@ namespace rts::core::data {
         // HP given back to a wounded friend with each swing, at the range and the speed of an
         // attack. 0: the unit cannot heal.
         float healAmount { 0.0f };
+        float healSpirits { -1.0f };  // the same for spirits; below 0: as much as for anybody
         AuraData aura {};
         unsigned char tags { static_cast<unsigned char>(UnitTag::Living) };  // UnitTag bits
         // Has to stand this long before it strikes: a machine sets itself up, a crossbow aims.
@@ -132,11 +192,20 @@ namespace rts::core::data {
         SlowData slow {};
         PursuitData pursuit {};
         RecoveryData recovery {};
+        LightData light {};
+        float rangeVsLit { 0.0f };    // added against those a friend's light is on
+        HasteData haste {};
+        BraceData brace {};
+        BurstData burst {};
+        BreachData breach {};
         float wreckingHaste { 0.0f };  // part of the cooldown it saves from the second blow on a building on
         int unitsPerOrder { 1 };       // come out together; goldCost and manaCost are for all of them, foodCost for one
         // The kind this one is made of. A building that produces it turns one of those into it;
         // goldCost and manaCost come on top of theirs, foodCost is the whole of it.
         ::rts::core::type::TypeId convertsFrom {};
+        // The two kinds that become this one when they join in the field. No building makes it;
+        // goldCost and manaCost come on top of theirs.
+        std::array<::rts::core::type::TypeId, 2> fusedFrom {};
 
         // ── 능력 (capability) ──────────────────────────────────────────────
         // "일꾼인가"가 아니라 "무엇을 할 수 있는가"를 묻기 위한 플래그.
@@ -158,6 +227,9 @@ namespace rts::core::data {
         ::rts::core::model::Cost cost() const {
             return { goldCost, manaCost, foodCost * unitsPerOrder };
         }
+        bool isFusion() const noexcept { return fusedFrom[0].valid(); }
+        // Soldiers without a weapon help the others and stay behind them.
+        bool isUnarmed() const noexcept { return attackDamage <= 0.0f; }
         bool has(const UnitTag tag) const noexcept { return (tags & static_cast<unsigned char>(tag)) != 0; }
     };
 

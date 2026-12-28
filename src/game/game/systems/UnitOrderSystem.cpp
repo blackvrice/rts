@@ -11,6 +11,7 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConversionSystem.hpp"
+#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
@@ -219,6 +220,7 @@ namespace rts::core::manager {
                 if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                     unit->clearOrderQueue();
                     ConversionSystem::cancel(world, *unit);
+                    FusionSystem::cancel(world, *unit);
                 }
                 element->stop();
             }

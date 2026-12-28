@@ -17,6 +17,7 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
@@ -61,6 +62,8 @@ namespace rts::core::manager {
         // Else the gold piles up while everything that needs mana waits.
         constexpr int   kAiPlenty = 400;
         constexpr int   kAiShort = 100;
+
+        constexpr int   kAiSoldiersPerHelper = 4;
 
         // Whether paying `cost` leaves what is set aside. A resource the cost does not
         // touch is no reason to wait: soldiers that need no mana come when the mana is gone.
@@ -116,6 +119,16 @@ namespace rts::core::manager {
                     if (!met && !group.empty()) open.push_back(group.front());
                 }
             };
+            const auto trains = [&](const type::TypeId unit) {
+                return std::ranges::any_of(race.buildings, [&](const auto id) {
+                    return std::ranges::contains(registry.buildingOrDefault(id).produces, unit);
+                });
+            };
+            // What its soldiers become in the field asks for buildings that train nobody.
+            for (const auto kind : registry.fusions()) {
+                const auto& fusion = registry.unitOrDefault(kind);
+                if (trains(fusion.fusedFrom[0]) && trains(fusion.fusedFrom[1])) ask(fusion.requirement.requiredBuildings);
+            }
             while (!open.empty()) {
                 const auto id = open.back();
                 open.pop_back();
@@ -447,6 +460,46 @@ namespace rts::core::manager {
             }
         }
         trainUnits(world, reserved);
+        fuseSpirits(world, reserved);
+    }
+
+    void AiController::fuseSpirits(world::GameWorld& world, const model::Cost& reserved) const {
+        const auto& registry = data::DataRegistry::global();
+        if (registry.fusions().empty()) return;
+        std::vector<std::shared_ptr<model::Unit>> idle;
+        std::map<type::TypeId, int> have;  // to look up only
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!unit || unit->getTeamId() != m_playerId || unit->getAction() == model::ActionType::Dead) continue;
+            // Two that are on their way to become one count once, as what they become.
+            const auto& change = unit->reshaping();
+            if (!change || !change->target.valid()) ++have[unit->typeId()];
+            else if (unit->entityId().index < change->partner.index) ++have[change->target];
+            if (unit->isWaitingForOrders() && unit->canReshape()) idle.push_back(std::move(unit));
+        }
+        const auto tech = queries::buildTechState(world, m_playerId);
+        while (true) {
+            FusionSystem::UnitPair best;
+            const data::UnitStaticData* bestKind = nullptr;
+            for (std::size_t i = 0; i < idle.size(); ++i) {
+                for (std::size_t j = i + 1; j < idle.size(); ++j) {
+                    const auto* kind = registry.fusionOf(idle[i]->typeId(), idle[j]->typeId());
+                    if (!kind || (bestKind && have[kind->typeId] >= have[bestKind->typeId]) ||
+                        !tech::TechTreeValidator::canProduce(tech, kind->typeId).ok ||
+                        !leaves(world.playerResources(m_playerId), { kind->goldCost, kind->manaCost, 0 }, reserved) ||
+                        !FusionSystem::canFuse(world, *idle[i], *idle[j])) {
+                        continue;
+                    }
+                    best = { idle[i], idle[j] };
+                    bestKind = kind;
+                }
+            }
+            if (!bestKind) return;
+            FusionSystem::begin(world, *best.first, *best.second, bestKind->typeId);
+            ++have[bestKind->typeId];
+            std::erase(idle, best.first);
+            std::erase(idle, best.second);
+        }
     }
 
     void AiController::trainUnits(world::GameWorld& world, const model::Cost& reserved) const {
@@ -505,7 +558,12 @@ namespace rts::core::manager {
             workerCount += unit->canGather() ? 1 : 0;
             const auto kind = kindOf(*unit);
             antiAirValue += hitsAir(kind) ? valueOf(kind) : 0;
-            if (const auto known = have.find(kind); known != have.end()) ++known->second;
+            const auto count = [&have](const type::TypeId one) {
+                if (const auto known = have.find(one); known != have.end()) ++known->second;
+            };
+            count(kind);
+            // Two that became one still are the soldiers it ordered.
+            for (const auto part : registry.unitOrDefault(kind).fusedFrom) count(part);
         }
         const int wanted = wantedWorkers(world, m_playerId);
         // While the enemy has more in the air than it could answer, those who can come first.
@@ -530,7 +588,9 @@ namespace rts::core::manager {
             const auto rank = [&](const type::TypeId unit) {
                 // With mana to spare there may be more of the kind that takes the most of it.
                 const int lead = spareMana && manaPercent(unit) == mostMana ? kAiMixSlack : 0;
-                return std::pair { needsAntiAir && !hitsAir(unit), have.at(unit) - lead };
+                // Those without a weapon need others to help: one of them for every few soldiers of a kind.
+                const int weight = registry.unitOrDefault(unit).isUnarmed() ? kAiSoldiersPerHelper : 1;
+                return std::pair { needsAntiAir && !hitsAir(unit), have.at(unit) * weight - lead };
             };
             type::TypeId rarest {};
             for (const auto unit : units) {

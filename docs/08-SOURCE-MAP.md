@@ -54,6 +54,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_mana.cpp` | 지맥과 채취소의 검사 |
 | `tests/rts_humans.cpp` | 인간의 검사(전직, 돌진, 방패벽, 전개, "또는" 조건) |
 | `tests/rts_monsters.cpp` | 몬스터의 검사(협공, 한 번에 2기, 독, 감속, 기절, 스스로 낫기) |
+| `tests/rts_fairies.cpp` | 요정족의 검사(융합 열두 순서, 거절과 환불, 분리, 빛과 치유, 정령의 능력, 순환 제단) |
 | `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
@@ -123,6 +124,8 @@ core/replay/ReplayLog.cpp          9 KB
 | `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계, 지맥이 누구의 채취소 아래인지(`refreshExtractors`) |
 | `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 나올 쪽(`exitPoint`)과 빈자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
 | `ConversionSystem` | 전직: 자리 배정, 훈련, 취소와 환불, 가까운 훈련 시설로 보내기(`sendOn`). 상태는 `Unit::conversion()`에 있고, 건물마다의 수는 매 틱 다시 센다 |
+| `FusionSystem` | 융합과 분리: 거절하는 이유, 값과 환불, 짝짓기, 설 자리, 한 틱. 상태는 `Unit::reshaping()`에 있다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
+| `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
 | `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령 |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
@@ -241,6 +244,7 @@ tests/rts_humans.cpp
     나누어 맞는 피해 · 전령의 노출 · 맵의 start_role · 세이브/로드.
 
 tests/rts_monsters.cpp
+tests/rts_fairies.cpp
     몬스터: 다른 종끼리만 협공하는지, 5초 면역, 플레이어마다의 표식 · 둘레 피해는 표식을 남기지 않는지 · 늑대 한 쌍의 값과 인구 ·
     독 · 그물과 거미줄 · 멧돼지의 기절과 다시 걸리지 않는 2초 · 늑대의 추격 · 지룡의 방어 · 트롤과 저장굴의 회복 ·
     오우거의 빨라지는 공격 · 하피의 노출 · 싸움 도중 열한 시점의 세이브/로드.

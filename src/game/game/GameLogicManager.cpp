@@ -28,7 +28,9 @@
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/ConversionSystem.hpp"
+#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/SkillSystem.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/MatchSnapshot.hpp"
 
@@ -88,7 +90,7 @@ namespace rts::core::manager {
                 // Those that are becoming another kind of unit only listen to a stop.
                 std::erase_if(own, [](const auto& weak) {
                     const auto unit = std::dynamic_pointer_cast<core::model::Unit>(weak.lock());
-                    return unit && unit->isConverting();
+                    return unit && (unit->isConverting() || unit->isReshaping());
                 });
             }
             if (own.empty()) return;
@@ -200,6 +202,13 @@ namespace rts::core::manager {
             m_orders.hold(own);
         });
 
+        onOrder<command::FuseCommand>([this](const auto& own, const auto& cmd) {
+            FusionSystem::fuse(m_world, own, cmd.kind());
+        });
+        onOrder<command::SplitCommand>([this](const auto& own, const auto&) {
+            FusionSystem::split(m_world, own);
+        });
+
         // Production and construction act on the first selected building/worker.
         onOrder<command::TrainUnitCommand>([this](const auto& own, const auto& cmd) {
             if (auto building = queries::firstSelectedBuilding(own)) {
@@ -260,6 +269,7 @@ namespace rts::core::manager {
         m_economy.refreshExtractors(m_world);
         ConversionSystem::refresh(m_world);
         m_auras.update(m_world);
+        SkillSystem::update(m_world);
         m_movement.update(m_world, dt, m_collision);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
@@ -270,6 +280,10 @@ namespace rts::core::manager {
         m_economy.applyReadyResourceDeliveries(m_world);
         m_economy.handleGatherRedirects(m_world);
         ConversionSystem::update(m_world, m_movement, dt);
+        for (const auto& [first, second] : FusionSystem::update(m_world)) {
+            // Both parts of a selected unit stay selected.
+            if (first->state().selected) m_selection.addSelectedElement(*second);
+        }
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
         m_world.updateFog();

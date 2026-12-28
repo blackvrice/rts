@@ -26,6 +26,13 @@ namespace rts::core::manager {
                 case Reason::NeedsExtractor:    return "refusal.needs_extractor";
                 case Reason::NeedsResource:     return "refusal.needs_resource";
                 case Reason::NothingToConvert:  return "refusal.nothing_to_convert";
+                case Reason::NothingToAttune:   return "refusal.nothing_to_attune";
+                case Reason::NothingToFuse:     return "refusal.nothing_to_fuse";
+                case Reason::TooFarToFuse:      return "refusal.too_far_to_fuse";
+                case Reason::NotReadyToReshape: return "refusal.not_ready_to_reshape";
+                case Reason::NothingToSplit:    return "refusal.nothing_to_split";
+                case Reason::TooWeakToSplit:    return "refusal.too_weak_to_split";
+                case Reason::NoRoomToSplit:     return "refusal.no_room_to_split";
             }
             return "";
         }

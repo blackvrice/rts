@@ -194,7 +194,22 @@ namespace rts::core::viewmodel {
                 });
         }
 
+        if (!unit->lights().empty()) {
+            // A fairy's light: whoever carries it is hit from farther away.
+            out.emplace(
+                core::render::RenderLayer::World,
+                zPicture - 1,
+                render::DrawCircle{
+                    .cx = foot.x,
+                    .cy = foot.y,
+                    .radius = 27.0f,
+                    .border_color = 0xFFFFE680,
+                    .color = 0x40FFE680
+                });
+        }
+
         if (unit->aura().any()) {
+            const bool shelters = unit->aura().pierceCut > 0.0f;
             // How far it reaches, under every unit so that a crowd does not hide who stands in it.
             out.emplace(
                 core::render::RenderLayer::World,
@@ -203,8 +218,8 @@ namespace rts::core::viewmodel {
                     .cx = pos.x,
                     .cy = pos.y,
                     .radius = unit->aura().radius,
-                    .border_color = 0xE0FF7A2A,
-                    .color = 0x24FF7A2A
+                    .border_color = shelters ? 0xE0D8B26Au : 0xE0FF7A2Au,
+                    .color = shelters ? 0x24D8B26Au : 0x24FF7A2Au
                 });
         }
 

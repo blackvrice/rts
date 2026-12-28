@@ -2446,10 +2446,12 @@ namespace {
                 units.insert(units.end(), produces.begin(), produces.end());
             }
         }
+        units.insert(units.end(), registry.fusions().begin(), registry.fusions().end());
         for (const auto id : units) {
             const std::string type { id.str() };
-            // Not too close for its weapon, and long enough for it to set itself up.
             const auto& data = registry.unitOrDefault(id);
+            if (data.isUnarmed()) continue;
+            // Not too close for its weapon, and long enough for it to set itself up.
             WatchedFight fight(type, data.minRange > 0.0f ? 250 : 60);
             fight.victim->setHp(1000.0f);
             int shown = 0;

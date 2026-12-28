@@ -29,14 +29,17 @@ namespace rts::core::manager {
         for (const auto& unit : units) {
             // The strongest one counts: a second bearer next to the first adds nothing.
             float bonus = 0.0f;
+            float pierceCut = 0.0f;
             for (const auto& bearer : bearers) {
                 const auto distance =
                     (walk::toFixed(unit->getPosition()) - walk::toFixed(bearer->getPosition())).length();
-                if (unit->isFriend(*bearer) && distance <= sim::Fixed::fromFloat(bearer->aura().radius)) {
+                if (unit->isFriend(*bearer) && bearer->hasStoodFor(bearer->aura().stillSeconds) && distance <= sim::Fixed::fromFloat(bearer->aura().radius)) {
                     bonus = std::max(bonus, bearer->aura().attackBonus);
+                    pierceCut = std::max(pierceCut, bearer->aura().pierceCut);
                 }
             }
             unit->setAttackBonus(bonus);
+            unit->setPierceCut(pierceCut);
         }
 
         struct RestingPlace { model::Vector2D at; int team; const data::RestData* rest; };

@@ -36,7 +36,8 @@ namespace rts::core::manager::snapshot {
     //      ("origin").
     // v13: what enemies did to a unit ("afflictions"), who struck a shot ("kind", "special"),
     //      and how long a unit has been left alone.
-    inline constexpr int kSaveVersion = 13;
+    // v14: spirits that fuse or part ("reshaping"), the light on a unit, its shorter range.
+    inline constexpr int kSaveVersion = 14;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
     // (ADR-0022, ADR-0025).
     inline constexpr int kOldestSaveVersion = 13;

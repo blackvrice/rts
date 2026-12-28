@@ -90,6 +90,13 @@ namespace rts::core::model {
             bool training { false };  // has a place in the building; before that it walks or waits
         };
 
+        // Two of them become one, or one of them parts in two (FusionSystem). Both stand still for it.
+        struct Reshaping {
+            type::TypeId target {};  // invalid: it parts
+            ecs::EntityId partner { ecs::InvalidEntityId };
+            int ticksLeft { 0 };
+        };
+
         // What the skills of a unit remember from tick to tick (see trackSkills).
         struct SkillState {
             int stillTicks { 0 };       // since it last walked, up to a limit
@@ -104,6 +111,8 @@ namespace rts::core::model {
             int recoveryTicks { 0 };    // since it last got HP back by itself
             // The building its last blow fell on; invalid after a blow on anything else.
             ecs::EntityId struckBuilding { ecs::InvalidEntityId };
+            int hits { 0 };        // since the last one that did something special
+            int hasteTicks { 0 };  // how long it still runs faster after a shot
         };
 
         // The trace a player's hunters left on it: their mark, or once they have used it up the
@@ -111,6 +120,12 @@ namespace rts::core::model {
         struct HuntMark {
             int team { TeamId::Neutral };
             type::TypeId huntsAs {};  // who left it; invalid while it is immune
+            int ticks { 0 };
+        };
+
+        // The light that a fairy of this player put on it.
+        struct Light {
+            int team { TeamId::Neutral };
             int ticks { 0 };
         };
 
@@ -123,6 +138,9 @@ namespace rts::core::model {
             int slowTicks { 0 };
             float slowShare { 0.0f };
             int stunTicks { 0 };          // counts the time after it too, in which nothing stuns it
+            std::vector<Light> lights;    // at most one of each player, in the order they came
+            int cutTicks { 0 };
+            float cutShare { 0.0f };      // of its range
         };
 
         struct RuntimeState {
@@ -163,6 +181,8 @@ namespace rts::core::model {
             std::optional<Conversion> conversion;
             SkillState skills;
             Afflictions afflictions;
+            std::optional<Reshaping> reshaping;
+            int reshapeRest { 0 };
         };
 
         ActionType getAction() const override;
@@ -303,6 +323,24 @@ namespace rts::core::model {
         // Turns into another kind: the same unit with the same share of its HP.
         void becomeKind(const core::data::UnitStaticData& kind);
 
+        // ===== Becoming one with another unit, and parting again (FusionSystem) =====
+        bool isReshaping() const noexcept { return m_reshaping.has_value(); }
+        const std::optional<Reshaping>& reshaping() const noexcept { return m_reshaping; }
+        // Free to begin, and long enough after the last time.
+        bool canReshape() const noexcept { return takesOrders() && !isStunned() && m_reshapeRest == 0; }
+        void beginReshaping(const Reshaping& change);
+        // Returns the ticks that are left.
+        int advanceReshaping() { return --m_reshaping->ticksLeft; }
+        // Drops it and stands idle, as it was before.
+        void endReshaping();
+        // Takes in the other one, with its HP and whatever enemies did to it. The other one is gone,
+        // but it did not die.
+        void fuseWith(Unit& other, const core::data::UnitStaticData& kind, int restTicks);
+        // Becomes the first of the two kinds it is made of with `hp` of its HP. The second one has the
+        // rest; it still has to be put into the world.
+        std::shared_ptr<Unit> split(float hp, int restTicks);
+        bool isAbsorbed() const noexcept { return m_absorbed; }
+
         // ===== Skills =====
         // Long enough on one spot; walking starts it over, being pushed does not.
         bool hasStoodFor(float seconds) const noexcept;
@@ -312,6 +350,11 @@ namespace rts::core::model {
         // It ran straight ahead far enough for a harder blow.
         bool isCharging() const;
         void loseCharge();
+        // The skill that has to rest between two uses.
+        bool isSkillReady() const noexcept { return m_skills.cooldownTicks == 0; }
+        void restSkill(float seconds);
+        const core::data::LightData& light() const noexcept { return m_light; }
+        const core::data::BurstData& burst() const noexcept { return m_burst; }
         const core::data::ShieldWallData& shieldWall() const noexcept { return m_shieldWall; }
         // Set anew in every tick by AuraSystem, like the attack bonus.
         void setInShieldWall(const bool value) noexcept { m_inShieldWall = value; }
@@ -333,6 +376,15 @@ namespace rts::core::model {
         bool isSlowed() const noexcept { return m_afflictions.slowTicks > 0; }
         // Neither walks nor strikes.
         bool isStunned() const noexcept { return m_afflictions.stunTicks > kStunGuardTicks; }
+        // The light of this player's fairies is on it.
+        bool isLitBy(int team) const noexcept;
+        void beLit(int team, float seconds);
+        const std::vector<Light>& lights() const noexcept { return m_afflictions.lights; }
+        // Its range is shorter. Only shooters suffer from that, siege weapons aside.
+        bool isCutShort() const noexcept { return m_afflictions.cutTicks > 0; }
+        bool canBeCutShort() const noexcept { return isRanged() && m_weaponType != core::data::WeaponType::Siege; }
+        void beCutShort(float share, float seconds);
+        void beSlowed(float share, float seconds);
         const std::vector<HuntMark>& huntMarks() const noexcept { return m_afflictions.marks; }
         type::TypeId huntsAs() const noexcept { return m_huntsAs; }
         // What the place it is at gives back to it. AuraSystem sets it anew in every tick.
@@ -343,6 +395,10 @@ namespace rts::core::model {
         // is no part of a save or of the WorldHash.
         void setAttackBonus(const float bonus) noexcept { m_attackBonus = bonus; }
         float attackBonus() const noexcept { return m_attackBonus; }
+        // The part of pierce damage they keep off, set in the same way.
+        void setPierceCut(const float cut) noexcept { m_pierceCut = cut; }
+        float pierceCut() const noexcept { return m_pierceCut; }
+        bool isUnarmed() const noexcept { return attackDamage <= 0.f; }
         // Who shot this unit in the current tick. CombatSystem reads it and forgets it in the
         // same tick, so it is never part of a save or the WorldHash.
         void noticeShot(const ecs::EntityId shooter) override { m_shotBy = shooter; }
@@ -507,7 +563,7 @@ namespace rts::core::model {
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
         // Neither dead nor busy becoming something else.
-        bool takesOrders() const noexcept { return m_action != ActionType::Dead && !m_conversion; }
+        bool takesOrders() const noexcept { return m_action != ActionType::Dead && !m_conversion && !m_reshaping; }
         void walkToConversion(float dt, const world::GridTransform* tf);
         void trackSkills();
         // Damage of the blow or the shot it lands on `target` now.
@@ -525,7 +581,12 @@ namespace rts::core::model {
         // Damage a second kind of hunter adds; leaves or uses up the mark of their player.
         float beHunted(int team, type::TypeId huntsAs);
         void beStunned(float seconds);
-        void beSlowed(float share, float seconds);
+        // Carries on what enemies did to someone that is a part of this one now.
+        void shareAfflictions(const Unit& other);
+        // Gone from the map, dead or not.
+        void leaveTheMap();
+        // Whether this blow is one of the few that do something special.
+        bool countsUp(int everyHits);
         void updateHold(float dt);
         // An enemy to attack or a friend to heal.
         bool canEngage(const IGameElement* target) const {
@@ -607,6 +668,9 @@ namespace rts::core::model {
         std::optional<SteppedAside> m_aside;
         std::optional<Conversion> m_conversion;
         bool m_wayLost { false };
+        std::optional<Reshaping> m_reshaping;
+        int m_reshapeRest { 0 };
+        bool m_absorbed { false };  // only told apart from the dead in the tick it happens
         SkillState m_skills;
         Afflictions m_afflictions;
         // Two seconds in which nothing stuns it again (docs/19 chapter 4.5).
@@ -642,8 +706,10 @@ namespace rts::core::model {
         bool m_attacksGround = true;
         bool m_attacksAir = true;
         float m_healAmount = 0.f;
+        float m_healSpirits = -1.f;
         core::data::AuraData m_aura {};
         float m_attackBonus = 0.f;
+        float m_pierceCut = 0.f;
         unsigned char m_tags = static_cast<unsigned char>(core::data::UnitTag::Living);
         float m_settleSeconds = 0.f;
         float m_minRange = 0.f;
@@ -659,6 +725,12 @@ namespace rts::core::model {
         core::data::PursuitData m_pursuit {};
         core::data::RecoveryData m_recovery {};
         core::data::RecoveryData m_rest {};
+        core::data::LightData m_light {};
+        float m_rangeVsLit = 0.f;
+        core::data::HasteData m_haste {};
+        core::data::BraceData m_brace {};
+        core::data::BurstData m_burst {};
+        core::data::BreachData m_breach {};
         float m_wreckingHaste = 0.f;
         bool m_autoAcquiresTargets = true;
         bool m_countsAsArmy = true;

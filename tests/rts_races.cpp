@@ -52,6 +52,7 @@ namespace {
     const rts::core::data::DataRegistry& registry() { return rts::core::data::DataRegistry::global(); }
     TypeId human() { return TypeId::intern("human"); }
     TypeId monster() { return TypeId::intern("monster"); }
+    TypeId fae() { return TypeId::intern("fae"); }
 
     std::filesystem::path g_dir;  // maps and saves of the tests
 
@@ -127,11 +128,11 @@ namespace {
         sim.select(found);
     }
 
-    // Two peoples that share nothing, and each can go on from a worker and enough gold.
+    // Peoples that share nothing, and each can go on from a worker and enough gold.
     void testRacesShareNothing() {
         std::set<std::string> taken;
-        expect(registry().races().size() == 2 && registry().races().front().typeId == human() && registry().race(monster()),
-               "there are humans and monsters, humans first");
+        expect(registry().races().size() == 3 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
+               "there are humans, monsters and fairies, humans first");
         for (const auto& race : registry().races()) {
             bool main = false, army = false, builder = false;
             for (const auto id : race.buildings) {
@@ -247,8 +248,9 @@ namespace {
                 }
                 longest = std::max(longest, seconds);
             }
-            // docs/19 chapters 3.1 and 3.2.
-            expect(ordered.size() == (race.typeId == monster() ? 12u : 13u), race.displayName + " have " +
+            // docs/19 chapters 3.1 to 3.3. The fairies' six others come of two spirits each.
+            const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : 13;
+            expect(ordered.size() == kinds, race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : 1.0f)));  // some have to walk there
             for (std::size_t i = 0; i < ordered.size(); ++i) {
@@ -512,6 +514,8 @@ namespace {
 
     // In a long match the computer raises houses in time and every building of its race, and
     // trains all of its kinds. It used to stop at the supply of its town hall with one kind.
+    // The mines lie on both sides of the hall: with all seven on one side the workers block each
+    // other (a known fault, see DEVELOPMENT_LOG.md of 2026-12-28), and that is not what this is about.
     void testComputerReachesTheHigherUnits() {
         for (const auto& race : registry().races()) {
             const auto path = (g_dir / "rich.json").string();
@@ -524,8 +528,8 @@ namespace {
                            { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 } ],
                 "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
                                { "type": "gold", "x": 1740, "y": 1600 }, { "type": "gold", "x": 1740, "y": 1700 },
-                               { "type": "gold", "x": 1840, "y": 1450 }, { "type": "gold", "x": 1840, "y": 1550 },
-                               { "type": "gold", "x": 1840, "y": 1650 }, { "type": "mana", "x": 1400, "y": 1760 },
+                               { "type": "gold", "x": 1260, "y": 1420 }, { "type": "gold", "x": 1260, "y": 1540 },
+                               { "type": "gold", "x": 1260, "y": 1660 }, { "type": "mana", "x": 1400, "y": 1760 },
                                { "type": "mana", "x": 1500, "y": 1760 } ] })";
             auto config = matchConfig({}, race.typeId);
             config.mapPath = path;  // passive, so that nobody dies and the match goes on
@@ -535,7 +539,8 @@ namespace {
                 missing.clear();
                 for (const auto building : race.buildings) {
                     const auto& data = registry().buildingOrDefault(building);
-                    if (!data.isMainBuilding && sim.buildings(TeamId::Enemy, building).empty()) missing.push_back(building);
+                    // An altar only turns spirits it has into others. The computer trains those it wants.
+                    if (!data.isMainBuilding && data.attunes.kinds.empty() && sim.buildings(TeamId::Enemy, building).empty()) missing.push_back(building);
                     for (const auto unit : data.produces) {
                         if (sim.units(TeamId::Enemy, unit).empty()) missing.push_back(unit);
                     }
@@ -788,14 +793,15 @@ namespace {
         expect(textAt("YOU: Human").x > 0.0f && textAt("COMPUTER: Monster").x > 0.0f, "it starts with humans against monsters");
         click("YOU: Human");
         click("COMPUTER: Monster");
-        expect(textAt("YOU: Monster").x > 0.0f && textAt("COMPUTER: Human").x > 0.0f, "a click takes the next race");
+        expect(textAt("YOU: Monster").x > 0.0f && textAt("COMPUTER: Fairy Folk").x > 0.0f, "a click takes the next race");
         click("START GAME");
         command::LogicCommandPtr sent;
         expect(logicBus.tryPop(sent) && dynamic_cast<const command::SceneChangeCommand*>(sent.get()), "the match starts");
         SimHarness sim(config);
         expect(belongings(sim, TeamId::Player).starts_with("monster_den ") &&
-               belongings(sim, TeamId::Enemy).starts_with("human_capital "), "with the races of the buttons");
+               belongings(sim, TeamId::Enemy).starts_with("fae_world_tree "), "with the races of the buttons");
         click("YOU: Monster");
+        click("YOU: Fairy Folk");
         expect(textAt("YOU: Human").x > 0.0f, "after the last race comes the first one");
         config = {};
     }

@@ -14,10 +14,10 @@ namespace rts::core::model {
     class Projectile {
     public:
         // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
-        // radii, layer the blast is in, the one hit already or null).
+        // radii, layer the blast is in, the one hit already or null, where the shot came from).
         using SplashApplier = std::function<void(
             const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii,
-            data::MovementDomain, const IGameElement*)>;
+            data::MovementDomain, const IGameElement*, const Vector2D&)>;
 
         Projectile(Vector2D origin, IGameElement* target, float damage,
                    int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,

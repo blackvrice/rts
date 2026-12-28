@@ -60,6 +60,8 @@ namespace rts::core::model {
         void attack(IGameElement*) override {}
         void attackMove(const Vector2D&) override {}
         void takeDamage(float amount, IGameElement* attacker) override;
+        // Some blows do more to buildings (UnitStaticData::breach).
+        float sufferBlow(const data::Blow& blow, int team) override;
         void gather(IGameElement*) override {}
         void build(int, const Vector2D&) override {}
         void cast(int, const Vector2D&) override {}

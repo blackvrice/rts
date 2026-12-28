@@ -53,6 +53,11 @@ namespace rts::core::model {
         });
     }
 
+    float Building::sufferBlow(const core::data::Blow& blow, int) {
+        const auto* kind = blow.special ? ::rts::core::data::DataRegistry::global().unit(blow.kind) : nullptr;
+        return kind ? kind->breach.bonus : 0.0f;
+    }
+
     core::data::ArmorType Building::armorType() const {
         return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).armorType;
     }

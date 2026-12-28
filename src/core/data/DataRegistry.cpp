@@ -42,6 +42,7 @@ namespace rts::core::data {
             if (s == "undead")   return UnitTag::Undead;
             if (s == "spirit")   return UnitTag::Spirit;
             if (s == "summoned") return UnitTag::Summoned;
+            if (s == "fairy")    return UnitTag::Fairy;
             return std::nullopt;
         }
 
@@ -340,7 +341,30 @@ namespace rts::core::data {
             cost.gold += base->goldCost;
             cost.mana += base->manaCost;
         }
+        for (const auto part : unitData.fusedFrom) {
+            if (const auto* base = part.valid() ? unit(part) : nullptr) {
+                cost.gold += base->goldCost;
+                cost.mana += base->manaCost;
+            }
+        }
         return cost;
+    }
+
+    const UnitStaticData* DataRegistry::fusionOf(const type::TypeId a, const type::TypeId b) const {
+        for (const auto id : m_fusions) {
+            const auto* kind = unit(id);
+            const auto& from = kind->fusedFrom;
+            if ((from[0] == a && from[1] == b) || (from[0] == b && from[1] == a)) return kind;
+        }
+        return nullptr;
+    }
+
+    const AttuneData* DataRegistry::attunementTo(const type::TypeId kind) const {
+        for (const auto id : buildingTypeIds()) {
+            const auto& attunes = buildingOrDefault(id).attunes;
+            if (std::ranges::contains(attunes.kinds, kind)) return &building(id)->attunes;
+        }
+        return nullptr;
     }
 
     model::Cost DataRegistry::conversionCost(const UnitStaticData& unitData) const {
@@ -380,6 +404,10 @@ namespace rts::core::data {
             if (doc.contains("huntRule")) {
                 const auto& rule = doc["huntRule"];
                 m_huntRule = { rule.value("markSeconds", 0.0f), rule.value("bonus", 0.0f), rule.value("immuneSeconds", 0.0f) };
+            }
+            if (doc.contains("fusionRule")) {
+                const auto& rule = doc["fusionRule"];
+                m_fusionRule = { rule.value("reach", 0.0f), rule.value("splitSeconds", 0.0f), rule.value("restSeconds", 0.0f) };
             }
             for (const auto& e : doc.value("units", json::array())) {
                 const auto id = e.value("id", std::string{});
@@ -424,7 +452,7 @@ namespace rts::core::data {
                     const auto& zones = e["splash"];
                     d.splash = { zones.value("inner", 0.0f), zones.value("mid", 0.0f), zones.value("outer", 0.0f),
                                  zones.value("share", 0.0f), zones.value("maxOthers", 0),
-                                 zones.value("buildingShare", 1.0f) };
+                                 zones.value("buildingShare", 1.0f), zones.value("width", 0.0f) };
                     // The falloff looks at the zones from the inside out.
                     if (d.splash.inner < 0.0f || d.splash.inner > d.splash.mid || d.splash.mid > d.splash.outer) {
                         std::cerr << "[DataRegistry] unit '" << id << "' splash must be 0 <= inner <= mid <= outer, "
@@ -435,12 +463,17 @@ namespace rts::core::data {
                 }
                 if (e.contains("heal")) {
                     d.healAmount = e["heal"].value("amount", 0.0f);
+                    d.healSpirits = e["heal"].value("spirits", -1.0f);
                     if (!requirePositive("heal.amount", id, d.healAmount)) { allOk = false; continue; }
                 }
                 if (e.contains("aura")) {
-                    d.aura = { e["aura"].value("radius", 0.0f), e["aura"].value("attack", 0.0f) };
+                    d.aura = { e["aura"].value("radius", 0.0f), e["aura"].value("attack", 0.0f),
+                               e["aura"].value("pierceCut", 0.0f), e["aura"].value("stillSeconds", 0.0f) };
                     if (!requirePositive("aura.radius", id, d.aura.radius)) { allOk = false; continue; }
-                    if (!requirePositive("aura.attack", id, d.aura.attackBonus)) { allOk = false; continue; }
+                    if (!requirePositive("aura.attack or aura.pierceCut", id, d.aura.attackBonus + d.aura.pierceCut)) {
+                        allOk = false;
+                        continue;
+                    }
                 }
                 if (e.contains("tags")) {
                     d.tags = 0;
@@ -494,7 +527,7 @@ namespace rts::core::data {
                 if (e.contains("slow")) {
                     const auto& s = e["slow"];
                     d.slow = { s.value("share", 0.0f), s.value("seconds", 0.0f), s.value("reuseSeconds", 0.0f),
-                               s.value("onlyAir", false), s.value("onlyMarked", false) };
+                               s.value("onlyAir", false), s.value("onlyMarked", false), s.value("everyHits", 0) };
                     if (!requirePositive("slow.share", id, d.slow.share) ||
                         !requirePositive("1 - slow.share", id, 1.0f - d.slow.share)) { allOk = false; continue; }
                 }
@@ -506,12 +539,47 @@ namespace rts::core::data {
                     d.recovery = recoveryFrom(e["recovery"]);
                     if (!requirePositive("recovery.amount", id, d.recovery.amount)) { allOk = false; continue; }
                 }
+                if (e.contains("light")) {
+                    const auto& l = e["light"];
+                    d.light = { l.value("radius", 0.0f), l.value("seconds", 0.0f), l.value("everySeconds", 0.0f) };
+                    if (!requirePositive("light.radius", id, d.light.radius)) { allOk = false; continue; }
+                }
+                d.rangeVsLit = e.value("rangeVsLit", d.rangeVsLit);
+                if (e.contains("haste")) {
+                    d.haste = { e["haste"].value("seconds", 0.0f), e["haste"].value("speed", 0.0f) };
+                    if (!requirePositive("haste.speed", id, d.haste.speed)) { allOk = false; continue; }
+                }
+                if (e.contains("brace")) {
+                    d.brace = { e["brace"].value("stillSeconds", 0.0f), e["brace"].value("armor", 0.0f) };
+                    if (!requirePositive("brace.armor", id, d.brace.armor)) { allOk = false; continue; }
+                }
+                if (e.contains("burst")) {
+                    const auto& b = e["burst"];
+                    d.burst = { b.value("radius", 0.0f), b.value("seconds", 0.0f), b.value("everySeconds", 0.0f),
+                                b.value("slowShare", 0.0f), b.value("rangeCut", 0.0f) };
+                    if (!requirePositive("burst.radius", id, d.burst.radius)) { allOk = false; continue; }
+                }
+                if (e.contains("breach")) {
+                    d.breach = { e["breach"].value("everyHits", 0), e["breach"].value("bonus", 0.0f) };
+                    if (!requirePositive("breach.everyHits", id, d.breach.everyHits)) { allOk = false; continue; }
+                }
                 d.wreckingHaste = e.value("wreckingHaste", d.wreckingHaste);
                 d.unitsPerOrder = e.value("unitsPerOrder", d.unitsPerOrder);
                 if (!requirePositive("unitsPerOrder", id, d.unitsPerOrder)) { allOk = false; continue; }
                 // Looked up below, once every unit is known.
                 if (e.contains("convertsFrom")) {
                     d.convertsFrom = type::TypeId::intern(e["convertsFrom"].get<std::string>());
+                }
+                if (e.contains("fusedFrom")) {
+                    const auto& from = e["fusedFrom"];
+                    if (!from.is_array() || from.size() != 2 || from[0] == from[1]) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' fusedFrom must name two different units, "
+                                                                      "entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                    d.fusedFrom = { type::TypeId::intern(from[0].get<std::string>()),
+                                    type::TypeId::intern(from[1].get<std::string>()) };
                 }
                 // 능력 플래그 — 씨드 기본값 위에 덮어쓴다 (docs/06-DATA-SCHEMA.md)
                 d.canGather           = e.value("canGather", d.canGather);
@@ -542,6 +610,23 @@ namespace rts::core::data {
                     std::cerr << "[DataRegistry] unit '" << id.str() << "' cannot be made of '"
                               << d.convertsFrom.str() << "' (unknown, or made of another), skipped\n";
                     d.convertsFrom = {};
+                    allOk = false;
+                }
+            }
+            m_fusions.clear();
+            for (const auto id : unitTypeIds()) {
+                auto& d = m_units[id.index()];
+                if (!d.isFusion()) continue;
+                const bool known = std::ranges::all_of(d.fusedFrom, [this](const type::TypeId part) {
+                    const auto* base = unit(part);
+                    return base && !base->isFusion() && base->domain == MovementDomain::Ground;
+                });
+                if (known) {
+                    m_fusions.push_back(id);
+                } else {
+                    std::cerr << "[DataRegistry] unit '" << id.str() << "' is fused from an unknown unit, a flyer or "
+                                                                        "another fusion, skipped\n";
+                    d.fusedFrom = {};
                     allOk = false;
                 }
             }
@@ -588,6 +673,20 @@ namespace rts::core::data {
                     const auto& r = e["rest"];
                     d.rest = { type::TypeId::intern(r.value("huntsAs", std::string {})), r.value("radius", 0.0f), recoveryFrom(r) };
                     if (!requirePositive("rest.radius", id, d.rest.radius)) { allOk = false; continue; }
+                }
+                d.quickSplitRadius = e.value("quickSplitRadius", d.quickSplitRadius);
+                if (e.contains("attunes")) {
+                    const auto& a = e["attunes"];
+                    d.attunes = { {}, a.value("manaCost", 0), a.value("seconds", 0.0f) };
+                    if (!requirePositive("attunes.seconds", id, d.attunes.seconds)) { allOk = false; continue; }
+                    for (const auto& uid : a.value("kinds", json::array())) {
+                        if (const auto* kind = unitById(uid.get<std::string>())) {
+                            d.attunes.kinds.push_back(kind->typeId);
+                        } else {
+                            std::cerr << "[DataRegistry] building '" << id << "' attunes unknown unit " << uid << ", skipped\n";
+                            allOk = false;
+                        }
+                    }
                 }
                 if (e.contains("extracts")) {
                     const auto* node = resourceById(e["extracts"].get<std::string>());

@@ -21,6 +21,15 @@ namespace rts::core::data {
         constexpr bool any() const noexcept { return recovery.any(); }
     };
 
+    // Turns a unit of one of these kinds into another one of them. The unit walks there for it.
+    struct AttuneData {
+        std::vector<::rts::core::type::TypeId> kinds {};
+        int manaCost { 0 };
+        float seconds { 0.0f };
+
+        ::rts::core::model::Cost cost() const { return { 0, manaCost, 0 }; }
+    };
+
     struct BuildingStaticData {
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -55,6 +64,9 @@ namespace rts::core::data {
         // docs/13-ROLE-SURVEY.md
         bool isMainBuilding { false };
         RestData rest {};
+        AttuneData attunes {};
+        // A fused spirit within this distance (from center to center) parts in half the time.
+        float quickSplitRadius { 0.0f };
         // Building types that must exist (completed) before this can be built: one of each group.
         std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).

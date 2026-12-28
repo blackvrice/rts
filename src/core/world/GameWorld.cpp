@@ -104,8 +104,8 @@ namespace rts::core::world {
             applySplash = [this](const model::Vector2D& center, float dmg,
                                  data::WeaponType wt, int team, ecs::EntityId from,
                                  data::SplashRadii radii, data::MovementDomain layer,
-                                 const model::IGameElement* struck) {
-                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck);
+                                 const model::IGameElement* struck, const model::Vector2D& origin) {
+                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin);
             };
         }
         auto projectile = std::make_shared<model::Projectile>(
@@ -177,8 +177,8 @@ namespace rts::core::world {
             applySplash = [this](const model::Vector2D& center, float dmg,
                                  data::WeaponType wt, int team, ecs::EntityId from,
                                  data::SplashRadii radii, data::MovementDomain layer,
-                                 const model::IGameElement* struck) {
-                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck);
+                                 const model::IGameElement* struck, const model::Vector2D& origin) {
+                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin);
             };
         }
 
@@ -244,9 +244,9 @@ namespace rts::core::world {
                                       const ecs::EntityId shooter,
                                       const data::SplashRadii& splash,
                                       const data::MovementDomain layer,
-                                      const model::IGameElement* struck) {
+                                      const model::IGameElement* struck, const model::Vector2D& origin) {
         if (splash.sharesTheHit()) {
-            shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck);
+            shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck, origin);
             return;
         }
         for (const auto& element : m_elements) {
@@ -276,9 +276,23 @@ namespace rts::core::world {
 
     void GameWorld::shareHit(const model::Vector2D& center, const float damage, const data::WeaponType weapon,
                              const int ownerTeam, const ecs::EntityId shooter, const data::SplashRadii& splash,
-                             const data::MovementDomain layer, const model::IGameElement* struck) {
+                             const data::MovementDomain layer, const model::IGameElement* struck,
+                             const model::Vector2D& origin) {
         const auto fixed = [](const model::Vector2D& p) {
             return sim::FixedVec2 { sim::Fixed::fromFloat(p.x), sim::Fixed::fromFloat(p.y) };
+        };
+        const auto flown = fixed(center) - fixed(origin);
+        const auto length = flown.length();
+        // Whether the place lies in the strip behind the target.
+        const auto isBehind = [&](const sim::FixedVec2& place) {
+            if (length.raw() == 0) return false;
+            const auto way = place - fixed(center);
+            const auto along = [&](const sim::Fixed x, const sim::Fixed y) {
+                return (std::int64_t { way.x.raw() } * x.raw() + std::int64_t { way.y.raw() } * y.raw()) / length.raw();
+            };
+            const auto aside = along(-flown.y, flown.x);
+            const auto half = sim::Fixed::fromFloat(splash.width * 0.5f).raw();
+            return along(flown.x, flown.y) >= 0 && aside <= half && -aside <= half;
         };
         struct Other { sim::Fixed distance; std::uint32_t index; std::shared_ptr<model::IGameElement> element; };
         std::vector<Other> others;
@@ -290,7 +304,7 @@ namespace rts::core::world {
             }
             const auto nearest = sim::clampToRect(fixed(center), fixed(other->getPosition()), other->bodyHalfExtents());
             const auto distance = (nearest - fixed(center)).length();
-            if (distance <= sim::Fixed::fromFloat(splash.outer)) {
+            if (distance <= sim::Fixed::fromFloat(splash.outer) && (splash.width <= 0.0f || isBehind(nearest))) {
                 others.push_back({ distance, other->entityId().index, std::move(other) });
             }
         }
@@ -616,6 +630,25 @@ namespace rts::core::world {
                 }
                 mixF(suffers.poisonPerSecond);
                 mixF(suffers.slowShare * 100.0f);
+                // Only what the fairies and spirits bring, so the others keep the hash they had.
+                if (skills.hits != 0 || skills.hasteTicks != 0) {
+                    mixSigned(skills.hits);
+                    mixSigned(skills.hasteTicks);
+                }
+                for (const auto& light : suffers.lights) {
+                    mixSigned(light.team);
+                    mixSigned(light.ticks);
+                }
+                if (suffers.cutTicks != 0) {
+                    mixSigned(suffers.cutTicks);
+                    mixF(suffers.cutShare * 100.0f);
+                }
+                if (state.reshapeRest != 0) mixSigned(state.reshapeRest);
+                if (state.reshaping) {
+                    mixTypeId(state.reshaping->target);
+                    mixEntityId(state.reshaping->partner);
+                    mixSigned(state.reshaping->ticksLeft);
+                }
             } else if (building) {
                 const auto state = building->runtimeState();
                 mixTypeId(building->typeId());
@@ -673,6 +706,7 @@ namespace rts::core::world {
                 mixF(splash.share * 100.0f);
                 mixSigned(splash.maxOthers);
                 mixF(splash.buildingShare * 100.0f);
+                if (splash.width > 0.0f) mixF(splash.width);
             }
             mixEntityId(projectile->target() ? projectile->target()->entityId() : ecs::InvalidEntityId);
             // Only shots at flyers, so matches without any keep the hash they always had.

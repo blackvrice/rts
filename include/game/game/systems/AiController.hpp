@@ -65,6 +65,8 @@ namespace rts::core::manager {
         void updateProduction(world::GameWorld& world, MovementSystem& movement,
                               ProductionSystem& production, float dt);
         // Trains from every idle building. `reserved` is what the next building costs.
+        // Joins spirits that stand about together, the kind there is least of first.
+        void fuseSpirits(world::GameWorld& world, const model::Cost& reserved) const;
         void trainUnits(world::GameWorld& world, const model::Cost& reserved) const;
         // Sends this player's idle workers to gather, two on gold for each one on mana, and moves
         // some of them over when one of the two piles up and the other runs out.

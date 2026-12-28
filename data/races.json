@@ -53,6 +53,32 @@
         "catapult": "monster_ogre",
         "pegasus": "monster_harpy"
       }
+    },
+    {
+      "id": "fae",
+      "displayName": "Fairy Folk",
+      "buildings": ["fae_world_tree", "fae_resonance_stone", "fae_element_well", "fae_mana_spring", "fae_moon_post", "fae_lantern_garden", "fae_binding_ring", "fae_cycle_altar", "fae_life_tree", "fae_spirit_shrine"],
+      "standIns": {
+        "town_hall": "fae_world_tree",
+        "house": "fae_resonance_stone",
+        "barracks": "fae_element_well",
+        "archery": "fae_moon_post",
+        "monastery": "fae_lantern_garden",
+        "workshop": "fae_binding_ring",
+        "aviary": "fae_lantern_garden",
+        "refinery": "fae_mana_spring",
+        "worker": "fae_keeper",
+        "warrior": "fae_earth",
+        "archer": "fae_longbow",
+        "knight": "fae_stag",
+        "mage": "fae_fire",
+        "priest": "fae_pollen",
+        "pikeman": "fae_earth",
+        "cavalry": "fae_wind",
+        "ballista": "fae_longbow",
+        "catapult": "fae_stag",
+        "pegasus": "fae_wind"
+      }
     }
   ]
 }

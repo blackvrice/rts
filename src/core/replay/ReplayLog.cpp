@@ -192,6 +192,12 @@ namespace rts::core::replay {
             return json{ { "t", "train" }, { "bid", t->buildingId() },
                          { "ut", t->unit().valid() ? data::typeIdJson(t->unit()) : json(-1) } };
         }
+        if (const auto* f = dynamic_cast<const cmd::FuseCommand*>(&c)) {
+            return json{ { "t", "fuse" }, { "ut", data::typeIdJson(f->kind()) } };
+        }
+        if (dynamic_cast<const cmd::SplitCommand*>(&c)) {
+            return json{ { "t", "split" } };
+        }
         if (dynamic_cast<const cmd::CancelProductionCommand*>(&c)) {
             return json{ { "t", "cancel" } };
         }
@@ -264,6 +270,14 @@ namespace rts::core::replay {
                 if (!unit.valid()) return nullptr;
             }
             return std::make_unique<cmd::TrainUnitCommand>(j.value("bid", -1), unit);
+        }
+        if (t == "fuse") {
+            const auto kind = data::unitIdFromJson(j.value("ut", json(-1)));
+            if (!kind.valid()) return nullptr;
+            return std::make_unique<cmd::FuseCommand>(kind);
+        }
+        if (t == "split") {
+            return std::make_unique<cmd::SplitCommand>();
         }
         if (t == "cancel") {
             return std::make_unique<cmd::CancelProductionCommand>(-1);

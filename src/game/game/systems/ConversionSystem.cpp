@@ -37,7 +37,8 @@ namespace rts::core::manager {
         void refund(world::GameWorld& world, const int team, const type::TypeId target) {
             const auto& registry = data::DataRegistry::global();
             auto resources = world.playerResources(team);
-            resources.refund(registry.conversionCost(registry.unitOrDefault(target)));
+            const auto* attunes = registry.attunementTo(target);
+            resources.refund(attunes ? attunes->cost() : registry.conversionCost(registry.unitOrDefault(target)));
             world.setPlayerResources(team, resources);
         }
 
@@ -83,8 +84,7 @@ namespace rts::core::manager {
         // that acts before the next look at those who wait. So neither keeps the other out.
         for (const auto& unit : units) {
             if (!unit->isConverting() || !unit->conversion()->training) continue;
-            const auto& kind = data::DataRegistry::global().unitOrDefault(unit->conversion()->target);
-            if (unit->advanceTraining(dt) >= kind.buildTimeSeconds) {
+            if (unit->advanceTraining(dt) >= queries::conversionSeconds(unit->conversion()->target)) {
                 finish(world, movement, *unit, *buildingOf(world, *unit));
             }
         }

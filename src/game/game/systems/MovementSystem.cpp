@@ -973,10 +973,11 @@ namespace rts::core::manager {
                 // footprint edge (bounded by their interact range), so they are exempt
                 // from the revert that would otherwise stop them short of the building.
                 const auto act = unit->getAction();
-                const bool obeysCollision = act != model::ActionType::Dead &&
-                                            act != model::ActionType::Gather &&
-                                            act != model::ActionType::Build &&
-                                            act != model::ActionType::Train;
+                const bool obeysCollision = unit->isReshaping() ||
+                                            (act != model::ActionType::Dead &&
+                                             act != model::ActionType::Gather &&
+                                             act != model::ActionType::Build &&
+                                             act != model::ActionType::Train);
                 if (obeysCollision &&
                     CollisionSystem::entersBlockedTerrain(world, *unit, previousPosition, unit->getPosition())) {
                     // Pushed off its path, the unit would cut a corner. It gets a new path
@@ -989,7 +990,7 @@ namespace rts::core::manager {
                         // Units standing around were pushed there and just stay. They have
                         // nowhere to go: a new unit would walk to the corner of the map.
                         const bool standing = act == model::ActionType::Idle ||
-                                              act == model::ActionType::Hold;
+                                              act == model::ActionType::Hold || unit->isReshaping();
                         // An avoidance path is a plain move, so it would replace the attack
                         // order. Attackers wait for an attack route instead, and those on
                         // one wait for a new one.

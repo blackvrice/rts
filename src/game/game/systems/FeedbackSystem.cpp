@@ -23,8 +23,11 @@ namespace rts::core::manager {
             bool isBuilding = false;
             bool isResource = false;
             int hunts = 0;
+            type::TypeId kind {};
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
+                if (unit->isAbsorbed()) continue;  // it lives on in another one
                 hp = unit->getHp();
+                kind = unit->typeId();
                 hunts = static_cast<int>(std::ranges::count_if(unit->huntMarks(), [](const auto& mark) {
                     return !mark.huntsAs.valid();
                 }));
@@ -41,7 +44,9 @@ namespace rts::core::manager {
             const auto id = (static_cast<std::uint64_t>(eid.index) << 32) | eid.generation;
             const auto action = gameElement->getAction();
             if (const auto it = m_snapshots.find(id); it != m_snapshots.end()) {
-                const auto& prev = it->second;
+                auto prev = it->second;
+                // The same unit as another kind: what it has now is neither lost nor healed.
+                if (kind != prev.kind) prev.hp = hp;
                 // The last hit counts too. A resource only loses what is gathered from it.
                 if (hp < prev.hp && !isResource) {
                     world::emitAttack(world, gameElement->getTeamId(), isBuilding, gameElement->getPosition());
@@ -83,6 +88,7 @@ namespace rts::core::manager {
                 next[id] = ElementSnapshot {
                     .hp = hp,
                     .complete = complete,
+                    .kind = kind,
                     .hunts = hunts,
                     .action = action
                 };

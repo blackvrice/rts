@@ -46,6 +46,7 @@
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 
 namespace rts::core::manager {
@@ -353,6 +354,13 @@ namespace rts::core::manager {
                 // Train the unit chosen from the production building's list (current
                 // selection resolves the building; the logic validates cost/tech).
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1, cmd.unit()));
+            }
+        );
+
+        router.on<command::FuseMenuSelectCommand>(
+            [this](const command::FuseMenuSelectCommand &cmd) {
+                if (!canOrder()) return;
+                m_logicBus.push(std::make_unique<command::FuseCommand>(cmd.kind()));
             }
         );
 
@@ -865,6 +873,9 @@ namespace rts::core::manager {
             case command::GameplayInputAction::HoldPosition:
                 m_logicBus.push(std::make_unique<command::HoldPositionCommand>(-1));
                 break;
+            case command::GameplayInputAction::Split:
+                m_logicBus.push(std::make_unique<command::SplitCommand>());
+                break;
             case command::GameplayInputAction::CancelProduction:
                 m_logicBus.push(std::make_unique<command::CancelProductionCommand>(-1));
                 break;
@@ -1070,6 +1081,7 @@ namespace rts::core::manager {
                     selection.attackDamage = unit->getAttackDamage();
                     selection.attackBonus = unit->attackBonus();
                     if (unit->isHealing()) selection.action = "Healing";
+                    if (unit->isReshaping()) selection.action = unit->reshaping()->target.valid() ? "Fusing" : "Splitting";
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
                     selection.groundOnly = !unit->attacksAir();
@@ -1082,7 +1094,7 @@ namespace rts::core::manager {
                     selection.kind = core::render::HudSelectionKind::Building;
                     const auto& registry = core::data::DataRegistry::global();
                     const auto& bdata = registry.buildingOrDefault(building->typeId());
-                    selection.producesUnits = !bdata.produces.empty();
+                    selection.producesUnits = !bdata.produces.empty() || !bdata.attunes.kinds.empty();
                     selection.underConstruction = !building->isComplete();
                     selection.buildProgress01 = building->buildProgress01();
                     selection.trainProgress01 = building->trainProgress();
@@ -1097,7 +1109,7 @@ namespace rts::core::manager {
                     for (const auto& trainee : queries::conversionsAt(m_world, *building)) {
                         const auto& conversion = *trainee->conversion();
                         const auto& kind = registry.unitOrDefault(conversion.target);
-                        const float progress = conversion.progress / std::max(kind.buildTimeSeconds, 0.1f);
+                        const float progress = conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f);
                         if (selection.trainQueue.empty()) selection.trainProgress01 = progress;
                         selection.trainQueue.push_back(
                             { kind.displayName, trainCommandIconKey(conversion.target), progress });
@@ -1111,6 +1123,7 @@ namespace rts::core::manager {
                               trainCommandIconKey(kind) });
                     };
                     for (const auto kind : bdata.produces) offer(kind, false);
+                    for (const auto kind : bdata.attunes.kinds) offer(kind, false);
                     for (const auto kind : bdata.sendsOnTo) offer(kind, true);
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
                     selection.hp = resource->remaining();
@@ -1132,6 +1145,24 @@ namespace rts::core::manager {
                       queries::buildRefusal(m_world, m_world.localPlayerId(), building).refused(),
                       buildCommandIconKey(building) });
             }
+        }
+        // What the selected spirits can become together: every kind that two of them make.
+        if (selection.takesOrders && selection.kind == core::render::HudSelectionKind::CombatUnit) {
+            const auto& registry = core::data::DataRegistry::global();
+            std::vector<std::weak_ptr<core::model::IGameElement>> own;
+            for (const auto& element : m_world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
+                if (unit && unit->state().selected && unit->getTeamId() == m_world.localPlayerId()) own.push_back(unit);
+            }
+            for (const auto kind : registry.fusions()) {
+                const auto refusal = FusionSystem::fuseRefusal(m_world, own, kind);
+                if (refusal.reason == core::world::RefusalReason::NothingToFuse) continue;
+                selection.fuseOptions.push_back({ kind, false, registry.unitOrDefault(kind).displayName,
+                                                  refusal.refused(), trainCommandIconKey(kind) });
+            }
+            const auto split = FusionSystem::splitRefusal(m_world, own);
+            selection.showsSplit = split.reason != core::world::RefusalReason::NothingToSplit;
+            selection.splitLocked = split.refused();
         }
         // The submenu goes away with the worker it belongs to.
         m_buildMenuOpen = m_buildMenuOpen && selection.takesOrders &&

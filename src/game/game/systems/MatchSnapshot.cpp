@@ -100,6 +100,15 @@ namespace {
         };
     }
 
+    nlohmann::json reshapingJson(const std::optional<rts::core::model::Unit::Reshaping>& reshaping) {
+        if (!reshaping) {
+            return nullptr;
+        }
+        nlohmann::json j { { "partner", entityRef(reshaping->partner) }, { "ticksLeft", reshaping->ticksLeft } };
+        if (reshaping->target.valid()) j["target"] = rts::core::data::typeIdJson(reshaping->target);
+        return j;
+    }
+
     nlohmann::json skillsJson(const rts::core::model::Unit::SkillState& skills) {
         // Raw 16.16 integers, as for the anchors below.
         return nlohmann::json {
@@ -113,7 +122,9 @@ namespace {
             { "revealedTo", skills.revealedTo },
             { "calmTicks", skills.calmTicks },
             { "recoveryTicks", skills.recoveryTicks },
-            { "struckBuilding", entityRef(skills.struckBuilding) }
+            { "struckBuilding", entityRef(skills.struckBuilding) },
+            { "hits", skills.hits },
+            { "hasteTicks", skills.hasteTicks }
         };
     }
 
@@ -124,8 +135,15 @@ namespace {
             if (mark.huntsAs.valid()) entry["huntsAs"] = rts::core::data::typeIdJson(mark.huntsAs);
             marks.push_back(std::move(entry));
         }
+        nlohmann::json lights = nlohmann::json::array();
+        for (const auto& light : suffers.lights) {
+            lights.push_back({ { "team", light.team }, { "ticks", light.ticks } });
+        }
         return nlohmann::json {
             { "marks", marks },
+            { "lights", lights },
+            { "cutTicks", suffers.cutTicks },
+            { "cutShare", suffers.cutShare },
             { "poisonTicks", suffers.poisonTicks },
             { "poisonBeat", suffers.poisonBeat },
             { "poisonPerSecond", suffers.poisonPerSecond },
@@ -153,6 +171,11 @@ namespace {
         suffers.slowTicks = j.value("slowTicks", 0);
         suffers.slowShare = j.value("slowShare", 0.0f);
         suffers.stunTicks = j.value("stunTicks", 0);
+        for (const auto& light : j.value("lights", nlohmann::json::array())) {
+            suffers.lights.push_back({ .team = light.value("team", 0), .ticks = light.value("ticks", 0) });
+        }
+        suffers.cutTicks = j.value("cutTicks", 0);
+        suffers.cutShare = j.value("cutShare", 0.0f);
         return suffers;
     }
 
@@ -197,6 +220,8 @@ namespace {
             { "conversion", conversionJson(state.conversion) },
             { "skills", skillsJson(state.skills) },
             { "afflictions", afflictionsJson(state.afflictions) },
+            { "reshaping", reshapingJson(state.reshaping) },
+            { "reshapeRest", state.reshapeRest },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -262,6 +287,15 @@ namespace {
                 .training = conversion->value("training", false)
             };
         }
+        state.reshapeRest = j.value("reshapeRest", 0);
+        if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
+            state.reshaping = rts::core::model::Unit::Reshaping {
+                .target = nameFromJson(*reshaping, "target"),
+                .partner = remapEntityId(
+                    entityIdFromJson(reshaping->value("partner", nlohmann::json::object())), remap),
+                .ticksLeft = reshaping->value("ticksLeft", 0)
+            };
+        }
         state.afflictions = afflictionsFromJson(j.value("afflictions", nlohmann::json::object()));
         if (const auto skills = j.find("skills"); skills != j.end() && skills->is_object()) {
             auto& to = state.skills;
@@ -277,6 +311,8 @@ namespace {
             to.recoveryTicks = skills->value("recoveryTicks", 0);
             to.struckBuilding = remapEntityId(
                 entityIdFromJson(skills->value("struckBuilding", nlohmann::json::object())), remap);
+            to.hits = skills->value("hits", 0);
+            to.hasteTicks = skills->value("hasteTicks", 0);
         }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
@@ -444,7 +480,8 @@ namespace rts::core::manager::snapshot {
                               { "outer", projectile->splash().outer },
                               { "share", projectile->splash().share },
                               { "maxOthers", projectile->splash().maxOthers },
-                              { "buildingShare", projectile->splash().buildingShare } } },
+                              { "buildingShare", projectile->splash().buildingShare },
+                              { "width", projectile->splash().width } } },
                 { "origin", vecJson(projectile->origin()) },
                 { "kind", data::typeIdJson(projectile->blow().kind) },
                 { "special", projectile->blow().special },
@@ -600,7 +637,8 @@ namespace rts::core::manager::snapshot {
                                         splash.value("outer", 0.0f),
                                         splash.value("share", 0.0f),
                                         splash.value("maxOthers", 0),
-                                        splash.value("buildingShare", 1.0f) },
+                                        splash.value("buildingShare", 1.0f),
+                                        splash.value("width", 0.0f) },
                     p.value("sprite", std::string {}),
                     vecFromJson(p.value("origin", json::object())),
                     { .kind = nameFromJson(p, "kind"), .special = p.value("special", false) });

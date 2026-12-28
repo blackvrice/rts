@@ -210,21 +210,24 @@ namespace {
             "worker", "warrior", "pikeman", "cavalry", "knight", "catapult",
             "orc_worker", "orc_warrior", "orc_banner", "orc_wolf", "orc_champion", "orc_berserker", "orc_ram",
             "monster_burrower", "monster_herder", "monster_wolf", "monster_boar", "monster_spider", "monster_basalt",
-            "monster_troll", "monster_ogre", "monster_wyvern"
+            "monster_troll", "monster_ogre", "monster_wyvern",
+            "fae_keeper", "fae_fire", "fae_earth", "fae_cinder", "fae_magma", "fae_silt"
         };
         const auto flyer = field.add("pegasus", 1000, 1000, TeamId::Enemy);
         const auto soldier = field.add("warrior", 1000, 1000, TeamId::Enemy);
         std::set<std::string> found;
+        const auto check = [&](const rts::core::type::TypeId id) {
+            Unit unit(id);
+            unit.setTeamId(TeamId::Player);
+            if (!unit.canAttackTarget(flyer.get())) found.insert(std::string(id.str()));
+            expect(unit.canAttackTarget(soldier.get()), std::string(id.str()) + " reaches what is on the ground");
+        };
         for (const auto& race : registry().races()) {
             for (const auto building : race.buildings) {
-                for (const auto id : registry().buildingOrDefault(building).produces) {
-                    Unit unit(id);
-                    unit.setTeamId(TeamId::Player);
-                    if (!unit.canAttackTarget(flyer.get())) found.insert(std::string(id.str()));
-                    expect(unit.canAttackTarget(soldier.get()), std::string(id.str()) + " reaches what is on the ground");
-                }
+                std::ranges::for_each(registry().buildingOrDefault(building).produces, check);
             }
         }
+        std::ranges::for_each(registry().fusions(), check);
         std::string names;
         for (const auto& id : found) names += " " + id;
         expect(found == cannot, "these cannot hit a flyer:" + names);

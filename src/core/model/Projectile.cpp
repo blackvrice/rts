@@ -59,13 +59,13 @@ namespace rts::core::model {
             if (m_splash.any() && !shares && m_applySplash) {
                 // Area shot: damage everyone in range around the impact point.
                 m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
-                              m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr);
+                              m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr, m_origin);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
                 m_target->takeHit(m_damage, m_weaponType, m_origin, m_ownerTeamId, m_blow, nullptr);
                 m_target->noticeShot(m_shooter);
                 if (shares && m_applySplash) {
                     m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
-                                  m_ownerTeamId, m_shooter, m_splash, m_targetLayer, m_target);
+                                  m_ownerTeamId, m_shooter, m_splash, m_targetLayer, m_target, m_origin);
                 }
             }
             m_expired = true;

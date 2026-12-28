@@ -157,6 +157,11 @@ namespace rts::core::manager::queries {
     // recruit it is made of there.
     model::Cost trainCost(const model::Building& building, const data::UnitStaticData& unit);
     // The units that go to the building, wait there or are trained there to become another kind.
+    // How long a unit is trained for to become this kind.
+    float conversionSeconds(type::TypeId target);
+    // Those that will become another kind at the building, or null when there is nobody.
+    std::shared_ptr<model::Unit> findAttunable(const world::GameWorld& world, const model::Building& building,
+                                               type::TypeId target);
     std::vector<std::shared_ptr<model::Unit>> conversionsAt(const world::GameWorld& world,
                                                             const model::Building& building);
     // The unit of kind `base` the building would convert next: one that has nothing to do first,

@@ -300,6 +300,22 @@ namespace rts::core::command {
         uint16_t m_groupId;
     };
 
+    // The selected spirits join in pairs and become units of this kind.
+    class FuseCommand final : public LogicCommand {
+    public:
+        explicit FuseCommand(core::type::TypeId kind) : m_kind(kind) {
+        }
+
+        core::type::TypeId kind() const noexcept { return m_kind; }
+
+    private:
+        core::type::TypeId m_kind;
+    };
+
+    // The selected fused spirits part again.
+    class SplitCommand final : public LogicCommand {
+    };
+
     class CancelProductionCommand final : public LogicCommand {
     public:
         explicit CancelProductionCommand(int buildingId)

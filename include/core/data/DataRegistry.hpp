@@ -63,6 +63,13 @@ namespace rts::core::data {
 
         // How soldiers of different kinds help each other bring down one enemy.
         const HuntRule& huntRule() const noexcept { return m_huntRule; }
+        const FusionRule& fusionRule() const noexcept { return m_fusionRule; }
+        // What comes of two units of these kinds, in either order; null when nothing does.
+        const UnitStaticData* fusionOf(type::TypeId a, type::TypeId b) const;
+        // The kinds that fusions make, in the order of their names.
+        const std::vector<type::TypeId>& fusions() const noexcept { return m_fusions; }
+        // How a building turns a unit into this kind (see AttuneData); null when none does.
+        const AttuneData* attunementTo(type::TypeId kind) const;
 
         // The races as races.json lists them; there is always one. The first is the one that
         // maps are written for and that a player without a choice gets.
@@ -112,6 +119,8 @@ namespace rts::core::data {
         std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
         std::vector<RaceStaticData> m_races;
         HuntRule m_huntRule {};
+        FusionRule m_fusionRule {};
+        std::vector<type::TypeId> m_fusions;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;

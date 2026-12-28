@@ -73,10 +73,12 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    방패벽 · 전개 · 최소 사거리 · 나누어 맞는 피해가 설계대로인가, 훈련 중에 저장해도 같은가
        tests/rts_monsters.cpp       다른 종끼리만 협공하는가, 5초 동안 다시 걸리지 않는가, 늑대 둘이 한 주문으로 나오는가,
                                    독 · 감속 · 기절이 겹치지 않는가, 싸움 도중에 저장해도 같은가
+       tests/rts_fairies.cpp        열두 순서가 여섯 융합체가 되는가, 끊기면 마정석이 한 번만 돌아오는가, 체력 1의 분리를 거절하는가,
+                                   물과 벽 너머로 나뉘지 않는가, 빛 · 치유 · 구름 · 띠 · 연쇄가 설계대로인가, 저장해도 같은가
        tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가,
                                    병영이 놀지 않는가, 마정석이 남으면 마정석을 쓰는 유닛을 더 뽑는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
-              rts_seats / rts_mana / rts_humans / rts_monsters / rts_ai
+              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_ai
 
 없음:  L1 단위 테스트 분리 (현재 smoke에 섞여 있음)
        L4 성능 예산의 수치 기준선

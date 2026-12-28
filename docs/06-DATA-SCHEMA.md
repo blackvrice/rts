@@ -116,7 +116,8 @@ data/
 | `goldCost` / `manaCost` / `foodCost` | int | 0 | |
 | `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
 | `splash.share` / `maxOthers` / `buildingShare` | number / int / number | 없음 / 제한 없음 / 1 | `share`가 있으면 거리에 따라 줄지 않고 `outer` 안의 가까운 적 `maxOthers`기에게 피해의 그만큼을 준다. 건물에는 `buildingShare`를 더 곱한다 |
-| `tags` | string[] | `[]` | `living`, `machine`, `undead`, `spirit`, `summoned`. 안 적으면 생물이다. 치유는 생물에게만 듣는다. 모르는 태그가 있으면 로그를 남기고 그 유닛을 읽지 않는다 |
+| `splash.width` | number | 없음 | `share`와 함께. 원이 아니라 표적 **뒤로** `outer`만큼 뻗는 이 너비의 띠다 |
+| `tags` | string[] | `[]` | `living`, `machine`, `undead`, `spirit`, `summoned`, `fairy`(페어리끼리는 치유하지 못한다). 안 적으면 생물이다. 치유는 생물에게만 듣는다. 모르는 태그가 있으면 로그를 남기고 그 유닛을 읽지 않는다 |
 | `convertsFrom` | string | 없음 | 이 유닛은 그 유닛이 전직한 것이다. 값과 시간은 **추가분**만 적는다. 한 번만 된다(그 유닛이 또 전직한 것이면 거절). 이 유닛을 `produces`에 적은 건물이 훈련 시설이고, 바탕 유닛을 뽑는 건물의 메뉴에도 저절로 나온다 |
 | `settleSeconds` | number | 0 | 멈추고 이만큼 지나야 공격한다 |
 | `minRange` | number | 0 | 이보다 가까운 적은 치지 못한다(월드 단위). 사거리보다 작아야 한다 |
@@ -132,8 +133,20 @@ data/
 | `recovery` | object | 없음 | `{ "amount": 6, "everySeconds": 1, "afterSeconds": 6 }`. 이만큼 맞지 않고 때리지 않으면 스스로 낫는다 |
 | `wreckingHaste` | number | 0 | 건물을 이어서 칠 때 줄어드는 공격 주기의 비율 |
 | `unitsPerOrder` | int | 1 | 주문 하나에 나오는 수. 금, 마정석, 시간은 주문 하나의 값이고 **`foodCost`는 한 기의 값**이다 |
+| `fusedFrom` | string[2] | 없음 | 이 유닛은 서로 다른 두 유닛이 융합한 것이다. 값과 시간은 **추가분**만 적는다. `maxHp`와 `foodCost`는 두 재료의 합으로 적는다. 어느 건물의 `produces`에도 적지 않는다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
+| `light` | object | 없음 | `{ "radius": 240, "seconds": 4, "everySeconds": 6 }`. 이 안의 적 하나를 저절로 비춘다 |
+| `rangeVsLit` | number | 0 | 내 빛이 있는 적에게 늘어나는 사거리 |
+| `haste` | object | 없음 | `{ "seconds": 1, "speed": 0.15 }`. 쏜 뒤 이 동안 빨라진다 |
+| `brace` | object | 없음 | `{ "stillSeconds": 2, "armor": 1 }`. 이만큼 서 있으면 방어가 는다 |
+| `burst` | object | 없음 | `{ "radius": 100, "seconds": 3, "everySeconds": 6, "rangeCut": 0.2 }`. 공격하는 동안 표적 둘레의 적에게. `slowShare`는 이동 속도, `rangeCut`은 쏘는 적의 사거리(공성 제외) |
+| `breach` | object | 없음 | `{ "everyHits": 3, "bonus": 30 }`. 건물을 때리는 이 번째마다 배율과 방어 없이 더한다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
 | `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
+
+`slow.everyHits`는 이 번째 타격마다만 느리게 하고, `heal.spirits`는 정령에게 채우는 체력, `aura.pierceCut`은 둘레의 아군이 받는 관통 피해를 줄이는 비율, `aura.stillSeconds`는 오라가 서기까지 서 있어야 하는 시간입니다.
+`attackDamage`가 0이면 무기가 없는 유닛입니다. 적의 유닛을 쫓을 수는 있지만 때리지 않습니다.
+
+파일 맨 위의 `"fusionRule": { "reach": 96, "splitSeconds": 2, "restSeconds": 10 }`은 융합과 분리의 숫자입니다.
 
 파일 맨 위의 `"huntRule": { "markSeconds": 3, "bonus": 8, "immuneSeconds": 5 }`는 협공의 숫자입니다. 덮어쓰는 파일에 없으면 앞의 값이 남습니다.
 
@@ -247,6 +260,8 @@ data/
 | `rest` | object | 없음 | `{ "huntsAs": "beast", "radius": 260, "amount": 8, "everySeconds": 2, "afterSeconds": 3 }`. 싸움에서 벗어난 그 종의 유닛이 둘레에서 낫는다. 여럿이 겹쳐도 하나만 듣는다 |
 | `requirements` | (string 또는 string[])[] | `[]` | 완성된 선행 건물의 id. 모두 있어야 한다. 안쪽 목록은 "또는"이다: `["a", ["b", "c"]]`는 a와, b나 c 가운데 하나. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
 | `trainSlots` | int | 1 | 전직하는 유닛을 한 번에 몇이나 훈련하는지. 직접 뽑는 유닛과 자리를 나눠 쓴다 |
+| `attunes` | object | 없음 | `{ "kinds": [...], "manaCost": 25, "seconds": 7 }`. 이 유닛들을 서로 바꾼다. 가까운 유닛 하나가 걸어온다 |
+| `quickSplitRadius` | number | 0 | 이 안에서는 분리가 절반의 시간에 끝난다 |
 | `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 

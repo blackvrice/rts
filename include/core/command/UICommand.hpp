@@ -165,7 +165,8 @@ namespace rts::core::command {
         Gather,
         ReturnResource,
         Repair,
-        UseAbility
+        UseAbility,
+        Split
     };
 
     class GameplayInputCommand final : public UICommand {
@@ -252,6 +253,18 @@ namespace rts::core::command {
 
     private:
         core::type::TypeId m_unit;
+    };
+
+    // Chosen from the commands of selected spirits: join in pairs and become this kind.
+    class FuseMenuSelectCommand final : public UICommand {
+    public:
+        explicit FuseMenuSelectCommand(core::type::TypeId kind)
+            : m_kind(kind) {}
+
+        core::type::TypeId kind() const noexcept { return m_kind; }
+
+    private:
+        core::type::TypeId m_kind;
     };
 
     class ChangeUILogicSourceCommand final : public UICommand {

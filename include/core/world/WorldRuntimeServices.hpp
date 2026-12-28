@@ -67,7 +67,14 @@ namespace rts::core::world {
         NothingToGather,
         NeedsExtractor,  // workers cannot use the resource without a building on it
         NeedsResource,   // the building goes up only on a resource
-        NothingToConvert  // no unit of the kind it is made of is free
+        NothingToConvert, // no unit of the kind it is made of is free
+        NothingToAttune,  // the same for a building that turns one of several kinds into another
+        NothingToFuse,    // the two kinds it takes are not both there
+        TooFarToFuse,     // or something is between them
+        NotReadyToReshape,
+        NothingToSplit,
+        TooWeakToSplit,   // not enough HP for two
+        NoRoomToSplit
     };
 
     struct OrderRefusal {

@@ -396,7 +396,8 @@ namespace rts::core::manager::queries {
         if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
         const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
         const auto* data = registry.unit(unit);
-        const bool here = std::ranges::contains(produces, unit);
+        const bool attuned = std::ranges::contains(registry.buildingOrDefault(building.typeId()).attunes.kinds, unit);
+        const bool here = attuned || std::ranges::contains(produces, unit);
         if (!data || (!here && !std::ranges::contains(registry.buildingOrDefault(building.typeId()).sendsOnTo, unit))) {
             return { .reason = world::RefusalReason::NotTrainedHere };
         }
@@ -425,11 +426,16 @@ namespace rts::core::manager::queries {
         if (here && data->convertsFrom.valid() && !findConvertible(world, building, data->convertsFrom)) {
             return { .reason = world::RefusalReason::NothingToConvert, .missingUnit = data->convertsFrom };
         }
+        if (attuned && !findAttunable(world, building, unit)) {
+            return { .reason = world::RefusalReason::NothingToAttune };
+        }
         return costRefusal(world.playerResources(team), trainCost(building, *data));
     }
 
     model::Cost trainCost(const model::Building& building, const data::UnitStaticData& unit) {
         const auto& registry = data::DataRegistry::global();
+        const auto& attunes = registry.buildingOrDefault(building.typeId()).attunes;
+        if (std::ranges::contains(attunes.kinds, unit.typeId)) return attunes.cost();
         const bool here = std::ranges::contains(registry.buildingOrDefault(building.typeId()).produces, unit.typeId);
         return here && unit.convertsFrom.valid() ? registry.conversionCost(unit) : registry.fullCost(unit);
     }
@@ -450,24 +456,48 @@ namespace rts::core::manager::queries {
         return units;
     }
 
+    namespace {
+        // The nearest unit of its owner that is free and that `fits`, one without orders first.
+        template <typename Fits>
+        std::shared_ptr<model::Unit> findFreeUnit(
+            const world::GameWorld& world, const model::Building& building, const Fits& fits) {
+            std::shared_ptr<model::Unit> best;
+            std::pair<bool, float> bestRank;
+            for (const auto& element : world.getElements()) {
+                auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                if (!unit || unit->getTeamId() != building.getTeamId() || !fits(unit->typeId()) ||
+                    unit->isConverting() || unit->isReshaping() || unit->attackTarget() ||
+                    unit->getAction() == model::ActionType::Dead) {
+                    continue;
+                }
+                const std::pair rank { !unit->isWaitingForOrders(),
+                                       distanceSq(unit->getPosition(), building.getPosition()) };
+                if (!best || rank < bestRank) {
+                    bestRank = rank;
+                    best = std::move(unit);
+                }
+            }
+            return best;
+        }
+    }
+
     std::shared_ptr<model::Unit> findConvertible(
         const world::GameWorld& world, const model::Building& building, const type::TypeId base) {
-        std::shared_ptr<model::Unit> best;
-        std::pair<bool, float> bestRank;
-        for (const auto& element : world.getElements()) {
-            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit || unit->typeId() != base || unit->getTeamId() != building.getTeamId() ||
-                unit->isConverting() || unit->attackTarget() || unit->getAction() == model::ActionType::Dead) {
-                continue;
-            }
-            const std::pair rank { !unit->isWaitingForOrders(),
-                                   distanceSq(unit->getPosition(), building.getPosition()) };
-            if (!best || rank < bestRank) {
-                bestRank = rank;
-                best = std::move(unit);
-            }
-        }
-        return best;
+        return findFreeUnit(world, building, [base](const type::TypeId kind) { return kind == base; });
+    }
+
+    std::shared_ptr<model::Unit> findAttunable(
+        const world::GameWorld& world, const model::Building& building, const type::TypeId target) {
+        const auto& kinds = data::DataRegistry::global().buildingOrDefault(building.typeId()).attunes.kinds;
+        return findFreeUnit(world, building, [&](const type::TypeId kind) {
+            return kind != target && std::ranges::contains(kinds, kind);
+        });
+    }
+
+    float conversionSeconds(const type::TypeId target) {
+        const auto& registry = data::DataRegistry::global();
+        const auto* attunes = registry.attunementTo(target);
+        return attunes ? attunes->seconds : registry.unitOrDefault(target).buildTimeSeconds;
     }
 
     world::OrderRefusal buildRefusal(

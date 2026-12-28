@@ -212,6 +212,10 @@ namespace rts::core::render {
         bool buildMenuResearch { false };  // its second page is the one that is open
         // Trainable units for a selected production building.
         std::vector<HudTrainOption> trainOptions {};
+        // What the selected spirits can become together, and whether one of them can part.
+        std::vector<HudTrainOption> fuseOptions {};
+        bool showsSplit { false };
+        bool splitLocked { false };
         // Actual in-progress/queued units for a selected production building.
         std::vector<HudProductionQueueItem> trainQueue {};
     };

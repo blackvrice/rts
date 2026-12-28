@@ -201,11 +201,11 @@ namespace rts::core::world {
         void applySplashDamage(const model::Vector2D& center, float damage,
                                data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
                                const data::SplashRadii& splash, data::MovementDomain layer,
-                               const model::IGameElement* struck);
+                               const model::IGameElement* struck, const model::Vector2D& origin);
         // The same for a shot that hit `struck` and passes a share on (SplashRadii::sharesTheHit).
         void shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
                       ecs::EntityId shooter, const data::SplashRadii& splash, data::MovementDomain layer,
-                      const model::IGameElement* struck);
+                      const model::IGameElement* struck, const model::Vector2D& origin);
 
         // Rebuilds the cached structure-occupancy grid (building/resource footprints)
         // so multi-tile walkability is an O(1) lookup instead of a per-query scan.
