@@ -300,7 +300,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 
 ### `strings/ko.json`
 
-화면에 나오는 문구입니다. 지금은 명령이 거절된 이유, 명령 버튼의 설명 창(`command.*`, `tooltip.*`), 유닛과 건물의 이름, 공격 경보(`alert.*`), 저장과 불러오기의 결과(`save.*`), 메뉴(`menu.*`), 일시정지(`pause.*`), 결과 화면의 안내(`result.*`)가 있습니다. 버튼의 이름표를 비롯한 HUD의 영어 문구는 아직 코드와 `displayName`에 있습니다.
+화면에 나오는 문구는 모두 여기에 있습니다. 명령이 거절된 이유(`refusal.*`), 명령 버튼의 이름과 설명 창(`command.*`, `tooltip.*`), 유닛 · 건물 · 자원의 이름, 지금 하는 일(`state.*`), HUD의 나머지(`hud.*`), 공격 경보(`alert.*`), 저장과 불러오기의 결과(`save.*`), 메뉴(`menu.*`), 일시정지(`pause.*`), 결과 화면(`result.*`), 로비(`lobby.*`)입니다. 게임 제목 `RTS`와 개발용 F3 화면만 코드에 있습니다.
 
 ```jsonc
 {
@@ -311,14 +311,17 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
     "command.build.about": "지을 건물을 고릅니다\nB 키는 ...",  // 그 아래의 설명. \n 으로 줄을 나눈다
     "tooltip.needs": "필요 건물: {building}",
     "unit.warrior": "전사",            // unit.<id>
-    "building.barracks": "병영"        // building.<id>
+    "building.barracks": "병영",       // building.<id>
+    "state.gather": "채집 중",         // 선택 패널에서 이름 아래
+    "hud.queue": "대기열 {count} / {capacity}"
   }
 }
 ```
 
-- `{gold}`, `{wood}`, `{building}`, `{seconds}`, `{key}`는 화면에 나올 때 채워집니다 `[code: fillIn]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
+- `{gold}`, `{building}`, `{hp}`처럼 중괄호로 묶은 자리는 화면에 나올 때 채워집니다 `[code: fillIn]`. 뒤에 오는 조사는 받침과 상관없는 것(`부터`)을 씁니다.
 - 설명 창은 줄을 저절로 나누지 않습니다. 한 줄은 한글 20자 안팎까지 들어갑니다(가장 좁은 화면에서 332px).
-- 없는 키는 키 그대로 화면에 나옵니다. 설명 창의 유닛과 건물 이름만 `displayName`으로 대신합니다. 유닛을 추가하면 `unit.<id>`, 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡습니다.
+- 없는 키는 키 그대로 화면에 나옵니다. 유닛과 건물의 이름만 `displayName`(영어)으로 대신합니다. 유닛을 추가하면 `unit.<id>`, 건물을 추가하면 `building.<id>`도 추가합니다. `--validate-data`가 빠진 문구를 잡고, `rts_command_card`가 `src/`의 코드에 적힌 키를 모두 찾아 문구가 있는지 봅니다.
+- 명령 버튼의 이름은 한글 여섯 자까지 들어갑니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
 
 ---

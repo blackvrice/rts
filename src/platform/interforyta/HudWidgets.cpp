@@ -93,7 +93,8 @@ namespace rts::platform::interforyta::hud {
         canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
         const Box inner = box.inset(4.0f);
         canvas.frame(inner.min, inner.max, kPanelHigh);
-        canvas.hudText({box.min.x + 12.0f, box.min.y + 8.0f}, kTextDim, title);
+        // Clear of the ornament in the corner.
+        canvas.hudText({box.min.x + targetEdge + 4.0f, box.min.y + 8.0f}, kTextDim, title);
         canvas.horizontalLine(box.min.x + 8.0f, box.max.x - 8.0f, box.min.y + 30.0f, {70, 120, 132, 180});
     }
 
@@ -193,7 +194,6 @@ namespace rts::platform::interforyta::hud {
         }
         const Vector2D center{(box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f};
         canvas.fill({center.x - 42.0f, center.y - 42.0f}, {center.x + 42.0f, center.y + 42.0f}, {42, 98, 108, 255});
-        canvas.hudText({center.x, center.y - 7.0f}, kTextMain, "HERO", UiCanvas::Align::Center);
     }
 
     UiColor healthColor(const float ratio) {

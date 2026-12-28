@@ -69,31 +69,21 @@ namespace rts::core::manager {
             };
         }
 
-        const char* actionText(const core::model::ActionType action) {
+        const char* stateKey(const core::model::ActionType action) {
+            using Action = core::model::ActionType;
             switch (action) {
-                case core::model::ActionType::Idle:
-                    return "Idle";
-                case core::model::ActionType::Move:
-                    return "Moving";
-                case core::model::ActionType::Attack:
-                    return "Attacking";
-                case core::model::ActionType::Stop:
-                    return "Stopped";
-                case core::model::ActionType::Hold:
-                    return "Holding";
-                case core::model::ActionType::Patrol:
-                    return "Patrolling";
-                case core::model::ActionType::Gather:
-                    return "Gathering";
-                case core::model::ActionType::Build:
-                    return "Building";
-                case core::model::ActionType::Cast:
-                    return "Casting";
-                case core::model::ActionType::Dead:
-                    return "Dead";
+                case Action::Move:   return "state.move";
+                case Action::Attack: return "state.attack";
+                case Action::Stop:   return "state.stop";
+                case Action::Hold:   return "state.hold";
+                case Action::Patrol: return "state.patrol";
+                case Action::Gather: return "state.gather";
+                case Action::Build:  return "state.build";
+                case Action::Dead:   return "state.dead";
+                case Action::Idle:
+                case Action::Cast:   break;  // nothing casts yet
             }
-
-            return "Unknown";
+            return "state.idle";
         }
 
         bool usesCommandModifier(const core::model::KeyModifier modifier) {
@@ -201,7 +191,7 @@ namespace rts::core::manager {
                     if (place >= producer->trainQueueSize()) continue;
                     const auto type = producer->trainQueueAt(place);
                     selection.trainQueue.push_back(
-                        { static_cast<int>(type), core::data::unitStaticDataFor(type).displayName,
+                        { static_cast<int>(type), unitName(type),
                           trainCommandIconKey(type), place == 0 ? producer->trainProgress() : 0.0f });
                 }
             }
@@ -999,8 +989,7 @@ namespace rts::core::manager {
         );
 
         core::render::UpdateHudSelection selection {};
-        selection.primaryName = "No unit selected";
-        selection.action = "None";
+        const auto& texts = core::data::DataRegistry::global();
 
         // The panel and the command buttons describe one selected element: the first of the
         // player's own, since only those take orders, or else the first of anyone's.
@@ -1061,15 +1050,13 @@ namespace rts::core::manager {
 
             if (gameElement.get() == primary) {
                 selection.hasPrimaryUnit = true;
-                selection.primaryName = gameElement->displayName();
-                selection.action = actionText(gameElement->getAction());
 
                 if (auto unit = std::dynamic_pointer_cast<core::model::Unit>(element)) {
                     const auto workplace = std::dynamic_pointer_cast<core::model::Building>(
                         m_world.resolve(unit->buildTargetId()));
-                    if (workplace && workplace->isComplete()) {
-                        selection.action = "Repairing";
-                    }
+                    selection.primaryName = unitName(unit->unitType());
+                    selection.action = texts.text(workplace && workplace->isComplete()
+                        ? "state.repair" : stateKey(unit->getAction()));
                     selection.hp = unit->getHp();
                     selection.maxHp = unit->getMaxHp();
                     selection.hasCombatStats = true;
@@ -1080,6 +1067,9 @@ namespace rts::core::manager {
                         ? core::render::HudSelectionKind::Worker
                         : core::render::HudSelectionKind::CombatUnit;
                 } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
+                    selection.primaryName = buildingName(building->buildingType());
+                    selection.action = texts.text(!building->isComplete() ? "state.build"
+                        : building->trainQueueSize() > 0 ? "state.train" : "state.idle");
                     selection.hp = building->getHp();
                     selection.maxHp = building->getMaxHp();
                     selection.kind = core::render::HudSelectionKind::Building;
@@ -1099,16 +1089,16 @@ namespace rts::core::manager {
                         auto tooltip = trainTooltip(m_world, *trainer, ut, refusal);
                         if (ut == bdata.produces.front()) tooltip.hotkey = "T";  // trains the default unit
                         selection.trainOptions.push_back(
-                            { static_cast<int>(ut), core::data::unitStaticDataFor(ut).displayName,
+                            { static_cast<int>(ut), unitName(ut),
                               refusal.refused(), trainCommandIconKey(ut), std::move(tooltip) });
                     }
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
+                    selection.primaryName = texts.text(
+                        resource->type() == core::model::ResourceNode::ResourceType::Gold ? "resource.gold" : "resource.wood");
                     selection.hp = resource->remaining();
                     selection.maxHp = resource->totalAmount();
                     selection.kind = core::render::HudSelectionKind::Resource;
                 }
-
-                selection.position = gameElement->getPosition();
             }
         }
 
@@ -1123,7 +1113,7 @@ namespace rts::core::manager {
                 auto tooltip = buildTooltip(m_world, m_world.localPlayerId(), bt, refusal);
                 if (bt == m_pendingBuildType) tooltip.hotkey = "B";  // arms the last one chosen
                 selection.buildOptions.push_back(
-                    { static_cast<int>(bt), core::data::buildingStaticDataFor(bt).displayName,
+                    { static_cast<int>(bt), buildingName(bt),
                       refusal.refused(), buildCommandIconKey(bt), std::move(tooltip) });
             }
         }
@@ -1396,12 +1386,16 @@ namespace rts::core::manager {
             m_renderQueue.emplace(core::render::RenderLayer::UI, -97, std::move(mm));
         }
 
-        // Debug overlay (F3): deterministic tick + world hash, top-left.
+        // Debug overlay (F3): deterministic tick + world hash, and where the selected one stands.
         if (m_showDebugOverlay) {
-            char buf[96];
-            std::snprintf(buf, sizeof(buf), "tick %llu   hash %016llx",
-                          static_cast<unsigned long long>(m_world.currentTick()),
-                          static_cast<unsigned long long>(m_world.worldHash()));
+            char buf[128];
+            const int written = std::snprintf(buf, sizeof(buf), "tick %llu   hash %016llx",
+                                              static_cast<unsigned long long>(m_world.currentTick()),
+                                              static_cast<unsigned long long>(m_world.worldHash()));
+            if (primary) {
+                const auto at = primary->getPosition();
+                std::snprintf(buf + written, sizeof(buf) - static_cast<std::size_t>(written), "   at %.0f, %.0f", at.x, at.y);
+            }
             m_renderQueue.emplace(
                 core::render::RenderLayer::UI,
                 -60,
@@ -1423,23 +1417,24 @@ namespace rts::core::manager {
                 core::render::RenderLayer::UI,
                 -50,
                 core::render::DrawText {
-                    .pos = { vp.x * 0.5f - 120.0f, vp.y * 0.5f - 24.0f },
+                    .pos = { vp.x * 0.5f, vp.y * 0.5f - 24.0f },
                     .color = won ? 0x33FF66FFu : 0xFF3333FFu,
                     .fontId = 1u,
                     .size = 48,
-                    .text = won ? "VICTORY" : "DEFEAT"
+                    .text = texts.text(won ? "result.victory" : "result.defeat"),
+                    .centered = true
                 }
             );
             m_renderQueue.emplace(
                 core::render::RenderLayer::UI,
                 -50,
                 core::render::DrawText {
-                    .pos = { vp.x * 0.5f - (m_world.isReplayActive() ? 42.0f : 130.0f), vp.y * 0.5f + 36.0f },
+                    .pos = { vp.x * 0.5f, vp.y * 0.5f + 36.0f },
                     .color = 0xFFFFFFFFu,
                     .fontId = 1u,
                     .size = 20,
-                    .text = core::data::DataRegistry::global().text(
-                        m_world.isReplayActive() ? "result.replay_hint" : "result.hint")
+                    .text = texts.text(m_world.isReplayActive() ? "result.replay_hint" : "result.hint"),
+                    .centered = true
                 }
             );
         }

@@ -15,6 +15,7 @@
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
 #include "core/command/UICommand.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
@@ -31,6 +32,10 @@ namespace rts::core::manager {
         constexpr std::uint32_t kBtnText   = 0xEAF6F2FFu;
 
         constexpr int kMaxReplayRows = 10;  // most-recent replays shown in the list
+
+        std::string text(const char* key) {
+            return core::data::DataRegistry::global().text(key);
+        }
     }
 
     LobbyUIManager::LobbyUIManager(command::UICommandRouter& router, command::LogicCommandBus& logicBus,
@@ -78,7 +83,7 @@ namespace rts::core::manager {
         const float h = 88.0f;
         return MenuButton {
             core::model::Rect{ { cx - w * 0.5f, cy - h * 0.5f }, { cx + w * 0.5f, cy + h * 0.5f } },
-            "START GAME", "game", ""
+            text("lobby.start"), "game", ""
         };
     }
 
@@ -90,7 +95,7 @@ namespace rts::core::manager {
         const float h = 88.0f;
         return MenuButton {
             core::model::Rect{ { cx - w * 0.5f, cy - h * 0.5f }, { cx + w * 0.5f, cy + h * 0.5f } },
-            "REPLAYS", "", ""
+            text("lobby.replays"), "", ""
         };
     }
 
@@ -101,7 +106,7 @@ namespace rts::core::manager {
         return MenuButton {
             core::model::Rect{ { vp.x * 0.5f - w * 0.5f, vp.y * 0.86f - h * 0.5f },
                                { vp.x * 0.5f + w * 0.5f, vp.y * 0.86f + h * 0.5f } },
-            "BACK", "", ""
+            text("lobby.back"), "", ""
         };
     }
 
@@ -155,11 +160,6 @@ namespace rts::core::manager {
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
 
-        // DrawText is left-anchored; offset by an estimated width to pseudo-center.
-        const auto centeredX = [cx](const std::string& s, int size) {
-            return cx - static_cast<float>(s.size()) * static_cast<float>(size) * 0.30f;
-        };
-
         // Full-screen background.
         m_renderQueue.emplace(RenderLayer::UI, -100,
             core::render::DrawRect{
@@ -170,16 +170,16 @@ namespace rts::core::manager {
 
         // Title + subtitle.
         const std::string title = "RTS";
-        const std::string subtitle = "Real-Time Strategy  -  Vertical Slice";
+        const std::string subtitle = text("lobby.subtitle");
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { centeredX(title, 88), vp.y * 0.22f },
-                .color = kTitle, .fontId = 1u, .size = 88, .text = title
+                .pos = { cx, vp.y * 0.22f },
+                .color = kTitle, .fontId = 1u, .size = 88, .text = title, .centered = true
             });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { centeredX(subtitle, 22), vp.y * 0.22f + 104.0f },
-                .color = kSubtitle, .fontId = 1u, .size = 22, .text = subtitle
+                .pos = { cx, vp.y * 0.22f + 104.0f },
+                .color = kSubtitle, .fontId = 1u, .size = 22, .text = subtitle, .centered = true
             });
 
         // Menu buttons (hover-highlighted).
@@ -193,20 +193,20 @@ namespace rts::core::manager {
                 });
             m_renderQueue.emplace(RenderLayer::UI, -80,
                 core::render::DrawText{
-                    .pos = { centeredX(btn.label, 34),
+                    .pos = { cx,
                              btn.rect.top() + (btn.rect.height() - 34.0f) * 0.5f },
-                    .color = kBtnText, .fontId = 1u, .size = 34, .text = btn.label
+                    .color = kBtnText, .fontId = 1u, .size = 34, .text = btn.label, .centered = true
                 });
         };
         drawButton(startButton());
         drawButton(replaysButton());
 
         // Footer hint.
-        const std::string hint = "START GAME to play  -  REPLAYS to review past matches";
+        const std::string hint = text("lobby.hint");
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { centeredX(hint, 20), vp.y * 0.84f },
-                .color = kSubtitle, .fontId = 1u, .size = 20, .text = hint
+                .pos = { cx, vp.y * 0.84f },
+                .color = kSubtitle, .fontId = 1u, .size = 20, .text = hint, .centered = true
             });
     }
 
@@ -214,10 +214,6 @@ namespace rts::core::manager {
         const auto& vp = m_camera.viewportSize();
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
-
-        const auto centeredX = [cx](const std::string& s, int size) {
-            return cx - static_cast<float>(s.size()) * static_cast<float>(size) * 0.30f;
-        };
 
         // Full-screen background.
         m_renderQueue.emplace(RenderLayer::UI, -100,
@@ -227,20 +223,20 @@ namespace rts::core::manager {
                 .color = kBg
             });
 
-        const std::string title = "REPLAYS";
+        const std::string title = text("lobby.replays");
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { centeredX(title, 56), vp.y * 0.16f },
-                .color = kTitle, .fontId = 1u, .size = 56, .text = title
+                .pos = { cx, vp.y * 0.16f },
+                .color = kTitle, .fontId = 1u, .size = 56, .text = title, .centered = true
             });
 
         const auto rows = replayListButtons();
         if (rows.empty()) {
-            const std::string empty = "No replays yet - finish or leave a match to save one.";
+            const std::string empty = text("lobby.no_replays");
             m_renderQueue.emplace(RenderLayer::UI, -80,
                 core::render::DrawText{
-                    .pos = { centeredX(empty, 22), vp.y * 0.40f },
-                    .color = kSubtitle, .fontId = 1u, .size = 22, .text = empty
+                    .pos = { cx, vp.y * 0.40f },
+                    .color = kSubtitle, .fontId = 1u, .size = 22, .text = empty, .centered = true
                 });
         } else {
             for (const auto& row : rows) {
@@ -271,9 +267,9 @@ namespace rts::core::manager {
             });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { centeredX(back.label, 28),
+                .pos = { cx,
                          back.rect.top() + (back.rect.height() - 28.0f) * 0.5f },
-                .color = kBtnText, .fontId = 1u, .size = 28, .text = back.label
+                .color = kBtnText, .fontId = 1u, .size = 28, .text = back.label, .centered = true
             });
     }
 

@@ -21,11 +21,6 @@ namespace rts::core::manager {
             return name == key ? fallback : name;
         }
 
-        std::string buildingName(const model::BuildingType type) {
-            const auto& data = data::DataRegistry::global().building(type);
-            return nameOf("building." + std::string(data.typeId.str()), data.displayName);
-        }
-
         std::string filledText(const char* key, const std::string_view placeholder, const std::string& value) {
             std::string text = data::DataRegistry::global().text(key);
             data::fillIn(text, placeholder, value);
@@ -68,12 +63,22 @@ namespace rts::core::manager {
         }
     }
 
+    std::string unitName(const ::rts::UnitType type) {
+        const auto& data = data::DataRegistry::global().unit(type);
+        return nameOf("unit." + std::string(data.typeId.str()), data.displayName);
+    }
+
+    std::string buildingName(const model::BuildingType type) {
+        const auto& data = data::DataRegistry::global().building(type);
+        return nameOf("building." + std::string(data.typeId.str()), data.displayName);
+    }
+
     render::HudTooltip trainTooltip(const world::GameWorld& world, const model::Building& building,
                                     const ::rts::UnitType type, const world::OrderRefusal& refusal) {
         const auto& data = data::DataRegistry::global().unit(type);
         const int team = building.getTeamId();
         return {
-            .title = nameOf("unit." + std::string(data.typeId.str()), data.displayName),
+            .title = unitName(type),
             .costs = costItems(data.cost(), data.buildTimeSeconds, world.playerResources(team)),
             .lines = conditions(world, team, data.requirement.requiredBuildings, refusal)
         };

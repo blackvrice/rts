@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <memory>
 #include <ranges>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -41,6 +43,19 @@ namespace rts::platform::interforyta {
 
         std::string formatRounded(const float value) {
             return std::to_string(static_cast<int>(std::lround(value)));
+        }
+
+        std::string text(const std::string& key) {
+            return core::data::DataRegistry::global().text(key);
+        }
+
+        // The text with its places filled in, in the order given.
+        std::string text(const char* key, std::initializer_list<std::pair<std::string_view, std::string>> values) {
+            std::string result = text(key);
+            for (const auto& [placeholder, value] : values) {
+                core::data::fillIn(result, placeholder, value);
+            }
+            return result;
         }
 
         const core::data::SpriteClip* commandIcon(const std::string& key) {
@@ -175,9 +190,9 @@ namespace rts::platform::interforyta {
         canvas.hudText(noticeAt, kWarning, notice, UiCanvas::Align::Center, kNoticeTextSize);
 
         // HUD ADJUST: last two numbers are the source and on-screen corner size of each png.
-        drawPanelFrame(canvas, panels.minimap, "MINI MAP", canvas.textures().load(kBannerSlots), 64, 32.0f);
-        drawPanelFrame(canvas, panels.status, "SELECTION", canvas.textures().load(kWoodTable), 128, 56.0f);
-        drawPanelFrame(canvas, panels.command, "COMMAND", canvas.textures().load(kWoodSlots), 64, 32.0f);
+        drawPanelFrame(canvas, panels.minimap, text("hud.minimap"), canvas.textures().load(kBannerSlots), 64, 32.0f);
+        drawPanelFrame(canvas, panels.status, text("hud.selection"), canvas.textures().load(kWoodTable), 128, 56.0f);
+        drawPanelFrame(canvas, panels.command, text("hud.commands"), canvas.textures().load(kWoodSlots), 64, 32.0f);
 
         drawMinimapPanel(canvas, panels.minimap, minimap);
         if (selection.selectedCount > 1) {
@@ -204,7 +219,7 @@ namespace rts::platform::interforyta {
         const Vector2D size{142.0f, 34.0f};
         constexpr float kTop = 12.0f, kGap = 12.0f;
         float x = std::max(canvas.size().x, 1280.0f) - kMargin - size.x * 4.0f - kGap * 3.0f;
-        const auto pill = [&](const char* label, const std::string& value, const UiColor color,
+        const auto pill = [&](const std::string& label, const std::string& value, const UiColor color,
                               const core::data::SpriteClip* icon, const UiColor valueColor = kTextMain) {
             drawResourcePill(canvas, {{x, kTop}, {x + size.x, kTop + size.y}}, label, value, color, icon, valueColor);
             x += size.x + kGap;
@@ -217,11 +232,11 @@ namespace rts::platform::interforyta {
         sword.texture = kSwords;
         sword.sourceW = 96;
         sword.sourceH = 128;
-        pill("Gold", formatNumber(resources.gold), kMineral, registry.sprite("resource.gold.6"));
-        pill("Wood", formatNumber(resources.wood), kGas, registry.sprite("resource.wood"));
-        pill("Food", std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
+        pill(text("hud.gold"), formatNumber(resources.gold), kMineral, registry.sprite("resource.gold.6"));
+        pill(text("hud.wood"), formatNumber(resources.wood), kGas, registry.sprite("resource.wood"));
+        pill(text("hud.supply"), std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
              registry.sprite("resource.meat"), supplyCapped ? kDanger : kTextMain);
-        pill("Army", formatNumber(resources.army), kPanelHigh, &sword);
+        pill(text("hud.army"), formatNumber(resources.army), kPanelHigh, &sword);
     }
 
     void HudOverlay::drawIdleWorkers(UiCanvas& canvas, const Box& box, const int count) {
@@ -338,29 +353,27 @@ namespace rts::platform::interforyta {
         }
 
         const Vector2D info{portrait.max.x + 24.0f, status.min.y + 48.0f};
-        const auto line = [&](const float y, const UiColor color, const std::string& text) {
-            canvas.hudText({info.x, info.y + y}, color, text);
+        const auto line = [&](const float y, const UiColor color, const std::string& words) {
+            canvas.hudText({info.x, info.y + y}, color, words);
         };
+        if (!selection.hasPrimaryUnit) {
+            line(0.0f, kTextDim, text("hud.nothing_selected"));
+            return;
+        }
         line(0.0f, kTextMain, selection.primaryName);
-        line(28.0f, kTextDim, "Selected: " + std::to_string(selection.selectedCount) +
-             (selection.selectedCount == 1 ? " unit" : " units"));
-        line(56.0f, kTextDim, "Action: " + selection.action);
-        const float statsY = info.y + 84.0f;
+        const bool isResource = selection.kind == HudSelectionKind::Resource;
+        line(28.0f, kTextDim, selection.action);
+        line(isResource ? 28.0f : 56.0f, kTextMain, text(isResource ? "hud.remaining" : "hud.hp",
+                                    {{"{hp}", formatRounded(selection.hp)}, {"{max}", formatRounded(selection.maxHp)}}));
         if (selection.hasCombatStats) {
+            const float statsY = info.y + 86.0f;
             drawStatIcon(canvas, {info.x, statsY}, textures.load(kAttackIcon), kWarning);
             canvas.hudText({info.x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage));
             drawStatIcon(canvas, {info.x + 78.0f, statsY}, textures.load(kArmorIcon), kMineral);
             canvas.hudText({info.x + 102.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
-            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim, "Rng " + formatRounded(selection.attackRange));
-        } else {
-            canvas.hudText({info.x, statsY}, kTextDim, "Stats -");
+            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim,
+                           text("hud.range", {{"{range}", formatRounded(selection.attackRange)}}));
         }
-        line(116.0f, selection.hasPrimaryUnit ? kTextMain : kTextDim, selection.hasPrimaryUnit
-             ? "HP " + formatRounded(selection.hp) + " / " + formatRounded(selection.maxHp) : "HP -");
-        line(148.0f, kTextMain, selection.hasPrimaryUnit
-             ? "Position " + formatRounded(selection.position.x) + ", " + formatRounded(selection.position.y)
-             : "Position -");
-        line(180.0f, kWarning, "Last command: " + m_lastCommand);
 
         if (selection.kind == HudSelectionKind::Building) {
             drawProduction(canvas, status, info, selection);
@@ -392,7 +405,7 @@ namespace rts::platform::interforyta {
 
         if (selection.producesUnits && selection.takesOrders) {
             const float producesY = info.y + 17.0f;
-            canvas.hudText({listX, producesY - 17.0f}, kTextDim, "Produces");
+            canvas.hudText({listX, producesY - 17.0f}, kTextDim, text("hud.produces"));
             const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
             for (int i = 0; i < options; ++i) {
                 const auto& option = selection.trainOptions[static_cast<std::size_t>(i)];
@@ -410,7 +423,8 @@ namespace rts::platform::interforyta {
         if (!selection.trainQueue.empty()) {
             const float queueY = info.y + 77.0f;  // the bar below needs the rest of the panel
             canvas.hudText({listX, queueY - 17.0f}, kTextDim,
-                           "Queue " + std::to_string(selection.trainQueue.size()) + "/" + std::to_string(selection.trainQueueCapacity));
+                           text("hud.queue", {{"{count}", std::to_string(selection.trainQueue.size())},
+                                              {"{capacity}", std::to_string(selection.trainQueueCapacity)}}));
             const int queued = std::min(static_cast<int>(selection.trainQueue.size()), kMaxCells);
             for (int i = 0; i < queued; ++i) {
                 const auto& item = selection.trainQueue[static_cast<std::size_t>(i)];
@@ -421,9 +435,10 @@ namespace rts::platform::interforyta {
         // Construction hides training: a building cannot do both.
         const Vector2D bar{listX, status.max.y - 24.0f};
         if (selection.underConstruction) {
-            drawLabeledProgress(canvas, bar, {listWidth, 12.0f}, "Building", selection.buildProgress01, kGas);
+            drawLabeledProgress(canvas, bar, {listWidth, 12.0f}, text("hud.constructing"), selection.buildProgress01, kGas);
         } else if (selection.trainQueueCount > 0) {
-            drawLabeledProgress(canvas, bar, {listWidth, 12.0f}, "Training x" + std::to_string(selection.trainQueueCount),
+            drawLabeledProgress(canvas, bar, {listWidth, 12.0f},
+                                text("hud.training", {{"{count}", std::to_string(selection.trainQueueCount)}}),
                                 selection.trainProgress01, kWarning);
         }
     }
@@ -453,10 +468,10 @@ namespace rts::platform::interforyta {
         const core::render::UpdateHudSelection& selection) const {
         using Action = core::command::GameplayInputAction;
         using Kind = CommandButton::Kind;
-        const CommandButton move{"Move", "command.move", "M", Kind::Action, Action::Move};
-        const CommandButton stop{"Stop", "command.stop", "S", Kind::Action, Action::Stop};
-        const CommandButton hold{"Hold", "command.hold", "H", Kind::Action, Action::HoldPosition};
-        const CommandButton attackMove{"A-Move", "command.attack_move", "A", Kind::Action, Action::AttackMove};
+        const CommandButton move{text("command.move"), "command.move", "M", Kind::Action, Action::Move};
+        const CommandButton stop{text("command.stop"), "command.stop", "S", Kind::Action, Action::Stop};
+        const CommandButton hold{text("command.hold"), "command.hold", "H", Kind::Action, Action::HoldPosition};
+        const CommandButton attackMove{text("command.attack_move"), "command.attack_move", "A", Kind::Action, Action::AttackMove};
 
         std::vector<CommandButton> commands;
         if (!selection.takesOrders) {
@@ -470,7 +485,7 @@ namespace rts::platform::interforyta {
                         commands.push_back(trainButton(option));
                     }
                 }
-                commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
+                commands.push_back({text("command.cancel"), "command.cancel", "C", Kind::Action, Action::CancelProduction});
                 break;
             case HudSelectionKind::Worker:
                 if (selection.buildMenuOpen) {
@@ -478,18 +493,18 @@ namespace rts::platform::interforyta {
                         commands.push_back({option.label, option.iconKey, option.tooltip.hotkey, Kind::SelectBuild,
                                             {}, option.buildingTypeId, option.locked, &option.tooltip});
                     }
-                    commands.push_back({"Cancel", "command.cancel", "Esc", Kind::CloseBuildMenu});
+                    commands.push_back({text("command.cancel"), "command.cancel", "Esc", Kind::CloseBuildMenu});
                 } else {
                     commands = {move, stop, hold,
-                                {"Gather", "command.gather", "G", Kind::Action, Action::Gather},
-                                {"Build", "command.build", "B", Kind::OpenBuildMenu, Action::Build},
-                                {"Repair", "command.repair", "R", Kind::Action, Action::Repair},
+                                {text("command.gather"), "command.gather", "G", Kind::Action, Action::Gather},
+                                {text("command.build"), "command.build", "B", Kind::OpenBuildMenu, Action::Build},
+                                {text("command.repair"), "command.repair", "R", Kind::Action, Action::Repair},
                                 attackMove};
                 }
                 break;
             case HudSelectionKind::CombatUnit:
                 commands = {move, stop, hold, attackMove,
-                            {"Patrol", "command.patrol", "P", Kind::Action, Action::Patrol}};
+                            {text("command.patrol"), "command.patrol", "P", Kind::Action, Action::Patrol}};
                 break;
             case HudSelectionKind::Resource:
             case HudSelectionKind::None:
@@ -518,15 +533,21 @@ namespace rts::platform::interforyta {
 
             const UiColor tint = command.locked ? UiColor{120, 130, 134, 200}
                 : state.hovered ? kWhite : UiColor{225, 235, 240, 245};
-            canvas.image(state.held && !command.locked ? pressed : regular, box.min, box.max, tint);
+            // HUD ADJUST: the button in the 128 px picture is 90 x 94 px and starts at (19, 17).
+            const Vector2D scale{cellW / 90.0f, cellH / 94.0f};
+            const Vector2D artMin{min.x - 19.0f * scale.x, min.y - 17.0f * scale.y};
+            canvas.image(state.held && !command.locked ? pressed : regular, artMin,
+                         {artMin.x + 128.0f * scale.x, artMin.y + 128.0f * scale.y}, tint);
             if (const auto* clip = commandIcon(command.iconKey)) {
-                const Vector2D iconMin{min.x + cellW * 0.5f - 15.0f, min.y + 10.0f};
-                drawSpriteClip(canvas, *clip, {iconMin, {iconMin.x + 30.0f, iconMin.y + 30.0f}},
+                // Above the name, which takes the lower 22 px.
+                const float size = std::max(cellH - 26.0f, 16.0f);
+                const Vector2D iconMin{min.x + (cellW - size) * 0.5f, box.max.y - 22.0f - size};
+                drawSpriteClip(canvas, *clip, {iconMin, {iconMin.x + size, iconMin.y + size}},
                                command.locked ? UiColor{140, 148, 150, 200} : kWhite);
             }
             canvas.hudText({min.x + cellW * 0.5f, box.max.y - 21.0f}, command.locked ? kTextDim : kTextMain,
                            command.label, UiCanvas::Align::Center);
-            canvas.hudText({min.x + 6.0f, min.y + 4.0f}, command.locked ? kTextDim : kWarning, command.hotkey);
+            canvas.hudText({min.x + 14.0f, min.y + 8.0f}, command.locked ? kTextDim : kWarning, command.hotkey);
 
             if (state.hovered) {
                 m_tooltip = tooltipOf(command);
@@ -539,9 +560,6 @@ namespace rts::platform::interforyta {
 
     void HudOverlay::activate(const CommandButton& command) {
         // A locked button is reported like any other: the game answers with the reason.
-        if (!command.locked) {
-            m_lastCommand = command.label;
-        }
         switch (command.kind) {
             case CommandButton::Kind::Action:
                 m_uiBus.push(std::make_unique<core::command::GameplayInputCommand>(command.action));

@@ -85,7 +85,6 @@ namespace rts::platform::interforyta {
         win32::MouseFrame m_mouse;
         std::string m_heldId;           // button that received the current press
         Vector2D m_lastMinimapDrag;
-        std::string m_lastCommand = "Move";
         std::optional<core::render::HudTooltip> m_tooltip;  // of the button under the mouse in this frame
     };
 }

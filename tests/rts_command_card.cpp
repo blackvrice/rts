@@ -7,8 +7,12 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
+#include <regex>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -391,6 +395,70 @@ namespace {
                "a site on its own refuses");
     }
 
+    bool hasLatinLetters(const std::string& text) {
+        return std::ranges::any_of(text, [](const char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); });
+    }
+
+    // Everything that can be selected, in words from data/strings. The code knows only English names.
+    void testThePanelIsTranslated() {
+        Card card;
+        card.have(5000, 5000);
+        const auto check = [&](const rts::core::model::IGameElement& element, const std::string& name, const std::string& state) {
+            const auto panel = card.selected(element);
+            expectShown(panel.primaryName + ": " + panel.action, name + ": " + state, "the panel");
+            const auto isTranslated = [&](const std::string& label) {
+                expect(!label.empty() && !hasLatinLetters(label), name + " shows the text \"" + label + "\"");
+            };
+            for (const auto& option : panel.trainOptions) isTranslated(option.label);
+            for (const auto& option : panel.buildOptions) isTranslated(option.label);
+            for (const auto& item : panel.trainQueue) isTranslated(item.label);
+        };
+        check(*card.worker, "일꾼", "대기 중");
+        check(*card.hall, "본진", "대기 중");
+        check(*card.sim.resources(rts::core::model::ResourceNode::ResourceType::Gold).front(), "금광", "");
+        card.selected(*card.barracks);
+        for (const auto type : { rts::UnitType::Warrior, rts::UnitType::Archer, rts::UnitType::Marine }) {
+            card.sim.send(command::TrainUnitCommand(-1, static_cast<int>(type)));
+        }
+        check(*card.barracks, "병영", "훈련 중");
+        card.barracks->beginConstruction(20.0f, 80.0f);
+        check(*card.barracks, "병영", "건설 중");
+
+        // A hurt hall next to its worker: building and repairing are one action in the rules.
+        card.hall->takeDamage(card.hall->getMaxHp() * 0.5f, nullptr);
+        card.selected(*card.worker);
+        card.sim.send(command::RepairCommand(card.hall->getPosition()));
+        const bool repairs = card.sim.tickUntil([&] { return card.worker->getAction() == rts::core::model::ActionType::Build; }, 600);
+        expect(repairs, "the worker reaches the hall");
+        check(*card.worker, "일꾼", "수리 중");
+
+        const auto nothing = [&] {
+            card.sim.send(command::SelectCommand(Vector2D { 1900.0f, 1000.0f }, Vector2D { 1901.0f, 1001.0f }));
+            return card.hud();
+        }();
+        expect(!nothing.hasPrimaryUnit && nothing.primaryName.empty(), "nothing is selected");
+    }
+
+    // A key that is missing from data/strings shows up on the screen as it is, and most of them are used
+    // by the renderer, which no test can run. So this reads the keys from the code.
+    void testEveryKeyHasItsText() {
+        const std::regex key(R"re("((hud|state|lobby|result|menu|pause|alert|resource|tooltip)\.[a-z_]+)")re");
+        std::set<std::string> found;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(RTS_SOURCE_DIR)) {
+            if (entry.path().extension() != ".cpp") continue;
+            std::ifstream file(entry.path(), std::ios::binary);
+            const std::string code { std::istreambuf_iterator<char>(file), {} };
+            for (std::sregex_iterator it(code.begin(), code.end(), key), end; it != end; ++it) found.insert((*it)[1]);
+        }
+        const auto& registry = rts::core::data::DataRegistry::global();
+        for (const auto& name : found) {
+            // Pictures have keys as well: "resource.meat".
+            expect(registry.text(name) != name || registry.sprite(name), "\"" + name + "\" has no text");
+        }
+        expect(found.contains("hud.range") && found.contains("lobby.start") && found.contains("result.victory"),
+               "the keys of the code were found");
+    }
+
     // Two workers, one of them on an island. The site is free for the one that would go there, so
     // its colour and the answer to the order are the same, whoever was picked first.
     void testSeveralWorkers() {
@@ -467,6 +535,8 @@ int main() {
     testSeveralBuildings();
     testBarracksThatTrainTogether();
     testSeveralWorkers();
+    testThePanelIsTranslated();
+    testEveryKeyHasItsText();
 
     if (g_failures != 0) {
         std::cerr << "[rts_command_card] " << g_failures << " check(s) failed\n";

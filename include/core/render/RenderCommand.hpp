@@ -33,6 +33,7 @@ namespace rts::core::render {
         font::FontId fontId;
         int size;
         std::string text;
+        bool centered { false };  // pos.x is the middle of the text, not its left end
     };
 
     struct DrawSprite {
@@ -191,15 +192,14 @@ namespace rts::core::render {
     struct UpdateHudSelection {
         int selectedCount {};
         bool hasPrimaryUnit {};
-        std::string primaryName { "No unit selected" };
-        std::string action { "None" };
+        std::string primaryName {};
+        std::string action {};  // what it does now; empty for a resource
         float hp {};
         float maxHp {};
         bool hasCombatStats {};
         float attackDamage {};
         float armor {};
         float attackRange {};
-        model::Vector2D position {};
         HudSelectionKind kind { HudSelectionKind::None };
         bool takesOrders { false };  // the player's own: only then are there command buttons
         bool producesUnits { false };  // building type can train units (even if not yet ready)
