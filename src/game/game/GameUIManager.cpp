@@ -204,13 +204,14 @@ namespace rts::core::manager {
 
         void emitRuntimeEffect(core::render::RenderQueue& queue,
                                const core::world::ActiveEffect& effect) {
+            if (effect.age < 0.0f) return;
             const float duration = effect.duration > 0.0f ? effect.duration : 0.1f;
             const float fade = std::clamp(1.0f - effect.age / duration, 0.0f, 1.0f);
             const auto alpha = static_cast<std::uint32_t>(fade * 255.0f);
             if (effect.type == core::world::EffectType::ScorchDecal ||
                 effect.type == core::world::EffectType::BloodDecal) {
-                const std::uint32_t color =
-                    (effect.color & 0xFFFFFF00u) | std::min(alpha, effect.color & 0xFFu);
+                // A circle has its alpha in front.
+                const std::uint32_t color = (effect.color >> 8) | (std::min(alpha, effect.color & 0xFFu) << 24);
                 queue.emplace(
                     core::render::RenderLayer::World,
                     -5,
@@ -1293,7 +1294,7 @@ namespace rts::core::manager {
             }
             // Advance the serial even when skipped so the event isn't re-checked.
             m_lastFeedbackSerial = std::max(m_lastFeedbackSerial, event.serial);
-            if (isWorldSound(event.cue) && !seenAt(event.position)) {
+            if (isWorldSound(event.cue) && event.ownerId != m_world.localPlayerId() && !seenAt(event.position)) {
                 continue;  // combat/death sound from beyond the player's sight
             }
             m_renderQueue.emplace(
@@ -1311,7 +1312,8 @@ namespace rts::core::manager {
         renderMenu();
 
         for (const auto& effect : core::world::activeEffects(m_world)) {
-            if (!seenAt(effect.position)) {
+            // A player's lost building took its view of the place with it.
+            if (effect.ownerId != m_world.localPlayerId() && !seenAt(effect.position)) {
                 continue;  // on-map effect outside the player's current vision
             }
             emitRuntimeEffect(m_renderQueue, effect);

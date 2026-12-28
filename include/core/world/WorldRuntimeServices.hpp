@@ -47,6 +47,7 @@ namespace rts::core::world {
         SoundCue cue { SoundCue::Select };
         model::Vector2D position {};
         float volume { 70.0f };
+        int ownerId { 0 };  // this player hears it without a view of the place, 0 = nobody
     };
 
     // Why the game does not carry out an order. The simulation only names the reason; the
@@ -109,17 +110,18 @@ namespace rts::core::world {
         EffectType type { EffectType::HitSpark };
         model::Vector2D position {};
         float radius { 32.0f };
-        float age { 0.0f };
+        float age { 0.0f };  // below zero: it has not begun yet
         float duration { 0.45f };
         float rotation { 0.0f };
-        std::uint32_t color { 0xFFFFFFFFu };
+        std::uint32_t color { 0xFFFFFFFFu };  // 0xRRGGBBAA
+        int ownerId { 0 };  // this player sees it without a view of the place, 0 = nobody
     };
 
     void resetRuntimeServices(const GameWorld& world);
     void updateRuntimeServices(GameWorld& world, float dt);
 
     void emitSound(GameWorld& world, SoundCue cue,
-                   model::Vector2D position = {}, float volume = 70.0f);
+                   model::Vector2D position = {}, float volume = 70.0f, int ownerId = 0);
     void emitRefusal(GameWorld& world, int playerId, const OrderRefusal& refusal);
     void emitSaveNotice(GameWorld& world, SaveNotice notice);
     void emitAttack(GameWorld& world, int playerId, bool building, model::Vector2D position);
@@ -127,6 +129,7 @@ namespace rts::core::world {
                     model::Vector2D position, float radius,
                     float duration, std::uint32_t color = 0xFFFFFFFFu,
                     float rotation = 0.0f);
+    void emitEffect(GameWorld& world, const ActiveEffect& effect);
 
     // Serials keep rising over a restart or a load, so a reader can skip what it has seen.
     const std::vector<FeedbackEvent>& feedbackEvents(const GameWorld& world);

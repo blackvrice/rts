@@ -94,13 +94,14 @@ namespace rts::core::world {
     }
 
     void emitSound(GameWorld& world, const SoundCue cue,
-                   const model::Vector2D position, const float volume) {
+                   const model::Vector2D position, const float volume, const int ownerId) {
         auto& state = stateFor(world);
         state.feedback.push_back(FeedbackEvent {
             .serial = g_nextSerial++,
             .cue = cue,
             .position = position,
-            .volume = volume
+            .volume = volume,
+            .ownerId = ownerId
         });
     }
 
@@ -121,13 +122,7 @@ namespace rts::core::world {
                     const model::Vector2D position, const float radius,
                     const float duration, const std::uint32_t color,
                     const float rotation) {
-        auto& state = stateFor(world);
-        // Effects are pooled by reusing the same active vector allocation; the cap
-        // prevents visual spam from growing memory during large fights.
-        if (state.effects.size() >= 192) {
-            state.effects.erase(state.effects.begin());
-        }
-        state.effects.push_back(ActiveEffect {
+        emitEffect(world, ActiveEffect {
             .type = type,
             .position = position,
             .radius = radius,
@@ -136,6 +131,16 @@ namespace rts::core::world {
             .rotation = rotation,
             .color = color
         });
+    }
+
+    void emitEffect(GameWorld& world, const ActiveEffect& effect) {
+        auto& state = stateFor(world);
+        // Effects are pooled by reusing the same active vector allocation; the cap
+        // prevents visual spam from growing memory during large fights.
+        if (state.effects.size() >= 192) {
+            state.effects.erase(state.effects.begin());
+        }
+        state.effects.push_back(effect);
     }
 
     const std::vector<FeedbackEvent>& feedbackEvents(const GameWorld& world) {
