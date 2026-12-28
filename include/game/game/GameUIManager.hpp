@@ -101,6 +101,8 @@ namespace rts::core::manager {
         // Arms placement of the building, or says why it cannot be built now and returns false.
         bool armBuildPlacement(core::type::TypeId building);
         // What the build hotkey arms: the last choice, or at first where the race trains its army.
+        // The caller holds the lock of the world: render() has it already, and a second one would wait for
+        // the tick that waits for the first.
         core::type::TypeId hotkeyBuilding() const;
         // Shows a line of text for a while. A problem also makes a sound.
         void showNotice(std::string text, bool problem);

@@ -5,15 +5,19 @@
 // orders go to the one that the card and the colour of a new site are about.
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <regex>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -121,6 +125,33 @@ namespace {
             checkThatRedMeansLocked(selection);
             return selection;
         }
+        // A frame as GameScene draws it, under its lock, while the next tick already waits for the
+        // world. A second read lock inside the frame would never return.
+        void drawWhileATickWaits(const std::string& what) {
+            std::mutex mutex;
+            std::condition_variable done;
+            bool drawn = false;
+            std::jthread watchdog([&] {
+                std::unique_lock lock(mutex);
+                if (!done.wait_for(lock, std::chrono::seconds(10), [&] { return drawn; })) {
+                    std::cerr << "[rts_command_card] FAIL: the game freezes with " << what << " selected\n";
+                    std::_Exit(1);
+                }
+            });
+            std::jthread tick;
+            {
+                const auto lock = sim.world().acquireReadLock();
+                tick = std::jthread([this] { const auto write = sim.world().acquireWriteLock(); });
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                m_ui.syncWithWorld();
+                m_ui.update();
+                m_ui.render();
+            }
+            const std::lock_guard lock(mutex);
+            drawn = true;
+            done.notify_one();
+        }
+
         render::HudTrainOption train(const std::size_t index) { return selected(*barracks).trainOptions.at(index); }
         render::HudBuildOption build(const std::size_t index) { return selected(*worker).buildOptions.at(index); }
 
@@ -625,6 +656,19 @@ namespace {
                "the keys of the code were found");
     }
 
+    void testAFrameNeverWaitsForItself() {
+        Card card;
+        card.drawWhileATickWaits("nothing");
+        card.sim.select(card.worker->entityId());
+        card.drawWhileATickWaits("a worker");
+        card.choose("barracks");
+        card.drawWhileATickWaits("a worker and a site");
+        card.sim.select(card.barracks->entityId());
+        card.drawWhileATickWaits("a barracks");
+        card.selectBoth(*card.worker, *card.barracks);
+        card.drawWhileATickWaits("a worker and a barracks");
+    }
+
     // Two workers, one of them on an island. The site is free for the one that would go there, so
     // its colour and the answer to the order are the same, whoever was picked first.
     void testSeveralWorkers() {
@@ -702,6 +746,7 @@ int main() {
     testSeveralBuildings();
     testBarracksThatTrainTogether();
     testSeveralWorkers();
+    testAFrameNeverWaitsForItself();
     testThePanelIsTranslated();
     testTheRoleOfAUnit();
     testThePictures();

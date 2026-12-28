@@ -732,7 +732,6 @@ namespace rts::core::manager {
     }
 
     core::type::TypeId GameUIManager::hotkeyBuilding() const {
-        const auto lock = m_world.acquireReadLock();
         const auto& buildings = queries::raceOf(m_world, m_world.localPlayerId()).buildings;
         // A loaded match may be one of another race.
         if (std::ranges::find(buildings, m_pendingBuilding) != buildings.end()) {
@@ -931,9 +930,15 @@ namespace rts::core::manager {
                 // default unit. The logic layer resolves both against the selection.
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1));
                 break;
-            case command::GameplayInputAction::Build:
-                armBuildPlacement(hotkeyBuilding());
+            case command::GameplayInputAction::Build: {
+                core::type::TypeId building;
+                {
+                    const auto lock = m_world.acquireReadLock();
+                    building = hotkeyBuilding();
+                }
+                armBuildPlacement(building);
                 break;
+            }
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
                 break;
