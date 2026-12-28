@@ -11,7 +11,6 @@
 
 #include "core/command/UICommandBus.hpp"
 #include "core/data/DataRegistry.hpp"
-#include "core/model/PlayerSlot.hpp"
 
 namespace rts::platform::interforyta {
     using namespace hud;
@@ -74,13 +73,6 @@ namespace rts::platform::interforyta {
                 const int index = (portrait.unitTypeId % 25) + 1;
                 return textures.load("UI Elements/UI Elements/Human Avatars/Avatars_" +
                                      std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
-            }
-            if (portrait.buildingTypeId >= 0) {
-                // Placeholder colors until per-player sprite sets exist (roadmap M2-E6).
-                const std::string color = core::model::usesBlueSprites(portrait.team) ? "Blue" : "Red";
-                // BuildingType 0 is the town hall; the others share a house.
-                const char* file = portrait.buildingTypeId == 0 ? "Castle.png" : "House1.png";
-                return textures.load("Buildings/" + color + " Buildings/" + file);
             }
             return nullptr;
         }

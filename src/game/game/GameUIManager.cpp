@@ -1036,7 +1036,6 @@ namespace rts::core::manager {
                 portrait.hp01 = maxHp > 0.0f ? unit->getHp() / maxHp : 0.0f;
             } else if (auto building = std::dynamic_pointer_cast<core::model::Building>(element)) {
                 portrait.kind = core::render::HudSelectionKind::Building;
-                portrait.buildingTypeId = static_cast<int>(building->buildingType());
                 portrait.iconPath = core::data::buildingStaticDataFor(building->buildingType()).portrait;
                 const float maxHp = building->getMaxHp();
                 portrait.hp01 = maxHp > 0.0f ? building->getHp() / maxHp : 0.0f;
@@ -1419,6 +1418,16 @@ namespace rts::core::manager {
         if (result != core::world::GameResult::InProgress) {
             const auto& vp = m_camera.viewportSize();
             const bool won = result == core::world::GameResult::Victory;
+            // A band across the whole screen: the match goes on behind the words, whatever their length.
+            m_renderQueue.emplace(
+                core::render::RenderLayer::UI,
+                -51,
+                core::render::DrawRect {
+                    .rect = { { 0.0f, vp.y * 0.5f - 36.0f }, { vp.x, vp.y * 0.5f + 92.0f } },
+                    .border_color = won ? 0x33FF66A0u : 0xFF3333A0u,
+                    .color = 0x000000B4u
+                }
+            );
             m_renderQueue.emplace(
                 core::render::RenderLayer::UI,
                 -50,

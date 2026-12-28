@@ -486,6 +486,11 @@ int validateData(const std::string& dir) {
             problem("유닛 '" + sid + "' 의 설명 unit." + sid + ".about 이 strings/ko.json 에 없습니다");
         }
 
+        // 아이콘이 없으면 버튼에 음표(command.default)가 나온다. marine 이 그랬다.
+        if (!registry.sprite("command.train." + sid)) {
+            problem("유닛 '" + sid + "' 의 버튼 그림 command.train." + sid + " 이 animations.json 에 없습니다");
+        }
+
         // 스프라이트셋이 실제 클립을 가리키는가. 이 검사가 marine 버그를 잡는다.
         const std::string set = registry.unitSpriteSet(sid);
         if (!registry.sprite("unit." + set + ".blue.idle")) {
@@ -514,6 +519,10 @@ int validateData(const std::string& dir) {
         if (!registry.sprite("building." + sid + ".blue")) {
             problem("건물 '" + sid + "' 의 building." + sid + ".blue 클립이 없습니다");
         }
+        if (!registry.sprite("command.build." + sid)) {
+            problem("건물 '" + sid + "' 의 버튼 그림 command.build." + sid + " 이 animations.json 에 없습니다");
+        }
+        if (d->portrait.empty()) problem("건물 '" + sid + "' 의 portrait 가 비어 있습니다");
         if (d->maxHp <= 0.0f)         problem("건물 '" + sid + "' 의 maxHp 가 0 이하입니다");
         if (d->footprintWidth <= 0 || d->footprintHeight <= 0) {
             problem("건물 '" + sid + "' 의 footprint 가 0 이하입니다");
