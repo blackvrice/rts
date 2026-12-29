@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 건물 40종이 게임에 들어갔다.** 네 종족의 유닛과 건물은 끝났고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 건물 40종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 네 종족의 유닛과 건물은 끝났고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -19,7 +19,8 @@
 | 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
 | 5 | **건물 40** (인간 7장, 드워프 8장, 요정족 9장, 몬스터 10장) | ✅ 40 | 0 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
-| 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
+| 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
+| 8 | UI, 명령 단추, 효과 | 유닛과 건물의 아이콘만 | 나머지 (자원 표시의 고기와 채집 단추의 도구 포함) |
 
 ---
 
@@ -486,3 +487,34 @@ PixelLab **12회**(처음 10, 늪 웅덩이 2)를 썼습니다. 만드는 방법
 ### 10.3 남은 것
 
 - 7.4와 같다. 짓는 중과 무너진 그림이 없다.
+
+---
+
+## 11. 금광과 지형
+
+PixelLab **47회**(금 16, 물가 타일 1, 땅과 물 무늬 30)를 썼습니다. `scripts/terrain_sheets.py`가 `art/terrain/*_raw.png`에서 게임이 읽는 그림을 만듭니다.
+
+| 그림 | 도구 | 받은 크기 | 시드 또는 id | 문장의 핵심 |
+|---|---|---|---|---|
+| 땅 `ground` | `create_texture` | 64×64 | 시드 없음 | short meadow grass seen from above, calm and very low contrast, small scattered tufts, a few tiny lighter patches. 색 `#9CB850 #92B04E #A7BD55 #87A64C` |
+| 물 `water` | `create_texture` | 64×64 | 시드 없음 | calm teal lake water, mostly one flat color, a few small thin horizontal wave lines far apart. 색 `#46A9A6 #3F9F9E #5BB9B3 #7CCDC4` |
+| 물가 `shore` -> `grass_block` | `create_topdown_tileset` standard, 32px, `transition_size` 0.25 | 128×128 | `1c1f1c31` | short brown earth bank with small gray stones and white foam at the water |
+| 금광 6 | Pixen | 36×32 | 1511 | big round heap of many large chunky lemon yellow gold nuggets with a few small brown rocks at the bottom |
+| 금광 5 | Pixen | 36×32 | 1512 | 위와 같음 |
+| 금광 4 | Pixen | 32×32 | 1531 | low pile of four chunky nuggets with two small brown rocks |
+| 금광 3 | Pixen | 28×28 | 1523 | small pile of three chunky nuggets, one on top of two |
+| 금광 2 | Pixen | 20×20 | 1533 | a big and a small nugget next to each other, and one small brown rock |
+| 금광 1 | Pixen | 16×16 | 1525 | one chunky nugget with one small brown rock beside it |
+
+### 11.1 알게 된 것
+
+- 땅의 바탕색은 예전 땅과 같은 `#9CB850`이다. 유닛과 건물의 색을 그 위에서 골랐기 때문이다. 물도 청록이라 팀의 파랑과 섞이지 않는다.
+- 땅과 물은 게임이 원래 크기로 그리므로 스크립트가 도트를 두 배로 키워 저장한다. 금은 게임이 두 배로 그린다.
+- 맵 한 칸은 도트 8개다. 받은 물가의 둑은 12개까지 되어, 스크립트가 여섯 줄 이하로 줄이고 바깥 모서리를 둥글린다.
+- 물이 대각선으로만 닿은 칸은 둑이 비었다. `grass_block`의 오른쪽 2×2 타일에 네 모서리 조각을 두고 `SceneRenderer`가 그린다.
+- 금은 `gold ore`라고 하면 주황색 용암처럼 나온다. `lemon yellow`, `pure yellow metal`이 맞는다. `view: low top-down`은 받침을 붙인다.
+
+### 11.2 남은 것
+
+- 물은 움직이지 않는다. 나무와 바위 같은 장식은 없다.
+- 땅 위의 격자선은 디버그용으로 늘 그려진다(`SceneRenderer::gridLines`).

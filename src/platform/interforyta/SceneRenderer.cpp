@@ -18,9 +18,10 @@
 namespace rts::platform::interforyta {
     namespace {
         constexpr int kWorldTileSize = 64;
-        // Fallbacks used only when data/animations.json lacks "world.tileset" / "world.water".
-        constexpr const char* kWorldTilesetPath = "Terrain/Tileset/Tilemap_color1.png";
-        constexpr const char* kWorldWaterPath = "Terrain/Tileset/Water Background color.png";
+        // Fallbacks used only when data/animations.json lacks "world.ground" / "world.tileset" / "world.water".
+        constexpr const char* kWorldGroundPath = "../../art/terrain/ground.png";
+        constexpr const char* kWorldTilesetPath = "../../art/terrain/grass_block.png";
+        constexpr const char* kWorldWaterPath = "../../art/terrain/water.png";
         // Graphoryta gives each command list 256 descriptors and every texture switch
         // uses one, so a frame with more switches is split over several lists.
         constexpr int kMaxBindsPerList = 250;
@@ -257,27 +258,11 @@ float4 PS(VertexOutput input) : SV_Target0 {
     }
 
     void SceneRenderer::drawTileGrid() {
-        const TextureAsset* tileset = worldTexture("world.tileset", kWorldTilesetPath);
-        if (!tileset) {
-            return;
-        }
-
-        constexpr float kTile = static_cast<float>(kWorldTileSize);
         const float left = m_origin.x, top = m_origin.y;
         const float right = left + static_cast<float>(m_width), bottom = top + static_cast<float>(m_height);
-        const int startColumn = static_cast<int>(std::floor(left / kTile));
-        const int endColumn = static_cast<int>(std::ceil(right / kTile));
-        const int startRow = static_cast<int>(std::floor(top / kTile));
-        const int endRow = static_cast<int>(std::ceil(bottom / kTile));
-
-        // Tilemap_color1.png 기준: (1칸, 1칸) 위치의 64x64 잔디 내부 타일
-        for (int row = startRow; row < endRow; ++row) {
-            for (int column = startColumn; column < endColumn; ++column) {
-                texturedRect(static_cast<float>(column) * kTile, static_cast<float>(row) * kTile, kTile, kTile,
-                             *tileset, kTile, kTile, kTile, kTile);
-            }
+        if (const TextureAsset* ground = worldTexture("world.ground", kWorldGroundPath)) {
+            repeatTexture(left, top, right, bottom, *ground);
         }
-
         gridLines(left, top, right, bottom);
     }
 
@@ -333,10 +318,25 @@ float4 PS(VertexOutput input) : SV_Target0 {
         const float scale = tile / size;
         for (int y = minY; y < endY; ++y) {
             for (int x = minX; x < endX; ++x) {
-                if (!isShore(x, y)) {
+                if (grid.isBlocked(x, y)) {
                     continue;
                 }
                 const float left = static_cast<float>(x) * tile, top = static_cast<float>(y) * tile;
+                if (!isShore(x, y)) {
+                    // Water that touches only a corner: the 2x2 tiles right of the grass block carry
+                    // a piece of the bank in each corner, which joins the banks of the two neighbours.
+                    constexpr float kBlock = kWorldTileSize * 3.0f, kCorners = kWorldTileSize * 2.0f;
+                    for (const int dy : {-1, 1}) {
+                        for (const int dx : {-1, 1}) {
+                            if (grid.isBlocked(x + dx, y + dy)) {
+                                texturedRect(left, top, tile, tile, *tileset,
+                                             kBlock + (dx < 0 ? 0.0f : kCorners - size),
+                                             dy < 0 ? 0.0f : kCorners - size, size, size);
+                            }
+                        }
+                    }
+                    continue;
+                }
                 const auto columns = grassSpans(grid.isBlocked(x - 1, y), grid.isBlocked(x + 1, y), x, size);
                 const auto rows = grassSpans(grid.isBlocked(x, y - 1), grid.isBlocked(x, y + 1), y, size);
                 for (std::size_t r = 0; r < rows.count; ++r) {
