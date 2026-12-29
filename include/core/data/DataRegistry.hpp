@@ -70,6 +70,7 @@ namespace rts::core::data {
         // The kinds that fusions make, in the order of their names.
         const std::vector<type::TypeId>& fusions() const noexcept { return m_fusions; }
         const RepairRule& repairRule() const noexcept { return m_repairRule; }
+        const RemainsRule& remainsRule() const noexcept { return m_remainsRule; }
         // How a building turns a unit into this kind (see AttuneData); null when none does.
         const AttuneData* attunementTo(type::TypeId kind) const;
 
@@ -78,6 +79,8 @@ namespace rts::core::data {
         const std::vector<RaceStaticData>& races() const noexcept { return m_races; }
         const RaceStaticData* race(type::TypeId id) const;
         const RaceStaticData& raceOrDefault(type::TypeId id) const;
+        // Whether somebody it trains does something with those who fell.
+        bool usesRemains(const RaceStaticData& race) const;
         // Whether a building of this kind trains a unit that counts as army.
         bool producesArmy(const BuildingStaticData& building) const;
         // What a unit of this kind costs from nothing: one that is made of another includes it.
@@ -123,6 +126,7 @@ namespace rts::core::data {
         HuntRule m_huntRule {};
         FusionRule m_fusionRule {};
         RepairRule m_repairRule {};
+        RemainsRule m_remainsRule {};
         std::vector<type::TypeId> m_fusions;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.

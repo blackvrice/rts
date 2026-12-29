@@ -59,6 +59,12 @@ namespace rts::core::manager {
         // First entry of the building's data-driven produces list; invalid when it is empty.
         static type::TypeId defaultUnitFor(type::TypeId building);
 
+        // The free tile nearest to the anchor, one behind water or a wall only when there is no
+        // other. Returns nullopt when every tile in range is blocked so the caller can wait. For a
+        // flyer every tile of the map is free.
+        static std::optional<model::Vector2D> findFreeSpawnPosition(
+            const world::GameWorld& world, const model::Vector2D& anchor, bool flying);
+
     private:
         struct PendingSpawn {
             type::TypeId unit;
@@ -72,11 +78,6 @@ namespace rts::core::manager {
         // some of the starting places.
         static model::Vector2D exitPoint(const world::GameWorld& world, const model::Building& building);
 
-        // The free tile nearest to the anchor, one behind water or a wall only when there is no
-        // other. Returns nullopt when every tile in range is blocked so the caller can wait. For a
-        // flyer every tile of the map is free.
-        static std::optional<model::Vector2D> findFreeSpawnPosition(
-            const world::GameWorld& world, const model::Vector2D& anchor, bool flying);
 
         std::vector<PendingSpawn> m_pendingSpawns;
     };

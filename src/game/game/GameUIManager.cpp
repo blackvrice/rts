@@ -31,6 +31,7 @@
 #include "core/map/FogOfWar.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/sim/SimClock.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "core/ui/IUIElement.hpp"
 #include "core/ui/SelectBox.hpp"
@@ -213,6 +214,33 @@ namespace rts::core::manager {
             }
             selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
             selection.trainProgress01 = selection.trainQueue.empty() ? 0.0f : selection.trainQueue.front().progress01;
+        }
+
+        // The picture is "world.remains" in data/animations.json; without one a few bones are drawn.
+        void emitRemains(core::render::RenderQueue& queue, const core::world::Remains& one) {
+            constexpr int kBelowUnits = -4;
+            const auto [x, y] = one.position;
+            if (const auto* clip = core::data::DataRegistry::global().sprite("world.remains")) {
+                queue.emplace(core::render::RenderLayer::World, kBelowUnits, core::render::DrawSprite {
+                    .x = x - clip->anchorX, .y = y - clip->anchorY, .w = clip->displayW, .h = clip->displayH,
+                    .texturePath = clip->texture,
+                    .sourceX = clip->sourceX, .sourceY = clip->sourceY, .sourceW = clip->sourceW, .sourceH = clip->sourceH,
+                    .frameCount = clip->frameCount, .framesPerSecond = clip->fps, .trimTransparent = clip->trim });
+                return;
+            }
+            const float left = static_cast<float>(one.ticksLeft) / static_cast<float>(3 * core::sim::kLogicTickHz);
+            const auto alpha = static_cast<std::uint32_t>(std::clamp(left, 0.0f, 1.0f) * 230.0f) << 24;
+            const auto spot = [&](const float dx, const float dy, const float radius, const std::uint32_t rgb) {
+                queue.emplace(core::render::RenderLayer::World, kBelowUnits, core::render::DrawCircle {
+                    .cx = x + dx, .cy = y + dy, .radius = radius, .border_color = 0u, .color = alpha | rgb });
+            };
+            spot(0.0f, 2.0f, 17.0f, 0x2A1A22u);
+            for (const auto& [dx, dy] : { std::pair { -12.0f, 6.0f }, { -6.0f, 9.0f }, { 1.0f, 11.0f }, { 8.0f, 9.0f }, { 12.0f, 4.0f } }) {
+                spot(dx, dy, 3.0f, 0xD9D2BCu);
+            }
+            spot(0.0f, -3.0f, 8.0f, 0xEDE7D3u);
+            spot(-3.0f, -3.0f, 2.0f, 0x2A1A22u);
+            spot(3.0f, -3.0f, 2.0f, 0x2A1A22u);
         }
 
         void emitRuntimeEffect(core::render::RenderQueue& queue,
@@ -1063,11 +1091,14 @@ namespace rts::core::manager {
                 core::render::RenderLayer::World, -100, core::render::DrawTerrain { m_terrain });
         }
 
+        const auto& registry = core::data::DataRegistry::global();
+        const bool usesRemains = registry.usesRemains(queries::raceOf(m_world, m_world.localPlayerId()));
         m_renderQueue.emplace(
             core::render::RenderLayer::UI,
             -100,
             core::render::UpdateHudResources {
-                m_world.playerResources(m_world.localPlayerId())
+                m_world.playerResources(m_world.localPlayerId()),
+                usesRemains ? registry.remainsRule().mostStored : 0
             }
         );
 
@@ -1154,6 +1185,18 @@ namespace rts::core::manager {
                     selection.attackBonus = unit->attackBonus();
                     if (unit->isHealing()) selection.action = texts.text(unit->canRepair() ? "state.repair" : "state.heal");
                     if (unit->isReshaping()) selection.action = texts.text(unit->reshaping()->target.valid() ? "state.fuse" : "state.split");
+                    if (const int hauls = core::data::DataRegistry::global().unitOrDefault(unit->typeId()).hauls; hauls > 0) {
+                        auto cargo = texts.text("state.cargo_of_remains");
+                        core::data::fillIn(cargo, "{state}", selection.action);
+                        core::data::fillIn(cargo, "{count}", std::to_string(unit->grave().remains));
+                        core::data::fillIn(cargo, "{most}", std::to_string(hauls));
+                        selection.action = std::move(cargo);
+                    } else if (const int ticks = unit->grave().ticksLeft; ticks > 0) {
+                        auto life = texts.text("state.life_left");
+                        core::data::fillIn(life, "{state}", selection.action);
+                        core::data::fillIn(life, "{seconds}", std::to_string((ticks + core::sim::kLogicTickHz - 1) / core::sim::kLogicTickHz));
+                        selection.action = std::move(life);
+                    }
                     selection.canRepair = unit->canRepair();
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
@@ -1397,6 +1440,11 @@ namespace rts::core::manager {
             if (fog.get(cell.x, cell.y) != core::map::FogOfWar::State::Visible) {
                 hiddenByFog.insert(element.get());
             }
+        }
+
+        // Bodies lie under everything that walks over them. They turn pale before they are gone.
+        for (const auto& one : m_world.remains()) {
+            if (seenAt(one.position)) emitRemains(m_renderQueue, one);
         }
 
         // The line lies on the ground, and the flag further down stands above whatever is there.

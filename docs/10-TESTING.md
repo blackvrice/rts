@@ -77,10 +77,12 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    물과 벽 너머로 나뉘지 않는가, 빛 · 치유 · 구름 · 띠 · 연쇄가 설계대로인가, 저장해도 같은가
        tests/rts_dwarves.cpp        장비를 바꾸다 교환대가 무너지면 값이 돌아오는가, 개조와 수리가 함께 되지 않는가, 수리는 두 명까지인가,
                                    나는 기계는 부두 옆에서만 고치는가, 촘촘한 기지에 갇히지 않는가, 저장해도 같은가
+       tests/rts_undead.cpp         유해를 둘이 갖지 않는가, 잔해병이 상한을 넘지 않고 25초 뒤에 사라지는가, 기계 · 정령 · 망자 · 일꾼에게서
+                                   흡혈하지 않는가, 취소하면 유해가 돌아오는가, 저장해도 같은가
        tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가,
                                    병영이 놀지 않는가, 마정석이 남으면 마정석을 쓰는 유닛을 더 뽑는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
-              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_dwarves / rts_ai
+              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_dwarves / rts_undead / rts_ai
 
 추가됨 (2026-12-27):
        tests/rts_buildings.cpp      건물 수리와 이어 짓기, 건물이 보여 주는 색과 불

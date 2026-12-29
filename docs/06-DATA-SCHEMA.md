@@ -145,6 +145,12 @@ data/
 | `burn` | object | 없음 | `{ "perSecond": 3, "seconds": 3 }`. 맞은 유닛과 둘레 피해를 받은 유닛이 탄다. 독과 달리 기계도 탄다. 타는 동안 스스로 낫지 못한다 |
 | `isRefit` | bool | false | `convertsFrom`과 함께. 전직이 아니라 장비다. 같은 바탕의 다른 장비를 단 유닛도 이것으로 바꿀 수 있고, 체력과 상태가 그대로다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
 | `foldSeconds` | number | 0 | `settleSeconds`와 함께. 0보다 크면 펴는 도중에 그만둘 수 없고, 다시 움직이려면 이만큼 접어야 한다 |
+| `hauls` | int | 0 | 0보다 크면 할 일이 없을 때 스스로 유해를 이만큼까지 모아 `storesRemains` 건물로 가져간다([ADR-0028](adr/0028-remains-belong-to-the-ground.md)) |
+| `summons` | object | 없음 | `{ "kind": "undead_echo", "radius": 215, "everySeconds": 8, "mostEach": 3, "mostInAll": 12 }`. 적이 가까우면 `radius` 안의 유해 하나를 `kind`로 일으킨다. `mostEach`는 한 기의, `mostInAll`은 한 플레이어의 상한. `kind`에는 `lifeSeconds`가 있어야 한다 |
+| `lifeSeconds` | number | 0 | 소환된 유닛이 이만큼 뒤에 사라진다 |
+| `drain` | object | 없음 | `{ "share": 0.25, "most": 5 }`. 생물 전투원이 실제로 잃은 체력의 이만큼을 돌려받는다(소수점 버림, 한 번에 `most`까지) |
+| `scent` | object | 없음 | `{ "radius": 215, "speed": 0.12 }`. 유해가 `radius` 안에 있으면 이만큼 빨라진다. 쓰지는 않는다 |
+| `lastStand` | object | 없음 | `{ "hpShare": 0.5, "armor": 2 }`. 체력이 이 비율 이하면 방어력이 는다 |
 | `burst` | object | 없음 | `{ "radius": 100, "seconds": 3, "everySeconds": 6, "rangeCut": 0.2 }`. 공격하는 동안 표적 둘레의 적에게. `slowShare`는 이동 속도, `rangeCut`은 쏘는 적의 사거리(공성 제외) |
 | `breach` | object | 없음 | `{ "everyHits": 3, "bonus": 30 }`. 건물을 때리는 이 번째마다 배율과 방어 없이 더한다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
@@ -155,6 +161,7 @@ data/
 
 파일 맨 위의 `"fusionRule": { "reach": 96, "splitSeconds": 2, "restSeconds": 10 }`은 융합과 분리의 숫자입니다.
 파일 맨 위의 `"repairRule": { "hpPerGold": 5, "hpPerMana": 10, "maxHelpers": 2 }`는 수리의 값과 한 기계에 붙는 수입니다.
+파일 맨 위의 `"remainsRule": { "seconds": 20, "mostStored": 10 }`는 유해가 땅에 남는 시간과 한 플레이어가 비축하는 수입니다. 유해는 `living`이고 `summoned`가 아니며 날지도 채집하지도 않는 유닛이 남깁니다. `hauls`나 `summons`가 있는 유닛을 뽑는 종족이 있는 경기에만 생깁니다.
 
 파일 맨 위의 `"huntRule": { "markSeconds": 3, "bonus": 8, "immuneSeconds": 5 }`는 협공의 숫자입니다. 덮어쓰는 파일에 없으면 앞의 값이 남습니다.
 
@@ -273,6 +280,9 @@ data/
 | `restores` | object | 없음 | `{ "kinds": [...], "perSecond": 10, "hpPerGold": 5 }`. 이 유닛들을 하나씩 들여 고친다. 생산과 자리를 나눠 쓴다 |
 | `dockRadius` | number | 0 | 벽에서 이 안에 있는 나는 기계를 고칠 수 있다 |
 | `autoRepairRadius` | number | 0 | 0보다 크면 명령 칸에 `Auto` 단추가 생긴다. 켜면 이 안의 다친 기계에 둘레의 일꾼을 보낸다 |
+| `storesRemains` | bool | false | 수습차가 유해를 내리고, 장송사가 하나를 챙겨 가는 곳 |
+| `remainsEvery` | object | 없음 | `{ "seconds": 24, "upTo": 3 }`. 비축이 `upTo`보다 적으면 이만큼마다 하나를 더한다. 여러 채여도 하나다 |
+| `remainsHurry` | object | 없음 | `{ "remains": 2, "share": 0.3 }`. 비축을 이만큼 써서 훈련 하나를 이 비율만큼 앞당긴다. 저절로 하고, 취소하면 돌려받는다 |
 | `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 

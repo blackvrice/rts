@@ -143,7 +143,9 @@ namespace rts::core::sim {
     //   v43 (2026-12-29) 합친 갈래에 드워프를 더했다. 건물 수리와 기계 수리가 한 명령이다. 저장은 v16 부터 읽는다.
     //   v44 (2026-12-29) 전직과 장비 교체의 주문도 고른 건물이 나눠 받는다. 합치는 정령에 같은 세기의 둔화나 사거리 감소가 있으면
     //                    오래 남은 쪽이 남는다. worldHash 에 투사체가 떠난 자리가 들어간다.
-    inline constexpr std::uint32_t kSimVersion = 44;
+    //   v45 (2026-12-29) 언데드가 다섯째 진영으로 들어왔다(건물 9, 유닛 12). 유해, 수습차, 잔해병의 소환, 흡혈.
+    //                    소환된 유닛은 잃은 유닛으로 세지 않는다. 저장은 v16 부터 읽는다.
+    inline constexpr std::uint32_t kSimVersion = 45;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

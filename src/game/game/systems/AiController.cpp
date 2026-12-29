@@ -66,6 +66,9 @@ namespace rts::core::manager {
         constexpr int   kAiShort = 100;
 
         constexpr int   kAiSoldiersPerHelper = 4;
+        // Carts that bring home remains, and the army it wants before the first one.
+        constexpr int   kAiCarts = 2;
+        constexpr int   kAiArmyValuePerCart = 500;
         // Below this share of its HP a unit goes back to be mended, when there is a place for that.
         constexpr float kAiMendBelow = 0.6f;
 
@@ -673,7 +676,14 @@ namespace rts::core::manager {
                 // A machine is worth little before it has its equipment.
                 return base != have.end() && !registry.unitOrDefault(kind).isRefit && base->second < kAiBaseSoldiers;
             });
-            const auto unit = army ? rarestOf(offers) : ProductionSystem::defaultUnitFor(building->typeId());
+            // A cart pays off once there are fights. It takes one turn of the building now and then.
+            const auto cart = std::ranges::find_if(offers, [&](const type::TypeId kind) {
+                return registry.unitOrDefault(kind).hauls > 0 && have.contains(kind);
+            });
+            const bool wantsCart = cart != offers.end() && have.at(*cart) < kAiCarts &&
+                armyValue(world, m_playerId, false) >= kAiArmyValuePerCart * (have.at(*cart) + 1);
+            const auto unit = wantsCart ? *cart
+                            : army ? rarestOf(offers) : ProductionSystem::defaultUnitFor(building->typeId());
             const auto* unitData = registry.unit(unit);
             if (!unitData) continue;  // the building trains nothing, or nothing right now
 
@@ -699,7 +709,7 @@ namespace rts::core::manager {
                     kept.mana += next.mana;
                 }
                 if (!leaves(resources, cost, kept)) continue;
-            } else if (workerCount >= wanted) {
+            } else if (!wantsCart && workerCount >= wanted) {
                 continue;
             }
             if (!queries::trainRefusal(world, *building, unit).refused()) {

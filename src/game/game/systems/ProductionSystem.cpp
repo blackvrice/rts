@@ -260,6 +260,11 @@ namespace rts::core::manager {
         auto resources = world.playerResources(building.getTeamId());
         const auto& registry = data::DataRegistry::global();
         resources.refund(registry.fullCost(registry.unitOrDefault(*cancelled)));
+        // The one in work was called off when none is left, and with it what made it faster.
+        if (building.trainQueueSize() == 0 && building.takeHurry()) {
+            resources.remains = std::min(registry.remainsRule().mostStored,
+                                         resources.remains + registry.buildingOrDefault(building.typeId()).remainsHurry.remains);
+        }
         world.setPlayerResources(building.getTeamId(), resources);
     }
 }

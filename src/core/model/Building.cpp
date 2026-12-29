@@ -115,6 +115,14 @@ namespace rts::core::model {
         return cancelled;
     }
 
+    bool Building::hurryTraining(const float share) {
+        const float whole = currentTrainTime();
+        if (m_hurried || m_trainTimer <= 0.f || m_trainTimer + whole * share >= whole) return false;
+        m_trainTimer += whole * share;
+        m_hurried = true;
+        return true;
+    }
+
     bool Building::hasFreeSlot() const noexcept {
         const int slots = ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).trainSlots;
         return m_trainees + (m_trainTimer > 0.f ? 1 : 0) < slots;
@@ -147,7 +155,8 @@ namespace rts::core::model {
             .completed = m_completed,
             .buildTime = m_buildTime,
             .buildProgress = m_buildProgress,
-            .autoRepair = m_autoRepair
+            .autoRepair = m_autoRepair,
+            .hurried = m_hurried
         };
     }
 
@@ -157,6 +166,7 @@ namespace rts::core::model {
         m_rally = state.rally;
         m_completed = state.completed;
         m_autoRepair = state.autoRepair;
+        m_hurried = state.hurried;
         m_buildTime = std::max(0.0f, state.buildTime);
         m_buildProgress = std::max(0.0f, state.buildProgress);
         if (!m_completed && m_buildTime <= 0.0f) {
@@ -180,6 +190,7 @@ namespace rts::core::model {
         m_trainTimer += dt;
         if (m_trainTimer >= currentTrainTime()) {
             m_trainTimer = 0.f;
+            m_hurried = false;
             const type::TypeId spawned = m_trainQueue.front();
             m_trainQueue.pop_front();
             if (m_spawnFn) {

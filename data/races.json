@@ -105,6 +105,32 @@
         "catapult": "dwarf_howitzer",
         "pegasus": "dwarf_clockhawk"
       }
+    },
+    {
+      "id": "undead",
+      "displayName": "Undead",
+      "buildings": ["undead_belfry", "undead_sealed_tomb", "undead_soul_well", "undead_graveyard", "undead_dirge_chapel", "undead_bone_setter", "undead_red_manor", "undead_bone_smeltery", "undead_necro_lab"],
+      "standIns": {
+        "town_hall": "undead_belfry",
+        "house": "undead_sealed_tomb",
+        "barracks": "undead_graveyard",
+        "archery": "undead_bone_setter",
+        "monastery": "undead_necro_lab",
+        "workshop": "undead_dirge_chapel",
+        "aviary": "undead_red_manor",
+        "refinery": "undead_soul_well",
+        "worker": "undead_digger",
+        "warrior": "undead_bones",
+        "archer": "undead_dart",
+        "knight": "undead_giant",
+        "mage": "undead_cantor",
+        "priest": "undead_cart",
+        "pikeman": "undead_bones",
+        "cavalry": "undead_ghoul",
+        "ballista": "undead_duelist",
+        "catapult": "undead_ossuary",
+        "pegasus": "undead_bats"
+      }
     }
   ]
 }

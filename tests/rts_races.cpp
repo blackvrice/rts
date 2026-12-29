@@ -132,7 +132,7 @@ namespace {
     // Peoples that share nothing, and each can go on from a worker and enough gold.
     void testRacesShareNothing() {
         std::set<std::string> taken;
-        expect(registry().races().size() == 4 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
+        expect(registry().races().size() == 5 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
                "there are humans, monsters, fairies and dwarves, humans first");
         for (const auto& race : registry().races()) {
             bool main = false, army = false, builder = false;
@@ -250,7 +250,8 @@ namespace {
                 longest = std::max(longest, seconds);
             }
             // docs/19 chapters 3.1 to 3.3. The fairies' six others come of two spirits each.
-            const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : race.typeId == TypeId::intern("dwarf") ? 12 : 13;
+            const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : race.typeId == TypeId::intern("dwarf") ? 12
+                                    : race.typeId == TypeId::intern("undead") ? 11 : 13;
             expect(ordered.size() == kinds, race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : 1.0f)));  // some have to walk there
@@ -823,6 +824,7 @@ namespace {
         click("나: 몬스터");
         click("나: 요정족");
         click("나: 드워프");
+        click("나: 언데드");
         expect(textAt("나: 인간").x > 0.0f, "after the last race comes the first one");
         config = {};
     }

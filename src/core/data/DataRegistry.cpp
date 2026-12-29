@@ -433,6 +433,10 @@ namespace rts::core::data {
                     allOk = false;
                 }
             }
+            if (doc.contains("remainsRule")) {
+                const auto& rule = doc["remainsRule"];
+                m_remainsRule = { rule.value("seconds", 0.0f), rule.value("mostStored", 0) };
+            }
             for (const auto& e : doc.value("units", json::array())) {
                 const auto id = e.value("id", std::string{});
                 if (id.empty()) {
@@ -607,6 +611,29 @@ namespace rts::core::data {
                     if (!requirePositive("breach.everyHits", id, d.breach.everyHits)) { allOk = false; continue; }
                 }
                 d.wreckingHaste = e.value("wreckingHaste", d.wreckingHaste);
+                d.hauls         = e.value("hauls", d.hauls);
+                d.lifeSeconds   = e.value("lifeSeconds", d.lifeSeconds);
+                if (e.contains("summons")) {
+                    // Looked up below, once every unit is known.
+                    const auto& s = e["summons"];
+                    d.summons = { type::TypeId::intern(s.value("kind", std::string {})), s.value("radius", 0.0f),
+                                  s.value("everySeconds", 0.0f), s.value("mostEach", 0), s.value("mostInAll", 0) };
+                    if (!requirePositive("summons.radius", id, d.summons.radius) ||
+                        !requirePositive("summons.mostEach", id, d.summons.mostEach) ||
+                        !requirePositive("summons.mostInAll", id, d.summons.mostInAll)) { allOk = false; continue; }
+                }
+                if (e.contains("drain")) {
+                    d.drain = { e["drain"].value("share", 0.0f), e["drain"].value("most", 0.0f) };
+                    if (!requirePositive("drain.share", id, d.drain.share)) { allOk = false; continue; }
+                }
+                if (e.contains("scent")) {
+                    d.scent = { e["scent"].value("radius", 0.0f), e["scent"].value("speed", 0.0f) };
+                    if (!requirePositive("scent.speed", id, d.scent.speed)) { allOk = false; continue; }
+                }
+                if (e.contains("lastStand")) {
+                    d.lastStand = { e["lastStand"].value("hpShare", 0.0f), e["lastStand"].value("armor", 0.0f) };
+                    if (!requirePositive("lastStand.armor", id, d.lastStand.armor)) { allOk = false; continue; }
+                }
                 d.unitsPerOrder = e.value("unitsPerOrder", d.unitsPerOrder);
                 if (!requirePositive("unitsPerOrder", id, d.unitsPerOrder)) { allOk = false; continue; }
                 // Looked up below, once every unit is known.
@@ -654,6 +681,18 @@ namespace rts::core::data {
                     std::cerr << "[DataRegistry] unit '" << id.str() << "' cannot be made of '"
                               << d.convertsFrom.str() << "' (unknown, or made of another), skipped\n";
                     d.convertsFrom = {};
+                    allOk = false;
+                }
+            }
+            // Without an end they would pile up, since they cost nothing.
+            for (const auto id : unitTypeIds()) {
+                auto& d = m_units[id.index()];
+                if (!d.summons.any()) continue;
+                const auto* kind = unit(d.summons.kind);
+                if (!kind || kind->lifeSeconds <= 0.0f) {
+                    std::cerr << "[DataRegistry] unit '" << id.str() << "' summons '" << d.summons.kind.str()
+                              << "', which is unknown or has no lifeSeconds, skipped\n";
+                    d.summons = {};
                     allOk = false;
                 }
             }
@@ -721,6 +760,16 @@ namespace rts::core::data {
                 d.quickSplitRadius = e.value("quickSplitRadius", d.quickSplitRadius);
                 d.dockRadius       = e.value("dockRadius", d.dockRadius);
                 d.autoRepairRadius = e.value("autoRepairRadius", d.autoRepairRadius);
+                d.storesRemains    = e.value("storesRemains", d.storesRemains);
+                if (e.contains("remainsEvery")) {
+                    d.remainsEvery = { e["remainsEvery"].value("seconds", 0.0f), e["remainsEvery"].value("upTo", 0) };
+                    if (!requirePositive("remainsEvery.seconds", id, d.remainsEvery.seconds)) { allOk = false; continue; }
+                }
+                if (e.contains("remainsHurry")) {
+                    d.remainsHurry = { e["remainsHurry"].value("remains", 0), e["remainsHurry"].value("share", 0.0f) };
+                    if (!requirePositive("remainsHurry.remains", id, d.remainsHurry.remains) ||
+                        !requirePositive("1 - remainsHurry.share", id, 1.0f - d.remainsHurry.share)) { allOk = false; continue; }
+                }
                 if (e.contains("restores")) {
                     const auto& r = e["restores"];
                     d.restores = { {}, r.value("perSecond", 0.0f), r.value("hpPerGold", 1) };
@@ -1048,6 +1097,14 @@ namespace rts::core::data {
     const RaceStaticData& DataRegistry::raceOrDefault(const type::TypeId id) const {
         const auto* d = race(id);
         return d ? *d : m_races.front();
+    }
+
+    bool DataRegistry::usesRemains(const RaceStaticData& race) const {
+        return std::ranges::any_of(race.buildings, [this](const type::TypeId building) {
+            return std::ranges::any_of(buildingOrDefault(building).produces, [this](const type::TypeId kind) {
+                return unitOrDefault(kind).usesRemains();
+            });
+        });
     }
 
     bool DataRegistry::producesArmy(const BuildingStaticData& building) const {

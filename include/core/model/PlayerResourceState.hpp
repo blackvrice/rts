@@ -24,6 +24,8 @@ namespace rts::core::model {
         int foodUsed { 24 };
         int foodCapacity { 32 };
         int army { 142 };
+        int remains { 0 };       // kept at home (RemainsSystem)
+        int remainsTicks { 0 };  // since its buildings last added one
 
         bool canAfford(const Cost& cost) const {
             return gold >= cost.gold &&

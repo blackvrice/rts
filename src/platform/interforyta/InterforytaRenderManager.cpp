@@ -31,7 +31,7 @@ namespace rts::platform::interforyta {
 
         // Data the HUD needs from anywhere in the queue.
         struct HudState {
-            const core::model::PlayerResourceState* resources = nullptr;
+            const render::UpdateHudResources* resources = nullptr;
             const render::UpdateHudSelection* selection = nullptr;
             const render::UpdateMinimap* minimap = nullptr;
             int idleWorkers = 0;
@@ -49,7 +49,7 @@ namespace rts::platform::interforyta {
             HudState state;
             for (const auto& command : queue.commands()) {
                 if (const auto* resources = std::get_if<render::UpdateHudResources>(&command.data)) {
-                    if (!state.resources) state.resources = &resources->resources;
+                    if (!state.resources) state.resources = resources;
                 } else if (const auto* selection = std::get_if<render::UpdateHudSelection>(&command.data)) {
                     if (!state.selection) state.selection = selection;
                 } else if (const auto* minimap = std::get_if<render::UpdateMinimap>(&command.data)) {
@@ -191,7 +191,7 @@ namespace rts::platform::interforyta {
                 }
             }
             m_hud.draw(m_canvas, mouse,
-                       hud.resources ? *hud.resources : core::model::PlayerResourceState{},
+                       hud.resources ? *hud.resources : render::UpdateHudResources{},
                        hud.selection ? *hud.selection : render::UpdateHudSelection{},
                        hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, portrait,
                        hud.idleWorkers);

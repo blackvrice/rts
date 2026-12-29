@@ -231,6 +231,8 @@ namespace {
             { "afflictions", afflictionsJson(state.afflictions) },
             { "reshaping", reshapingJson(state.reshaping) },
             { "reshapeRest", state.reshapeRest },
+            { "grave", { { "remains", state.grave.remains }, { "claim", state.grave.claim },
+                         { "summoner", entityRef(state.grave.summoner) }, { "ticksLeft", state.grave.ticksLeft } } },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -297,6 +299,12 @@ namespace {
             };
         }
         state.reshapeRest = j.value("reshapeRest", 0);
+        if (const auto grave = j.find("grave"); grave != j.end() && grave->is_object()) {
+            state.grave = { .remains = grave->value("remains", 0), .claim = grave->value("claim", 0u),
+                            .summoner = remapEntityId(
+                                entityIdFromJson(grave->value("summoner", nlohmann::json::object())), remap),
+                            .ticksLeft = grave->value("ticksLeft", 0) };
+        }
         if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
             state.reshaping = rts::core::model::Unit::Reshaping {
                 .target = nameFromJson(*reshaping, "target"),
@@ -346,7 +354,8 @@ namespace {
             { "completed", state.completed },
             { "buildTime", state.buildTime },
             { "buildProgress", state.buildProgress },
-            { "autoRepair", state.autoRepair }
+            { "autoRepair", state.autoRepair },
+            { "hurried", state.hurried }
         };
         if (state.rally) {
             out["rallyPoint"] = vecJson(state.rally->point);
@@ -373,6 +382,7 @@ namespace {
         }
         state.completed = j.value("completed", true);
         state.autoRepair = j.value("autoRepair", false);
+        state.hurried = j.value("hurried", false);
         state.buildTime = j.value("buildTime", 0.0f);
         state.buildProgress = j.value("buildProgress", 0.0f);
         return state;
@@ -433,10 +443,17 @@ namespace rts::core::manager::snapshot {
             const auto& r = world.playerResources(team);
             players.push_back({
                 { "team", team }, { "gold", r.gold }, { "mana", r.mana },
-                { "foodUsed", r.foodUsed }, { "foodCapacity", r.foodCapacity }, { "army", r.army }
+                { "foodUsed", r.foodUsed }, { "foodCapacity", r.foodCapacity }, { "army", r.army },
+                { "remains", r.remains }, { "remainsTicks", r.remainsTicks }
             });
         }
         doc["players"] = players;
+
+        json remains = json::array();
+        for (const auto& one : world.remains()) {
+            remains.push_back({ { "id", one.id }, { "position", vecJson(one.position) }, { "ticksLeft", one.ticksLeft } });
+        }
+        doc["remains"] = { { "nextId", world.nextRemainsId() }, { "list", remains } };
 
         json recorded = json::array();
         for (const auto& [player, r] : world.record().players) {
@@ -581,8 +598,18 @@ namespace rts::core::manager::snapshot {
             r.foodUsed = p.value("foodUsed", 0);
             r.foodCapacity = p.value("foodCapacity", 0);
             r.army = p.value("army", 0);
+            r.remains = p.value("remains", 0);
+            r.remainsTicks = p.value("remainsTicks", 0);
             world.setPlayerResources(p.value("team", model::TeamId::Neutral), r);
         }
+
+        const auto left = doc.value("remains", json::object());
+        std::vector<world::Remains> remains;
+        for (const auto& one : left.value("list", json::array())) {
+            remains.push_back({ one.value("id", 0u), vecFromJson(one.value("position", json::object())),
+                                one.value("ticksLeft", 0) });
+        }
+        world.restoreRemains(std::move(remains), left.value("nextId", 1u));
 
         std::unordered_map<std::uint64_t, ecs::EntityId> entityRemap;
         std::vector<std::pair<std::shared_ptr<model::Unit>, json>> pendingUnitRuntime;

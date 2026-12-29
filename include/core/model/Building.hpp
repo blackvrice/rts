@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <memory>
+#include <utility>
 #include <vector>
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
@@ -39,6 +40,7 @@ namespace rts::core::model {
             float buildTime { 0.0f };
             float buildProgress { 0.0f };
             bool autoRepair { false };
+            bool hurried { false };
         };
 
         // An id nobody registered gets the numbers of the barracks, since a constructor cannot
@@ -124,6 +126,12 @@ namespace rts::core::model {
         void setAutoRepair(const bool value) noexcept { m_autoRepair = value; }
         bool isAutoRepairing() const noexcept { return m_autoRepair; }
 
+        // Skips `share` of the training of the unit in work, once for each. False when there is
+        // none, or when that would be more than what is left.
+        bool hurryTraining(float share);
+        // Whether the one in work was hurried; forgets it. For one that is called off.
+        bool takeHurry() noexcept { return std::exchange(m_hurried, false); }
+
         void setRally(const Rally& rally) { m_rally = rally; }
         const std::optional<Rally>& rally() const noexcept { return m_rally; }
         RuntimeState runtimeState() const;
@@ -148,6 +156,7 @@ namespace rts::core::model {
         float m_buildTime = 0.f;
         float m_buildProgress = 0.f;
         bool m_autoRepair = false;
+        bool m_hurried = false;
         GameState m_state{};
     };
 

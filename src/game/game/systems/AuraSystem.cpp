@@ -67,6 +67,13 @@ namespace rts::core::manager {
             unit->setRest(best);
         }
 
+        for (const auto& unit : units) {
+            unit->setNearRemains(unit->scent().any() && std::ranges::any_of(world.remains(), [&](const auto& one) {
+                return (walk::toFixed(unit->getPosition()) - walk::toFixed(one.position)).length() <=
+                       sim::Fixed::fromFloat(unit->scent().radius);
+            }));
+        }
+
         // Flying machines can be repaired only beside a dock.
         std::vector<std::shared_ptr<model::Building>> docks;
         for (const auto& element : world.getElements()) {

@@ -146,6 +146,9 @@ namespace rts::core::model {
         m_burst = staticData.burst;
         m_breach = staticData.breach;
         m_wreckingHaste = staticData.wreckingHaste;
+        m_drain = staticData.drain;
+        m_scent = staticData.scent;
+        m_lastStand = staticData.lastStand;
         // 컴포넌트의 유무 = 능력의 유무. 데이터가 능력을 정하는 지점이다.
         if (staticData.canGather) {
             if (!m_gather) m_gather.emplace();
@@ -878,7 +881,10 @@ namespace rts::core::model {
                             m_fireProjectile(m_position, &target, damage, m_weaponType, m_teamId, m_splash,
                                              projectileSpriteKey(), blow);
                         } else {
+                            const auto* victim = m_drain.any() ? dynamic_cast<const Unit*>(&target) : nullptr;
+                            const float hpBefore = victim && victim->isLivingSoldier() ? victim->m_hp : 0.0f;
                             target.takeHit(damage, m_weaponType, m_position, m_teamId, blow, this);
+                            if (hpBefore > 0.0f) drinkFrom(hpBefore - victim->m_hp);
                         }
                         m_skills.struckBuilding = dynamic_cast<Building*>(&target) ? target.entityId()
                                                                                    : ecs::InvalidEntityId;
@@ -1389,6 +1395,17 @@ namespace rts::core::model {
         return false;
     }
 
+    void Unit::spendLife() {
+        if (m_action == ActionType::Dead || m_grave.ticksLeft <= 0 || --m_grave.ticksLeft > 0) return;
+        m_hp = 0.f;
+        leaveTheMap();
+    }
+
+    void Unit::drinkFrom(const float lostHp) {
+        if (m_action == ActionType::Dead || !m_drain.any()) return;
+        setHp(m_hp + std::floor(std::min(m_drain.most, lostHp * m_drain.share)));
+    }
+
     void Unit::leaveTheMap() {
         m_action = ActionType::Dead;
         m_animationAction = ActionType::Dead;
@@ -1431,6 +1448,7 @@ namespace rts::core::model {
     float Unit::getMoveSpeed() const {
         float change = isSlowed() ? -m_afflictions.slowShare : 0.0f;
         if (m_skills.hasteTicks > 0) change += m_haste.speed;
+        if (m_nearRemains) change += m_scent.speed;
         if (m_pursuit.any() && m_action == ActionType::Attack) {
             const auto* prey = dynamic_cast<const Unit*>(attackTarget());
             if (prey && prey->m_hp <= prey->m_maxHp * m_pursuit.hpShare) change += m_pursuit.speed;
@@ -1439,7 +1457,10 @@ namespace rts::core::model {
     }
 
     float Unit::getArmor() const {
-        return m_brace.any() && hasStoodFor(m_brace.stillSeconds) ? m_armor + m_brace.armor : m_armor;
+        float armor = m_armor;
+        if (m_brace.any() && hasStoodFor(m_brace.stillSeconds)) armor += m_brace.armor;
+        if (m_lastStand.any() && m_hp <= m_maxHp * m_lastStand.hpShare) armor += m_lastStand.armor;
+        return armor;
     }
 
     float Unit::getSightRange() const noexcept {
@@ -1724,7 +1745,8 @@ namespace rts::core::model {
             .skills = m_skills,
             .afflictions = m_afflictions,
             .reshaping = m_reshaping,
-            .reshapeRest = m_reshapeRest
+            .reshapeRest = m_reshapeRest,
+            .grave = m_grave
         };
     }
 
@@ -1774,6 +1796,7 @@ namespace rts::core::model {
         m_afflictions = state.afflictions;
         m_reshaping = state.reshaping;
         m_reshapeRest = state.reshapeRest;
+        m_grave = state.grave;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&

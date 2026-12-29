@@ -134,6 +134,7 @@ namespace rts::core::render {
 
     struct UpdateHudResources {
         model::PlayerResourceState resources;
+        int mostRemains { 0 };  // 0: the player's race has no use for remains
     };
 
     // Kind of the primary selected element, so the HUD can show context-relevant
