@@ -12,6 +12,7 @@ must be confirmed from the original source before a public release (roadmap
 | Mana vein, human and orc mines | `art/mana/` | Drawn on 2026-12-28 by `scripts/draw_mana_art.py`, written for this project | Own work; nothing borrowed |
 | Pegasus knight (still, wing beat, spear throw) | `art/pegasus/` | Generated on 2026-12-27 with PixelLab (Pixen and PixMiniMax, free trial plan), then edited. Prompts: `docs/18-ART-TEST-PEGASUS.md` chapters 2, 4 and 5. The flying spear (`pegasus_spear.png`) was drawn by hand | Same PixelLab terms as the orc axe warrior |
 | Ground, water, shore and gold piles | `art/terrain/` | Generated on 2026-12-29 with PixelLab (Pixen, texture and top-down tileset tools, Tier 1 plan), then converted by `scripts/terrain_sheets.py`. Prompts: `docs/22-ART-ROSTER.md` chapter 11 | Same PixelLab terms as the orc axe warrior |
+| Units and buildings of the dwarves, fae, monsters, humans and undead | `art/dwarf_*/`, `art/fae_*/`, `art/monster_*/`, `art/human_*/`, `art/undead_*/` | Generated in December 2026 with PixelLab (Pixen and PixMiniMax), then converted by `scripts/unit_sheets.py` and `scripts/building_sheets.py`. The shots in `art/*_shots/` are drawn by `unit_sheets.py`. Prompts: `docs/22-ART-ROSTER.md` chapters 3 to 10, 12 and 13 | Same PixelLab terms as the orc axe warrior |
 | Gameplay sound cues | (none, synthesized at runtime by `SfmlAudioManager`) | Generated in code | Project code, no third-party license |
 
 Notes:

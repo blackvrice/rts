@@ -21,12 +21,13 @@ CRYSTAL = CARGO["mana"][:2] + ((0xE8, 0xCC, 0xFF),)
 # The water of the element well: green, so that it is no team color.
 WATER = ((0x2A, 0x7A, 0x5C), (0x4F, 0xB5, 0x8C), (0xB4, 0xF0, 0xCC))
 
-VIOLET = ("human_refinery", "dwarf_steam_drill", "fae_mana_spring", "monster_crystal_pit")    # these have crystals
+VIOLET = ("human_refinery", "dwarf_steam_drill", "fae_mana_spring", "monster_crystal_pit",
+          "undead_soul_well")                             # these have crystals
 
 LOW = 14                         # rows above the ground in which grass grows
 
 # drop: the first row that goes away as a whole. grass: from this row on, green dots are cleared; above it
-# they are blades in front of the wall and take the color over them. left, right: the columns of the wall.
+# they are blades in front of the wall and take the color over them. None: there is no grass, green is paint. left, right: the columns of the wall.
 Base = collections.namedtuple("Base", "drop grass left right")
 BUILDINGS = {
     "human_capital": Base(72, 72, 0, 87),
@@ -69,10 +70,19 @@ BUILDINGS = {
     "monster_crystal_pit": Base(41, 41, 3, 44),
     "monster_evolution_nest": Base(48, 48, 0, 47),
     "monster_dragon_altar": Base(57, 50, 2, 41),
+    "undead_belfry": Base(64, None, 0, 87),
+    "undead_sealed_tomb": Base(48, None, 0, 47),
+    "undead_soul_well": Base(42, 32, 6, 42),
+    "undead_graveyard": Base(48, 40, 1, 61),
+    "undead_dirge_chapel": Base(64, None, 0, 63),
+    "undead_bone_setter": Base(55, 55, 4, 60),
+    "undead_red_manor": Base(59, 59, 3, 62),
+    "undead_bone_smeltery": Base(39, 39, 4, 43),
+    "undead_necro_lab": Base(60, None, 0, 43),       # green jars
 }
 
 
-def is_grass(p):
+def is_green(p):
     return p[3] and p[1] > p[0] + 12 and p[1] > p[2] + 12
 
 
@@ -82,6 +92,9 @@ def is_dark(p):
 
 def off_the_ground(im, base):
     """The building alone: no grass, no slab, and an outline where they were cut off."""
+    def is_grass(p):
+        return base.grass is not None and is_green(p)
+
     def solid(x, y):
         return 0 <= x < im.width and 0 <= y < im.height and im.at(x, y)[3] and not is_grass(im.at(x, y))
 
@@ -96,7 +109,7 @@ def off_the_ground(im, base):
                     put(out, x, y, CLEAR)
             elif is_grass(p):
                 put(out, x, y, CLEAR if y >= base.grass else out.at(x, y - 1))
-            elif y >= base.grass and p[3] and is_dark(p) and not all(    # inside a dark gate all are solid
+            elif base.grass is not None and y >= base.grass and p[3] and is_dark(p) and not all(    # inside a dark gate all are solid
                     solid(x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1)) and not any(
                     solid(x + a, y + b) and not is_dark(im.at(x + a, y + b)) for a in (-1, 0, 1) for b in (-1, 0, 1)):
                 put(out, x, y, CLEAR)                     # the outline of the grass
@@ -147,7 +160,9 @@ def touched(name, im):
             put(out, x, y, CLEAR)                                      # weeds and what is left of their outline
         elif name == "human_refinery" and y > 16 and is_fae_blue(p[:3], False):    # bluish stone
             put(out, x, y, (round(light * 200),) * 3 + (255,))
-        elif name in ("human_spire", "human_capital") and is_grass(p):  # green threads on the banner
+        elif name == "undead_red_manor" and p[0] > 130 and p[1] < 40:  # crimson looked like the red team's cloth
+            put(out, x, y, (0x82, 0x34, 0x24, 255))
+        elif name in ("human_spire", "human_capital") and is_green(p):  # green threads on the banner
             put(out, x, y, (0xF0, 0xB8, 0x30, 255))
     return out
 
