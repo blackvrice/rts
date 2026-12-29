@@ -54,13 +54,27 @@ UNITS = {
     "fae_storm": Unit({"fly": ALL, "attack": ALL}, None),
     "fae_silt": Unit({"fly": ALL, "attack": ALL}, None),
     "fae_sand": Unit({"fly": ALL, "attack": ALL}, None),
+    "monster_burrower": Unit({"idle": ALL, "move": range(1, 9), "attack": ALL}),
+    "monster_netter": Unit({"idle": ALL, "move": range(4, 10), "attack": (0, 1, 1, 2, 4, 5, 6, 7)}),  # 3: the open net
+    "monster_wolf": Unit({"idle": ALL, "move": range(1, 9), "attack": ALL}),
+    "monster_boar": Unit({"idle": ALL, "move": range(2, 10), "attack": ALL}, 104),
+    "monster_venom": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL}, 104),
+    # The web came before the wind-up, and the log fell before it was lifted: both are put in order.
+    "monster_spider": Unit({"idle": ALL, "move": ALL, "attack": (0, 7, 4, 5, 5, 6, 7, 0)}),
+    "monster_basalt": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
+    "monster_troll": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}),
+    "monster_ogre": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 7, 6, 6, 1, 2, 3, 4)}, 104),
+    "monster_harpy": Unit({"fly": ALL, "attack": (0, 3, 3, 3, 4, 5, 6, 7)}, None),
+    "monster_wyvern": Unit({"fly": ALL, "attack": (0, 1, 2, 2, 5, 5, 6, 7)}, None),
 }
 # What leaves these is drawn by the game (SHOTS), so it goes out of the frames.
 SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae_steam", "fae_cinder",
-            "fae_storm", "fae_silt", "fae_sand")
-# Shots that touch the shooter, so they are no loose group: frame and the first column that is emptied.
-CUTS = {"fae_longbow": (4, 74), "fae_stag": (5, 99), "fae_storm": (4, 108)}
-GATHERERS = ("dwarf_miner", "fae_keeper")
+            "fae_storm", "fae_silt", "fae_sand", "monster_venom", "monster_spider", "monster_harpy", "monster_wyvern")
+# Shots that touch the shooter, so they are no loose group: the frame, and from which column on it is
+# emptied between two rows.
+CUTS = {"fae_longbow": (4, 74, 0, 95), "fae_stag": (5, 99, 0, 127), "fae_storm": (4, 108, 0, 127),
+        "monster_venom": (4, 85, 0, 61), "monster_spider": (5, 86, 67, 95), "monster_harpy": (4, 108, 85, 127)}
+GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower")
 MACHINES = ("dwarf_chassis", "dwarf_flamer", "dwarf_flak", "dwarf_howitzer")
 # The four machines are one chassis, so their armor has to come out the same.
 MACHINE_BLUES = [(128,), (173,), (205,)]
@@ -167,7 +181,7 @@ def is_fae_blue(rgb, water):
 
 def palette_map(name, frames, blues=None):
     counts = collections.Counter(p[:3] for f in frames for p in f.pixels if p[3])
-    fae = name.startswith("fae_")
+    fae = name.startswith(("fae_", "monster_"))            # both peoples came with cyan cloth
     blue = {c: n for c, n in counts.items() if (is_fae_blue(c, name == "fae_water") if fae else is_team_blue(c))}
     dark = {c for c in counts if oklab(c)[0] < 0.24 and c not in blue}
     if fae:                                               # navy lines around the cloth are outline too
@@ -316,14 +330,18 @@ def pointed(im, start, end):
     return out
 
 
-# The keeper's basket on the still, and the heap that lies on it: outline, dark, middle, light.
-BASKET = (28, 67, 38, 79)
-HEAP = (29, 63, ("...kkk...", ".kkmlmkk.", "kmlmdmlmk", "kdmlmmdmk"))
+# The basket on the still (left, top, right, low), and the heap that lies on it: where, and its dots
+# in outline, dark, middle and light. The goblin leans forward, so its heap slants.
+BASKETS = {
+    "fae_keeper": ((28, 67, 38, 79), (29, 63, ("...kkk...", ".kkmlmkk.", "kmlmdmlmk", "kdmlmmdmk"))),
+    "monster_burrower": ((22, 62, 34, 73), (24, 47, ("....kkkk....", "..kkmllmk...", ".kmllkdmlkk.", "kmlmkkmllmk.",
+                                                     "kdmmkmllkdmk", ".kkddmmkmllk", "...kkddkmmdk", ".....kkkkkk."))),
+}
 
 
-def heaped(frames, still, cargo):
-    """A heap on the keeper's basket. The basket is found again in every frame."""
-    left, top, right, low = BASKET
+def heaped(name, frames, still, cargo):
+    """A heap on the basket of a gatherer. The basket is found again in every frame."""
+    (left, top, right, low), (heap_x, heap_y, heap) = BASKETS[name]
     basket = [(x, y, still.at(x, y)) for y in range(top, low + 1) for x in range(left, right + 1) if still.at(x, y)[3]]
     dark, middle, light = CARGO[cargo]
     ink = {"k": OUTLINE, "d": dark, "m": middle, "l": light}
@@ -333,10 +351,10 @@ def heaped(frames, still, cargo):
             return sum(far(p, f.at(x + way[0], y + way[1])) for x, y, p in basket), abs(way[0]) + abs(way[1])
         dx, dy = min(((a, b) for a in range(-7, 8) for b in range(-7, 8)), key=misses)
         f = copy(f)
-        for row, dots in enumerate(HEAP[2]):
+        for row, dots in enumerate(heap):
             for column, c in enumerate(dots):
                 if c in ink:
-                    put(f, HEAP[0] + column + dx, HEAP[1] + row + dy, ink[c] + (255,))
+                    put(f, heap_x + column + dx, heap_y + row + dy, ink[c] + (255,))
         out.append(f)
     return out
 
@@ -367,6 +385,13 @@ SHOTS = {
     "fae_bolt": ("....yYy.......", "...yYYy..yYYYy", ".yYYYYYyyYYy..", "yYy..yYYYYy...", "......yYy....."),
     "fae_mud": ("..kkkk..", ".kbbnbk.", "kbnnnbbk", "kbbnbbdk", "kdbbbddk", ".kddddk.", "..kkkk.."),
     "fae_rock": ("a...kkkk.", ".a.kbnnbk", "aaakbbnbk", ".aakdbbbk", "a...kkkk."),
+    "monster_net": ("....s......s....", "...s.s.kk.s.s...", "..s...skks...s..", "kk.s.s.ss.s.s.kk", "kk..s.s..s.s..kk",
+                    "..s...skks...s..", "...s.s.kk.s.s...", "....s......s...."),
+    "monster_spear": (".............ggg..", "kwwwwwwwwwwkgmmmg.", "kbbbbbbbbbbkgmmmmg", "kwwwwwwwwwwkgmmmg.",
+                      ".............ggg.."),
+    "monster_web": ("..p.vvvp...", "pvv.pvpvvp.", "..vvvvvpvvp", "pp.vpvvvvvv", "..vvvvpvpvp", "pvv.vpvvvp.", "..p.pvvp..."),
+    "monster_feather": ("...kkkkkk..", ".kSSSiiiiik", "ksssSSSSiik", ".kkkkkkkk.."),
+    "monster_fire": ("..r.rrooo..", ".rrrooyyyo.", "r.rooyyYYyo", ".rrooyYYYYo", "r.rooyyYYyo", ".rrrooyyyo.", "..r.rrooo.."),
     "dwarf_bomb": ("...yo..", "...kk..", ".kkkkk.", "kksskkk", "kkskkkk", "kkkkkkk", ".kkkkk."),
 }
 INK = {"k": OUTLINE, "y": (0xFF, 0xE0, 0x7A), "o": (0xF0, 0x8A, 0x30), "W": (0xC4, 0xC1, 0xBA),
@@ -419,16 +444,16 @@ def build(name):
             for cargo in CARGO:
                 clips[f"{clip}_{cargo}"] = loaded(clips[clip], cargo)
             clips[clip] = loaded(clips[clip], None)
-    if name == "fae_keeper":
+    if name in BASKETS:
         for clip in ("idle", "move"):
             for cargo in CARGO:
-                clips[f"{clip}_{cargo}"] = heaped(clips[clip], still, cargo)
+                clips[f"{clip}_{cargo}"] = heaped(name, clips[clip], still, cargo)
     if name in SHOOTERS:
         clips["attack"] = without_shot(clips["attack"], still)
     if name in CUTS:
-        i, column = CUTS[name]
+        i, column, top, low = CUTS[name]
         f = clips["attack"][i]
-        clips["attack"][i] = Image(f.width, f.height, [CLEAR if n % f.width >= column else p
+        clips["attack"][i] = Image(f.width, f.height, [CLEAR if n % f.width >= column and top <= n // f.width <= low else p
                                                        for n, p in enumerate(f.pixels)])
     if name == "fae_water":
         clips["attack"][5] = pointed(clips["attack"][5], 76, 88)

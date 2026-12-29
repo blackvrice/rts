@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 유닛 12종과 요정족 유닛 15종이 게임에 들어갔다.** 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 유닛 12종, 요정족 유닛 15종, 몬스터 유닛 11종이 게임에 들어갔다.** 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -15,7 +15,7 @@
 |---|---|---|---|
 | 1 | **드워프 유닛 12** | ✅ 12 | 0 |
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
-| 3 | 몬스터 유닛 12 | 1 (`monster_herder`). 여섯은 오크 전사를 크기만 바꿔 쓴다 | 11 |
+| 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
 | 4 | 인간 유닛 13 | 1 (`human_skyguard`) | 12 |
 | 5 | 건물 약 40 | 채취소만 | 나머지 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
@@ -25,7 +25,7 @@
 
 ## 2. 한 종족을 만드는 방법
 
-PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(만들기 10, 고치기 4, 동작 27), 요정족 15종에 **58회**(만들기 19, 동작 39)를 썼습니다. 동작을 다시 뽑은 적은 없습니다.
+PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(만들기 10, 고치기 4, 동작 27), 요정족 15종에 **58회**(만들기 19, 동작 39), 몬스터 11종에 **51회**(만들기 13, 고치기 1, 동작 37)를 썼습니다. 다시 뽑은 동작은 와이번의 비행 하나입니다.
 
 1. **기준 그림**: Pixen, `side · east`, Single color outline, Medium detail, 배경 제거. 3장의 문장을 쓴다.
 2. **캔버스에 놓기**: 땅의 유닛은 96×96에서 발이 (48, 88), 비행 유닛은 128×128에서 가운데가 64. 도트를 늘리거나 줄이지 않는다.
@@ -43,7 +43,7 @@ PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(�
 | 달리기의 머리를 기준 그림에 맞춘다 | 제자리에서 뛰지 않고 조금씩 흘러간다 |
 | 달리기의 한 바퀴를 골라 쓴다 | 대개 8장마다 같은 다리로 돌아온다 |
 | 기계 넷의 이동과 대기를 직접 만든다 | 차체가 도트까지 같다. 궤도의 마디가 한 장에 1도트씩 돌고 몸체가 1도트 떨린다 |
-| 광부의 바구니를 비우고 금과 마정석을 담는다. 숲지기의 바구니에는 더미를 얹는다 | 나르는 것이 보인다 |
+| 광부의 바구니를 비우고 금과 마정석을 담는다. 숲지기와 굴고블린의 바구니에는 더미를 얹는다 (`BASKETS`) | 나르는 것이 보인다 |
 | 쏘는 유닛의 그림에서 날아가는 화살과 공을 지운다 (`SHOOTERS`, `CUTS`) | 게임이 투사체를 따로 그린다 |
 
 ---
@@ -178,3 +178,55 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 
 - 합치는 순간과 나뉘는 순간의 동작, 죽는 동작, 건물은 없다.
 - 합친 정령의 그림(폭 110~140px)은 부딪히는 원(지름 64px)보다 넓어서, 붙어 싸우면 서로 많이 가린다.
+
+---
+
+## 5. 몬스터
+
+사람 꼴보다 짐승이 많습니다. 고블린과 오우거는 황토색과 흙색 살이고 초록 살은 쓰지 않습니다. 짐승도 파란 천이나 스카프를 둘러 편을 알아봅니다.
+멧돼지, 독창수, 지룡, 오우거, 하피, 와이번은 128×128(발과 아래 끝이 104), 나머지는 96×96(88)입니다. 하피와 와이번은 대기와 이동이 같은 시트(`_fly`)입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 굴고블린 `monster_burrower` | 56×44 | 701 · 841 · 821 · 801 | 5 | 14~15% |
+| 그물꾼 `monster_netter` | 56×44 | 702 · 842 · 822 · 802 | 4 | 25~30% |
+| 갈퀴늑대 `monster_wolf` | 60×44 | 703 · 843 · 823 · 803 | 4 | 11~13% |
+| 철갑멧돼지 `monster_boar` | 72×52 | 704 · 844 · 824 · 804 | 5 | 25~27% |
+| 독창수 `monster_venom` | 72×48 | 705 · 845 · 825 · 805 | 4 | 16~18% |
+| 늪거미 `monster_spider` | 68×48 | 706 · 846 · 826 · 806 | 5 | 19~20% |
+| 고대 지룡 `monster_basalt` | 96×64 | 707(고치기 731) · 847 · 827 · 807 | 5 | 26~28% |
+| 바위트롤 `monster_troll` | 64×60 | 708 · 848 · 828 · 808 | 3 | 13~16% |
+| 오우거 `monster_ogre` | 72×68 | 709 · 849 · 829 · 809 | 4 | 9~10% |
+| 하피 `monster_harpy` | 72×64 | 722 · 비행 830 · 810 | 4 | 28~35% |
+| 와이번 `monster_wyvern` | 96×76 | 711 · 비행 832 · 811 | 4 | 22% |
+
+### 5.1 기준 그림의 문장
+
+모두 `side view facing right`와 `No ground, no shadow.`를 넣었습니다. 짐승은 `whole creature`, 사람 꼴은 `super-deformed chibi …, full body`로 시작합니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 굴고블린 | goblin digger, 2.5 heads tall, small hunched short body. Ochre yellow-brown skin, very long pointed ears, big hooked nose, a leather miner's cap. One hand holds a short bone pickaxe low in front on the right. A big wicker basket on the back. Bright blue ragged shirt and wide bright blue trousers |
+| 그물꾼 | goblin net thrower, small wiry short body. One hand holds a bundled rope net with round stone weights low in front on the right. Wide bright blue hooded cape over the head and back down to the knees |
+| 갈퀴늑대 | chibi wild wolf standing on four legs. Warm brown fur with a long shaggy cream mane, very big curved bone claws, bushy tail. A wide bright blue cloth scarf is tied around the neck. No rider, no saddle |
+| 철갑멧돼지 | chibi armored war boar on four short legs. Massive heavy front, dark brown bristly fur, two huge curved ivory tusks, a thick dark iron plate on the forehead, a big bright blue painted armor plate over the shoulder and a wide bright blue cloth over the back |
+| 독창수 | chibi lizardman spear thrower, huge lizard head with a long snout, short body leaning forward, thick long straight tail to the left. Dark moss green scales, sandy yellow belly. A long bone spear with a dripping bright yellow-green poison tip, pointing right at shoulder height. A quiver of spears on the back. Wide bright blue cloth poncho |
+| 늪거미 | chibi giant swamp spider standing low on eight thick hairy legs. Big round head on the right, a huge round abdomen on the left raised up, olive brown body with moss, a wide bright blue painted stripe pattern on the abdomen. No web |
+| 고대 지룡 | massive ancient wingless ground dragon on four short thick legs. Dark gray hexagonal basalt stone columns rise like a crest along the back, warm amber glow in the cracks, thick stone club tail. A wide bright blue cloth over the back and flank. No wings |
+| 바위트롤 | hulking chibi rock troll, huge hunched body, small head with a very long drooping nose, long thick arms hanging to the knees with big stone fists. Warm gray stony skin with green moss. Wide bright blue cloth skirt and sash |
+| 오우거 | giant chibi ogre gate breaker, huge fat round belly, small bald head with one short horn. Pale clay tan skin. Both hands hold one enormous wooden log ram with an iron band, resting on the shoulder. Wide bright blue cloth loincloth and a cloth over one shoulder |
+| 하피 | chibi harpy monster in flight, **half person half bird**. Fierce grinning human-like face, wild long dark brown hair with feathers. A thick brown leather and feather tunic from neck to thighs. Two huge wings raised up and back, bright blue long feathers with sharp steel-gray blade tips, big yellow talons |
+| 와이번 | chibi wyvern in flight. Big heavy horned dragon head, rusty red-brown thick scales, cream belly, two legs tucked under the body, long tail with a spiked tip. One huge bat wing raised up and back with a wide bright blue wing membrane, the far wing shows behind it. No front legs |
+
+### 5.2 알게 된 것
+
+- **날개의 팀 색은 동작의 문장에도 써야 한다.** 와이번의 첫 비행(831)은 날개를 내리면 붉은 겉면만 보였다. `the wing membranes stay bright blue in every frame on both sides`를 넣은 832가 맞았다.
+- **동작의 순서는 바뀌어 올 수 있다.** 오우거는 내리친 다음 들어 올렸고, 거미는 거미줄을 먼저 뱉고 일어섰다. 다시 뽑지 않고 `UNITS`의 장 번호로 순서를 바꿨다.
+- 하피를 `a big bird monster`라고 쓰면 독수리가 나온다.
+- 그물이 펼쳐진 장, 와이번 입 앞의 불덩이가 있는 장은 쓰지 않는다. 게임이 투사체를 따로 그린다.
+- 투사체 5종(그물, 창, 거미줄, 깃, 불)은 `art/monster_shots/`에 스크립트가 찍는다.
+
+### 5.3 남은 것
+
+- 죽는 동작과 건물은 없다. 독창수의 독, 그물에 걸린 모습도 따로 그리지 않는다.
+- 가축몰이꾼(`monster_herder`)은 오크 전사와 그림이 같다.

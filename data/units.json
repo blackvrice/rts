@@ -354,7 +354,7 @@
     {
       "id": "monster_burrower",
       "displayName": "Burrow Goblin",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/monster_burrower/monster_burrower_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -405,7 +405,7 @@
     {
       "id": "monster_netter",
       "displayName": "Goblin Netter",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_netter/monster_netter_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -431,7 +431,7 @@
     {
       "id": "monster_wolf",
       "displayName": "Claw Wolf",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_22.png",
+      "portrait": "../../art/monster_wolf/monster_wolf_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -459,7 +459,7 @@
     {
       "id": "monster_boar",
       "displayName": "Iron Boar",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
+      "portrait": "../../art/monster_boar/monster_boar_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -486,7 +486,7 @@
     {
       "id": "monster_venom",
       "displayName": "Venom Spear",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/monster_venom/monster_venom_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -512,7 +512,7 @@
     {
       "id": "monster_spider",
       "displayName": "Mire Spider",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_04.png",
+      "portrait": "../../art/monster_spider/monster_spider_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -539,7 +539,7 @@
     {
       "id": "monster_basalt",
       "displayName": "Ancient Basalt Drake",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_basalt/monster_basalt_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -567,7 +567,7 @@
     {
       "id": "monster_troll",
       "displayName": "Rock Troll",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_troll/monster_troll_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -594,7 +594,7 @@
     {
       "id": "monster_ogre",
       "displayName": "Gatebreaker Ogre",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_ogre/monster_ogre_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -622,7 +622,7 @@
     {
       "id": "monster_harpy",
       "displayName": "Razor Harpy",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_harpy/monster_harpy_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -649,7 +649,7 @@
     {
       "id": "monster_wyvern",
       "displayName": "Scaled Wyvern",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_wyvern/monster_wyvern_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
