@@ -18,6 +18,7 @@
 #include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
+#include "game/game/systems/ResearchSystem.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
@@ -42,7 +43,8 @@ namespace rts::core::manager {
         // Buffer the spawn request; the actual element insertion happens in
         // flushPendingSpawns() after the per-tick element sweep completes.
         building.setUnitSpawnFn([this, &world](const type::TypeId unit, const model::Building& from) {
-            const int units = data::DataRegistry::global().unitOrDefault(unit).unitsPerOrder;
+            const auto& registry = data::DataRegistry::global();
+            const int units = registry.researchStep(unit) ? 1 : registry.unitOrDefault(unit).unitsPerOrder;
             for (int i = 0; i < units; ++i) {
                 m_pendingSpawns.push_back(PendingSpawn{ unit, exitPoint(world, from), from.rally(), from.getTeamId() });
             }
@@ -143,7 +145,9 @@ namespace rts::core::manager {
         spawns.swap(m_pendingSpawns);
 
         for (const auto& spawn : spawns) {
-            if (data::DataRegistry::global().unitOrDefault(spawn.unit).isPact) {
+            if (data::DataRegistry::global().researchStep(spawn.unit)) {
+                ResearchSystem::finish(world, spawn.anchor, spawn.team, spawn.unit);
+            } else if (data::DataRegistry::global().unitOrDefault(spawn.unit).isPact) {
                 auto& pacts = world.pacts(spawn.team);
                 pacts.waiting.push_back(spawn.unit);
                 // Otherwise the throne calls it in, and that is what its player hears.
@@ -256,6 +260,10 @@ namespace rts::core::manager {
 
     void ProductionSystem::start(world::GameWorld& world, model::Building& building, const type::TypeId unit) {
         const auto& registry = data::DataRegistry::global();
+        if (registry.researchLine(unit)) {
+            ResearchSystem::start(world, building, unit);
+            return;
+        }
         const auto& data = registry.unitOrDefault(unit);
         const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
         if (data.convertsFrom.valid() && std::ranges::contains(produces, unit)) {
@@ -277,10 +285,11 @@ namespace rts::core::manager {
             return;
         }
 
-        // Refund the cancelled unit's cost to the owning player.
+        // A unit gives back all it cost, research only a part.
         auto resources = world.playerResources(building.getTeamId());
         const auto& registry = data::DataRegistry::global();
-        resources.refund(registry.fullCost(registry.unitOrDefault(*cancelled)));
+        const auto* step = registry.researchStep(*cancelled);
+        resources.refund(step ? ResearchSystem::refund(*step) : registry.fullCost(registry.unitOrDefault(*cancelled)));
         // The one in work was called off when none is left, and with it what made it faster.
         if (building.trainQueueSize() == 0 && building.takeHurry()) {
             resources.remains = std::min(registry.remainsRule().mostStored,

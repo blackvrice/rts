@@ -16,6 +16,7 @@
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/ResearchSystem.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
 #include "game/game/systems/WorkRoutePlanner.hpp"
 
@@ -375,7 +376,6 @@ namespace rts::core::manager::queries {
                 state.completedBuildings.insert(building->typeId());
             }
         }
-        // researchedUpgrades stays empty: no upgrade/research content exists yet.
         return state;
     }
 
@@ -388,30 +388,27 @@ namespace rts::core::manager::queries {
     namespace {
         world::OrderRefusal techRefusal(const tech::TechResult& tech) {
             if (tech.ok) return {};
-            if (tech.reason == tech::LockReason::MissingBuilding) {
-                return { .reason = world::RefusalReason::MissingBuilding, .missingBuilding = tech.missingBuilding };
-            }
-            return { .reason = world::RefusalReason::MissingUpgrade };
+            return { .reason = world::RefusalReason::MissingBuilding, .missingBuilding = tech.missingBuilding };
         }
+    }
 
-        world::OrderRefusal costRefusal(const model::PlayerResourceState& have, const model::Cost& cost) {
-            if (have.gold < cost.gold || have.mana < cost.mana) {
-                return { .reason = world::RefusalReason::NotEnoughResources,
-                         .missingGold = std::max(0, cost.gold - have.gold),
-                         .missingMana = std::max(0, cost.mana - have.mana) };
-            }
-            if (!have.hasSupplyFor(cost)) {
-                return { .reason = have.foodCapacity >= model::kMaxFoodCapacity
-                                       ? world::RefusalReason::SupplyCapped
-                                       : world::RefusalReason::SupplyFull };
-            }
-            return {};
+    world::OrderRefusal costRefusal(const model::PlayerResourceState& have, const model::Cost& cost) {
+        if (have.gold < cost.gold || have.mana < cost.mana) {
+            return { .reason = world::RefusalReason::NotEnoughResources,
+                     .missingGold = std::max(0, cost.gold - have.gold),
+                     .missingMana = std::max(0, cost.mana - have.mana) };
         }
+        if (!have.hasSupplyFor(cost)) {
+            return { .reason = have.foodCapacity >= model::kMaxFoodCapacity ? world::RefusalReason::SupplyCapped
+                                                                            : world::RefusalReason::SupplyFull };
+        }
+        return {};
     }
 
     world::OrderRefusal trainRefusal(
         const world::GameWorld& world, const model::Building& building, const type::TypeId unit) {
         const auto& registry = data::DataRegistry::global();
+        if (registry.researchLine(unit)) return ResearchSystem::refusal(world, building, unit);
         if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
         const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
         const auto* data = registry.unit(unit);

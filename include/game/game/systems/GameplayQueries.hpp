@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/data/UnitStaticData.hpp"
+#include "core/model/PlayerResourceState.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
@@ -147,14 +148,18 @@ namespace rts::core::manager::queries {
 
     int countMainBuildings(const world::GameWorld& world, int teamId);
 
-    // A team's completed buildings (and researched upgrades) for the TechTreeValidator.
+    // A team's completed buildings for the TechTreeValidator.
     tech::TechState buildTechState(const world::GameWorld& world, int teamId);
 
     // True when every prerequisite of the building is completed for the team.
     bool hasBuildingRequirements(const world::GameWorld& world, int teamId,
                                  const data::BuildingStaticData& data);
 
-    // Why the building's owner cannot train the unit there now, if anything stops them.
+    // What the player lacks to pay for it.
+    world::OrderRefusal costRefusal(const model::PlayerResourceState& have, const model::Cost& cost);
+
+    // Why the building's owner cannot train the unit, or begin the next step of the line of research,
+    // there now, if anything stops them.
     // The HUD locks its buttons by the same answer the order gets.
     world::OrderRefusal trainRefusal(const world::GameWorld& world, const model::Building& building,
                                      type::TypeId unit);

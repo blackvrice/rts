@@ -495,6 +495,7 @@ namespace rts::core::manager {
         }
         trainUnits(world, reserved);
         fuseSpirits(world, reserved);
+        research(world, reserved);
         mendUnits(world);
     }
 
@@ -588,6 +589,7 @@ namespace rts::core::manager {
             }
             for (int i = 0; i < building->trainQueueSize(); ++i) {
                 const auto queued = building->trainQueueAt(i);
+                if (registry.researchStep(queued)) continue;
                 if (const auto kind = have.find(queued); kind != have.end()) {
                     kind->second += registry.unitOrDefault(queued).unitsPerOrder;
                 }

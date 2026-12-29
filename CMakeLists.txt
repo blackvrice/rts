@@ -136,11 +136,13 @@ add_executable(RTS
         include/core/data/RaceStaticData.hpp
         include/core/data/ResourceStaticData.hpp
         include/core/data/SpriteData.hpp
+        include/core/data/ResearchData.hpp
         include/core/data/DataRegistry.hpp
         include/core/data/TypeIdJson.hpp
         include/core/data/DataPaths.hpp.in
         src/core/app/UserSettings.cpp
         src/core/data/DataRegistry.cpp
+        src/core/data/DataRegistry_Research.cpp
         include/core/factory/BuildingFactory.hpp
         include/core/data/TileStaticData.hpp
         include/core/command/UICommandBus.hpp
@@ -186,6 +188,7 @@ add_executable(RTS
         include/game/game/systems/ConversionSystem.hpp
         include/game/game/systems/FusionSystem.hpp
         include/game/game/systems/AbilitySystem.hpp
+        include/game/game/systems/ResearchSystem.hpp
         include/game/game/systems/SkillSystem.hpp
         include/game/game/systems/RemainsSystem.hpp
         include/game/game/systems/RiftSystem.hpp
@@ -194,6 +197,7 @@ add_executable(RTS
         src/game/game/systems/ConversionSystem.cpp
         src/game/game/systems/FusionSystem.cpp
         src/game/game/systems/AbilitySystem.cpp
+        src/game/game/systems/ResearchSystem.cpp
         src/game/game/systems/SkillSystem.cpp
         src/game/game/systems/RemainsSystem.cpp
         src/game/game/systems/RiftSystem.cpp
@@ -204,6 +208,7 @@ add_executable(RTS
         src/game/game/systems/UnitOrderSystem.cpp
         include/game/game/systems/AiController.hpp
         src/game/game/systems/AiController.cpp
+        src/game/game/systems/AiController_Research.cpp
         include/game/game/systems/MatchRules.hpp
         src/game/game/systems/MatchRules.cpp
         include/game/game/systems/FeedbackSystem.hpp
@@ -257,6 +262,7 @@ add_executable(RTS
         src/game/lobby/MapChooser.cpp
         src/game/game/GameUIManager.cpp
         src/game/game/GameUIManager_Abilities.cpp
+        src/game/game/GameUIManager_Research.cpp
         src/game/game/GameUIManager_Menu.cpp
         src/game/game/WorldEffects.cpp
         src/game/game/AttackAlerts.cpp
@@ -377,6 +383,7 @@ if(BUILD_TESTING)
         set(RTS_SIM_SOURCES
                 src/core/app/UserSettings.cpp
                 src/core/data/DataRegistry.cpp
+                src/core/data/DataRegistry_Research.cpp
                 src/core/manager/CameraManager.cpp
                 src/core/manager/PathManager.cpp
                 src/core/map/FogOfWar.cpp
@@ -402,6 +409,7 @@ if(BUILD_TESTING)
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
                 src/game/game/GameUIManager_Abilities.cpp
+                src/game/game/GameUIManager_Research.cpp
                 src/game/game/GameUIManager_Menu.cpp
                 src/game/game/WorldEffects.cpp
                 src/game/game/AttackAlerts.cpp
@@ -427,6 +435,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/ConversionSystem.cpp
                 src/game/game/systems/FusionSystem.cpp
                 src/game/game/systems/AbilitySystem.cpp
+                src/game/game/systems/ResearchSystem.cpp
                 src/game/game/systems/SkillSystem.cpp
                 src/game/game/systems/RemainsSystem.cpp
                 src/game/game/systems/RiftSystem.cpp
@@ -434,6 +443,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/CombatSystem.cpp
                 src/game/game/systems/UnitOrderSystem.cpp
                 src/game/game/systems/AiController.cpp
+                src/game/game/systems/AiController_Research.cpp
                 src/game/game/systems/MatchRules.cpp
                 src/game/game/systems/FeedbackSystem.cpp
                 src/game/game/systems/MatchSnapshot.cpp
@@ -551,6 +561,12 @@ if(BUILD_TESTING)
         target_include_directories(rts_skills PRIVATE tests)
         target_link_libraries(rts_skills PRIVATE rts_sim)
         add_test(NAME rts_skills COMMAND rts_skills)
+
+        add_executable(rts_research tests/rts_research.cpp)
+        target_include_directories(rts_research PRIVATE tests)
+        target_link_libraries(rts_research PRIVATE rts_sim)
+        add_test(NAME rts_research COMMAND rts_research)
+
         # The fairies: spirits that fuse and part, light, healing, and what spirits do around them
         add_executable(rts_fairies tests/rts_fairies.cpp)
         target_include_directories(rts_fairies PRIVATE tests)
@@ -661,7 +677,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

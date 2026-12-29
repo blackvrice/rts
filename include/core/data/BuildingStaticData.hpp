@@ -115,8 +115,8 @@ namespace rts::core::data {
         DescentData descent {};
         // Building types that must exist (completed) before this can be built: one of each group.
         std::vector<AnyBuilding> requirements {};
-        // Upgrades that must be researched before this can be built (none yet).
-        std::vector<UpgradeType> requiredUpgrades {};
+        // Lines of research that this building can work on (DataRegistry::researchLine), from tech.json.
+        std::vector<::rts::core::type::TypeId> research {};
         // Defensive class for weapon/armor effectiveness (buildings are fortified).
         ArmorType armorType { ArmorType::Fortified };
 

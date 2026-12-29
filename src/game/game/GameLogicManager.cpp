@@ -32,6 +32,7 @@
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/RemainsSystem.hpp"
+#include "game/game/systems/ResearchSystem.hpp"
 #include "game/game/systems/RiftSystem.hpp"
 #include "game/game/systems/RepairSystem.hpp"
 #include "game/game/systems/SkillSystem.hpp"
@@ -346,6 +347,7 @@ namespace rts::core::manager {
         RemainsSystem::update(m_world, m_movement);
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         RiftSystem::update(m_world, m_movement, m_economy);
+        ResearchSystem::update(m_world);
         m_economy.recomputeSupply(m_world);
         m_world.recordArmies();
         m_world.updateFog();

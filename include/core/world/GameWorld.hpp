@@ -22,6 +22,7 @@
 #include "core/sim/SimClock.hpp"
 #include "core/world/GridTransform.hpp"
 #include "core/world/MatchRecord.hpp"
+#include "core/world/Research.hpp"
 
 namespace rts::core::map {
     struct TileMapSoA;
@@ -82,6 +83,7 @@ namespace rts::core::world {
         ecs::EntityId caster { ecs::InvalidEntityId };  // may be dead by now
         model::Vector2D spot {};
         int ticksLeft { 0 };
+        float radius { 0.0f };  // as it was when it was cast: research changes nothing that is there
     };
 
     class GameWorld {
@@ -182,6 +184,8 @@ namespace rts::core::world {
         // Caller holds a lock.
         const Pacts& pacts(int playerId) const;
         Pacts& pacts(const int playerId) { return m_pacts[playerId]; }
+        const Research& research(int playerId) const;
+        Research& research(const int playerId) { return m_research[playerId]; }
 
         // The oldest first. Caller holds a lock.
         const std::vector<Zone>& zones() const noexcept { return m_zones; }
@@ -294,6 +298,7 @@ namespace rts::core::world {
         std::vector<Remains> m_remains;
         std::uint32_t m_nextRemainsId { 1 };
         std::map<int, Pacts> m_pacts;
+        std::map<int, Research> m_research;
         std::vector<Zone> m_zones;
         bool m_remainsMatter { false };  // follows from the races of the players
         std::vector<model::PlayerSlot> m_players;

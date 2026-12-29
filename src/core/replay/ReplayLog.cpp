@@ -289,7 +289,9 @@ namespace rts::core::replay {
             // 음수는 "그 건물의 기본 유닛" 이다. 모르는 유닛까지 그리로 떨어뜨리면 기록에 없는
             // 유닛을 생산하므로, 그 명령은 버린다.
             if (!ordered.is_number_integer() || ordered.get<int>() >= 0) {
-                unit = data::unitIdFromJson(ordered);
+                // 연구도 같은 명령이다. 연구의 이름만 있고, 어느 단계인지는 받을 때 정해진다.
+                if (ordered.is_string()) unit = type::TypeId::intern(ordered.get<std::string>());
+                if (!data::DataRegistry::global().researchLine(unit)) unit = data::unitIdFromJson(ordered);
                 if (!unit.valid()) return nullptr;
             }
             return std::make_unique<cmd::TrainUnitCommand>(j.value("bid", -1), unit);

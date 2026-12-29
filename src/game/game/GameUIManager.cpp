@@ -164,34 +164,6 @@ namespace rts::core::manager {
             return "command.build." + std::string { building.str() };
         }
 
-        // What the buildings train, those that are under way first and then place by place.
-        void fillTrainQueue(core::render::UpdateHudSelection& selection, const core::world::GameWorld& world,
-                            const std::vector<std::shared_ptr<core::model::Building>>& producers) {
-            for (int place = 0; place < core::model::Building::kMaxTrainQueue; ++place) {
-                for (const auto& producer : producers) {
-                    if (place >= producer->trainQueueSize()) continue;
-                    const auto type = producer->trainQueueAt(place);
-                    selection.trainQueue.push_back(
-                        { unitName(type), trainCommandIconKey(type), place == 0 ? producer->trainProgress() : 0.0f });
-                }
-            }
-            selection.trainQueueCapacity = core::model::Building::kMaxTrainQueue *
-                static_cast<int>(std::ranges::count_if(producers, &core::model::Building::isComplete));
-            // Those that are becoming another kind there, the ones nearest to it first.
-            for (const auto& producer : producers) {
-                for (const auto& trainee : queries::conversionsAt(world, *producer)) {
-                    const auto& conversion = *trainee->conversion();
-                    const float progress = trainee->isRestoring()
-                        ? trainee->getHp() / trainee->getMaxHp()
-                        : conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f);
-                    selection.trainQueue.push_back(
-                        { unitName(conversion.target), trainCommandIconKey(conversion.target), progress });
-                }
-            }
-            selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
-            selection.trainProgress01 = selection.trainQueue.empty() ? 0.0f : selection.trainQueue.front().progress01;
-        }
-
         // Caller holds a lock.
         std::vector<std::shared_ptr<core::model::Building>> selectedGates(const core::world::GameWorld& world) {
             std::vector<std::shared_ptr<core::model::Building>> gates;
@@ -1022,7 +994,7 @@ namespace rts::core::manager {
                     selection.hasCombatStats = true;
                     selection.armed = unit->isArmed();
                     selection.attackDamage = unit->getAttackDamage();
-                    selection.attackBonus = unit->attackBonus();
+                    selection.attackBonus = unit->attackBonus() + unit->researchedDamage();
                     if (unit->isHealing()) selection.action = texts.text(unit->canRepair() ? "state.repair" : "state.heal");
                     if (unit->isReshaping()) selection.action = texts.text(unit->reshaping()->target.valid() ? "state.fuse" : "state.split");
                     if (const int hauls = core::data::DataRegistry::global().unitOrDefault(unit->typeId()).hauls; hauls > 0) {
@@ -1054,6 +1026,7 @@ namespace rts::core::manager {
                     selection.primaryName = buildingName(building->typeId());
                     selection.about = buildingAbout(building->typeId());
                     selection.action = texts.text(!building->isComplete() ? "state.build"
+                        : building->isResearching() ? "state.research"
                         : building->trainQueueSize() > 0 || !queries::conversionsAt(m_world, *building).empty()
                         ? "state.train" : "state.idle");
                     selection.hp = building->getHp();
@@ -1061,7 +1034,7 @@ namespace rts::core::manager {
                     selection.kind = core::render::HudSelectionKind::Building;
                     const auto& registry = core::data::DataRegistry::global();
                     const auto& bdata = registry.buildingOrDefault(building->typeId());
-                    selection.producesUnits = !bdata.produces.empty() || !bdata.attunes.kinds.empty();
+                    selection.hasQueue = !bdata.produces.empty() || !bdata.attunes.kinds.empty() || !bdata.research.empty();
                     selection.underConstruction = !building->isComplete();
                     selection.showsAutoRepair = bdata.autoRepairRadius > 0.0f;
                     m_autoRepairs = selection.autoRepairs = building->isAutoRepairing();
@@ -1079,7 +1052,7 @@ namespace rts::core::manager {
                     // Several of one type train as one, so the queue is that of all of them.
                     const auto producers = selection.takesOrders
                         ? queries::selectedProducers(m_world, m_world.localPlayerId()) : std::vector { building };
-                    fillTrainQueue(selection, m_world, producers);
+                    showTrainQueue(selection, producers);
                     const auto trainer = selection.takesOrders
                         ? queries::nextToTrain(m_world, m_world.localPlayerId()) : building;
                     // Production list: one entry per unit, locked while an order for it is refused.
@@ -1095,6 +1068,7 @@ namespace rts::core::manager {
                     for (const auto kind : bdata.produces) offer(kind, false);
                     for (const auto kind : bdata.attunes.kinds) offer(kind, false);
                     for (const auto kind : bdata.sendsOnTo) offer(kind, true);
+                    if (selection.takesOrders) showResearch(selection, *trainer);
                 } else if (auto resource = std::dynamic_pointer_cast<core::model::ResourceNode>(element)) {
                     const bool isGold = resource->type() == core::model::ResourceNode::ResourceType::Gold;
                     selection.primaryName = texts.text(isGold ? "resource.gold" : "resource.mana");

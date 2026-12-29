@@ -87,13 +87,16 @@ namespace rts::core::manager {
         const auto* data = core::data::DataRegistry::global().ability(m_pendingAbility);
         const auto worldPos = m_camera.screenToWorld(m_mousePos);
         bool possible = false, hasCaster = false;
+        float radius = 0.0f;
         for (const auto& weak : selectedOwnUnits()) {
             const auto unit = std::dynamic_pointer_cast<core::model::Unit>(weak.lock());
             if (!data || !unit || unit->abilityId() != m_pendingAbility) continue;
             hasCaster = true;
+            const auto& own = *unit->ability();  // research may have made it reach farther
+            radius = own.radius;
             const auto [x, y] = unit->getPosition();
             m_renderQueue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
-                .cx = x, .cy = y, .radius = data->reach, .border_color = (data->color & 0x00FFFFFFu) | 0xC0000000u, .color = 0u });
+                .cx = x, .cy = y, .radius = own.reach, .border_color = (data->color & 0x00FFFFFFu) | 0xC0000000u, .color = 0u });
             possible = possible || !AbilitySystem::refusalAt(m_world, *unit, worldPos).refused();
         }
         if (!hasCaster) {
@@ -102,7 +105,7 @@ namespace rts::core::manager {
         }
         // One that is for a single unit gets a small circle around the cursor.
         m_renderQueue.emplace(core::render::RenderLayer::World, 50, core::render::DrawCircle {
-            .cx = worldPos.x, .cy = worldPos.y, .radius = data->radius > 0.0f ? data->radius : 18.0f,
+            .cx = worldPos.x, .cy = worldPos.y, .radius = radius > 0.0f ? radius : 18.0f,
             .border_color = possible ? 0xFF44EE44u : 0xFFEE2222u, .color = possible ? 0x3044EE44u : 0x30EE2222u });
     }
 
@@ -112,6 +115,7 @@ namespace rts::core::manager {
             int casters { 0 };
             int onTheirOwn { 0 };
             int mp { 0 };
+            const core::data::AbilityData* ability { nullptr };  // as the player has it now
         };
         std::vector<std::pair<core::type::TypeId, Shown>> abilities;
         for (const auto& weak : own) {
@@ -120,6 +124,7 @@ namespace rts::core::manager {
             auto known = std::ranges::find(abilities, unit->abilityId(), &std::pair<core::type::TypeId, Shown>::first);
             if (known == abilities.end()) known = abilities.insert(known, { unit->abilityId(), {} });
             ++known->second.casters;
+            known->second.ability = unit->ability();
             known->second.onTheirOwn += unit->cast().runsItself ? 1 : 0;
             known->second.mp = std::max(known->second.mp, unit->mp());
         }
@@ -135,7 +140,7 @@ namespace rts::core::manager {
             }
             selection.abilities.push_back({ id, std::move(label), "command.ability." + std::string { id.str() },
                                             refusal.refused(), runsItself,
-                                            abilityTooltip(*registry.ability(id), shown.mp, runsItself, refusal) });
+                                            abilityTooltip(*shown.ability, shown.mp, runsItself, refusal) });
             m_shownAbilities.emplace_back(id, runsItself);
         }
     }
@@ -160,9 +165,9 @@ namespace rts::core::manager {
             const auto* ability = abilities.ability(zone.ability);
             if (!ability) continue;
             if (!ability->isZone) {
-                omen(zone.spot, ability->radius, zone.ticksLeft, zone.team);
+                omen(zone.spot, zone.radius, zone.ticksLeft, zone.team);
             } else if (zone.team == m_world.localPlayerId() || isSeen(zone.spot)) {
-                ring(zone.spot, ability->radius, ability->color, (ability->color & 0x00FFFFFFu) | 0x40000000u);
+                ring(zone.spot, zone.radius, ability->color, (ability->color & 0x00FFFFFFu) | 0x40000000u);
             }
         }
         // A ring in the color of the ability around everybody it is at work on, and one that closes in
