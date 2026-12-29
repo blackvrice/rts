@@ -488,7 +488,7 @@
     {
       "id": "dwarf_mountain_gate",
       "displayName": "Mountain Gate",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_mountain_gate_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -505,7 +505,7 @@
     {
       "id": "dwarf_miner_lodge",
       "displayName": "Miner Lodge",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_miner_lodge_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -523,7 +523,7 @@
     {
       "id": "dwarf_gate_guard",
       "displayName": "Gate Guard",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_gate_guard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -540,7 +540,7 @@
     {
       "id": "dwarf_steam_drill",
       "displayName": "Steam Drill",
-      "portrait": "../../art/mana/refinery_blue.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_steam_drill_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -558,7 +558,7 @@
     {
       "id": "dwarf_foundry",
       "displayName": "Foundry",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_foundry_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -576,7 +576,7 @@
     {
       "id": "dwarf_refit_bay",
       "displayName": "Refit Bay",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_refit_bay_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -594,7 +594,7 @@
     {
       "id": "dwarf_rune_forge",
       "displayName": "Rune Forge",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_rune_forge_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -612,7 +612,7 @@
     {
       "id": "dwarf_boiler_house",
       "displayName": "Boiler House",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_boiler_house_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -629,7 +629,7 @@
     {
       "id": "dwarf_airship_dock",
       "displayName": "Airship Dock",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_airship_dock_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -647,7 +647,7 @@
     {
       "id": "dwarf_engineering_lab",
       "displayName": "Engineering Lab",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/dwarf_buildings/dwarf_engineering_lab_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,

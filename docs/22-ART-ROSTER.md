@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 인간 건물 10종이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 인간, 드워프 건물 20종이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -17,7 +17,7 @@
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
 | 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
-| 5 | 건물 약 40 | 인간 10종(7장), 채취소 | 드워프, 요정족, 몬스터 |
+| 5 | 건물 약 40 | 인간 10종(7장), 드워프 10종(8장), 채취소 | 요정족, 몬스터 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
 | 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
 
@@ -303,7 +303,7 @@ PixelLab **21회**(처음 10, 정면으로 다시 7, 역참 2, 왕도 2)를 썼�
 | 병기 공방 `human_armory` | 64×64 | 60×56 | 1115 | 20% |
 | 역참 `human_post` | 64×64 | 58×46 | 1126 | 37% |
 | 왕립 학술원 `human_academy` | 64×64 | 58×57 | 1107 | 31% |
-| 마정석 정제소 `human_refinery` | 48×48 | 44×39 | 1118 | 35% |
+| 마정석 정제소 `human_refinery` | 48×48 | 44×39 | 1118 | 33% |
 | 대장간 `human_smithy` | 48×48 | 40×39 | 1119 | 25% |
 | 연구탑 `human_spire` | 40×60 | 26×58 | 1110 | 22% |
 
@@ -346,3 +346,49 @@ PixelLab **21회**(처음 10, 정면으로 다시 7, 역참 2, 왕도 2)를 썼�
 
 - 짓는 중의 그림과 무너진 그림은 없다. 짓는 동안에도 완성된 그림이 보인다.
 - `연구 건물` 단추(`command.research_menu`)는 아직 빌린 그림이다. UI와 함께 바꾼다.
+
+---
+
+## 8. 드워프 건물
+
+어두운 갈색 돌, 검은 쇠, 구리에 파란 쇠 지붕을 얹습니다. 인간보다 낮고 넓으며, 기계와 불이 건물을 구별합니다.
+PixelLab **12회**(처음 10, 공학 연구소 2)를 썼습니다. 만드는 방법은 7.1과 같습니다. `anchorY`의 바닥은 3×3과 산중 성문이 36, 2×2가 24, 공학 연구소가 28입니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 산중 성문 `dwarf_mountain_gate` | 88×64 | 84×49 | 1201 | 23% |
+| 광부 숙소 `dwarf_miner_lodge` | 48×48 | 40×31 | 1202 | 32% |
+| 성문 수비대 `dwarf_gate_guard` | 64×64 | 64×39 | 1203 | 20% |
+| 증기 시추기 `dwarf_steam_drill` | 48×52 | 44×46 | 1204 | 20% |
+| 주조소 `dwarf_foundry` | 64×64 | 58×53 | 1205 | 17% |
+| 장비 교환대 `dwarf_refit_bay` | 64×64 | 60×50 | 1206 | 14% |
+| 룬 대장간 `dwarf_rune_forge` | 48×48 | 42×34 | 1207 | 23% |
+| 고압 보일러실 `dwarf_boiler_house` | 64×64 | 62×57 | 1208 | 14% |
+| 비행선 부두 `dwarf_airship_dock` | 64×64 | 52×58 | 1209 | 20% |
+| 공학 연구소 `dwarf_engineering_lab` | 44×60 | 44×58 | 1220 | 17% |
+
+### 8.1 문장
+
+처음과 끝은 7.2와 같습니다. 벽은 모두 `heavy dark brown-gray stone blocks`, 지붕은 `bright blue metal`입니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 산중 성문 | mountain fortress gate, very wide and massive. One giant round iron vault door with copper gears, two thick square towers with wide flat blue roofs, a wide blue roof over the gate, two blue banners with a gold hammer |
+| 광부 숙소 | miner lodge. Small low wide house, a very big low round barrel roof of blue metal plates with copper rivets, a small round wooden door, crossed pickaxes over the door |
+| 성문 수비대 | guard barracks. Low broad bunker with sloped walls, a wide flat blue roof with copper trim, a black iron gate, one big square blue steel shield with a gold hammer, a brass gun barrel on each side |
+| 증기 시추기 | steam drill rig. Two thick black iron legs carry a wide blue roof, a big copper steam cylinder with a large steel spiral drill bit pointing down into a cluster of glowing violet crystals |
+| 주조소 | iron foundry. Broad low factory hall, two thick black iron chimneys, a huge wide arch where a big iron ladle pours glowing orange molten metal. No smoke |
+| 장비 교환대 | tank garage. A frame of black iron beams, one very wide open garage door, a short cannon barrel on an iron chain from a copper crane, a big steel wrench sign on the roof, yellow and black stripes |
+| 룬 대장간 | rune forge. Small sturdy building, a big black iron anvil in the open arch, a tall standing stone left and right with glowing amber carved runes |
+| 고압 보일러실 | boiler house. One huge round shiny copper steam boiler with a furnace door and orange fire, two shorter copper tanks, a brass pressure gauge, a blue metal dome and blue caps. No smoke |
+| 비행선 부두 | airship dock. A low stone hall with a black iron hangar door, on the roof a big round blue airship balloon with copper bands moored between two short iron masts |
+| 공학 연구소 | observatory. Tall narrow wall, a wide blue metal half dome with copper ribs, a big brass telescope sticks out to the upper right, one big round copper gear on the wall. Not isometric, no side wall |
+
+### 8.2 알게 된 것
+
+- **`tower`는 정면을 부탁해도 비스듬히 나온다.** 공학 연구소의 첫 그림(1210)이 그랬다. `Tall narrow wall`과 `no side wall`로 바꾸자 정면이 되었다.
+- 마정석의 가장 밝은 보라는 팀의 밝은 파랑으로 세어져 빨강 팀에서 결정이 분홍이 되었다. `building_sheets.py`의 `CRYSTAL`은 더 붉은 빛의 보라를 쓴다. 인간 정제소도 같은 잘못이 있어 다시 만들었다.
+
+### 8.3 남은 것
+
+- 7.4와 같다. 짓는 중과 무너진 그림이 없다.
