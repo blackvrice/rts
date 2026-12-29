@@ -59,6 +59,10 @@ namespace rts::core::model {
         virtual void attack(IGameElement* target) = 0;
         virtual void attackMove(const Vector2D& target) = 0;
         virtual void takeDamage(float amount, IGameElement* attacker) = 0;
+        // The same, for one that is hurt more by some hits than by others.
+        virtual void sufferDamage(const float amount, IGameElement* attacker, const data::HitKind&) {
+            takeDamage(amount, attacker);
+        }
         // A shot landed here. Shots pass no attacker to takeDamage, which strikes back at once:
         // the shooter may be out of reach, so going after it is up to CombatSystem.
         virtual void noticeShot(ecs::EntityId /*shooter*/) {}
@@ -117,8 +121,9 @@ namespace rts::core::model {
         void takeHit(const float damage, const data::WeaponType weapon, const Vector2D& from,
                      const int team, const data::Blow& blow, IGameElement* attacker) {
             const float extra = sufferBlow(blow, team);
-            takeDamage(shieldedDamage(damage, weapon, from) * data::damageMultiplier(weapon, armorType()) + extra,
-                       attacker);
+            // Only a shot comes without its attacker (see noticeShot).
+            sufferDamage(shieldedDamage(damage, weapon, from) * data::damageMultiplier(weapon, armorType()) + extra,
+                         attacker, { .aimed = true, .shot = !attacker && weapon != data::WeaponType::Siege });
         }
 
         // GameWorld가 주입하는 원거리 발사 콜백 (origin, target, damage, weapon, team).

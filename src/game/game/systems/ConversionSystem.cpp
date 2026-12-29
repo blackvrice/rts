@@ -69,7 +69,11 @@ namespace rts::core::manager {
 
         void finish(world::GameWorld& world, MovementSystem& movement, model::Unit& unit,
                     const model::Building& building) {
-            unit.becomeKind(data::DataRegistry::global().unitOrDefault(unit.conversion()->target));
+            const auto& registry = data::DataRegistry::global();
+            // Changing its element is no way to get MP.
+            const bool changedElement = registry.attunementTo(unit.conversion()->target) != nullptr;
+            unit.becomeKind(registry.unitOrDefault(unit.conversion()->target));
+            if (changedElement) unit.setMp(0);
             const auto at = unit.getPosition();
             world::emitSound(world, world::SoundCue::ProductionComplete, at,
                              unit.getTeamId() == world.localPlayerId() ? 62.0f : 34.0f);

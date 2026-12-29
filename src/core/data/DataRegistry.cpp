@@ -47,6 +47,90 @@ namespace rts::core::data {
             return std::nullopt;
         }
 
+        // False when one of the names is unknown.
+        bool readTags(const json& names, unsigned char& tags) {
+            tags = 0;
+            bool known = true;
+            for (const auto& name : names) {
+                const auto tag = tagFromString(name.get<std::string>());
+                known = known && tag;
+                tags |= tag ? static_cast<unsigned char>(*tag) : 0;
+            }
+            return known;
+        }
+
+        EffectData effectFrom(const json& e) {
+            return { .attackSpeed = e.value("attackSpeed", 0.0f), .moveSpeed = e.value("moveSpeed", 0.0f),
+                     .armor = e.value("armor", 0.0f), .damageTaken = e.value("damageTaken", 0.0f),
+                     .rangedTaken = e.value("rangedTaken", 0.0f), .healPerSecond = e.value("healPerSecond", 0.0f),
+                     .shield = e.value("shield", 0.0f), .drink = e.value("drink", 0.0f),
+                     .silences = e.value("silences", false), .roots = e.value("roots", false),
+                     .disarms = e.value("disarms", false) };
+        }
+
+        // Empty when something about it is wrong; the reason is on std::cerr then.
+        std::optional<AbilityData> abilityFrom(const std::string& id, const json& e, const json& grades) {
+            AbilityData a;
+            a.typeId = type::TypeId::intern(id);
+            const auto wrong = [&](const std::string& what) {
+                std::cerr << "[DataRegistry] ability '" << id << "' " << what << ", skipped\n";
+                return std::nullopt;
+            };
+            const auto grade = grades.value(e.value("grade", std::string {}), json {});
+            if (!grade.is_object()) return wrong("has an unknown grade");
+            a.mpMost = grade.value("most", 0);
+            a.mpAtStart = grade.value("atStart", 0);
+            a.mpPartsPerTick = grade.value("partsPerTick", 0);
+            a.mpCost = e.value("mpCost", 0);
+            a.reuseSeconds = e.value("reuseSeconds", 0.0f);
+            a.windupSeconds = e.value("windupSeconds", a.windupSeconds);
+            const auto target = e.value("target", std::string {});
+            const auto side = e.value("side", std::string {});
+            if (target == "self") a.target = AbilityTarget::Self;
+            else if (target == "point") a.target = AbilityTarget::Point;
+            else if (target == "unit") a.target = AbilityTarget::Unit;
+            else return wrong("has an unknown target");
+            if (side == "self") a.side = AbilitySide::Self;
+            else if (side == "friends") a.side = AbilitySide::Friends;
+            else if (side == "enemies") a.side = AbilitySide::Enemies;
+            else return wrong("has an unknown side");
+            a.reach = e.value("reach", 0.0f);
+            a.radius = e.value("radius", 0.0f);
+            a.most = e.value("most", 0);
+            if (!readTags(e.value("only", json::array()), a.onlyTags) ||
+                !readTags(e.value("except", json::array()), a.exceptTags)) return wrong("names an unknown tag");
+            a.onlyGround = e.value("onlyGround", false);
+            a.seconds = e.value("seconds", 0.0f);
+            a.effect = effectFrom(e.value("effect", json::object()));
+            a.isZone = e.value("isZone", false);
+            a.omenSeconds = e.value("omenSeconds", 0.0f);
+            if (e.contains("after")) {
+                a.afterSeconds = e["after"].value("seconds", 0.0f);
+                a.after = effectFrom(e["after"]);
+            }
+            a.stunSeconds = e.value("stunSeconds", 0.0f);
+            a.cleanses = e.value("cleanses", false);
+            a.damage = e.value("damage", 0.0f);
+            a.drains = e.value("drains", false);
+            a.pull = e.value("pull", 0.0f);
+            a.restAfterArrival = e.value("restAfterArrival", 0.0f);
+            a.canRunItself = e.value("canRunItself", false);
+            a.worthFrom = e.value("worthFrom", 1);
+            a.hotkey = e.value("hotkey", std::string {});
+            a.color = static_cast<std::uint32_t>(std::stoul(e.value("color", std::string { "FFFFFFFF" }), nullptr, 16));
+
+            if (a.mpPartsPerTick <= 0 || a.mpCost <= 0 || a.mpCost > a.mpMost || a.mpAtStart > a.mpMost)
+                return wrong("costs nothing, or more MP than there can be");
+            if (a.reuseSeconds <= 0.0f || a.windupSeconds <= 0.0f) return wrong("needs reuseSeconds and windupSeconds");
+            if (a.target != AbilityTarget::Self && a.reach <= 0.0f) return wrong("needs a reach");
+            if (a.target == AbilityTarget::Point && a.radius <= 0.0f) return wrong("needs a radius");
+            if (a.isZone && (a.radius <= 0.0f || !a.lasts() || a.target == AbilityTarget::Unit))
+                return wrong("is a zone without a place, a radius or a time");
+            if (!a.lasts() && a.stunSeconds <= 0.0f && !a.cleanses && a.damage <= 0.0f && a.pull <= 0.0f)
+                return wrong("does nothing");
+            return a;
+        }
+
         RecoveryData recoveryFrom(const json& r) {
             return { r.value("amount", 0.0f), r.value("everySeconds", 1.0f), r.value("afterSeconds", 0.0f) };
         }
@@ -420,6 +504,13 @@ namespace rts::core::data {
                 const auto& rule = doc["huntRule"];
                 m_huntRule = { rule.value("markSeconds", 0.0f), rule.value("bonus", 0.0f), rule.value("immuneSeconds", 0.0f) };
             }
+            // Before the units, which name the one they have.
+            for (const auto& e : doc.value("abilities", json::array())) {
+                const auto id = e.value("id", std::string {});
+                const auto ability = abilityFrom(id, e, doc.value("mpGrades", json::object()));
+                if (ability && !id.empty()) m_abilities[ability->typeId.index()] = *ability;
+                else allOk = false;
+            }
             if (doc.contains("fusionRule")) {
                 const auto& rule = doc["fusionRule"];
                 m_fusionRule = { rule.value("reach", 0.0f), rule.value("splitSeconds", 0.0f), rule.value("restSeconds", 0.0f) };
@@ -509,14 +600,7 @@ namespace rts::core::data {
                     }
                 }
                 if (e.contains("tags")) {
-                    d.tags = 0;
-                    bool known = true;
-                    for (const auto& name : e["tags"]) {
-                        const auto tag = tagFromString(name.get<std::string>());
-                        known = known && tag;
-                        d.tags |= tag ? static_cast<unsigned char>(*tag) : 0;
-                    }
-                    if (!known) {
+                    if (!readTags(e["tags"], d.tags)) {
                         std::cerr << "[DataRegistry] unit '" << id << "' has an unknown tag in " << e["tags"]
                                   << ", entry skipped\n";
                         allOk = false;
@@ -553,6 +637,17 @@ namespace rts::core::data {
                 }
                 if (e.contains("huntsAs")) {
                     d.huntsAs = type::TypeId::intern(e["huntsAs"].get<std::string>());
+                }
+                if (e.contains("ability")) {
+                    // An empty name takes the ability away again, for an overlay.
+                    const auto name = e["ability"].get<std::string>();
+                    d.ability = name.empty() ? type::TypeId {} : type::TypeId::intern(name);
+                    if (!name.empty() && !ability(d.ability)) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' has the unknown ability '" << d.ability.str()
+                                  << "', skipped\n";
+                        d.ability = {};
+                        allOk = false;
+                    }
                 }
                 if (e.contains("poison")) {
                     d.poison = { e["poison"].value("perSecond", 0.0f), e["poison"].value("seconds", 0.0f) };
@@ -1136,6 +1231,12 @@ namespace rts::core::data {
         return d ? *d : m_races.front();
     }
 
+    const AbilityData* DataRegistry::ability(const type::TypeId id) const {
+        if (!id.valid()) return nullptr;
+        const auto found = m_abilities.find(id.index());
+        return found == m_abilities.end() ? nullptr : &found->second;
+    }
+
     bool DataRegistry::usesPacts(const RaceStaticData& race) const {
         return std::ranges::any_of(race.buildings, [this](const type::TypeId building) {
             return buildingOrDefault(building).deliversEvery > 0.0f;
@@ -1232,6 +1333,7 @@ namespace rts::core::data {
     }
 
     std::vector<type::TypeId> DataRegistry::unitTypeIds() const { return sortedIdsOf(m_units); }
+    std::vector<type::TypeId> DataRegistry::abilityIds() const { return sortedIdsOf(m_abilities); }
     std::vector<type::TypeId> DataRegistry::buildingTypeIds() const { return sortedIdsOf(m_buildings); }
     std::vector<type::TypeId> DataRegistry::resourceTypeIds() const { return sortedIdsOf(m_resources); }
 

@@ -427,22 +427,31 @@ namespace rts::core::command {
     // =========================================================
     // Ability
     // =========================================================
+    // One of the selected units that have it uses the ability there, or on whoever stands there.
     class UseAbilityCommand final : public LogicCommand {
     public:
-        UseAbilityCommand(const int casterId, const int abilityId, core::model::Vector2D target)
-            : m_casterId(casterId),
-              m_abilityId(abilityId),
-              m_target(target) {
-        }
+        UseAbilityCommand(const core::type::TypeId ability, const core::model::Vector2D target)
+            : m_ability(ability), m_target(target) {}
 
-        int casterId() const noexcept { return m_casterId; }
-        int abilityId() const noexcept { return m_abilityId; }
+        core::type::TypeId ability() const noexcept { return m_ability; }
         core::model::Vector2D target() const noexcept { return m_target; }
 
     private:
-        int m_casterId;
-        int m_abilityId;
+        core::type::TypeId m_ability;
         core::model::Vector2D m_target;
+    };
+
+    // Whether the selected units use the ability by themselves (AbilityData::canRunItself).
+    class LeaveAbilityCommand final : public LogicCommand {
+    public:
+        LeaveAbilityCommand(const core::type::TypeId ability, const bool on) : m_ability(ability), m_on(on) {}
+
+        core::type::TypeId ability() const noexcept { return m_ability; }
+        bool on() const noexcept { return m_on; }
+
+    private:
+        core::type::TypeId m_ability;
+        bool m_on;
     };
 
     // =========================================================

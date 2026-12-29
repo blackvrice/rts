@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/data/AbilityData.hpp"
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/RaceStaticData.hpp"
 #include "core/data/ResourceStaticData.hpp"
@@ -62,6 +63,7 @@ namespace rts::core::data {
         const BuildingStaticData* buildingById(const std::string& id) const;
         const ResourceStaticData* resourceById(const std::string& id) const;
 
+        std::vector<type::TypeId> abilityIds() const;  // in the order of their names
         // How soldiers of different kinds help each other bring down one enemy.
         const HuntRule& huntRule() const noexcept { return m_huntRule; }
         const FusionRule& fusionRule() const noexcept { return m_fusionRule; }
@@ -69,6 +71,8 @@ namespace rts::core::data {
         const UnitStaticData* fusionOf(type::TypeId a, type::TypeId b) const;
         // The kinds that fusions make, in the order of their names.
         const std::vector<type::TypeId>& fusions() const noexcept { return m_fusions; }
+        // Null for an id that names none, and so for a unit without one.
+        const AbilityData* ability(type::TypeId id) const;
         const RepairRule& repairRule() const noexcept { return m_repairRule; }
         const RemainsRule& remainsRule() const noexcept { return m_remainsRule; }
         // How a building turns a unit into this kind (see AttuneData); null when none does.
@@ -130,6 +134,7 @@ namespace rts::core::data {
         RepairRule m_repairRule {};
         RemainsRule m_remainsRule {};
         std::vector<type::TypeId> m_fusions;
+        std::unordered_map<std::uint32_t, AbilityData> m_abilities;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;

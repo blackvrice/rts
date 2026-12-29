@@ -81,10 +81,12 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    흡혈하지 않는가, 취소하면 유해가 돌아오는가, 저장해도 같은가
        tests/rts_demons.cpp         계약이 두 번 나오지 않는가, 문이 부서지거나 자리가 모자라면 남은 계약이 돌아오는가, 기다리는 계약이 인구를
                                    차지하고 패배는 막지 못하는가, 강림의 힘이 설계대로인가, 저장해도 같은가
+       tests/rts_skills.cpp         기술 18개가 설계대로인가, 끊긴 준비가 MP를 쓰지 않는가, 여럿을 골라도 하나만 쓰는가, 융합과 분리로 MP나
+                                   보호막이 늘지 않는가, 맡기지 않으면 스스로 쓰지 않는가, 싸움 도중에 저장해도 같은가
        tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가,
                                    병영이 놀지 않는가, 마정석이 남으면 마정석을 쓰는 유닛을 더 뽑는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
-              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_dwarves / rts_undead / rts_demons / rts_ai
+              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_dwarves / rts_undead / rts_demons / rts_skills / rts_ai
 
 추가됨 (2026-12-27):
        tests/rts_buildings.cpp      건물 수리와 이어 짓기, 건물이 보여 주는 색과 불

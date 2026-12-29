@@ -26,6 +26,7 @@
 #include "core/sim/SimVersion.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/AbilitySystem.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
@@ -86,6 +87,14 @@ namespace rts::core::manager {
         registerCommandHandlers();
     }
 
+    // Orders that a unit follows at once, so that it stops preparing its ability for them.
+    template <typename Command>
+    constexpr bool breaksOffCasts =
+        std::is_same_v<Command, command::MoveCommand> || std::is_same_v<Command, command::AttackCommand> ||
+        std::is_same_v<Command, command::AttackMoveCommand> || std::is_same_v<Command, command::GatherCommand> ||
+        std::is_same_v<Command, command::RepairCommand> || std::is_same_v<Command, command::PatrolCommand> ||
+        std::is_same_v<Command, command::StopCommand> || std::is_same_v<Command, command::HoldPositionCommand>;
+
     template <typename Command, typename Handler>
     void GameLogicManager::onOrder(Handler handler) {
         m_router.on<Command>([this, handler](const Command& cmd) {
@@ -102,6 +111,14 @@ namespace rts::core::manager {
                 });
             }
             if (own.empty()) return;
+            if constexpr (breaksOffCasts<Command>) {
+                bool queued = false;
+                if constexpr (requires { cmd.append(); }) queued = cmd.append();
+                for (const auto& weak : own) {
+                    const auto unit = std::dynamic_pointer_cast<core::model::Unit>(weak.lock());
+                    if (unit && !queued) unit->callOffCast();
+                }
+            }
             handler(own, cmd);
         });
     }
@@ -241,6 +258,12 @@ namespace rts::core::manager {
                 m_production.train(m_world, *building, cmd.unit());
             }
         });
+        onOrder<command::UseAbilityCommand>([this](const auto& own, const auto& cmd) {
+            AbilitySystem::order(m_world, own, cmd.ability(), cmd.target());
+        });
+        onOrder<command::LeaveAbilityCommand>([](const auto& own, const auto& cmd) {
+            AbilitySystem::leaveToUnits(own, cmd.ability(), cmd.on());
+        });
         onOrder<command::DescendCommand>([this](const auto& own, const auto& cmd) {
             RiftSystem::descend(m_world, own, cmd.target());
         });
@@ -303,6 +326,7 @@ namespace rts::core::manager {
         ConversionSystem::refresh(m_world);
         m_auras.update(m_world);
         SkillSystem::update(m_world);
+        AbilitySystem::update(m_world, m_collision, !m_config.enemyAiPassive);
         m_movement.update(m_world, dt, m_collision);
         ConstructionSystem::repairBuildings(m_world, dt);
         RepairSystem::update(m_world);

@@ -208,6 +208,13 @@ namespace rts::core::replay {
         if (const auto* d = dynamic_cast<const cmd::DescendCommand*>(&c)) {
             return json{ { "t", "descend" }, { "x", d->target().x }, { "y", d->target().y } };
         }
+        if (const auto* a = dynamic_cast<const cmd::UseAbilityCommand*>(&c)) {
+            return json{ { "t", "ability" }, { "ability", std::string { a->ability().str() } },
+                         { "x", a->target().x }, { "y", a->target().y } };
+        }
+        if (const auto* a = dynamic_cast<const cmd::LeaveAbilityCommand*>(&c)) {
+            return json{ { "t", "leaveability" }, { "ability", std::string { a->ability().str() } }, { "on", a->on() } };
+        }
         if (const auto* h = dynamic_cast<const cmd::HoldPactsCommand*>(&c)) {
             return json{ { "t", "holdpacts" }, { "on", h->on() } };
         }
@@ -300,6 +307,14 @@ namespace rts::core::replay {
         }
         if (t == "descend") {
             return std::make_unique<cmd::DescendCommand>(vec("x", "y"));
+        }
+        if (t == "ability") {
+            return std::make_unique<cmd::UseAbilityCommand>(
+                type::TypeId::intern(j.value("ability", std::string {})), vec("x", "y"));
+        }
+        if (t == "leaveability") {
+            return std::make_unique<cmd::LeaveAbilityCommand>(
+                type::TypeId::intern(j.value("ability", std::string {})), j.value("on", false));
         }
         if (t == "holdpacts") {
             return std::make_unique<cmd::HoldPactsCommand>(j.value("on", false));

@@ -10,6 +10,12 @@ namespace rts::core::data {
         bool special { false };             // the skill that has to rest between two uses was ready
     };
 
+    // How damage reached somebody, for what makes only some of it stronger or weaker.
+    struct HitKind {
+        bool aimed { false };  // at this one: neither a blast nor something that goes on hurting
+        bool shot { false };   // from afar, but not by a siege weapon
+    };
+
     // What a unit is made of, one bit each. Skills ask for these instead of the armor type
     // (ADR-0022): only machines are repaired, only the living leave remains, and so on.
     enum class UnitTag : unsigned char {

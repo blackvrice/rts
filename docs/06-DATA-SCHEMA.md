@@ -151,6 +151,7 @@ data/
 | `drain` | object | 없음 | `{ "share": 0.25, "most": 5 }`. 생물 전투원이 실제로 잃은 체력의 이만큼을 돌려받는다(소수점 버림, 한 번에 `most`까지) |
 | `scent` | object | 없음 | `{ "radius": 215, "speed": 0.12 }`. 유해가 `radius` 안에 있으면 이만큼 빨라진다. 쓰지는 않는다 |
 | `lastStand` | object | 없음 | `{ "hpShare": 0.5, "armor": 2 }`. 체력이 이 비율 이하면 방어력이 는다 |
+| `ability` | string | 없음 | MP로 쓰는 기술의 id. 파일 맨 위의 `abilities`에 있어야 한다. 덮어쓰는 파일에서 `""`이면 뺀다 |
 | `isPact` | bool | false | 훈련이 끝나면 건물 앞에 서지 않고 플레이어의 대기 목록에 들어간다([ADR-0029](adr/0029-pacts-wait-with-the-player.md)). 그 종족에는 `deliversEvery`가 있는 건물이 있어야 한다 |
 | `arrival` | object | 없음 | 균열문으로 나온 유닛만 갖는 힘. `seconds` 동안 `armor`(방어력), `pierceCut`(덜 받는 관통 피해), `firstShotRange`(첫 공격의 사거리), `dash`(한 번 돌진하는 거리). `firstBlast` `{ "radius": 80, "share": 0.5, "maxOthers": 2 }`는 첫 공격이 곁에 주는 몫. `omenSeconds` 뒤에 `radius` 안의 땅의 적을 `slowShare`만큼 `slowSeconds` 동안 느리게 하고, `damage`를 준다(건물에는 `buildingShare`만큼) |
 | `nearGate` | object | 없음 | `{ "radius": 155, "armor": 2 }`. 자기 균열문이 `radius` 안에 있으면 방어력이 는다. 문이 여럿이어도 한 번 |
@@ -165,6 +166,29 @@ data/
 파일 맨 위의 `"fusionRule": { "reach": 96, "splitSeconds": 2, "restSeconds": 10 }`은 융합과 분리의 숫자입니다.
 파일 맨 위의 `"repairRule": { "hpPerGold": 5, "hpPerMana": 10, "maxHelpers": 2 }`는 수리의 값과 한 기계에 붙는 수입니다.
 파일 맨 위의 `"remainsRule": { "seconds": 20, "mostStored": 10 }`는 유해가 땅에 남는 시간과 한 플레이어가 비축하는 수입니다. 유해는 `living`이고 `summoned`가 아니며 날지도 채집하지도 않는 유닛이 남깁니다. `hauls`나 `summons`가 있는 유닛을 뽑는 종족이 있는 경기에만 생깁니다.
+
+파일 맨 위의 `"mpGrades"`는 MP의 등급입니다. `{ "A": { "most": 100, "atStart": 50, "partsPerTick": 6 } }`에서 `partsPerTick`은 틱마다 차는 양이고 300이 MP 1입니다(6이면 초당 0.6).
+
+파일 맨 위의 `"abilities"`는 MP로 쓰는 기술의 목록입니다([ADR-0030](adr/0030-abilities-are-data-and-units-carry-effects.md)). 유닛은 `"ability": "<id>"`로 하나를 갖습니다. 유닛보다 먼저 읽고, 틀린 기술은 이유를 적고 건너뜁니다.
+
+| 키 | 기본값 | 뜻 |
+|---|---|---|
+| `id`, `grade`, `mpCost`, `reuseSeconds` | 필수 | 등급은 `mpGrades`의 이름. 문구는 `ability.<id>`와 `.about`, 그림은 `command.ability.<id>` |
+| `windupSeconds` | 0.3 | 준비 |
+| `target` | 필수 | `self`(자신이 가운데), `point`(땅), `unit`(유닛 하나) |
+| `side` | 필수 | `self`, `friends`(자신과 동맹), `enemies` |
+| `reach`, `radius` | 0 | 사거리와 반경. `unit`에 `radius`가 있으면 그 둘레에도 걸린다 |
+| `most` | 0 | 가까운 순서로 이만큼만. 0이면 모두 |
+| `only`, `except`, `onlyGround` | 없음 | 걸리는 태그, 걸리지 않는 태그, 나는 유닛 제외 |
+| `seconds`, `effect` | 없음 | 걸리는 시간과 효과: `attackSpeed`, `moveSpeed`, `damageTaken`, `rangedTaken`, `drink`(비율), `armor`, `healPerSecond`, `shield`(값), `silences`, `roots`, `disarms`(참) |
+| `isZone` | false | 효과를 걸지 않고 땅에 남긴다. 안에 있는 동안만 듣는다 |
+| `after` | 없음 | 효과가 끝난 뒤의 `{ "seconds", 효과... }`. 있으면 두 시간 내내 다시 걸거나 개조할 수 없고 정화되지 않는다 |
+| `omenSeconds` | 0 | 자리를 알리고 이만큼 뒤에 일어난다 |
+| `stunSeconds`, `cleanses`, `damage`, `drains`, `pull` | 없음 | 기절, 정화, 마법 피해, 준 만큼 회복, 가운데로 끄는 거리 |
+| `restAfterArrival` | 0 | 강림한 뒤 쓰지 못하는 시간 |
+| `canRunItself` | false | 플레이어가 자동으로 맡길 수 있다 |
+| `worthFrom` | 1 | AI가 쓰는 대상의 수 |
+| `hotkey`, `color` | 필수 | 단추의 글쇠(한 진영에서 겹치지 않게)와 `AARRGGBB` 색 |
 
 파일 맨 위의 `"huntRule": { "markSeconds": 3, "bonus": 8, "immuneSeconds": 5 }`는 협공의 숫자입니다. 덮어쓰는 파일에 없으면 앞의 값이 남습니다.
 

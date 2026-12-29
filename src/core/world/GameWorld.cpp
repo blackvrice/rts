@@ -158,6 +158,7 @@ namespace rts::core::world {
         m_remains.clear();
         m_nextRemainsId = 1;
         m_pacts.clear();
+        m_zones.clear();
         m_entities = ecs::EntityManager{};
         m_entityByIndex.clear();
         m_currentTick = 0;
@@ -280,9 +281,9 @@ namespace rts::core::world {
             if (falloff <= 0.0f) {
                 continue;
             }
-            victim->takeDamage(
+            victim->sufferDamage(
                 damage * falloff * data::damageMultiplier(weapon, victim->armorType()),
-                nullptr);
+                nullptr, { .shot = weapon != data::WeaponType::Siege });
             victim->noticeShot(shooter);
         }
     }
@@ -329,8 +330,9 @@ namespace rts::core::world {
         for (const auto& other : others) {
             const bool building = dynamic_cast<const model::Building*>(other.element.get()) != nullptr;
             const float share = splash.share * (building ? splash.buildingShare : 1.0f);
-            other.element->takeDamage(
-                damage * share * data::damageMultiplier(weapon, other.element->armorType()), nullptr);
+            other.element->sufferDamage(
+                damage * share * data::damageMultiplier(weapon, other.element->armorType()), nullptr,
+                { .shot = weapon != data::WeaponType::Siege });
             other.element->noticeShot(shooter);
             // Fire spreads to all it touches.
             if (auto* unit = kind && kind->burn.any() ? dynamic_cast<model::Unit*>(other.element.get()) : nullptr) {
@@ -567,6 +569,14 @@ namespace rts::core::world {
             }
         }
 
+        for (const auto& zone : m_zones) {
+            mixTypeId(zone.ability);
+            mixSigned(zone.team);
+            mixEntityId(resolve(zone.caster) ? zone.caster : ecs::InvalidEntityId);  // a save forgets the dead
+            mixVec(zone.spot);
+            mixSigned(zone.ticksLeft);
+        }
+
         // Entities in a stable order (by EntityId slot) so iteration order can't
         // perturb the hash.
         std::vector<model::IGameElement*> ents;
@@ -713,6 +723,24 @@ namespace rts::core::world {
                     mixVec(arrival.spot);
                     mixBool(arrival.fresh);
                     mixF(arrival.dashLeft);
+                }
+                // Only units with an ability have MP, and most have no effect on them.
+                if (const auto& cast = state.cast; cast.any()) {
+                    mixSigned(cast.mpParts);
+                    mixSigned(cast.restTicks);
+                    mixBool(cast.runsItself);
+                    mixSigned(cast.windupTicks);
+                    if (cast.windupTicks > 0) {
+                        mixVec(cast.spot);
+                        mixEntityId(resolve(cast.target) ? cast.target : ecs::InvalidEntityId);
+                        mixBool(cast.byItself);
+                    }
+                }
+                for (const auto& effect : state.effects) {
+                    mixTypeId(effect.ability);
+                    mixSigned(effect.ticks);
+                    mixSigned(effect.beat);
+                    mixF(effect.shield);
                 }
                 if (state.reshaping) {
                     mixTypeId(state.reshaping->target);

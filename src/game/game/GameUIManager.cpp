@@ -48,6 +48,7 @@
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/ResultScreen.hpp"
+#include "game/game/WorldEffects.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
@@ -63,7 +64,6 @@ namespace rts::core::manager {
         // 멈췄던 프레임(최소화, 창 끌기) 뒤에 카메라가 한 번에 멀리 튀지 않게 하는 상한.
         constexpr float kMaxScrollFrameSeconds = 0.1f;
         constexpr std::chrono::seconds kNoticeDuration { 2 };
-        constexpr int kVolumeStep = 10;
         // The most the console covers of the screen (HudOverlay::layout).
         constexpr float kConsoleHeight = 270.0f;
 
@@ -154,31 +154,6 @@ namespace rts::core::manager {
             }
         }
 
-        // Particle FX textures are horizontal strips of square frames; frame size
-        // equals the sheet height and the count is width/height.
-        struct EffectSprite {
-            const char* path { "" };
-            int frameSize { 0 };
-            int frameCount { 0 };
-        };
-
-        EffectSprite effectSprite(const core::world::EffectType type) {
-            using core::world::EffectType;
-            switch (type) {
-                case EffectType::AttackFlash:      return { "Particle FX/Fire_01.png", 64, 8 };
-                case EffectType::HitSpark:         return { "Particle FX/Explosion_01.png", 192, 8 };
-                case EffectType::DeathBurst:       return { "Particle FX/Dust_02.png", 64, 10 };
-                case EffectType::Explosion:        return { "Particle FX/Explosion_02.png", 192, 10 };
-                case EffectType::ConstructionDust: return { "Particle FX/Dust_01.png", 64, 8 };
-                case EffectType::ResourceGather:   return { "Particle FX/Dust_02.png", 64, 10 };
-                case EffectType::Heal:             return { "Units/Blue Units/Monk/Heal_Effect.png", 192, 11 };
-                case EffectType::ScorchDecal:
-                case EffectType::BloodDecal:
-                    return {};
-            }
-            return {};
-        }
-
         // 명령 아이콘 키도 문자열 id 에서 나온다. enum switch 두 개가 있던 자리다.
         // 아이콘이 없는 타입은 렌더러가 기본 아이콘으로 떨어뜨린다.
         std::string trainCommandIconKey(const core::type::TypeId unit) {
@@ -216,9 +191,6 @@ namespace rts::core::manager {
             selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
             selection.trainProgress01 = selection.trainQueue.empty() ? 0.0f : selection.trainQueue.front().progress01;
         }
-
-        // About as wide as ten soldiers standing together.
-        constexpr float kRiftRadius = 72.0f;
 
         // Caller holds a lock.
         std::vector<std::shared_ptr<core::model::Building>> selectedGates(const core::world::GameWorld& world) {
@@ -264,92 +236,6 @@ namespace rts::core::manager {
             return text;
         }
 
-        // The picture is "world.remains" in data/animations.json; without one a few bones are drawn.
-        void emitRemains(core::render::RenderQueue& queue, const core::world::Remains& one) {
-            constexpr int kBelowUnits = -4;
-            const auto [x, y] = one.position;
-            if (const auto* clip = core::data::DataRegistry::global().sprite("world.remains")) {
-                queue.emplace(core::render::RenderLayer::World, kBelowUnits, core::render::DrawSprite {
-                    .x = x - clip->anchorX, .y = y - clip->anchorY, .w = clip->displayW, .h = clip->displayH,
-                    .texturePath = clip->texture,
-                    .sourceX = clip->sourceX, .sourceY = clip->sourceY, .sourceW = clip->sourceW, .sourceH = clip->sourceH,
-                    .frameCount = clip->frameCount, .framesPerSecond = clip->fps, .trimTransparent = clip->trim });
-                return;
-            }
-            const float left = static_cast<float>(one.ticksLeft) / static_cast<float>(3 * core::sim::kLogicTickHz);
-            const auto alpha = static_cast<std::uint32_t>(std::clamp(left, 0.0f, 1.0f) * 230.0f) << 24;
-            const auto spot = [&](const float dx, const float dy, const float radius, const std::uint32_t rgb) {
-                queue.emplace(core::render::RenderLayer::World, kBelowUnits, core::render::DrawCircle {
-                    .cx = x + dx, .cy = y + dy, .radius = radius, .border_color = 0u, .color = alpha | rgb });
-            };
-            spot(0.0f, 2.0f, 17.0f, 0x2A1A22u);
-            for (const auto& [dx, dy] : { std::pair { -12.0f, 6.0f }, { -6.0f, 9.0f }, { 1.0f, 11.0f }, { 8.0f, 9.0f }, { 12.0f, 4.0f } }) {
-                spot(dx, dy, 3.0f, 0xD9D2BCu);
-            }
-            spot(0.0f, -3.0f, 8.0f, 0xEDE7D3u);
-            spot(-3.0f, -3.0f, 2.0f, 0x2A1A22u);
-            spot(3.0f, -3.0f, 2.0f, 0x2A1A22u);
-        }
-
-        void emitRuntimeEffect(core::render::RenderQueue& queue,
-                               const core::world::ActiveEffect& effect) {
-            if (effect.age < 0.0f) return;
-            const float duration = effect.duration > 0.0f ? effect.duration : 0.1f;
-            const float fade = std::clamp(1.0f - effect.age / duration, 0.0f, 1.0f);
-            const auto alpha = static_cast<std::uint32_t>(fade * 255.0f);
-            if (effect.type == core::world::EffectType::ScorchDecal ||
-                effect.type == core::world::EffectType::BloodDecal) {
-                // A circle has its alpha in front.
-                const std::uint32_t color = (effect.color >> 8) | (std::min(alpha, effect.color & 0xFFu) << 24);
-                queue.emplace(
-                    core::render::RenderLayer::World,
-                    -5,
-                    core::render::DrawCircle {
-                        .cx = effect.position.x,
-                        .cy = effect.position.y,
-                        .radius = effect.radius,
-                        .border_color = 0x00000000u,
-                        .color = color
-                    });
-                return;
-            }
-
-            const EffectSprite es = effectSprite(effect.type);
-            if (!es.path || es.path[0] == '\0' || es.frameSize <= 0) {
-                return;
-            }
-            // Pick a single frame from the strip based on how far the effect has
-            // played, so one frame fills the box instead of the whole sheet.
-            const float progress = std::clamp(effect.age / duration, 0.0f, 1.0f);
-            const int frameIndex = es.frameCount > 0
-                ? std::min(static_cast<int>(progress * es.frameCount), es.frameCount - 1)
-                : 0;
-            const float size = effect.radius * (1.0f + (effect.age / duration) * 0.35f);
-            // Blows and shots are at the height of the chest; dust and blasts stay on the ground.
-            const bool raised = effect.type == core::world::EffectType::AttackFlash ||
-                effect.type == core::world::EffectType::HitSpark ||
-                effect.type == core::world::EffectType::Heal;
-            const float centerY = effect.position.y -
-                (raised ? core::viewmodel::ProjectileViewModel::kFlightHeight : 0.0f);
-            queue.emplace(
-                core::render::RenderLayer::World,
-                85,
-                core::render::DrawSprite {
-                    .x = effect.position.x - size,
-                    .y = centerY - size,
-                    .w = size * 2.0f,
-                    .h = size * 2.0f,
-                    .texturePath = es.path,
-                    .sourceX = frameIndex * es.frameSize,
-                    .sourceY = 0,
-                    .sourceW = es.frameSize,
-                    .sourceH = es.frameSize,
-                    .frameCount = 1,
-                    .framesPerSecond = 0.0f,
-                    .trimTransparent = false,
-                    .rotation = effect.rotation
-                });
-        }
     }
 
     GameUIManager::~GameUIManager() = default;
@@ -462,6 +348,21 @@ namespace rts::core::manager {
             }
         );
 
+        router.on<command::AbilitySelectCommand>(
+            [this](const command::AbilitySelectCommand &cmd) {
+                if (!canOrder()) return;
+                if (!cmd.toggles()) {
+                    chooseAbility(cmd.ability());
+                    return;
+                }
+                const auto shown = std::ranges::find(m_shownAbilities, cmd.ability(),
+                                                     &std::pair<core::type::TypeId, bool>::first);
+                if (shown != m_shownAbilities.end()) {
+                    m_logicBus.push(std::make_unique<command::LeaveAbilityCommand>(cmd.ability(), !shown->second));
+                }
+            }
+        );
+
         router.on<command::SelectEntityUICommand>(
             [this](const command::SelectEntityUICommand &cmd) {
                 if (m_world.isReplayActive() || isPaused()) return;  // only to look at
@@ -513,30 +414,6 @@ namespace rts::core::manager {
                !m_world.isReplayActive() && !isPaused();
     }
 
-    GameMenu::Match GameUIManager::menuMatch() const {
-        if (m_world.isReplayActive()) return GameMenu::Match::Replay;
-        return m_world.gameResult() == core::world::GameResult::InProgress
-            ? GameMenu::Match::Playing : GameMenu::Match::Decided;
-    }
-
-    void GameUIManager::syncPause() {
-        if (isPaused() == m_pauseSent) {
-            return;
-        }
-        m_pauseSent = isPaused();
-        if (m_pauseSent) {
-            m_logicBus.push(std::make_unique<command::PauseGameCommand>());
-        } else {
-            m_logicBus.push(std::make_unique<command::ResumeGameCommand>());
-        }
-    }
-
-    void GameUIManager::endPause() {
-        m_menu.close();
-        m_pausedByKey = false;
-        syncPause();
-    }
-
     void GameUIManager::handleKeyPressed(const command::KeyPressedCommand& cmd) {
         using core::model::Key;
         using KM = core::model::KeyModifier;
@@ -582,6 +459,17 @@ namespace rts::core::manager {
         }
         if (isPaused()) {
             return;
+        }
+
+        if (!usesCommandModifier(modifier) && key >= Key::A && key <= Key::Z) {
+            const std::string letter(1, static_cast<char>('A' + (static_cast<int>(key) - static_cast<int>(Key::A))));
+            for (const auto& [ability, runsItself] : m_shownAbilities) {
+                const auto* data = core::data::DataRegistry::global().ability(ability);
+                if (data && data->hotkey == letter) {
+                    if (!cmd.isRepeated()) chooseAbility(ability);
+                    return;
+                }
+            }
         }
 
         command::GameplayInputAction hotkeyAction {};
@@ -684,82 +572,6 @@ namespace rts::core::manager {
         if (!isInView(position)) centerCameraOn(position);
     }
 
-    void GameUIManager::handleEscape() {
-        if (m_menu.isOpen()) {
-            m_menu.back();
-        } else if (canOrder() && m_worldOrderMode != WorldOrderMode::Attack) {
-            m_worldOrderMode = WorldOrderMode::Attack;
-        } else if (canOrder() && m_buildMenuOpen) {
-            m_buildMenuOpen = false;
-        } else {
-            m_menu.open();
-        }
-        syncPause();
-    }
-
-    void GameUIManager::choose(const GameMenu::Choice choice) {
-        using Choice = GameMenu::Choice;
-        switch (choice) {
-            case Choice::Continue:
-                endPause();
-                break;
-            case Choice::Save:
-                m_logicBus.push(std::make_unique<command::SaveGameCommand>());
-                break;
-            case Choice::Load:
-                // The menu stays until the save is loaded (renderNotice), in case it cannot be.
-                m_logicBus.push(std::make_unique<command::LoadGameCommand>());
-                break;
-            case Choice::Settings:
-                m_menu.openSettings();
-                break;
-            case Choice::Surrender:
-                m_menu.askToSurrender();
-                break;
-            case Choice::ConfirmSurrender:
-                endPause();  // first, since a paused match takes no orders
-                m_logicBus.push(std::make_unique<command::SurrenderCommand>());
-                break;
-            case Choice::Restart:
-                endPause();
-                m_logicBus.push(std::make_unique<command::RestartCommand>());
-                break;
-            case Choice::Leave:
-                m_logicBus.push(std::make_unique<command::QuitToLobbyCommand>());
-                break;
-            case Choice::VolumeDown:
-                changeVolume(-kVolumeStep);
-                break;
-            case Choice::VolumeUp:
-                changeVolume(kVolumeStep);
-                break;
-            case Choice::Slower:
-                changeSpeed(core::sim::slowerThan(m_speedPercent));
-                break;
-            case Choice::Faster:
-                changeSpeed(core::sim::fasterThan(m_speedPercent));
-                break;
-            case Choice::Back:
-                m_menu.back();
-                break;
-        }
-    }
-
-    void GameUIManager::changeVolume(const int by) {
-        auto& session = core::app::SessionContext::instance();
-        auto settings = session.settings();
-        settings.volume = std::clamp(settings.volume + by, 0, core::app::UserSettings::kMaxVolume);
-        session.changeSettings(settings);
-        m_volumeChanged = true;
-    }
-
-    void GameUIManager::changeSpeed(const int percent) {
-        m_speedPercent = percent;
-        // Units glide from tick to tick; measuring the new length first would make them stutter.
-        m_measuredTickSeconds = std::chrono::duration<float>(core::sim::tickInterval(percent)).count();
-        m_logicBus.push(std::make_unique<command::SetGameSpeedCommand>(percent));
-    }
-
     void GameUIManager::issueWorldOrder(const core::model::Vector2D& screenPosition) {
         issueWorldOrderAtWorld(m_camera.screenToWorld(screenPosition));
     }
@@ -806,6 +618,9 @@ namespace rts::core::manager {
                 break;
             case WorldOrderMode::Descend:
                 m_logicBus.push(std::make_unique<command::DescendCommand>(worldPos));
+                break;
+            case WorldOrderMode::Ability:
+                m_logicBus.push(std::make_unique<command::UseAbilityCommand>(m_pendingAbility, worldPos));
                 break;
         }
 
@@ -940,45 +755,6 @@ namespace rts::core::manager {
         m_camera.setPosition({ worldPos.x - vp.x * 0.5f, worldPos.y - vp.y * 0.5f });
     }
 
-    void GameUIManager::renderSpeed() {
-        m_renderQueue.emplace(core::render::RenderLayer::UI, -96, core::render::SetAnimationSpeed {
-            static_cast<float>(m_speedPercent) / core::sim::kNormalSpeed });
-        if (m_speedPercent == core::sim::kNormalSpeed) {
-            return;
-        }
-        // Under the debug line, which has the corner.
-        m_renderQueue.emplace(core::render::RenderLayer::UI, -61, core::render::DrawRect {
-            .rect = { { 12.0f, 40.0f }, { 152.0f, 68.0f } }, .border_color = 0x467E8AD2u, .color = 0x081016E8u });
-        m_renderQueue.emplace(core::render::RenderLayer::UI, -60, core::render::DrawText {
-            .pos = { 82.0f, 43.0f }, .color = 0xFFD54AFFu, .fontId = 1u, .size = 16,
-            .text = GameMenu::speedText(m_speedPercent), .centered = true });
-    }
-
-    void GameUIManager::renderMenu() {
-        const int volume = core::app::SessionContext::instance().settings().volume;
-        if (m_volumeChanged) {
-            m_volumeChanged = false;
-            m_renderQueue.emplace(core::render::RenderLayer::UI, -96,
-                                  core::render::SetVolume { static_cast<float>(volume) });
-            if (m_menu.isOpen()) {
-                // Lets the player hear what was chosen.
-                m_renderQueue.emplace(core::render::RenderLayer::UI, -96, core::render::PlaySound {
-                    .cue = core::world::soundCueKey(core::world::SoundCue::Select)
-                });
-            }
-        }
-        if (m_menu.isOpen()) {
-            m_renderQueue.emplace(core::render::RenderLayer::UI, -94,
-                                  m_menu.view(menuMatch(), m_camera.viewportSize(), m_mousePos, volume, m_speedPercent));
-        } else if (m_pausedByKey) {
-            const auto& registry = core::data::DataRegistry::global();
-            m_renderQueue.emplace(core::render::RenderLayer::UI, -94, core::render::UpdateGameMenu {
-                .title = registry.text("pause.title"),
-                .hint = registry.text("pause.hint")
-            });
-        }
-    }
-
     void GameUIManager::handleGameplayInput(const command::GameplayInputCommand& cmd) {
         if (!canOrder()) {
             return;
@@ -1046,7 +822,7 @@ namespace rts::core::manager {
             }
             case command::GameplayInputAction::ReturnResource:
             case command::GameplayInputAction::UseAbility:
-                // These need selected unit, target, or ability ids that the HUD does not provide yet.
+                // An ability has a button of its own (AbilitySelectCommand), and returning goods has none.
                 break;
         }
     }
@@ -1261,6 +1037,12 @@ namespace rts::core::manager {
                         core::data::fillIn(life, "{seconds}", std::to_string((ticks + core::sim::kLogicTickHz - 1) / core::sim::kLogicTickHz));
                         selection.action = std::move(life);
                     }
+                    if (const auto* ability = unit->ability()) {
+                        selection.mp = unit->mp();
+                        selection.maxMp = ability->mpMost;
+                    }
+                    if (unit->isCasting()) selection.action = texts.text("state.cast");
+                    selection.action += effectsText(*unit);
                     selection.canRepair = unit->canRepair();
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
@@ -1337,14 +1119,12 @@ namespace rts::core::manager {
                       refusal.refused(), buildCommandIconKey(building), std::move(tooltip) });
             }
         }
-        // What the selected spirits can become together: every kind that two of them make.
+        m_shownAbilities.clear();
+        // Their abilities, and what the selected spirits can become together: every kind that two of them make.
         if (selection.takesOrders && selection.kind == core::render::HudSelectionKind::CombatUnit) {
             const auto& registry = core::data::DataRegistry::global();
-            std::vector<std::weak_ptr<core::model::IGameElement>> own;
-            for (const auto& element : m_world.getElements()) {
-                const auto unit = std::dynamic_pointer_cast<core::model::Unit>(element);
-                if (unit && unit->state().selected && unit->getTeamId() == m_world.localPlayerId()) own.push_back(unit);
-            }
+            const auto own = selectedOwnUnits();
+            showAbilities(selection, own);
             for (const auto kind : registry.fusions()) {
                 const auto refusal = FusionSystem::fuseRefusal(m_world, own, kind);
                 if (refusal.reason == core::world::RefusalReason::NothingToFuse) continue;
@@ -1374,6 +1154,8 @@ namespace rts::core::manager {
                                       core::render::UpdateIdleWorkers { static_cast<int>(idle) });
             }
         }
+
+        renderAbilityAim();
 
         // How far the gates reach, and the place under the cursor in the color of the answer.
         if (m_worldOrderMode == WorldOrderMode::Descend && m_hasMousePos) {
@@ -1434,7 +1216,8 @@ namespace rts::core::manager {
                    m_worldOrderMode == WorldOrderMode::Patrol ||
                    m_worldOrderMode == WorldOrderMode::Gather ||
                    m_worldOrderMode == WorldOrderMode::Repair ||
-                   m_worldOrderMode == WorldOrderMode::Descend) {
+                   m_worldOrderMode == WorldOrderMode::Descend ||
+                   m_worldOrderMode == WorldOrderMode::Ability) {
             cursorKey = "move";
         } else if (m_worldOrderMode == WorldOrderMode::AttackMove) {
             // Attack-move is an armed order (A then right-click): always show the
@@ -1464,12 +1247,7 @@ namespace rts::core::manager {
         // A world position is "seen" only where the local player currently has
         // vision. World events (combat, deaths, on-map effects) outside that are
         // hidden and silenced; player UI/order cues always play.
-        const auto& fogState = m_world.fog();
-        const auto& gridTf = m_world.gridTransform();
-        const auto seenAt = [&](const core::model::Vector2D& p) {
-            const auto cell = gridTf.worldToGrid(p);
-            return fogState.get(cell.x, cell.y) == core::map::FogOfWar::State::Visible;
-        };
+        const auto seenAt = [this](const core::model::Vector2D& p) { return isSeen(p); };
         const auto isWorldSound = [](const core::world::SoundCue cue) {
             switch (cue) {
                 case core::world::SoundCue::AttackFire:
@@ -1540,26 +1318,7 @@ namespace rts::core::manager {
             if (seenAt(one.position)) emitRemains(m_renderQueue, one);
         }
 
-        // Everybody who sees the place is warned of what comes there, friend and enemy alike.
-        const auto omen = [&](const core::model::Vector2D& at, const float radius, const int ticksLeft, const int team) {
-            if (team != m_world.localPlayerId() && !seenAt(at)) return;
-            // A bright ring closes in on the middle once in every second.
-            const float beat = static_cast<float>(ticksLeft % core::sim::kLogicTickHz) / static_cast<float>(core::sim::kLogicTickHz);
-            m_renderQueue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
-                .cx = at.x, .cy = at.y, .radius = radius, .border_color = 0xE0E0507Au, .color = 0x50701838u });
-            m_renderQueue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
-                .cx = at.x, .cy = at.y, .radius = std::max(4.0f, radius * beat), .border_color = 0xFFFFB0C8u, .color = 0u });
-        };
-        for (const auto& slot : m_world.players()) {
-            const auto& pacts = std::as_const(m_world).pacts(slot.id);
-            if (!pacts.coming.empty()) omen(pacts.spot, kRiftRadius, pacts.omenTicks, slot.id);
-        }
-        for (const auto& element : m_world.getElements()) {
-            const auto* unit = dynamic_cast<const core::model::Unit*>(element.get());
-            if (!unit || unit->arrival().omenTicks <= 0 || unit->getAction() == core::model::ActionType::Dead) continue;
-            omen(unit->arrival().spot, core::data::DataRegistry::global().unitOrDefault(unit->typeId()).arrival.radius,
-                 unit->arrival().omenTicks, unit->getTeamId());
-        }
+        renderWarnings();
 
         // The line lies on the ground, and the flag further down stands above whatever is there.
         const auto rallies = shownRallies();

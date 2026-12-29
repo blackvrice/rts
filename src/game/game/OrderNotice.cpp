@@ -45,6 +45,13 @@ namespace rts::core::manager {
                 case Reason::GateIsOpen:        return "refusal.gate_is_open";
                 case Reason::UnseenGround:      return "refusal.unseen_ground";
                 case Reason::NoRoomToDescend:   return "refusal.no_room_to_descend";
+                case Reason::CannotCastNow:     return "refusal.cannot_cast_now";
+                case Reason::Silenced:          return "refusal.silenced";
+                case Reason::AbilityRests:      return "refusal.ability_rests";
+                case Reason::NotEnoughMp:       return "refusal.not_enough_mp";
+                case Reason::NoTargetForAbility: return "refusal.no_target_for_ability";
+                case Reason::UnseenTarget:      return "refusal.unseen_target";
+                case Reason::TooFarToCast:      return "refusal.too_far_to_cast";
             }
             return "";
         }
@@ -59,6 +66,8 @@ namespace rts::core::manager {
         data::fillIn(text, "{shortage}", registry.text(shortageKey(refusal)));  // has the amounts to fill in
         data::fillIn(text, "{gold}", std::to_string(refusal.missingGold));
         data::fillIn(text, "{mana}", std::to_string(refusal.missingMana));
+        data::fillIn(text, "{mp}", std::to_string(refusal.missingMp));
+        data::fillIn(text, "{seconds}", std::to_string(refusal.waitSeconds));
         if (registry.building(refusal.missingBuilding)) data::fillIn(text, "{building}", buildingName(refusal.missingBuilding));
         if (registry.unit(refusal.missingUnit)) data::fillIn(text, "{unit}", unitName(refusal.missingUnit));
         return text;

@@ -185,6 +185,7 @@ add_executable(RTS
         include/game/game/systems/AuraSystem.hpp
         include/game/game/systems/ConversionSystem.hpp
         include/game/game/systems/FusionSystem.hpp
+        include/game/game/systems/AbilitySystem.hpp
         include/game/game/systems/SkillSystem.hpp
         include/game/game/systems/RemainsSystem.hpp
         include/game/game/systems/RiftSystem.hpp
@@ -192,6 +193,7 @@ add_executable(RTS
         src/game/game/systems/AuraSystem.cpp
         src/game/game/systems/ConversionSystem.cpp
         src/game/game/systems/FusionSystem.cpp
+        src/game/game/systems/AbilitySystem.cpp
         src/game/game/systems/SkillSystem.cpp
         src/game/game/systems/RemainsSystem.cpp
         src/game/game/systems/RiftSystem.cpp
@@ -209,6 +211,7 @@ add_executable(RTS
         include/game/game/systems/MatchSnapshot.hpp
         src/game/game/systems/MatchSnapshot.cpp
         include/game/game/GameUIManager.hpp
+        include/game/game/WorldEffects.hpp
         include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
@@ -253,6 +256,9 @@ add_executable(RTS
         src/game/lobby/LobbyUIManager.cpp
         src/game/lobby/MapChooser.cpp
         src/game/game/GameUIManager.cpp
+        src/game/game/GameUIManager_Abilities.cpp
+        src/game/game/GameUIManager_Menu.cpp
+        src/game/game/WorldEffects.cpp
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
@@ -288,6 +294,8 @@ add_executable(RTS
         include/core/model/UnitPanelViewModel.hpp
         include/core/viewmodel/UnitViewModel.hpp
         src/core/model/Unit.cpp
+        src/core/model/Unit_Effects.cpp
+        src/core/model/Unit_Work.cpp
         src/core/viewmodel/UnitViewModel.cpp
         include/core/map/TileMapSoA.hpp
         include/core/world/GameWorld.hpp
@@ -378,6 +386,8 @@ if(BUILD_TESTING)
                 src/core/model/Projectile.cpp
                 src/core/model/ResourceNode.cpp
                 src/core/model/Unit.cpp
+                src/core/model/Unit_Effects.cpp
+                src/core/model/Unit_Work.cpp
                 src/core/replay/ReplayLog.cpp
                 src/core/sim/Fixed.cpp
                 src/core/tech/TechTreeValidator.cpp
@@ -391,6 +401,9 @@ if(BUILD_TESTING)
                 src/core/world/GameWorldGridQuery.cpp
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
+                src/game/game/GameUIManager_Abilities.cpp
+                src/game/game/GameUIManager_Menu.cpp
+                src/game/game/WorldEffects.cpp
                 src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
@@ -413,6 +426,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/AuraSystem.cpp
                 src/game/game/systems/ConversionSystem.cpp
                 src/game/game/systems/FusionSystem.cpp
+                src/game/game/systems/AbilitySystem.cpp
                 src/game/game/systems/SkillSystem.cpp
                 src/game/game/systems/RemainsSystem.cpp
                 src/game/game/systems/RiftSystem.cpp
@@ -532,6 +546,11 @@ if(BUILD_TESTING)
         target_include_directories(rts_demons PRIVATE tests)
         target_link_libraries(rts_demons PRIVATE rts_sim)
         add_test(NAME rts_demons COMMAND rts_demons)
+
+        add_executable(rts_skills tests/rts_skills.cpp)
+        target_include_directories(rts_skills PRIVATE tests)
+        target_link_libraries(rts_skills PRIVATE rts_sim)
+        add_test(NAME rts_skills COMMAND rts_skills)
         # The fairies: spirits that fuse and part, light, healing, and what spirits do around them
         add_executable(rts_fairies tests/rts_fairies.cpp)
         target_include_directories(rts_fairies PRIVATE tests)
@@ -642,7 +661,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()
