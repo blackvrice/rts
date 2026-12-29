@@ -8,7 +8,7 @@
     {
       "id": "human_citizen",
       "displayName": "Citizen",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/human_citizen/human_citizen_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -33,7 +33,7 @@
     {
       "id": "human_recruit",
       "displayName": "Recruit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_02.png",
+      "portrait": "../../art/human_recruit/human_recruit_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -58,7 +58,7 @@
     {
       "id": "human_javelineer",
       "displayName": "Javelineer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/human_javelineer/human_javelineer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -82,7 +82,7 @@
     {
       "id": "human_shield",
       "displayName": "Shieldbearer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
+      "portrait": "../../art/human_shield/human_shield_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -109,7 +109,7 @@
     {
       "id": "human_pike",
       "displayName": "Pikeman",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_22.png",
+      "portrait": "../../art/human_pike/human_pike_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -136,7 +136,7 @@
     {
       "id": "human_arbalest",
       "displayName": "Arbalest",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/human_arbalest/human_arbalest_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -162,7 +162,7 @@
     {
       "id": "human_trebuchet",
       "displayName": "Field Trebuchet",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/human_trebuchet/human_trebuchet_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -192,7 +192,7 @@
     {
       "id": "human_courier",
       "displayName": "Mounted Courier",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
+      "portrait": "../../art/human_courier/human_courier_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -218,7 +218,7 @@
     {
       "id": "human_knight",
       "displayName": "Royal Knight",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_01.png",
+      "portrait": "../../art/human_knight/human_knight_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -246,7 +246,7 @@
     {
       "id": "human_alchemist",
       "displayName": "Alchemist",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
+      "portrait": "../../art/human_alchemist/human_alchemist_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -272,7 +272,7 @@
     {
       "id": "human_mage",
       "displayName": "Battle Mage",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_04.png",
+      "portrait": "../../art/human_mage/human_mage_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -327,7 +327,7 @@
     {
       "id": "human_glider",
       "displayName": "Alchemical Glider",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/human_glider/human_glider_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -355,7 +355,7 @@
     {
       "id": "monster_burrower",
       "displayName": "Burrow Goblin",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/monster_burrower/monster_burrower_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -406,7 +406,7 @@
     {
       "id": "monster_netter",
       "displayName": "Goblin Netter",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_netter/monster_netter_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -432,7 +432,7 @@
     {
       "id": "monster_wolf",
       "displayName": "Claw Wolf",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_22.png",
+      "portrait": "../../art/monster_wolf/monster_wolf_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -460,7 +460,7 @@
     {
       "id": "monster_boar",
       "displayName": "Iron Boar",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
+      "portrait": "../../art/monster_boar/monster_boar_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -487,7 +487,7 @@
     {
       "id": "monster_venom",
       "displayName": "Venom Spear",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/monster_venom/monster_venom_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -513,7 +513,7 @@
     {
       "id": "monster_spider",
       "displayName": "Mire Spider",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_04.png",
+      "portrait": "../../art/monster_spider/monster_spider_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -540,7 +540,7 @@
     {
       "id": "monster_basalt",
       "displayName": "Ancient Basalt Drake",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_basalt/monster_basalt_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -568,7 +568,7 @@
     {
       "id": "monster_troll",
       "displayName": "Rock Troll",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_troll/monster_troll_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -595,7 +595,7 @@
     {
       "id": "monster_ogre",
       "displayName": "Gatebreaker Ogre",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_ogre/monster_ogre_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -623,7 +623,7 @@
     {
       "id": "monster_harpy",
       "displayName": "Razor Harpy",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_harpy/monster_harpy_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -650,7 +650,7 @@
     {
       "id": "monster_wyvern",
       "displayName": "Scaled Wyvern",
-      "portrait": "../../art/orc_warrior/orc_warrior_still.png",
+      "portrait": "../../art/monster_wyvern/monster_wyvern_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -955,7 +955,7 @@
     {
       "id": "fae_keeper",
       "displayName": "Grove Keeper",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/fae_keeper/fae_keeper_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -980,7 +980,7 @@
     {
       "id": "fae_longbow",
       "displayName": "Elf Longbow",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/fae_longbow/fae_longbow_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1005,7 +1005,7 @@
     {
       "id": "fae_stag",
       "displayName": "Stag Archer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_22.png",
+      "portrait": "../../art/fae_stag/fae_stag_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1031,7 +1031,7 @@
     {
       "id": "fae_lantern",
       "displayName": "Lantern Fairy",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_23.png",
+      "portrait": "../../art/fae_lantern/fae_lantern_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1060,7 +1060,7 @@
     {
       "id": "fae_pollen",
       "displayName": "Pollen Fairy",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_24.png",
+      "portrait": "../../art/fae_pollen/fae_pollen_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1090,7 +1090,7 @@
     {
       "id": "fae_fire",
       "displayName": "Ember",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_11.png",
+      "portrait": "../../art/fae_fire/fae_fire_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1116,7 +1116,7 @@
     {
       "id": "fae_water",
       "displayName": "Ripple",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_12.png",
+      "portrait": "../../art/fae_water/fae_water_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1142,7 +1142,7 @@
     {
       "id": "fae_wind",
       "displayName": "Breeze",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/fae_wind/fae_wind_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1167,7 +1167,7 @@
     {
       "id": "fae_earth",
       "displayName": "Clod",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
+      "portrait": "../../art/fae_earth/fae_earth_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1194,7 +1194,7 @@
     {
       "id": "fae_steam",
       "displayName": "Steam Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_15.png",
+      "portrait": "../../art/fae_steam/fae_steam_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1222,7 +1222,7 @@
     {
       "id": "fae_cinder",
       "displayName": "Cinder Wind",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_16.png",
+      "portrait": "../../art/fae_cinder/fae_cinder_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1251,7 +1251,7 @@
     {
       "id": "fae_magma",
       "displayName": "Magma Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_17.png",
+      "portrait": "../../art/fae_magma/fae_magma_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1280,7 +1280,7 @@
     {
       "id": "fae_storm",
       "displayName": "Storm Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_18.png",
+      "portrait": "../../art/fae_storm/fae_storm_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1309,7 +1309,7 @@
     {
       "id": "fae_silt",
       "displayName": "Silt Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_19.png",
+      "portrait": "../../art/fae_silt/fae_silt_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1338,7 +1338,7 @@
     {
       "id": "fae_sand",
       "displayName": "Sandstorm",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_20.png",
+      "portrait": "../../art/fae_sand/fae_sand_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1366,7 +1366,7 @@
     {
       "id": "dwarf_miner",
       "displayName": "Miner",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/dwarf_miner/dwarf_miner_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -1392,7 +1392,7 @@
     {
       "id": "dwarf_surveyor",
       "displayName": "Surveyor",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_06.png",
+      "portrait": "../../art/dwarf_surveyor/dwarf_surveyor_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1419,7 +1419,7 @@
     {
       "id": "dwarf_bulwark",
       "displayName": "Bulwark",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
+      "portrait": "../../art/dwarf_bulwark/dwarf_bulwark_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1445,7 +1445,7 @@
     {
       "id": "dwarf_musketeer",
       "displayName": "Musketeer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/dwarf_musketeer/dwarf_musketeer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1470,7 +1470,7 @@
     {
       "id": "dwarf_fitter",
       "displayName": "Fitter",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_10.png",
+      "portrait": "../../art/dwarf_fitter/dwarf_fitter_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1497,7 +1497,7 @@
     {
       "id": "dwarf_chassis",
       "displayName": "Chassis",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/dwarf_chassis/dwarf_chassis_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1523,7 +1523,7 @@
     {
       "id": "dwarf_rune_golem",
       "displayName": "Rune Golem",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_20.png",
+      "portrait": "../../art/dwarf_rune_golem/dwarf_rune_golem_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1550,7 +1550,7 @@
     {
       "id": "dwarf_flamer",
       "displayName": "Flame Sprayer",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/dwarf_flamer/dwarf_flamer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1580,7 +1580,7 @@
     {
       "id": "dwarf_flak",
       "displayName": "Star Chaser",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/dwarf_flak/dwarf_flak_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1610,7 +1610,7 @@
     {
       "id": "dwarf_howitzer",
       "displayName": "Thunder Howitzer",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/dwarf_howitzer/dwarf_howitzer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1643,7 +1643,7 @@
     {
       "id": "dwarf_clockhawk",
       "displayName": "Clockwork Hawk",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/dwarf_clockhawk/dwarf_clockhawk_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1671,7 +1671,7 @@
     {
       "id": "dwarf_zeppelin",
       "displayName": "Bomber Airship",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/dwarf_zeppelin/dwarf_zeppelin_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,

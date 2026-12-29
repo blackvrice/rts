@@ -16,7 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. -> 16-ART-TEST-ORC-WARRIOR, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/는 scripts/building_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -331,6 +331,14 @@ scripts/sprite_sheet.py
 
 scripts/sprite_palettes/*.hex
     유닛별 팔레트. 한 줄에 RRGGBB 하나, 16색 이하. 뒤에 더 적은 색은 받은 그림에서 그 색으로 바꿀 색이다. 팀 색 세 개를 꼭 넣는다.
+
+scripts/unit_sheets.py
+    종족의 유닛 그림을 art/<유닛>/*_raw.png 에서 한 번에 만든다. 시트, 빨강 팀, 아이콘, 투사체. 손질도 모두 여기 있다.
+    py scripts/unit_sheets.py [유닛 ...]. sprite_sheet.py 를 불러 쓴다. -> 22-ART-ROSTER
+
+scripts/building_sheets.py
+    건물 그림을 art/<종족>_buildings/*_raw.png 에서 만든다. 풀밭과 받침을 지우고 두 팀의 그림을 쓴다.
+    py scripts/building_sheets.py [건물 ...]. unit_sheets.py 와 sprite_sheet.py 를 불러 쓴다. -> 22-ART-ROSTER 7장
 
 scripts/test_sprite_sheet.py
     위 도구의 테스트. py scripts/test_sprite_sheet.py. CTest에는 연결하지 않았다.

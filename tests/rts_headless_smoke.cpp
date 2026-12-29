@@ -1140,7 +1140,8 @@ namespace {
         const auto units = positions([](const auto& item) {
             const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
             return sprite && (sprite->texturePath.find("Units/") != std::string::npos ||
-                              sprite->texturePath.find("orc_warrior") != std::string::npos);
+                              sprite->texturePath.find("orc_warrior") != std::string::npos ||
+                              sprite->texturePath.find("art/monster_") != std::string::npos);
         });
         const auto flashes = positions([](const auto& item) {
             const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
@@ -1149,7 +1150,8 @@ namespace {
         const auto fog = positions([](const auto& item) {
             return std::holds_alternative<render::DrawFog>(item.data);
         });
-        expect(shadows.size() >= 2 && units.size() > shadows.size() && flashes.size() == 3 && fog.size() == 1,
+        // Every unit of our own has a shadow. Borrowed pictures bring theirs with them.
+        expect(shadows.size() >= 2 && units.size() >= shadows.size() && flashes.size() == 3 && fog.size() == 1,
                "the frame has shadows, units, flashes and the fog");
         expect(!shadows.empty() && !units.empty() && shadows.back() < units.front(),
                "no shadow falls on another unit");
