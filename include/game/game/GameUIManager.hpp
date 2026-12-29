@@ -22,6 +22,7 @@
 
 namespace rts::core::model {
     class IElement;
+    class IGameElement;
     class Unit;
 }
 
@@ -32,6 +33,7 @@ namespace rts::core::command {
 
 namespace rts::core::render {
     struct TerrainGrid;
+    struct UpdateHudSelection;
 }
 
 namespace rts::core::ui {
@@ -73,7 +75,8 @@ namespace rts::core::manager {
             Gather,
             Build,
             Repair,
-            Descend
+            Descend,
+            Ability
         };
 
         void issueWorldOrder(const core::model::Vector2D& screenPosition);
@@ -99,6 +102,22 @@ namespace rts::core::manager {
         void syncPause();
         void endPause();
         GameMenu::Match menuMatch() const;
+        // Uses the ability at once, or arms it when it needs a target. Says why if nobody can now.
+        void chooseAbility(core::type::TypeId ability);
+        // How far the armed ability reaches, and what it would do at the cursor. Needs a read lock.
+        void renderAbilityAim();
+        using OwnUnits = std::vector<std::weak_ptr<core::model::IGameElement>>;
+        // Needs a read lock, like all of those below.
+        OwnUnits selectedOwnUnits() const;
+        // What is on the unit and for how long, to go behind what it does.
+        static std::string effectsText(const core::model::Unit& unit);
+        void showAbilities(core::render::UpdateHudSelection& selection, const OwnUnits& own);
+        // The zones, what is about to strike or arrive, and the rings around those with an effect.
+        void renderWarnings();
+        // Whether the player has sight of the place now.
+        bool isSeen(const core::model::Vector2D& worldPos) const;
+        // Around the spot where pacts come: about as wide as ten soldiers standing together.
+        static constexpr float kRiftRadius = 72.0f;
         // Arms placement of the building, or says why it cannot be built now and returns false.
         bool armBuildPlacement(core::type::TypeId building);
         // What the build hotkey arms: the last choice, or at first where the race trains its army.
@@ -136,6 +155,9 @@ namespace rts::core::manager {
         bool m_autoRepairs { false };  // of the selected building, for the button that changes it
         // Building armed for placement, chosen from the worker build submenu.
         core::type::TypeId m_pendingBuilding {};
+        core::type::TypeId m_pendingAbility {};
+        // On the buttons of this frame, for their keys and the switch.
+        std::vector<std::pair<core::type::TypeId, bool>> m_shownAbilities;
         bool m_shift { false };
         bool m_ctrl { false };
         // Select-all-of-type request for the next release (ctrl held or double-click).

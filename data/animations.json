@@ -1192,6 +1192,24 @@
     "command.train.demon_bearkin": { "texture": "../../art/demon_bearkin/demon_bearkin_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
     "command.train.demon_hawkkin": { "texture": "../../art/demon_hawkkin/demon_hawkkin_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
     "command.descend": { "texture": "Buildings/Blue Buildings/Tower.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
-    "command.hold_pacts": { "texture": "Buildings/Blue Buildings/Castle.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true }
+    "command.hold_pacts": { "texture": "Buildings/Blue Buildings/Castle.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.battle_cry": { "texture": "../../art/human_knight/human_knight_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.mana_seal": { "texture": "../../art/human_mage/human_mage_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.cleansing_draught": { "texture": "../../art/human_alchemist/human_alchemist_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.blood_rage": { "texture": "../../art/orc_warrior/orc_warrior_still.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.web_field": { "texture": "../../art/monster_spider/monster_spider_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.ground_slam": { "texture": "../../art/monster_troll/monster_troll_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.life_blessing": { "texture": "../../art/fae_pollen/fae_pollen_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.deep_freeze": { "texture": "../../art/fae_water/fae_water_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.veil_of_mist": { "texture": "../../art/fae_lantern/fae_lantern_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": true },
+    "command.ability.overload": { "texture": "../../art/dwarf_fitter/dwarf_fitter_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.weak_spot": { "texture": "../../art/dwarf_surveyor/dwarf_surveyor_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.rune_barrier": { "texture": "../../art/dwarf_rune_golem/dwarf_rune_golem_icon.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.dirge_of_death": { "texture": "UI Elements/UI Elements/Human Avatars/Avatars_14.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.blood_drain": { "texture": "UI Elements/UI Elements/Human Avatars/Avatars_13.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.blood_pact": { "texture": "UI Elements/UI Elements/Human Avatars/Avatars_21.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.binding_chain": { "texture": "UI Elements/UI Elements/Human Avatars/Avatars_07.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.abyssal_brand": { "texture": "UI Elements/UI Elements/Human Avatars/Avatars_14.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
+    "command.ability.rift_collapse": { "texture": "UI Elements/UI Elements/Human Avatars/Avatars_21.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false }
   }
 }

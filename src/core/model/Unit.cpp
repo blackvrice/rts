@@ -14,6 +14,8 @@
 #include <core/viewmodel/UnitViewModel.hpp>
 #include <core/world/GridTransform.hpp>
 
+#include "UnitParts.hpp"
+
 namespace {
     // Fraction of the attack cooldown spent winding up before the hit lands.
     constexpr float kAttackWindupFraction = 0.35f;
@@ -28,12 +30,6 @@ namespace {
         const float dx = a.x - b.x;
         const float dy = a.y - b.y;
         return dx * dx + dy * dy;
-    }
-
-    // Positions are still stored as float; decisions made from them are Fixed.
-    rts::core::sim::FixedVec2 toFixed(const rts::core::model::Vector2D& p) {
-        using rts::core::sim::Fixed;
-        return { Fixed::fromFloat(p.x), Fixed::fromFloat(p.y) };
     }
 
     const char* baseSpriteActionKey(const rts::core::model::ActionType action) {
@@ -67,12 +63,6 @@ namespace {
 
 
 namespace rts::core::model {
-    namespace {
-        int ticksOf(const float seconds) {
-            return static_cast<int>(std::lround(seconds * static_cast<float>(sim::kLogicTickHz)));
-        }
-    }
-
     Unit::Unit()
         : Unit(core::data::warriorUnitStaticData())
     {
@@ -95,6 +85,7 @@ namespace rts::core::model {
 
         applyStaticData(staticData);
         attackTimer = 0.f;
+        if (const auto* own = ability()) setMp(own->mpAtStart);
 
         m_action = ActionType::Idle;
         m_animationAction = ActionType::Idle;
@@ -135,6 +126,7 @@ namespace rts::core::model {
         m_shieldWall = staticData.shieldWall;
         m_reveal = staticData.reveal;
         m_huntsAs = staticData.huntsAs;
+        m_ability = staticData.ability;
         m_slow = staticData.slow;
         m_pursuit = staticData.pursuit;
         m_recovery = staticData.recovery;
@@ -171,14 +163,14 @@ namespace rts::core::model {
     }
 
     ActionType Unit::getAnimationAction() const {
-        const bool waits = isStunned() || (m_animationAction == ActionType::Move && isHeldInPlace());
+        const bool waits = isOccupied() || (m_animationAction == ActionType::Move && isHeldInPlace());
         return waits ? ActionType::Idle : m_animationAction;
     }
 
     std::optional<AttackSwing> Unit::swing() const {
         // Gathering and building show ActionType::Attack too, but strike no blows.
         const bool fights = m_action == ActionType::Attack || m_action == ActionType::Hold;
-        if (!fights || m_animationAction != ActionType::Attack || isStunned()) {
+        if (!fights || m_animationAction != ActionType::Attack || isOccupied()) {
             return std::nullopt;
         }
         const bool landed = m_attackPhase == AttackPhase::Cooldown;
@@ -436,7 +428,7 @@ namespace rts::core::model {
     }
 
     void Unit::tick(float dt) {
-        if (m_action == ActionType::Dead || isStunned())
+        if (m_action == ActionType::Dead || isOccupied())
             return;
 
         switch (m_action) {
@@ -465,7 +457,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateHold(float dt) {
-        if (m_action != ActionType::Hold || isStunned()) {
+        if (m_action != ActionType::Hold || isOccupied()) {
             return;
         }
 
@@ -790,7 +782,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateAttack(const float dt, const world::GridTransform& tf) {
-        if (isStunned()) return;
+        if (isOccupied()) return;
         if (hasAttackRoute()) {
             const IGameElement* target = attackTarget();
             if (target && target->getAction() != ActionType::Dead && !fightsInPlace(*target)) {
@@ -806,7 +798,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateAttack(float dt) {
-        if (m_action != ActionType::Attack || isStunned())
+        if (m_action != ActionType::Attack || isOccupied())
             return;
 
         IGameElement* target = attackTarget();
@@ -858,7 +850,7 @@ namespace rts::core::model {
     }
 
     void Unit::swingAt(IGameElement& target, const float dt) {
-        if (isUnarmed() && !isHealing()) {
+        if ((isUnarmed() && !isHealing()) || isDisarmed()) {
             m_animationAction = ActionType::Idle;
             return;
         }
@@ -897,7 +889,7 @@ namespace rts::core::model {
                                              spreads ? m_firstMoments.firstBlast : m_splash,
                                              projectileSpriteKey(), blow);
                         } else {
-                            const auto* victim = m_drain.any() ? dynamic_cast<const Unit*>(&target) : nullptr;
+                            const auto* victim = drinks() ? dynamic_cast<const Unit*>(&target) : nullptr;
                             const float hpBefore = victim && victim->isLivingSoldier() ? victim->m_hp : 0.0f;
                             target.takeHit(damage, m_weaponType, m_position, m_teamId, blow, this);
                             if (hpBefore > 0.0f) drinkFrom(hpBefore - victim->m_hp);
@@ -963,195 +955,12 @@ namespace rts::core::model {
     float Unit::swingSeconds() const {
         const bool goesOn = m_wreckingHaste > 0.0f && ecs::isValid(m_attackTargetId) &&
                             m_attackTargetId == m_skills.struckBuilding;
-        return goesOn ? attackCooldown * (1.0f - m_wreckingHaste) : attackCooldown;
-    }
-
-    float Unit::sufferBlow(const core::data::Blow& blow, const int team) {
-        const auto* kind = core::data::DataRegistry::global().unit(blow.kind);
-        if (!kind || m_action == ActionType::Dead) {
-            return 0.0f;
-        }
-        using enum core::data::UnitTag;
-        if (kind->charge.stunSeconds > 0.0f && blow.special && !has(Machine)) {
-            beStunned(kind->charge.stunSeconds);
-        }
-        // The mark counts as it was before this blow, which may use it up.
-        const auto& slow = kind->slow;
-        if (slow.any() && ((slow.reuseSeconds <= 0.0f && slow.everyHits <= 0) || blow.special) && (!slow.onlyAir || isFlying()) &&
-            (!slow.onlyMarked || isMarkedBy(team))) {
-            beSlowed(slow.share, slow.seconds);
-        }
-        if (kind->poison.any() && has(Living)) {
-            m_afflictions.poisonPerSecond = std::max(kind->poison.perSecond, isPoisoned() ? m_afflictions.poisonPerSecond : 0.0f);
-            m_afflictions.poisonTicks = std::max(m_afflictions.poisonTicks, ticksOf(kind->poison.seconds));
-        }
-        if (kind->burn.any()) burn(kind->burn);
-        return beHunted(team, kind->huntsAs);
-    }
-
-    float Unit::beHunted(const int team, const type::TypeId huntsAs) {
-        if (!huntsAs.valid() || !m_countsAsArmy || has(core::data::UnitTag::Summoned)) {
-            return 0.0f;
-        }
-        const auto& rule = core::data::DataRegistry::global().huntRule();
-        const auto known = std::ranges::find(m_afflictions.marks, team, &HuntMark::team);
-        if (known == m_afflictions.marks.end()) {
-            m_afflictions.marks.push_back({ .team = team, .huntsAs = huntsAs, .ticks = ticksOf(rule.markSeconds) });
-            return 0.0f;
-        }
-        if (!known->huntsAs.valid()) {
-            return 0.0f;  // immune
-        }
-        if (known->huntsAs == huntsAs) {
-            known->ticks = ticksOf(rule.markSeconds);
-            return 0.0f;
-        }
-        *known = { .team = team, .ticks = ticksOf(rule.immuneSeconds) };
-        return rule.bonus;
-    }
-
-    bool Unit::isMarkedBy(const int team) const noexcept {
-        return std::ranges::any_of(m_afflictions.marks, [team](const HuntMark& mark) {
-            return mark.team == team && mark.huntsAs.valid();
-        });
-    }
-
-    bool Unit::wasHuntedBy(const int team) const noexcept {
-        return std::ranges::any_of(m_afflictions.marks, [team](const HuntMark& mark) {
-            return mark.team == team && !mark.huntsAs.valid();
-        });
-    }
-
-    void Unit::burn(const core::data::PoisonData& fire) {
-        if (m_action == ActionType::Dead) return;
-        auto& now = m_afflictions;
-        now.burnPerSecond = std::max(fire.perSecond, isBurning() ? now.burnPerSecond : 0.0f);
-        now.burnTicks = std::max(now.burnTicks, ticksOf(fire.seconds));
-    }
-
-    void Unit::beStunned(const float seconds) {
-        if (m_afflictions.stunTicks > 0 || isSteady()) {
-            return;
-        }
-        m_afflictions.stunTicks = kStunGuardTicks + ticksOf(seconds);
-        if (m_attackPhase == AttackPhase::PreCast) {
-            m_attackPhase = AttackPhase::Ready;
-        }
-    }
-
-    void Unit::beSlowed(const float share, const float seconds) {
-        // The strongest one counts, and the same again only lasts longer.
-        if (isSlowed() && share < m_afflictions.slowShare) {
-            return;
-        }
-        const bool same = isSlowed() && share == m_afflictions.slowShare;
-        m_afflictions.slowTicks = std::max(same ? m_afflictions.slowTicks : 0, ticksOf(seconds));
-        m_afflictions.slowShare = share;
-    }
-
-    bool Unit::isLitBy(const int team) const noexcept {
-        return std::ranges::contains(m_afflictions.lights, team, &Light::team);
-    }
-
-    void Unit::beLit(const int team, const float seconds) {
-        const auto known = std::ranges::find(m_afflictions.lights, team, &Light::team);
-        if (known == m_afflictions.lights.end()) {
-            m_afflictions.lights.push_back({ .team = team, .ticks = ticksOf(seconds) });
-        } else {
-            known->ticks = std::max(known->ticks, ticksOf(seconds));
-        }
-    }
-
-    void Unit::beCutShort(const float share, const float seconds) {
-        auto& now = m_afflictions;
-        // As with slowness: the strongest one counts, and the same again only lasts longer.
-        if (isCutShort() && share < now.cutShare) return;
-        const bool same = isCutShort() && share == now.cutShare;
-        now.cutTicks = std::max(same ? now.cutTicks : 0, ticksOf(seconds));
-        now.cutShare = share;
-    }
-
-    void Unit::shareAfflictions(const Unit& other) {
-        auto& mine = m_afflictions;
-        const auto& theirs = other.m_afflictions;
-        // As when they are hit: the strongest one counts, and the same again only lasts longer.
-        const auto keepStronger = [](float& share, int& ticks, const float otherShare, const int otherTicks) {
-            if (otherTicks <= 0 || (ticks > 0 && otherShare < share)) return;
-            ticks = ticks > 0 && otherShare == share ? std::max(ticks, otherTicks) : otherTicks;
-            share = otherShare;
-        };
-        for (const auto& mark : theirs.marks) {
-            const auto known = std::ranges::find(mine.marks, mark.team, &HuntMark::team);
-            if (known == mine.marks.end()) mine.marks.push_back(mark);
-        }
-        for (const auto& light : theirs.lights) {
-            const auto known = std::ranges::find(mine.lights, light.team, &Light::team);
-            if (known == mine.lights.end()) mine.lights.push_back(light);
-            else known->ticks = std::max(known->ticks, light.ticks);
-        }
-        const bool worsePoison = theirs.poisonTicks > 0 &&
-            (mine.poisonTicks == 0 || theirs.poisonPerSecond > mine.poisonPerSecond);
-        if (worsePoison) {
-            mine.poisonPerSecond = theirs.poisonPerSecond;
-            mine.poisonBeat = theirs.poisonBeat;
-        }
-        mine.poisonTicks = std::max(mine.poisonTicks, theirs.poisonTicks);
-        if (theirs.burnTicks > 0 && (mine.burnTicks == 0 || theirs.burnPerSecond > mine.burnPerSecond)) {
-            mine.burnPerSecond = theirs.burnPerSecond;
-            mine.burnBeat = theirs.burnBeat;
-        }
-        mine.burnTicks = std::max(mine.burnTicks, theirs.burnTicks);
-        keepStronger(mine.slowShare, mine.slowTicks, theirs.slowShare, theirs.slowTicks);
-        keepStronger(mine.cutShare, mine.cutTicks, theirs.cutShare, theirs.cutTicks);
-        mine.stunTicks = std::max(mine.stunTicks, theirs.stunTicks);
-        if (other.m_skills.revealTicks > m_skills.revealTicks) {
-            m_skills.revealTicks = other.m_skills.revealTicks;
-            m_skills.revealedTo = other.m_skills.revealedTo;
-        }
-    }
-
-    void Unit::trackAfflictions() {
-        if (m_action == ActionType::Dead) {
-            return;
-        }
-        auto& now = m_afflictions;
-        for (auto& mark : now.marks) --mark.ticks;
-        std::erase_if(now.marks, [](const HuntMark& mark) { return mark.ticks <= 0; });
-        now.slowTicks = std::max(0, now.slowTicks - 1);
-        now.stunTicks = std::max(0, now.stunTicks - 1);
-        now.cutTicks = std::max(0, now.cutTicks - 1);
-        for (auto& light : now.lights) --light.ticks;
-        std::erase_if(now.lights, [](const Light& light) { return light.ticks <= 0; });
-        m_reshapeRest = std::max(0, m_reshapeRest - 1);
-        // Once a second, and a new dose does not start that second again. False when it died of it.
-        const auto suffer = [this](int& ticks, int& beat, const float perSecond) {
-            if (ticks <= 0) {
-                beat = 0;
-                return true;
-            }
-            --ticks;
-            if (++beat < sim::kLogicTickHz) return true;
-            beat = 0;
-            return loseHp(perSecond);
-        };
-        if (!suffer(now.poisonTicks, now.poisonBeat, now.poisonPerSecond) ||
-            !suffer(now.burnTicks, now.burnBeat, now.burnPerSecond)) {
-            return;
-        }
-        recover();
-    }
-
-    void Unit::recover() {
-        constexpr int kCalmLimit = 60 * sim::kLogicTickHz;  // nothing asks for more
-        m_skills.calmTicks = std::min(m_skills.calmTicks + 1, kCalmLimit);
-        const auto& recovery = m_recovery.any() ? m_recovery : m_rest;
-        // Burns do not close while they burn.
-        if (!recovery.any() || isBurning() || m_hp >= m_maxHp || m_skills.calmTicks < ticksOf(recovery.afterSeconds)) {
-            m_skills.recoveryTicks = 0;
-        } else if (++m_skills.recoveryTicks >= ticksOf(recovery.everySeconds)) {
-            m_skills.recoveryTicks = 0;
-            setHp(m_hp + recovery.amount);
-        }
+        const float usual = goesOn ? attackCooldown * (1.0f - m_wreckingHaste) : attackCooldown;
+        const auto [up, down] = strongestEffects(&core::data::EffectData::attackSpeed);
+        if (up == 0.0f && down == 0.0f) return usual;
+        return static_cast<float>(ticksAtSpeed(sim::Fixed::fromFloat(usual),
+                                               sim::Fixed::fromFloat(up) + sim::Fixed::fromFloat(down))) *
+               sim::kFixedDeltaSeconds;
     }
 
     bool Unit::hasStoodFor(const float seconds) const noexcept {
@@ -1268,6 +1077,7 @@ namespace rts::core::model {
 
     void Unit::beginConversion(const type::TypeId target, const Building& building) {
         if (!takesOrders()) return;
+        callOffCast();
         idle();
         clearOrderQueue();
         m_attackPhase = AttackPhase::Ready;
@@ -1301,12 +1111,15 @@ namespace rts::core::model {
         m_pierceCut = 0.0f;
         m_inShieldWall = false;
         // Whoever sees it goes on seeing it.
+        m_cast = {};
+        if (const auto* own = ability()) setMp(own->mpAtStart);
         m_skills = { .revealTicks = m_skills.revealTicks, .revealedTo = m_skills.revealedTo };
         m_skills.lastSpot = m_skills.runFrom = toFixed(m_position);
     }
 
     void Unit::beginReshaping(const Reshaping& change) {
         if (!takesOrders()) return;
+        callOffCast();
         idle();
         clearOrderQueue();
         m_attackPhase = AttackPhase::Ready;
@@ -1324,9 +1137,13 @@ namespace rts::core::model {
 
     void Unit::fuseWith(Unit& other, const core::data::UnitStaticData& kind, const int restTicks) {
         const float hp = m_hp + other.m_hp;
+        // Nobody gets its MP back or its ability sooner by this. Only one of the two has one.
+        CastState cast = m_ability.valid() ? m_cast : other.m_cast;
+        cast.windupTicks = 0;
         endReshaping();
         shareAfflictions(other);
         becomeKind(kind);
+        m_cast = cast;
         m_hp = std::min(m_maxHp, hp);
         m_reshapeRest = restTicks;
         other.endReshaping();
@@ -1343,9 +1160,14 @@ namespace rts::core::model {
         second->m_teamId = m_teamId;
         second->m_position = m_position;
         second->shareAfflictions(*this);
+        // What friends gave it stays with the first one, or a shield would be there twice.
+        std::erase_if(second->m_effects, [](const Effect& effect) { return !effect.isHarmful(); });
+        const CastState cast = m_cast;
         second->m_hp = std::min(second->m_maxHp, rest);
         second->m_reshapeRest = restTicks;
         becomeKind(registry.unitOrDefault(parts[0]));
+        m_cast = m_ability.valid() ? cast : CastState {};
+        second->m_cast = second->m_ability.valid() ? cast : CastState {};
         m_hp = std::min(m_maxHp, hp);
         m_reshapeRest = restTicks;
         return second;
@@ -1381,12 +1203,14 @@ namespace rts::core::model {
         }
     }
 
-    void Unit::takeDamage(float amount, IGameElement* attacker) {
+    void Unit::sufferDamage(const float amount, IGameElement* attacker, const core::data::HitKind& hit) {
         if (m_action == ActionType::Dead)
             return;
 
         // Armor is static unit data and mitigates each hit while still allowing chip damage.
-        if (!loseHp(std::max(1.0f, amount - getArmor()))) {
+        const float change = (hit.aimed ? effectSum(&core::data::EffectData::damageTaken) : 0.0f) +
+                             (hit.shot ? effectSum(&core::data::EffectData::rangedTaken) : 0.0f);
+        if (!loseHp(std::max(1.0f, amount - getArmor()) * (1.0f + std::clamp(change, -0.6f, 0.5f)))) {
             return;
         }
 
@@ -1405,8 +1229,17 @@ namespace rts::core::model {
         }
     }
 
-    bool Unit::loseHp(const float amount) {
+    bool Unit::loseHp(float amount) {
         m_skills.calmTicks = 0;
+        for (auto& effect : m_effects) {
+            const float kept = std::min(effect.shield, amount);
+            effect.shield -= kept;
+            amount -= kept;
+        }
+        std::erase_if(m_effects, [](const Effect& effect) {
+            const auto* part = effect.shield <= 0.0f ? partOf(effect) : nullptr;
+            return part && part->shield > 0.0f;
+        });
         m_hp -= amount;
         if (m_hp > 0.f) {
             return true;
@@ -1427,16 +1260,19 @@ namespace rts::core::model {
                       .spot = m_position,
                       .fresh = m_firstMoments.firstShotRange > 0.0f || m_firstMoments.firstBlast.any(),
                       .dashLeft = m_firstMoments.dash };
+        if (const auto* own = ability()) m_cast.restTicks = ticksOf(own->restAfterArrival);
     }
 
     void Unit::drinkFrom(const float lostHp) {
-        if (m_action == ActionType::Dead || !m_drain.any()) return;
-        setHp(m_hp + std::floor(std::min(m_drain.most, lostHp * m_drain.share)));
+        if (m_action == ActionType::Dead) return;
+        const float own = std::min(m_drain.most, lostHp * m_drain.share);
+        setHp(m_hp + std::floor(std::max(own, lostHp * effectSum(&core::data::EffectData::drink))));
     }
 
     void Unit::leaveTheMap() {
         m_action = ActionType::Dead;
         m_animationAction = ActionType::Dead;
+        callOffCast();
         m_attackTargetId = ecs::InvalidEntityId;
         m_attackRetargetRequested = false;
         clearAttackMoveOrder();
@@ -1474,13 +1310,17 @@ namespace rts::core::model {
     }
 
     float Unit::getMoveSpeed() const {
-        float change = isSlowed() ? -m_afflictions.slowShare : 0.0f;
+        // Of what slows it down only the strongest counts, wherever it comes from.
+        const float effect = effectSum(&core::data::EffectData::moveSpeed);
+        const float slow = isSlowed() ? -m_afflictions.slowShare : 0.0f;
+        float change = effect < 0.0f ? std::min(effect, slow) : slow + effect;
         if (m_skills.hasteTicks > 0) change += m_haste.speed;
         if (m_nearRemains) change += m_scent.speed;
         if (m_pursuit.any() && m_action == ActionType::Attack) {
             const auto* prey = dynamic_cast<const Unit*>(attackTarget());
             if (prey && prey->m_hp <= prey->m_maxHp * m_pursuit.hpShare) change += m_pursuit.speed;
         }
+        change = std::clamp(change, -0.7f, 0.5f);
         return change == 0.0f ? moveSpeed : moveSpeed * (1.0f + change);
     }
 
@@ -1489,7 +1329,7 @@ namespace rts::core::model {
         if (m_brace.any() && hasStoodFor(m_brace.stillSeconds)) armor += m_brace.armor;
         if (m_lastStand.any() && m_hp <= m_maxHp * m_lastStand.hpShare) armor += m_lastStand.armor;
         if (m_arrival.ticksLeft > 0) armor += m_firstMoments.armor;
-        return armor + m_gateArmor;
+        return armor + m_gateArmor + effectSum(&core::data::EffectData::armor);
     }
 
     float Unit::getSightRange() const noexcept {
@@ -1776,7 +1616,9 @@ namespace rts::core::model {
             .reshaping = m_reshaping,
             .reshapeRest = m_reshapeRest,
             .grave = m_grave,
-            .arrival = m_arrival
+            .arrival = m_arrival,
+            .cast = m_cast,
+            .effects = m_effects
         };
     }
 
@@ -1828,6 +1670,8 @@ namespace rts::core::model {
         m_reshapeRest = state.reshapeRest;
         m_grave = state.grave;
         m_arrival = state.arrival;
+        m_cast = state.cast;
+        m_effects = state.effects;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -1860,289 +1704,6 @@ namespace rts::core::model {
         return m_state;
     }
 
-    void Unit::gather(IGameElement* resource) {
-        gather(dynamic_cast<ResourceNode*>(resource), nullptr);
-    }
-
-    void Unit::gather(ResourceNode* resource, Building* dropOff) {
-        if (!takesOrders()) return;
-
-        m_attackRetargetRequested = false;
-        clearGatherState(true);
-        clearAttackMoveOrder();
-        clearPatrolOrder();
-        if (!canGather() ||
-            !resource ||
-            !dropOff ||
-            resource->isDepleted() ||
-            !resource->isOpenTo(getTeamId()) ||
-            dropOff->getAction() == ActionType::Dead) {
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            return;
-        }
-
-        m_action = ActionType::Gather;
-        m_animationAction = ActionType::Move;
-        m_attackTargetId = ecs::InvalidEntityId;
-        m_gridPath.clear();
-        mutableGather() = GatherComponent {
-            .targetResourceId = resource->entityId(),
-            .targetDropOffId = dropOff->entityId(),
-            .carryingType = resource->type(),
-            .carryingAmount = 0,
-            .maxCarryAmount = resource->gatherAmountPerTrip(),
-            .gatherProgressSeconds = 0.0f,
-            .phase = resource->reserveGatherSlot(*this) ? GatherPhase::MoveToResource : GatherPhase::WaitForSlot,
-            .deliveryReady = false
-        };
-        m_moveTarget = resource->getPosition();
-        m_finalTargetWorld = m_moveTarget;
-    }
-
-    void Unit::updateWork(const float dt, const world::GridTransform& tf) {
-        if (isStunned()) return;
-        if (m_action == ActionType::Gather) {
-            updateGather(dt, &tf);
-        } else if (m_action == ActionType::Build) {
-            updateBuild(dt, &tf);
-        } else if (m_action == ActionType::Train) {
-            walkToConversion(dt, &tf);
-        }
-    }
-
-    namespace {
-        WorkArea workAreaOf(const IGameElement& target, const float reach) {
-            return { toFixed(target.getPosition()), target.bodyHalfExtents(), sim::Fixed::fromFloat(reach) };
-        }
-    }
-
-    std::optional<WorkArea> Unit::workAhead() const {
-        const IGameElement* target = nullptr;
-        float reach = 0.0f;
-        if (m_action == ActionType::Build) {
-            target = resolveBuilding(buildState().targetSiteId);
-            reach = kBuildReach;
-        } else if (m_action == ActionType::Train && m_conversion && !m_conversion->training) {
-            target = resolveBuilding(m_conversion->building);
-            reach = kBuildReach;
-        } else if (isWaitingToGather() ||
-                   (m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToResource)) {
-            target = resolveResource(gatherState().targetResourceId);
-            reach = kGatherReach;
-        } else if (isReturningCargo()) {
-            target = resolveBuilding(gatherState().targetDropOffId);
-            reach = kDropOffReach;
-        }
-        return target ? std::optional(workAreaOf(*target, reach)) : std::nullopt;
-    }
-
-    bool Unit::isWalkingToSite() const {
-        const bool toConvert = m_action == ActionType::Train && m_conversion && !m_conversion->training;
-        if (m_action != ActionType::Build && !toConvert) {
-            return false;
-        }
-        if (hasWorkRoute()) {
-            return true;
-        }
-        // At work it still has the site ahead of it. It stops up to half a unit short.
-        const auto job = workAhead();
-        const auto at = toFixed(m_position);
-        return job && (job->stopFrom(at) - at).length() > sim::Fixed::fromInt(1);
-    }
-
-    bool Unit::isReturningCargo() const noexcept {
-        return m_action == ActionType::Gather && gatherState().phase == GatherPhase::MoveToDropOff;
-    }
-
-    bool Unit::hasWorkRoute() const noexcept {
-        return (m_action == ActionType::Gather || m_action == ActionType::Build || m_action == ActionType::Train) &&
-               !m_gridPath.empty();
-    }
-
-    void Unit::setWorkRoute(const path::Path& cells) {
-        m_gridPath.assign(cells.begin(), cells.end());
-    }
-
-    void Unit::clearWorkRoute() noexcept {
-        m_gridPath.clear();
-    }
-
-    bool Unit::walkToWork(const IGameElement& target, const float reach, const float dt,
-                          const world::GridTransform* tf) {
-        if (workAreaOf(target, reach).isTouching(toFixed(m_position))) {
-            m_gridPath.clear();
-            return true;
-        }
-        if (tf && !m_gridPath.empty()) {
-            walkRoute(dt, *tf);
-            return false;
-        }
-        return moveToward(target.getPosition(), reach, dt);
-    }
-
-    void Unit::endWork() {
-        clearGatherState(true);
-        m_action = ActionType::Idle;
-        m_animationAction = ActionType::Idle;
-    }
-
-    void Unit::updateGather(const float dt, const world::GridTransform* tf) {
-        // Redirect phases are handled by GameLogicManager each tick
-        if (gatherState().phase == GatherPhase::NeedNewResource ||
-            gatherState().phase == GatherPhase::NeedNewDropOff) {
-            return;
-        }
-
-        auto* resource = resolveResource(gatherState().targetResourceId);
-        auto* dropOff = resolveBuilding(gatherState().targetDropOffId);
-        // The resource handle is only required while heading to or mining it; a
-        // worker already carrying ore keeps delivering even if the node depleted.
-        const bool needsResource =
-            gatherState().phase == GatherPhase::MoveToResource ||
-            gatherState().phase == GatherPhase::Gathering ||
-            gatherState().phase == GatherPhase::WaitForSlot;
-        if (!canGather()) {
-            endWork();
-            return;
-        }
-        if (needsResource && (!resource || resource->isDepleted())) {
-            mutableGather().phase = GatherPhase::NeedNewResource;
-            m_animationAction = ActionType::Idle;
-            return;
-        }
-
-        if (!dropOff || dropOff->getAction() == ActionType::Dead) {
-            if (gatherState().carryingAmount > 0) {
-                mutableGather().phase = GatherPhase::NeedNewDropOff;
-                mutableGather().targetDropOffId = ecs::InvalidEntityId;
-            } else {
-                // Starts over from its resource, for another building.
-                mutableGather().phase = GatherPhase::NeedNewResource;
-            }
-            return;
-        }
-
-        // The building that gave access to it fell. An empty one is up to EconomySystem.
-        if (needsResource && !resource->isOpenTo(getTeamId())) {
-            endWork();
-            return;
-        }
-
-        switch (gatherState().phase) {
-            case GatherPhase::WaitForSlot:
-                if (resource->reserveGatherSlot(*this)) {
-                    mutableGather().phase = GatherPhase::MoveToResource;
-                }
-                m_animationAction = walkToWork(*resource, kGatherReach, dt, tf)
-                    ? ActionType::Idle : ActionType::Move;
-                break;
-
-            case GatherPhase::MoveToResource:
-                if (!resource->hasGatherReservation(*this) &&
-                    !resource->reserveGatherSlot(*this)) {
-                    mutableGather().phase = GatherPhase::NeedNewResource;
-                    return;
-                }
-
-                m_animationAction = ActionType::Move;
-                if (walkToWork(*resource, kGatherReach, dt, tf)) {
-                    mutableGather().phase = GatherPhase::Gathering;
-                    mutableGather().gatherProgressSeconds = 0.0f;
-                    m_animationAction = ActionType::Attack;
-                }
-                break;
-
-            case GatherPhase::Gathering: {
-                m_animationAction = ActionType::Attack;
-                mutableGather().gatherProgressSeconds += dt;
-                if (gatherState().gatherProgressSeconds < resource->gatherDurationSeconds()) {
-                    break;
-                }
-
-                int gatheredAmount = 0;
-                if (!resource->tryGather(gatheredAmount) || gatheredAmount <= 0) {
-                    endWork();
-                    return;
-                }
-
-                resource->releaseGatherSlot(*this);
-                mutableGather().carryingType = resource->type();
-                mutableGather().carryingAmount = std::min(
-                    gatheredAmount,
-                    gatherState().maxCarryAmount
-                );
-                mutableGather().phase = GatherPhase::MoveToDropOff;
-                mutableGather().gatherProgressSeconds = 0.0f;
-                m_animationAction = ActionType::Move;
-                m_moveTarget = dropOff->getPosition();
-                m_finalTargetWorld = m_moveTarget;
-                break;
-            }
-
-            case GatherPhase::MoveToDropOff:
-                m_animationAction = ActionType::Move;
-                if (walkToWork(*dropOff, kDropOffReach, dt, tf)) {
-                    mutableGather().phase = GatherPhase::DropResource;
-                    mutableGather().deliveryReady = true;
-                    m_animationAction = ActionType::Idle;
-                }
-                break;
-
-            case GatherPhase::DropResource:
-                m_animationAction = ActionType::Idle;
-                break;
-
-            case GatherPhase::None:
-                endWork();
-                break;
-        }
-    }
-
-    bool Unit::moveToward(const Vector2D& target, float stopDistance, float dt) {
-        Vector2D delta{ target.x - m_position.x, target.y - m_position.y };
-        const float distSq = delta.x * delta.x + delta.y * delta.y;
-        const float stopDistanceSq = stopDistance * stopDistance;
-        if (distSq <= stopDistanceSq) {
-            return true;
-        }
-
-        const float dist = std::sqrt(distSq);
-        if (dist <= 0.0f) {
-            return true;
-        }
-
-        const Vector2D dir{ delta.x / dist, delta.y / dist };
-        const float advance = std::min(getMoveSpeed() * dt, std::max(0.0f, dist - stopDistance));
-        if (advance <= 0.0f) {
-            return true;
-        }
-
-        m_position.x += dir.x * advance;
-        m_position.y += dir.y * advance;
-        return (dist - advance) <= stopDistance + 0.5f;
-    }
-
-    void Unit::clearGatherState(bool releaseReservation) {
-        if (releaseReservation) {
-            if (auto* resource = resolveResource(gatherState().targetResourceId)) {
-                resource->releaseGatherSlot(*this);
-            }
-        }
-
-        // 컴포넌트가 없으면 지울 것도 없다. 여기서 만들면 "유무 = 능력"이 깨진다 —
-        // clearGatherState 는 전사의 이동/공격 전환에서도 불린다.
-        if (m_gather) {
-            *m_gather = GatherComponent {};
-        }
-        // The route led to the job. Callers that start a walk of their own set theirs later.
-        m_gridPath.clear();
-        // Every action-transition entry point clears gather state, so cancelling an
-        // in-progress build order here keeps the two worker jobs mutually exclusive.
-        // buildAt() reassigns the build target after its own clearGatherState() call.
-        clearBuildTarget();
-    }
-
     void Unit::clearAttackMoveOrder() {
         m_attackMoveActive = false;
         m_attackMoveTarget = {};
@@ -2163,66 +1724,6 @@ namespace rts::core::model {
 
         m_patrolHeadingToEnd = !m_patrolHeadingToEnd;
         m_patrolDestination = m_patrolHeadingToEnd ? m_patrolEnd : m_patrolStart;
-    }
-
-    void Unit::buildAt(Building* site) {
-        if (!takesOrders()) return;
-        m_attackRetargetRequested = false;
-        clearGatherState(true);
-        clearAttackMoveOrder();
-        clearPatrolOrder();
-        if (!canBuild() || !site || !site->needsWork()) {
-            clearBuildTarget();
-            m_action = ActionType::Idle;
-            m_animationAction = ActionType::Idle;
-            return;
-        }
-
-        mutableBuild().targetSiteId = site->entityId();
-        m_action = ActionType::Build;
-        m_animationAction = ActionType::Move;
-        m_attackTargetId = ecs::InvalidEntityId;
-        m_gridPath.clear();
-        m_moveTarget = site->getPosition();
-        m_finalTargetWorld = m_moveTarget;
-    }
-
-    void Unit::updateBuild(const float dt, const world::GridTransform* tf) {
-        auto* site = resolveBuilding(buildState().targetSiteId);
-        if (!canBuild() || !site || !site->needsWork()) {
-            endWork();
-            return;
-        }
-
-        m_animationAction = ActionType::Move;
-        if (walkToWork(*site, kBuildReach, dt, tf)) {
-            // In range: pour work into the site. Construction completes inside
-            // advanceConstruction once accumulated progress reaches build time.
-            // Repairs have to be paid for, so ConstructionSystem does them.
-            m_animationAction = ActionType::Attack;
-            if (site->advanceConstruction(dt)) {
-                endWork();
-            }
-        }
-    }
-
-    bool Unit::isAtBuildTarget() const noexcept {
-        return m_action == ActionType::Build && m_animationAction == ActionType::Attack;
-    }
-
-    bool Unit::isNeedingResourceRedirect() const noexcept {
-        return m_action == ActionType::Gather &&
-               gatherState().phase == GatherPhase::NeedNewResource;
-    }
-
-    bool Unit::isNeedingDropOffRedirect() const noexcept {
-        return m_action == ActionType::Gather &&
-               gatherState().phase == GatherPhase::NeedNewDropOff;
-    }
-
-    bool Unit::isWaitingToGather() const noexcept {
-        return m_action == ActionType::Gather &&
-               gatherState().phase == GatherPhase::WaitForSlot;
     }
 
     bool Unit::isAttackMoveActive() const noexcept {
@@ -2277,30 +1778,6 @@ namespace rts::core::model {
 
     const Vector2D& Unit::patrolDestination() const noexcept {
         return m_patrolDestination;
-    }
-
-    ResourceNode::ResourceType Unit::targetGatherType() const noexcept {
-        return gatherState().carryingType;
-    }
-
-    ecs::EntityId Unit::targetResourceId() const noexcept {
-        return gatherState().targetResourceId;
-    }
-
-    void Unit::setNextResource(const ResourceNode& resource) {
-        if (isReturningCargo()) {
-            mutableGather().targetResourceId = resource.entityId();
-        }
-    }
-
-    void Unit::redirectToDropOff(Building* newDropOff) {
-        if (!newDropOff || (gatherState().phase != GatherPhase::NeedNewDropOff && !isReturningCargo())) return;
-        clearWorkRoute();
-        mutableGather().targetDropOffId = newDropOff->entityId();
-        mutableGather().phase = GatherPhase::MoveToDropOff;
-        m_moveTarget = newDropOff->getPosition();
-        m_finalTargetWorld = m_moveTarget;
-        m_animationAction = ActionType::Move;
     }
 
 }

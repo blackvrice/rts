@@ -6,6 +6,10 @@
 #include "core/type/TypeId.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 
+namespace rts::core::data {
+    struct AbilityData;
+}
+
 namespace rts::core::model {
     class Building;
     class Unit;
@@ -41,4 +45,8 @@ namespace rts::core::manager {
     // For two selected units that become this kind together.
     render::HudTooltip fuseTooltip(const world::GameWorld& world, int teamId, type::TypeId id,
                                    const world::OrderRefusal& refusal);
+    // `mp` is what the caster with the most of it has.
+    render::HudTooltip abilityTooltip(const data::AbilityData& ability, int mp, bool runsItself,
+                                      const world::OrderRefusal& refusal);
+    std::string abilityName(type::TypeId id);
 }

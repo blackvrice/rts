@@ -40,7 +40,8 @@ namespace rts::core::world {
         ResourceGather,
         ScorchDecal,
         BloodDecal,
-        Heal
+        Heal,
+        AbilityRing  // as far as an ability reached
     };
 
     struct FeedbackEvent {
@@ -85,7 +86,14 @@ namespace rts::core::world {
         GateRests,
         GateIsOpen,       // a descent is under way already
         UnseenGround,
-        NoRoomToDescend
+        NoRoomToDescend,
+        CannotCastNow,       // stunned, or becoming something else
+        Silenced,
+        AbilityRests,
+        NotEnoughMp,
+        NoTargetForAbility,  // there is nobody that it could be used on
+        UnseenTarget,
+        TooFarToCast
     };
 
     struct OrderRefusal {
@@ -94,6 +102,8 @@ namespace rts::core::world {
         int missingMana { 0 };
         type::TypeId missingBuilding {};  // only for MissingBuilding
         type::TypeId missingUnit {};      // only for NothingToConvert and NothingToRefit
+        int missingMp { 0 };    // only for NotEnoughMp
+        int waitSeconds { 0 };  // only for AbilityRests
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
     };

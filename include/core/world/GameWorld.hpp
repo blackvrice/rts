@@ -75,6 +75,15 @@ namespace rts::core::world {
         }
     };
 
+    // A place on the ground where an ability is at work, or will be in a moment (AbilitySystem).
+    struct Zone {
+        type::TypeId ability {};
+        int team { 0 };
+        ecs::EntityId caster { ecs::InvalidEntityId };  // may be dead by now
+        model::Vector2D spot {};
+        int ticksLeft { 0 };
+    };
+
     class GameWorld {
     public:
         using ReadLock = std::shared_lock<std::shared_mutex>;
@@ -173,6 +182,10 @@ namespace rts::core::world {
         // Caller holds a lock.
         const Pacts& pacts(int playerId) const;
         Pacts& pacts(const int playerId) { return m_pacts[playerId]; }
+
+        // The oldest first. Caller holds a lock.
+        const std::vector<Zone>& zones() const noexcept { return m_zones; }
+        std::vector<Zone>& zones() noexcept { return m_zones; }
 
         // Match participants. Every element's getTeamId() is its owner's slot id
         // (0 = neutral). The local player is whose view the UI shows (HUD, fog,
@@ -281,6 +294,7 @@ namespace rts::core::world {
         std::vector<Remains> m_remains;
         std::uint32_t m_nextRemainsId { 1 };
         std::map<int, Pacts> m_pacts;
+        std::vector<Zone> m_zones;
         bool m_remainsMatter { false };  // follows from the races of the players
         std::vector<model::PlayerSlot> m_players;
         int m_localPlayerId { 1 };  // TeamId::Player (default human slot)

@@ -193,6 +193,16 @@ namespace rts::core::render {
         HudTooltip tooltip {};
     };
 
+    // An ability of the selected units.
+    struct HudAbility {
+        type::TypeId ability {};
+        std::string label;
+        std::string iconKey {};
+        bool locked { false };     // none of them can use it now
+        bool runsItself { false };  // all of them use it by themselves
+        HudTooltip tooltip {};
+    };
+
     // One unit currently queued inside a selected production building.
     struct HudProductionQueueItem {
         std::string label;
@@ -216,6 +226,8 @@ namespace rts::core::render {
         float attackDamage {};
         float attackBonus {};  // on top of it, from auras
         float armor {};
+        int mp {};
+        int maxMp {};  // 0 for a unit without an ability
         float attackRange {};
         bool groundOnly {};  // cannot hit flyers
         HudSelectionKind kind { HudSelectionKind::None };
@@ -237,6 +249,7 @@ namespace rts::core::render {
         std::vector<HudTrainOption> trainOptions {};
         // What the selected spirits can become together, and whether one of them can part.
         std::vector<HudTrainOption> fuseOptions {};
+        std::vector<HudAbility> abilities {};
         bool showsSplit { false };
         bool splitLocked { false };
         bool canRepair { false };

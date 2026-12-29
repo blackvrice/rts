@@ -53,3 +53,4 @@
 | [0027](0027-machines-refit-and-repair.md) | 장비 교체는 전직의 장치를 쓰고, 기계의 수리는 치유와 같은 길을 가되 값을 받는다 | Accepted | 2026-12-29 |
 | [0028](0028-remains-belong-to-the-ground.md) | 유해는 땅에 놓인 세계의 상태이고, 수습차는 스스로 모은다 | Accepted | 2026-12-29 |
 | [0029](0029-pacts-wait-with-the-player.md) | 계약은 플레이어의 목록에서 기다리고, 문은 그 목록을 내린다 | Accepted | 2026-12-29 |
+| [0030](0030-abilities-are-data-and-units-carry-effects.md) | 기술은 데이터이고, 걸린 것은 유닛이 갖는다 | Accepted | 2026-12-29 |

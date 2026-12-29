@@ -3,6 +3,7 @@
 //
 
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -15,6 +16,7 @@
 
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
+#include "core/data/AbilityData.hpp"
 #include "core/data/UnitStaticData.hpp"
 #include "core/model/AttackSwing.hpp"
 #include "core/model/WorkArea.hpp"
@@ -169,6 +171,30 @@ namespace rts::core::model {
             float burnPerSecond { 0.0f };
         };
 
+        // Something an ability put on it (AbilitySystem). At most one of each ability.
+        struct Effect {
+            type::TypeId ability {};
+            int ticks { 0 };
+            int beat { 0 };         // since it last gave HP
+            float shield { 0.0f };  // HP that it still keeps off
+
+            bool isHarmful() const;
+        };
+
+        // Its own ability. One that is a part of a fusion keeps this for the time after it.
+        struct CastState {
+            int mpParts { 0 };  // AbilityData::kPartsPerMp of them are one MP
+            int restTicks { 0 };
+            // While it prepares: where, or on whom. 0 ticks when it does not.
+            int windupTicks { 0 };
+            Vector2D spot {};
+            ecs::EntityId target { ecs::InvalidEntityId };
+            bool byItself { false };    // nobody told it to
+            bool runsItself { false };  // its player leaves the ability to it
+
+            bool any() const noexcept { return mpParts != 0 || restTicks != 0 || windupTicks != 0 || runsItself; }
+        };
+
         struct RuntimeState {
             ActionType action { ActionType::Idle };
             ActionType animationAction { ActionType::Idle };
@@ -211,6 +237,8 @@ namespace rts::core::model {
             int reshapeRest { 0 };
             GraveState grave;
             ArrivalState arrival;
+            CastState cast;
+            std::vector<Effect> effects;
         };
 
         ActionType getAction() const override;
@@ -319,7 +347,8 @@ namespace rts::core::model {
         // Turns on the attacker only when free to: a unit told to move, gather or build carries
         // on, or no unit could ever retreat. One that gets nowhere fights first and moves on
         // afterwards.
-        void takeDamage(float amount, IGameElement *attacker) override;
+        void takeDamage(float amount, IGameElement *attacker) override { sufferDamage(amount, attacker, {}); }
+        void sufferDamage(float amount, IGameElement* attacker, const core::data::HitKind& hit) override;
 
         // Healing is an attack on a wounded friend that gives HP back: it chases, swings and
         // recovers in the same way, so the target is the attack target too.
@@ -376,7 +405,7 @@ namespace rts::core::model {
         bool isSettling() const noexcept { return m_skills.settling; }
         // Stands so firmly that nobody pushes it aside or stuns it.
         bool isSteady() const noexcept { return m_brace.steady && hasStoodFor(m_brace.stillSeconds); }
-        bool canReshape() const noexcept { return takesOrders() && !isStunned() && m_reshapeRest == 0; }
+        bool canReshape() const noexcept { return takesOrders() && !isOccupied() && m_reshapeRest == 0; }
         void beginReshaping(const Reshaping& change);
         // Returns the ticks that are left.
         int advanceReshaping() { return --m_reshaping->ticksLeft; }
@@ -447,6 +476,48 @@ namespace rts::core::model {
         const core::data::NearGateData& nearGate() const noexcept { return m_nearGate; }
         // Armor a gate beside it gives. AuraSystem sets it anew in every tick.
         void setGateArmor(const float armor) noexcept { m_gateArmor = armor; }
+
+        // ===== Abilities that cost MP (AbilitySystem) =====
+        // Null for one without any.
+        const core::data::AbilityData* ability() const;
+        type::TypeId abilityId() const noexcept { return m_ability; }
+        const CastState& cast() const noexcept { return m_cast; }
+        // Whole ones.
+        int mp() const noexcept { return m_cast.mpParts / core::data::AbilityData::kPartsPerMp; }
+        void setMp(const int points) noexcept { m_cast.mpParts = points * core::data::AbilityData::kPartsPerMp; }
+        void setRunsItself(const bool on) noexcept { m_cast.runsItself = on; }
+        // Prepares it: stands still and strikes nobody for that time, and then goes on with its orders.
+        bool isCasting() const noexcept { return m_cast.windupTicks > 0; }
+        void beginCast(const Vector2D& spot, ecs::EntityId target, bool byItself);
+        // Returns the ticks that are left.
+        int advanceCast() noexcept { return --m_cast.windupTicks; }
+        // Costs nothing.
+        void callOffCast() noexcept { m_cast.windupTicks = 0; }
+        void payForCast();
+        // Free to cast, whatever its MP.
+        bool canAct() const noexcept { return takesOrders() && !isStunned(); }
+
+        const std::vector<Effect>& effects() const noexcept { return m_effects; }
+        bool hasEffect(type::TypeId ability) const noexcept;
+        void receive(const core::data::AbilityData& ability);
+        // The zones it stands in. AbilitySystem sets them anew in every tick.
+        void leaveZones() noexcept { m_zones.clear(); }
+        void enterZone(const type::TypeId ability) { m_zones.push_back(ability); }
+        bool isInZone(const type::TypeId ability) const noexcept { return std::ranges::contains(m_zones, ability); }
+        // Takes off what the abilities of enemies put on it, slowness and numbness from their blows too.
+        void cleanse();
+        bool needsCleansing() const;
+        bool isSilenced() const { return anyEffect(&core::data::EffectData::silences); }
+        bool isRooted() const { return anyEffect(&core::data::EffectData::roots); }
+        bool isDisarmed() const { return anyEffect(&core::data::EffectData::disarms); }
+        // Cannot be refitted: something it was given has to run its course first.
+        bool isLockedByEffect() const;
+        float shield() const noexcept;
+        // Fights now, or lost HP a moment ago.
+        bool isInBattle() const;
+        void beStunned(float seconds);
+        // Neither stunned now nor safe from it.
+        bool canBeStunned() const noexcept { return m_afflictions.stunTicks == 0 && !isSteady(); }
 
         // ===== What enemies did to it =====
         // The hunters of this player have marked it and may use that.
@@ -670,14 +741,26 @@ namespace rts::core::model {
         // Takes the HP, whatever its armor. False when that killed it.
         bool loseHp(float amount);
         void trackAfflictions();
+        void trackAbility();
+        // What the effect does now; null when its ability is gone from the data.
+        static const core::data::EffectData* partOf(const Effect& effect);
+        // Of everything that is on it: the strongest one up and the strongest one down.
+        std::pair<float, float> strongestEffects(float core::data::EffectData::* of) const;
+        // Both together.
+        float effectSum(float core::data::EffectData::* of) const;
+        bool anyEffect(bool core::data::EffectData::* of) const;
+        // The present swing goes on from the same part of it at another speed.
+        void keepSwing(float secondsBefore);
+        bool drinks() const { return m_drain.any() || effectSum(&core::data::EffectData::drink) > 0.0f; }
         void recover();
         // It neither walks nor turns to anything else now.
-        bool isHeldInPlace() const noexcept { return isStunned() || isSettling() || m_skills.foldTicks > 0 || isSetUp(); }
+        // Can do nothing but what it is in.
+        bool isOccupied() const noexcept { return isStunned() || isCasting(); }
+        bool isHeldInPlace() const { return isOccupied() || isRooted() || isSettling() || m_skills.foldTicks > 0 || isSetUp(); }
         // Has to pack up before it can move (trackSkills begins that as soon as it wants to).
         bool isSetUp() const noexcept { return m_foldSeconds > 0.f && hasStoodFor(m_settleSeconds); }
         // Damage a second kind of hunter adds; leaves or uses up the mark of their player.
         float beHunted(int team, type::TypeId huntsAs);
-        void beStunned(float seconds);
         // Carries on what enemies did to someone that is a part of this one now.
         void shareAfflictions(const Unit& other);
         // Gone from the map, dead or not.
@@ -770,6 +853,10 @@ namespace rts::core::model {
         bool m_absorbed { false };  // only told apart from the dead in the tick it happens
         SkillState m_skills;
         Afflictions m_afflictions;
+        type::TypeId m_ability {};
+        CastState m_cast;
+        std::vector<Effect> m_effects;      // in the order they came
+        std::vector<type::TypeId> m_zones;  // none twice
         GraveState m_grave;
         ArrivalState m_arrival;
         // Two seconds in which nothing stuns it again (docs/19 chapter 4.5).

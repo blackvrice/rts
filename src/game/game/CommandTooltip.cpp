@@ -189,4 +189,28 @@ namespace rts::core::manager {
             .lines = conditions(world, teamId, data.requirement.requiredBuildings, refusal)
         };
     }
+
+    std::string abilityName(const type::TypeId id) {
+        return data::DataRegistry::global().text("ability." + std::string { id.str() });
+    }
+
+    render::HudTooltip abilityTooltip(const data::AbilityData& ability, const int mp, const bool runsItself,
+                                      const world::OrderRefusal& refusal) {
+        const auto& registry = data::DataRegistry::global();
+        const auto number = [](const float value) { return std::to_string(std::lround(value)); };
+        HudTooltip tooltip { .title = abilityName(ability.typeId), .hotkey = ability.hotkey };
+        tooltip.costs.push_back({ filledText("ability.cost", "{mp}", std::to_string(ability.mpCost)), mp < ability.mpCost });
+        tooltip.costs.push_back({ filledText("ability.reuse", "{seconds}", number(ability.reuseSeconds)) });
+        if (ability.reach > 0.0f) tooltip.costs.push_back({ filledText("ability.reach", "{reach}", number(ability.reach)) });
+        tooltip.lines.push_back({ registry.text("ability." + std::string { ability.typeId.str() } + ".about") });
+        if (ability.target != data::AbilityTarget::Self) {
+            tooltip.lines.push_back({ registry.text(ability.target == data::AbilityTarget::Unit
+                                                        ? "ability.click_unit" : "ability.click_ground") });
+        }
+        if (ability.canRunItself) {
+            tooltip.lines.push_back({ registry.text(runsItself ? "ability.runs_itself" : "ability.can_run_itself") });
+        }
+        if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });
+        return tooltip;
+    }
 }

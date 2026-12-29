@@ -514,12 +514,30 @@ int validateData(const std::string& dir) {
                     "' 에 unit." + set + ".blue.idle 클립이 없습니다"
                     " (data/animations.json 의 unitSpriteSets 확인)");
         }
+        // 그림은 유닛의 기술 단추에 나온다.
+        if (d->ability.valid()) {
+            const std::string ability { d->ability.str() };
+            for (const auto& key : { "ability." + ability, "ability." + ability + ".about" }) {
+                if (registry.text(key) == key) problem("기술 '" + ability + "' 의 문구 " + key + " 이 strings/ko.json 에 없습니다");
+            }
+            if (!registry.sprite("command.ability." + ability)) {
+                problem("기술 '" + ability + "' 의 버튼 그림 command.ability." + ability + " 이 animations.json 에 없습니다");
+            }
+        }
         if (d->maxHp <= 0.0f)  problem("유닛 '" + sid + "' 의 maxHp 가 0 이하입니다");
         if (d->foodCost < 0)   problem("유닛 '" + sid + "' 의 foodCost 가 음수입니다");
         if (!d->typeId.valid()) problem("유닛 '" + sid + "' 가 TypeId 를 들고 있지 않습니다");
         if (d->canBuild && !d->canGather && d->countsAsArmy) {
             std::cout << "  참고: 유닛 '" << sid
                       << "' 는 건설은 하는데 병력으로도 집계됩니다 (의도한 것인지 확인)\n";
+        }
+    }
+
+    // ── 기술 ────────────────────────────────────────────────────────────
+    std::cout << "  기술 " << registry.abilityIds().size() << "개\n";
+    for (const auto id : registry.abilityIds()) {
+        if (std::ranges::none_of(unitIds, [&](const auto unit) { return registry.unitOrDefault(unit).ability == id; })) {
+            problem("기술 '" + std::string(id.str()) + "' 을 가진 유닛이 없습니다");
         }
     }
 
@@ -628,7 +646,7 @@ int validateData(const std::string& dir) {
         { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingMana = 1 },
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
-         r <= static_cast<int>(RefusalReason::NeedsDock); ++r) {
+         r <= static_cast<int>(RefusalReason::TooFarToCast); ++r) {
         refusals.push_back({ .reason = static_cast<RefusalReason>(r),
                              .missingBuilding = registry.races().front().buildings.front(),
                              .missingUnit = registry.workerOf(registry.races().front()) });

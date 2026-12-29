@@ -236,6 +236,18 @@ namespace {
             { "arrival", { { "ticksLeft", state.arrival.ticksLeft }, { "omenTicks", state.arrival.omenTicks },
                            { "spot", vecJson(state.arrival.spot) }, { "fresh", state.arrival.fresh },
                            { "dashLeft", state.arrival.dashLeft } } },
+            { "cast", { { "mpParts", state.cast.mpParts }, { "restTicks", state.cast.restTicks },
+                        { "windupTicks", state.cast.windupTicks }, { "spot", vecJson(state.cast.spot) },
+                        { "target", entityRef(state.cast.target) }, { "byItself", state.cast.byItself },
+                        { "runsItself", state.cast.runsItself } } },
+            { "effects", [&state] {
+                nlohmann::json effects = nlohmann::json::array();
+                for (const auto& effect : state.effects) {
+                    effects.push_back({ { "ability", rts::core::data::typeIdJson(effect.ability) }, { "ticks", effect.ticks },
+                                        { "beat", effect.beat }, { "shield", effect.shield } });
+                }
+                return effects;
+            }() },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -312,6 +324,17 @@ namespace {
             state.arrival = { .ticksLeft = arrival->value("ticksLeft", 0), .omenTicks = arrival->value("omenTicks", 0),
                               .spot = vecFromJson(arrival->value("spot", nlohmann::json::object())),
                               .fresh = arrival->value("fresh", false), .dashLeft = arrival->value("dashLeft", 0.0f) };
+        }
+        if (const auto cast = j.find("cast"); cast != j.end() && cast->is_object()) {
+            state.cast = { .mpParts = cast->value("mpParts", 0), .restTicks = cast->value("restTicks", 0),
+                           .windupTicks = cast->value("windupTicks", 0),
+                           .spot = vecFromJson(cast->value("spot", nlohmann::json::object())),
+                           .target = remapEntityId(entityIdFromJson(cast->value("target", nlohmann::json::object())), remap),
+                           .byItself = cast->value("byItself", false), .runsItself = cast->value("runsItself", false) };
+        }
+        for (const auto& effect : j.value("effects", nlohmann::json::array())) {
+            state.effects.push_back({ .ability = nameFromJson(effect, "ability"), .ticks = effect.value("ticks", 0),
+                                      .beat = effect.value("beat", 0), .shield = effect.value("shield", 0.0f) });
         }
         if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
             state.reshaping = rts::core::model::Unit::Reshaping {
@@ -475,6 +498,14 @@ namespace rts::core::manager::snapshot {
                               { "omenTicks", p.omenTicks }, { "gateRest", p.gateRest } });
         }
         doc["pacts"] = pacts;
+
+        json zones = json::array();
+        for (const auto& zone : world.zones()) {
+            zones.push_back({ { "ability", data::typeIdJson(zone.ability) }, { "team", zone.team },
+                              { "caster", entityRef(zone.caster) }, { "spot", vecJson(zone.spot) },
+                              { "ticksLeft", zone.ticksLeft } });
+        }
+        doc["zones"] = zones;
 
         json recorded = json::array();
         for (const auto& [player, r] : world.record().players) {
@@ -710,7 +741,15 @@ namespace rts::core::manager::snapshot {
             // Workers take their places at the veins again, which only a finished mine opens.
             EconomySystem {}.refreshExtractors(world);
             for (const auto& [unit, runtime] : pendingUnitRuntime) {
-                unit->restoreRuntimeState(unitRuntimeFromJson(runtime, entityRemap));
+                auto state = unitRuntimeFromJson(runtime, entityRemap);
+                if (!runtime.contains("cast")) state.cast = unit->cast();  // from before v19
+                unit->restoreRuntimeState(state);
+            }
+            for (const auto& saved : doc.value("zones", json::array())) {
+                world.zones().push_back({ .ability = nameFromJson(saved, "ability"), .team = saved.value("team", 0),
+                                          .caster = remapEntityId(entityIdFromJson(saved.value("caster", json::object())), entityRemap),
+                                          .spot = vecFromJson(saved.value("spot", json::object())),
+                                          .ticksLeft = saved.value("ticksLeft", 0) });
             }
             for (const auto& saved : doc.value("pacts", json::array())) {
                 auto& p = world.pacts(saved.value("player", model::TeamId::Neutral));
