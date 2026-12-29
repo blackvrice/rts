@@ -177,6 +177,8 @@ namespace rts::core::model {
             int ticks { 0 };
             int beat { 0 };         // since it last gave HP
             float shield { 0.0f };  // HP that it still keeps off
+
+            bool isHarmful() const;
         };
 
         // Its own ability. One that is a part of a fusion keeps this for the time after it.
@@ -742,7 +744,9 @@ namespace rts::core::model {
         void trackAbility();
         // What the effect does now; null when its ability is gone from the data.
         static const core::data::EffectData* partOf(const Effect& effect);
-        // Of everything that is on it: the strongest one up and the strongest one down together.
+        // Of everything that is on it: the strongest one up and the strongest one down.
+        std::pair<float, float> strongestEffects(float core::data::EffectData::* of) const;
+        // Both together.
         float effectSum(float core::data::EffectData::* of) const;
         bool anyEffect(bool core::data::EffectData::* of) const;
         // The present swing goes on from the same part of it at another speed.

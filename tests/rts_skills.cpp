@@ -18,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/data/DataPaths.hpp"
+#include "../src/core/model/UnitParts.hpp"
 #include "game/game/CommandTooltip.hpp"
 #include "game/game/systems/AbilitySystem.hpp"
 #include "sim/SimHarness.hpp"
@@ -578,6 +579,21 @@ namespace {
                "six races with three abilities each");
     }
 
+    // Every attack time and change of speed in hundredths gives the tick that whole numbers give.
+    void testAttackTicks() {
+        bool exact = true;
+        for (int hundredths = 20; hundredths <= 400; ++hundredths) {
+            for (int share = -50; share <= 60; ++share) {
+                const int most = 100 + share;
+                const int ticks = (hundredths * rts::core::sim::kLogicTickHz + most - 1) / most;
+                exact = exact && ticks == rts::core::model::ticksAtSpeed(
+                    rts::core::sim::Fixed::fromFloat(static_cast<float>(hundredths) / 100.0f),
+                    rts::core::sim::Fixed::fromFloat(static_cast<float>(share) / 100.0f));
+            }
+        }
+        expect(exact, "the ticks between two blows at another speed");
+    }
+
     void testLimits() {
         Scene scene;
         const auto one = scene.dummy("human_shield", { 1000, 1000 }, TeamId::Player);
@@ -727,6 +743,7 @@ int main() {
     testUndead();
     testDemons();
     testButtons();
+    testAttackTicks();
     testLimits();
     testThoseWhoCastThemselves();
     testSavesGoOnTheSame();

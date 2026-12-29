@@ -166,7 +166,7 @@ if (m_attackPhase == AttackPhase::PreCast) { cancelSwing(); }
 80 KB 넘음   분할한다. 새 기능을 추가하기 전에 먼저 쪼갠다.
 ```
 
-현재 40 KB 초과: `GameUIManager.cpp`(55 KB), `Unit.cpp`(46 KB), `MovementSystem.cpp`(42 KB).
+현재 40 KB 초과: `GameUIManager.cpp`(76 KB), `Unit.cpp`(71 KB), `MovementSystem.cpp`. 앞의 둘은 80 KB에 가까우니 새 기능은 `Unit_*.cpp`, `GameUIManager_*.cpp`에 넣는다.
 
 ### 기계적 분할
 

@@ -102,7 +102,7 @@ CMakeLists.txt       빌드 정의
 
 ```text
 core/world/GameWorld.cpp          27 KB   시뮬레이션 상태의 단일 소유자
-core/model/Unit.cpp               45 KB   ⚠️ 분해 진행 중. Gather/Build 는 컴포넌트로 나감
+core/model/Unit.cpp               71 KB   ⚠️ 분해 진행 중. 걸린 효과와 기술은 Unit_Effects.cpp, 채집과 건설은 Unit_Work.cpp
 core/data/DataRegistry.cpp        28 KB   기본값 시드 + JSON 오버레이
 core/map/MapLoader.cpp            11 KB   JSON / .tmx 분기
 core/replay/ReplayLog.cpp          9 KB
@@ -116,7 +116,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
 | `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프) |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `WorldEffects`(타격과 폭발, 유해, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 셋으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -152,7 +152,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `WalkGeometry` | 두 RoutePlanner, `WayOut`, `MovementSystem`, `CollisionSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교. 같은 거리를 정하는 `nearnessRank` 는 생산과 건설도 쓴다 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
-큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 61 KB,
+큰 파일: `GameUIManager.cpp` 76 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 61 KB,
 `GameLogicManager.cpp` 29 KB.
 
 `[목표]` 여기에 `game/scenario/`(승패·트리거), `game/ai/`(프로필 기반 AI),
@@ -380,7 +380,7 @@ external/json/       nlohmann/json 단일 헤더
 | 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다. 비행 유닛이 끼면 `heightAt`이 가는 동안 올리거나 내린다 |
 | 비행 유닛이 땅과 갈라지는 곳 | `Unit::isFlying`을 부르는 곳: `CollisionSystem`(막지 않음), `GiveWay::letsPass`(하늘끼리), `MovementSystem::resolvePathPlan`(직선), `GameWorld::applySplashDamage`(폭발의 층) |
 | 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |
-| 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
+| 채집 루프 | `core/model/Unit_Work.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 일꾼이 돌아가는 곳 | `systems/MovementSystem.cpp::steerWorker` → `systems/WorkRoutePlanner.cpp`, 걷기는 `Unit::walkToWork` |
 | 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |
 | 생산 큐 | `core/model/Building.cpp` + `systems/ProductionSystem.cpp`(스폰 · 집결지) |

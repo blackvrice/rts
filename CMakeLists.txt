@@ -211,6 +211,7 @@ add_executable(RTS
         include/game/game/systems/MatchSnapshot.hpp
         src/game/game/systems/MatchSnapshot.cpp
         include/game/game/GameUIManager.hpp
+        include/game/game/WorldEffects.hpp
         include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
@@ -255,6 +256,9 @@ add_executable(RTS
         src/game/lobby/LobbyUIManager.cpp
         src/game/lobby/MapChooser.cpp
         src/game/game/GameUIManager.cpp
+        src/game/game/GameUIManager_Abilities.cpp
+        src/game/game/GameUIManager_Menu.cpp
+        src/game/game/WorldEffects.cpp
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
@@ -290,6 +294,8 @@ add_executable(RTS
         include/core/model/UnitPanelViewModel.hpp
         include/core/viewmodel/UnitViewModel.hpp
         src/core/model/Unit.cpp
+        src/core/model/Unit_Effects.cpp
+        src/core/model/Unit_Work.cpp
         src/core/viewmodel/UnitViewModel.cpp
         include/core/map/TileMapSoA.hpp
         include/core/world/GameWorld.hpp
@@ -380,6 +386,8 @@ if(BUILD_TESTING)
                 src/core/model/Projectile.cpp
                 src/core/model/ResourceNode.cpp
                 src/core/model/Unit.cpp
+                src/core/model/Unit_Effects.cpp
+                src/core/model/Unit_Work.cpp
                 src/core/replay/ReplayLog.cpp
                 src/core/sim/Fixed.cpp
                 src/core/tech/TechTreeValidator.cpp
@@ -393,6 +401,9 @@ if(BUILD_TESTING)
                 src/core/world/GameWorldGridQuery.cpp
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
+                src/game/game/GameUIManager_Abilities.cpp
+                src/game/game/GameUIManager_Menu.cpp
+                src/game/game/WorldEffects.cpp
                 src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
