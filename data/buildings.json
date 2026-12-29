@@ -840,7 +840,7 @@
     {
       "id": "undead_belfry",
       "displayName": "Black Belfry",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "../../art/undead_buildings/undead_belfry_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -858,7 +858,7 @@
     {
       "id": "undead_sealed_tomb",
       "displayName": "Sealed Tomb",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/undead_buildings/undead_sealed_tomb_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -876,7 +876,7 @@
     {
       "id": "undead_soul_well",
       "displayName": "Soul Well",
-      "portrait": "../../art/mana/refinery_blue.png",
+      "portrait": "../../art/undead_buildings/undead_soul_well_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -894,7 +894,7 @@
     {
       "id": "undead_graveyard",
       "displayName": "Graveyard",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "../../art/undead_buildings/undead_graveyard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -911,7 +911,7 @@
     {
       "id": "undead_dirge_chapel",
       "displayName": "Dirge Chapel",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/undead_buildings/undead_dirge_chapel_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -929,7 +929,7 @@
     {
       "id": "undead_bone_setter",
       "displayName": "Bone Setter",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/undead_buildings/undead_bone_setter_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -947,7 +947,7 @@
     {
       "id": "undead_red_manor",
       "displayName": "Red Manor",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/undead_buildings/undead_red_manor_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -964,7 +964,7 @@
     {
       "id": "undead_bone_smeltery",
       "displayName": "Bone Smeltery",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/undead_buildings/undead_bone_smeltery_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -982,7 +982,7 @@
     {
       "id": "undead_necro_lab",
       "displayName": "Necromancy Lab",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/undead_buildings/undead_necro_lab_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
