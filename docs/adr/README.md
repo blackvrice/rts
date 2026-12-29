@@ -52,3 +52,4 @@
 | [0026](0026-spirits-fuse-and-part.md) | 융합은 앞 번호의 유닛이 이어받고, 분리만 새 유닛을 만든다 | Accepted | 2026-12-28 |
 | [0027](0027-machines-refit-and-repair.md) | 장비 교체는 전직의 장치를 쓰고, 기계의 수리는 치유와 같은 길을 가되 값을 받는다 | Accepted | 2026-12-29 |
 | [0028](0028-remains-belong-to-the-ground.md) | 유해는 땅에 놓인 세계의 상태이고, 수습차는 스스로 모은다 | Accepted | 2026-12-29 |
+| [0029](0029-pacts-wait-with-the-player.md) | 계약은 플레이어의 목록에서 기다리고, 문은 그 목록을 내린다 | Accepted | 2026-12-29 |

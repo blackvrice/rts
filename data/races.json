@@ -131,6 +131,32 @@
         "catapult": "undead_ossuary",
         "pegasus": "undead_bats"
       }
+    },
+    {
+      "id": "demon",
+      "displayName": "Demons",
+      "buildings": ["demon_throne", "demon_oath_stele", "demon_abyss_mine", "demon_pact_archive", "demon_rift_gate", "demon_wild_hall", "demon_thorn_court", "demon_ruin_altar", "demon_hell_furnace", "demon_cathedral"],
+      "standIns": {
+        "town_hall": "demon_throne",
+        "house": "demon_oath_stele",
+        "barracks": "demon_pact_archive",
+        "archery": "demon_thorn_court",
+        "monastery": "demon_cathedral",
+        "workshop": "demon_ruin_altar",
+        "aviary": "demon_wild_hall",
+        "refinery": "demon_abyss_mine",
+        "worker": "demon_scribe",
+        "warrior": "demon_chain",
+        "archer": "demon_riftbow",
+        "knight": "demon_bearkin",
+        "mage": "demon_binder",
+        "priest": "demon_binder",
+        "pikeman": "demon_chain",
+        "cavalry": "demon_wolfkin",
+        "ballista": "demon_lancer",
+        "catapult": "demon_maw",
+        "pegasus": "demon_hawkkin"
+      }
     }
   ]
 }

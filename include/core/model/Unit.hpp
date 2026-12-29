@@ -106,6 +106,17 @@ namespace rts::core::model {
             int ticksLeft { 0 };      // of its life, for one that was raised
         };
 
+        // What is left of its first moments, for one that came out of a rift (ArrivalData).
+        struct ArrivalState {
+            int ticksLeft { 0 };
+            int omenTicks { 0 };   // until something happens where it came out
+            Vector2D spot {};      // that place
+            bool fresh { false };  // has not struck yet
+            float dashLeft { 0.0f };
+
+            bool any() const noexcept { return ticksLeft > 0 || omenTicks > 0 || fresh; }
+        };
+
         // What the skills of a unit remember from tick to tick (see trackSkills).
         struct SkillState {
             int stillTicks { 0 };       // since it last walked, up to a limit
@@ -199,6 +210,7 @@ namespace rts::core::model {
             std::optional<Reshaping> reshaping;
             int reshapeRest { 0 };
             GraveState grave;
+            ArrivalState arrival;
         };
 
         ActionType getAction() const override;
@@ -426,6 +438,16 @@ namespace rts::core::model {
         // Remains are near. AuraSystem sets it anew in every tick.
         void setNearRemains(const bool value) noexcept { m_nearRemains = value; }
 
+        // ===== Rifts (RiftSystem) =====
+        // It comes out here now. Before it is put into the world.
+        void arrive();
+        const ArrivalState& arrival() const noexcept { return m_arrival; }
+        // True in the tick in which it happens.
+        bool omenFulfilled() noexcept { return m_arrival.omenTicks > 0 && --m_arrival.omenTicks == 0; }
+        const core::data::NearGateData& nearGate() const noexcept { return m_nearGate; }
+        // Armor a gate beside it gives. AuraSystem sets it anew in every tick.
+        void setGateArmor(const float armor) noexcept { m_gateArmor = armor; }
+
         // ===== What enemies did to it =====
         // The hunters of this player have marked it and may use that.
         bool isMarkedBy(int team) const noexcept;
@@ -641,6 +663,8 @@ namespace rts::core::model {
         void applySkillsOf(IGameElement& target);
         // What it carries to the target, where sufferBlow makes something of it.
         core::data::Blow blowAt(const IGameElement& target);
+        // Runs at that enemy in the rush of its first moments.
+        bool isDashingAt(const IGameElement& target) const;
         // From one blow to the next on what it attacks now.
         float swingSeconds() const;
         // Takes the HP, whatever its armor. False when that killed it.
@@ -747,6 +771,7 @@ namespace rts::core::model {
         SkillState m_skills;
         Afflictions m_afflictions;
         GraveState m_grave;
+        ArrivalState m_arrival;
         // Two seconds in which nothing stuns it again (docs/19 chapter 4.5).
         static constexpr int kStunGuardTicks = 2 * sim::kLogicTickHz;
 
@@ -814,6 +839,9 @@ namespace rts::core::model {
         core::data::DrainData m_drain {};
         core::data::ScentData m_scent {};
         core::data::LastStandData m_lastStand {};
+        core::data::ArrivalData m_firstMoments {};
+        core::data::NearGateData m_nearGate {};
+        float m_gateArmor = 0.f;
         bool m_nearRemains = false;
         bool m_autoAcquiresTargets = true;
         bool m_countsAsArmy = true;

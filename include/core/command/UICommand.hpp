@@ -167,7 +167,9 @@ namespace rts::core::command {
         Repair,
         UseAbility,
         Split,
-        AutoRepair
+        AutoRepair,
+        Descend,
+        HoldPacts
     };
 
     class GameplayInputCommand final : public UICommand {

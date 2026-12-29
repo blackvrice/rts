@@ -214,7 +214,8 @@ namespace {
             "fae_keeper", "fae_fire", "fae_earth", "fae_cinder", "fae_magma", "fae_silt",
             "dwarf_miner", "dwarf_bulwark", "dwarf_chassis", "dwarf_rune_golem", "dwarf_flamer",
             "dwarf_howitzer", "dwarf_zeppelin",
-            "undead_digger", "undead_cart", "undead_bones", "undead_ghoul", "undead_giant", "undead_ossuary", "undead_duelist"
+            "undead_digger", "undead_cart", "undead_bones", "undead_ghoul", "undead_giant", "undead_ossuary", "undead_duelist",
+            "demon_scribe", "demon_chain", "demon_lancer", "demon_maw", "demon_ashray", "demon_wolfkin", "demon_bearkin"
         };
         const auto flyer = field.add("pegasus", 1000, 1000, TeamId::Enemy);
         const auto soldier = field.add("warrior", 1000, 1000, TeamId::Enemy);

@@ -157,6 +157,7 @@ namespace rts::core::world {
         m_projectilePool.clear();
         m_remains.clear();
         m_nextRemainsId = 1;
+        m_pacts.clear();
         m_entities = ecs::EntityManager{};
         m_entityByIndex.clear();
         m_currentTick = 0;
@@ -543,6 +544,19 @@ namespace rts::core::world {
                 mixSigned(r.remains);
                 mixSigned(r.remainsTicks);
             }
+            // The same for the demons.
+            if (const auto& p = pacts(team); p.any()) {
+                mix(static_cast<std::uint64_t>(p.waiting.size()));
+                for (const auto kind : p.waiting) mixTypeId(kind);
+                mix(static_cast<std::uint64_t>(p.coming.size()));
+                for (const auto kind : p.coming) mixTypeId(kind);
+                mixBool(p.held);
+                mixSigned(p.throneTicks);
+                mixEntityId(p.gate);
+                mixVec(p.spot);
+                mixSigned(p.omenTicks);
+                mixSigned(p.gateRest);
+            }
         }
         if (m_nextRemainsId != 1) {
             mix(m_nextRemainsId);
@@ -692,6 +706,13 @@ namespace rts::core::world {
                     mix(grave.claim);
                     mixEntityId(grave.summoner);
                     mixSigned(grave.ticksLeft);
+                }
+                if (const auto& arrival = state.arrival; arrival.any()) {
+                    mixSigned(arrival.ticksLeft);
+                    mixSigned(arrival.omenTicks);
+                    mixVec(arrival.spot);
+                    mixBool(arrival.fresh);
+                    mixF(arrival.dashLeft);
                 }
                 if (state.reshaping) {
                     mixTypeId(state.reshaping->target);
@@ -846,6 +867,12 @@ namespace rts::core::world {
         }
         const auto it = m_entityByIndex.find(id.index);
         return it == m_entityByIndex.end() ? nullptr : it->second.lock();
+    }
+
+    const Pacts& GameWorld::pacts(const int playerId) const {
+        static const Pacts kNone {};
+        const auto found = m_pacts.find(playerId);
+        return found == m_pacts.end() ? kNone : found->second;
     }
 
     const Remains* GameWorld::findRemains(const std::uint32_t id) const {

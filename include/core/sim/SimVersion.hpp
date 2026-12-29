@@ -145,7 +145,9 @@ namespace rts::core::sim {
     //                    오래 남은 쪽이 남는다. worldHash 에 투사체가 떠난 자리가 들어간다.
     //   v45 (2026-12-29) 언데드가 다섯째 진영으로 들어왔다(건물 9, 유닛 12). 유해, 수습차, 잔해병의 소환, 흡혈.
     //                    소환된 유닛은 잃은 유닛으로 세지 않는다. 저장은 v16 부터 읽는다.
-    inline constexpr std::uint32_t kSimVersion = 45;
+    //   v46 (2026-12-29) 마족이 여섯째 진영으로 들어왔다(건물 10, 유닛 11). 계약 대기 목록, 왕좌의 부름, 균열문의 강림과
+    //                    강림한 유닛의 첫 순간. 저장은 v16 부터 읽는다.
+    inline constexpr std::uint32_t kSimVersion = 46;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

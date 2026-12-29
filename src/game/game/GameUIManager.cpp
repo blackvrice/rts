@@ -53,6 +53,7 @@
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
+#include "game/game/systems/RiftSystem.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -214,6 +215,53 @@ namespace rts::core::manager {
             }
             selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
             selection.trainProgress01 = selection.trainQueue.empty() ? 0.0f : selection.trainQueue.front().progress01;
+        }
+
+        // About as wide as ten soldiers standing together.
+        constexpr float kRiftRadius = 72.0f;
+
+        // Caller holds a lock.
+        std::vector<std::shared_ptr<core::model::Building>> selectedGates(const core::world::GameWorld& world) {
+            std::vector<std::shared_ptr<core::model::Building>> gates;
+            for (const auto& element : world.getElements()) {
+                auto building = std::dynamic_pointer_cast<core::model::Building>(element);
+                if (building && building->state().selected && building->getTeamId() == world.localPlayerId() &&
+                    building->getAction() != core::model::ActionType::Dead &&
+                    core::data::DataRegistry::global().buildingOrDefault(building->typeId()).descent.any()) {
+                    gates.push_back(std::move(building));
+                }
+            }
+            return gates;
+        }
+
+        // What a throne or a gate is doing with the pacts of its player, and who waits.
+        std::string pactsText(const core::world::Pacts& pacts, const core::model::Building& building, std::string state) {
+            const auto& registry = core::data::DataRegistry::global();
+            const auto withSeconds = [&](const char* key, const int ticks) {
+                auto text = registry.text(key);
+                core::data::fillIn(text, "{state}", state);
+                core::data::fillIn(text, "{seconds}", std::to_string((ticks + core::sim::kLogicTickHz - 1) / core::sim::kLogicTickHz));
+                state = std::move(text);
+            };
+            if (registry.buildingOrDefault(building.typeId()).descent.any()) {
+                if (!pacts.coming.empty() && pacts.gate == building.entityId()) withSeconds("state.gate_opens", pacts.omenTicks);
+                else if (pacts.gateRest > 0) withSeconds("state.gate_rests", pacts.gateRest);
+            }
+            std::vector<std::pair<core::type::TypeId, int>> kinds;
+            for (const auto kind : pacts.waiting) {
+                const auto known = std::ranges::find(kinds, kind, &std::pair<core::type::TypeId, int>::first);
+                if (known == kinds.end()) kinds.emplace_back(kind, 1);
+                else ++known->second;
+            }
+            std::string names;
+            for (const auto& [kind, count] : kinds) {
+                names += (names.empty() ? "" : ", ") + unitName(kind) + (count > 1 ? " " + std::to_string(count) : "");
+            }
+            auto text = registry.text(kinds.empty() ? "state.no_pacts" : "state.pacts");
+            core::data::fillIn(text, "{state}", state);
+            core::data::fillIn(text, "{count}", std::to_string(pacts.waiting.size()));
+            core::data::fillIn(text, "{names}", names);
+            return text;
         }
 
         // The picture is "world.remains" in data/animations.json; without one a few bones are drawn.
@@ -756,6 +804,9 @@ namespace rts::core::manager {
             case WorldOrderMode::Repair:
                 m_logicBus.push(std::make_unique<command::RepairCommand>(worldPos, m_shift));
                 break;
+            case WorldOrderMode::Descend:
+                m_logicBus.push(std::make_unique<command::DescendCommand>(worldPos));
+                break;
         }
 
         m_worldOrderMode = WorldOrderMode::Attack;
@@ -982,6 +1033,17 @@ namespace rts::core::manager {
             case command::GameplayInputAction::AutoRepair:
                 m_logicBus.push(std::make_unique<command::AutoRepairCommand>(!m_autoRepairs));
                 break;
+            case command::GameplayInputAction::Descend: {
+                const auto lock = m_world.acquireReadLock();
+                if (!selectedGates(m_world).empty()) m_worldOrderMode = WorldOrderMode::Descend;
+                break;
+            }
+            case command::GameplayInputAction::HoldPacts: {
+                const auto lock = m_world.acquireReadLock();
+                m_logicBus.push(std::make_unique<command::HoldPactsCommand>(
+                    !std::as_const(m_world).pacts(m_world.localPlayerId()).held));
+                break;
+            }
             case command::GameplayInputAction::ReturnResource:
             case command::GameplayInputAction::UseAbility:
                 // These need selected unit, target, or ability ids that the HUD does not provide yet.
@@ -1098,7 +1160,9 @@ namespace rts::core::manager {
             -100,
             core::render::UpdateHudResources {
                 m_world.playerResources(m_world.localPlayerId()),
-                usesRemains ? registry.remainsRule().mostStored : 0
+                usesRemains ? registry.remainsRule().mostStored : 0,
+                registry.usesPacts(queries::raceOf(m_world, m_world.localPlayerId()))
+                    ? static_cast<int>(std::as_const(m_world).pacts(m_world.localPlayerId()).waiting.size()) : -1
             }
         );
 
@@ -1219,6 +1283,16 @@ namespace rts::core::manager {
                     selection.underConstruction = !building->isComplete();
                     selection.showsAutoRepair = bdata.autoRepairRadius > 0.0f;
                     m_autoRepairs = selection.autoRepairs = building->isAutoRepairing();
+                    if (selection.takesOrders && building->isComplete()) {
+                        const auto& pacts = std::as_const(m_world).pacts(m_world.localPlayerId());
+                        selection.showsDescend = bdata.descent.any();
+                        selection.descendLocked = pacts.waiting.empty() || !pacts.coming.empty() || pacts.gateRest > 0;
+                        selection.showsHoldPacts = bdata.deliversEvery > 0.0f;
+                        selection.holdsPacts = pacts.held;
+                        if (selection.showsDescend || selection.showsHoldPacts) {
+                            selection.action = pactsText(pacts, *building, selection.action);
+                        }
+                    }
                     selection.buildProgress01 = building->buildProgress01();
                     // Several of one type train as one, so the queue is that of all of them.
                     const auto producers = selection.takesOrders
@@ -1301,6 +1375,24 @@ namespace rts::core::manager {
             }
         }
 
+        // How far the gates reach, and the place under the cursor in the color of the answer.
+        if (m_worldOrderMode == WorldOrderMode::Descend && m_hasMousePos) {
+            const auto worldPos = m_camera.screenToWorld(m_mousePos);
+            const auto gates = selectedGates(m_world);
+            bool possible = false;
+            for (const auto& gate : gates) {
+                const auto [x, y] = gate->getPosition();
+                const float reach = core::data::DataRegistry::global().buildingOrDefault(gate->typeId()).descent.reach;
+                m_renderQueue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
+                    .cx = x, .cy = y, .radius = reach, .border_color = 0xC0E0507Au, .color = 0x18E0507Au });
+                possible = possible || !RiftSystem::descendRefusal(m_world, *gate, worldPos).refused();
+            }
+            m_renderQueue.emplace(core::render::RenderLayer::World, 50, core::render::DrawCircle {
+                .cx = worldPos.x, .cy = worldPos.y, .radius = kRiftRadius,
+                .border_color = possible ? 0xFF44EE44u : 0xFFEE2222u, .color = possible ? 0x4044EE44u : 0x40EE2222u });
+            if (gates.empty()) m_worldOrderMode = WorldOrderMode::Attack;
+        }
+
         // Build placement preview: a green (placeable) / red (blocked) footprint
         // ghost tracks the cursor while build mode is armed (Epic 0.5.2).
         if (m_worldOrderMode == WorldOrderMode::Build && m_hasMousePos) {
@@ -1341,7 +1433,8 @@ namespace rts::core::manager {
         } else if (m_worldOrderMode == WorldOrderMode::Move ||
                    m_worldOrderMode == WorldOrderMode::Patrol ||
                    m_worldOrderMode == WorldOrderMode::Gather ||
-                   m_worldOrderMode == WorldOrderMode::Repair) {
+                   m_worldOrderMode == WorldOrderMode::Repair ||
+                   m_worldOrderMode == WorldOrderMode::Descend) {
             cursorKey = "move";
         } else if (m_worldOrderMode == WorldOrderMode::AttackMove) {
             // Attack-move is an armed order (A then right-click): always show the
@@ -1445,6 +1538,27 @@ namespace rts::core::manager {
         // Bodies lie under everything that walks over them. They turn pale before they are gone.
         for (const auto& one : m_world.remains()) {
             if (seenAt(one.position)) emitRemains(m_renderQueue, one);
+        }
+
+        // Everybody who sees the place is warned of what comes there, friend and enemy alike.
+        const auto omen = [&](const core::model::Vector2D& at, const float radius, const int ticksLeft, const int team) {
+            if (team != m_world.localPlayerId() && !seenAt(at)) return;
+            // A bright ring closes in on the middle once in every second.
+            const float beat = static_cast<float>(ticksLeft % core::sim::kLogicTickHz) / static_cast<float>(core::sim::kLogicTickHz);
+            m_renderQueue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
+                .cx = at.x, .cy = at.y, .radius = radius, .border_color = 0xE0E0507Au, .color = 0x50701838u });
+            m_renderQueue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
+                .cx = at.x, .cy = at.y, .radius = std::max(4.0f, radius * beat), .border_color = 0xFFFFB0C8u, .color = 0u });
+        };
+        for (const auto& slot : m_world.players()) {
+            const auto& pacts = std::as_const(m_world).pacts(slot.id);
+            if (!pacts.coming.empty()) omen(pacts.spot, kRiftRadius, pacts.omenTicks, slot.id);
+        }
+        for (const auto& element : m_world.getElements()) {
+            const auto* unit = dynamic_cast<const core::model::Unit*>(element.get());
+            if (!unit || unit->arrival().omenTicks <= 0 || unit->getAction() == core::model::ActionType::Dead) continue;
+            omen(unit->arrival().spot, core::data::DataRegistry::global().unitOrDefault(unit->typeId()).arrival.radius,
+                 unit->arrival().omenTicks, unit->getTeamId());
         }
 
         // The line lies on the ground, and the flag further down stands above whatever is there.

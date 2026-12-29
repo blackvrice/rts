@@ -187,12 +187,14 @@ add_executable(RTS
         include/game/game/systems/FusionSystem.hpp
         include/game/game/systems/SkillSystem.hpp
         include/game/game/systems/RemainsSystem.hpp
+        include/game/game/systems/RiftSystem.hpp
         include/game/game/systems/RepairSystem.hpp
         src/game/game/systems/AuraSystem.cpp
         src/game/game/systems/ConversionSystem.cpp
         src/game/game/systems/FusionSystem.cpp
         src/game/game/systems/SkillSystem.cpp
         src/game/game/systems/RemainsSystem.cpp
+        src/game/game/systems/RiftSystem.cpp
         src/game/game/systems/RepairSystem.cpp
         include/game/game/systems/CombatSystem.hpp
         src/game/game/systems/CombatSystem.cpp
@@ -413,6 +415,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/FusionSystem.cpp
                 src/game/game/systems/SkillSystem.cpp
                 src/game/game/systems/RemainsSystem.cpp
+                src/game/game/systems/RiftSystem.cpp
                 src/game/game/systems/RepairSystem.cpp
                 src/game/game/systems/CombatSystem.cpp
                 src/game/game/systems/UnitOrderSystem.cpp
@@ -523,6 +526,12 @@ if(BUILD_TESTING)
         target_include_directories(rts_undead PRIVATE tests)
         target_link_libraries(rts_undead PRIVATE rts_sim)
         add_test(NAME rts_undead COMMAND rts_undead)
+
+        # The demons: pacts, the throne that calls them in, and rifts
+        add_executable(rts_demons tests/rts_demons.cpp)
+        target_include_directories(rts_demons PRIVATE tests)
+        target_link_libraries(rts_demons PRIVATE rts_sim)
+        add_test(NAME rts_demons COMMAND rts_demons)
         # The fairies: spirits that fuse and part, light, healing, and what spirits do around them
         add_executable(rts_fairies tests/rts_fairies.cpp)
         target_include_directories(rts_fairies PRIVATE tests)
@@ -633,7 +642,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

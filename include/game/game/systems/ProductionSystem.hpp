@@ -33,6 +33,11 @@ namespace rts::core::manager {
         void flushPendingSpawns(world::GameWorld& world, MovementSystem& movement,
                                 const EconomySystem& economy);
 
+        // Puts one more unit next to the building and sends it to the rally point, as if it had just
+        // been trained there. False when there is no room.
+        static bool comeOut(world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy,
+                            const model::Building& building, type::TypeId unit);
+
         // Player train order on a building. An invalid unit trains the building's
         // default unit. Checks tech, queue room and cost, then pays. A kind that is made of another
         // one calls a free unit of that kind in; at the building that trains those it joins the
@@ -73,11 +78,13 @@ namespace rts::core::manager {
             int team;
         };
 
+        static bool comeOut(world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy,
+                            const PendingSpawn& spawn);
+
         // Just outside the wall that faces the rally point, or right before water or a wall on that
         // side. Without one, towards the middle of the map: a side fixed for everybody would favour
         // some of the starting places.
         static model::Vector2D exitPoint(const world::GameWorld& world, const model::Building& building);
-
 
         std::vector<PendingSpawn> m_pendingSpawns;
     };

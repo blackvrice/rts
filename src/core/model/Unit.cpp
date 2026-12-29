@@ -149,6 +149,8 @@ namespace rts::core::model {
         m_drain = staticData.drain;
         m_scent = staticData.scent;
         m_lastStand = staticData.lastStand;
+        m_firstMoments = staticData.arrival;
+        m_nearGate = staticData.nearGate;
         // 컴포넌트의 유무 = 능력의 유무. 데이터가 능력을 정하는 지점이다.
         if (staticData.canGather) {
             if (!m_gather) m_gather.emplace();
@@ -760,6 +762,7 @@ namespace rts::core::model {
         if (unit && m_rangeVsLit > 0.0f && unit->isLitBy(m_teamId)) {
             range += m_rangeVsLit;
         }
+        if (m_arrival.fresh && m_arrival.ticksLeft > 0) range += m_firstMoments.firstShotRange;
         // A healer without a weapon comes no closer to an enemy than it has to for seeing it.
         if (unit && isUnarmed() && canHeal() && isEnemyOwner(unit->m_teamId)) {
             range = std::max(range, m_acquisitionRange);
@@ -829,9 +832,12 @@ namespace rts::core::model {
             const sim::FixedVec2 nearest =
                 sim::clampToRect(position, toFixed(targetPos), target->bodyHalfExtents());
             // Attack chase stops at weapon range instead of entering the target's body.
+            constexpr float kDashSpeed = 3.0f;
+            const bool dashes = isDashingAt(*target);
             const sim::Fixed step = std::min(
-                sim::Fixed::fromFloat(getMoveSpeed() * dt),
+                sim::Fixed::fromFloat(getMoveSpeed() * (dashes ? kDashSpeed : 1.0f) * dt),
                 distanceToBody(*target) - chaseStopDistance(*target));
+            if (dashes) m_arrival.dashLeft = std::max(0.0f, m_arrival.dashLeft - step.toFloat());
             const sim::FixedVec2 next = sim::stepToward(position, nearest, step);
             m_position = { next.x.toFloat(), next.y.toFloat() };
             // The swing begins with the arrival, not in the next tick: a target that walks away
@@ -843,6 +849,12 @@ namespace rts::core::model {
         }
 
         swingAt(*target, dt);
+    }
+
+    bool Unit::isDashingAt(const IGameElement& target) const {
+        // Kept for an enemy that it reaches with it.
+        return m_arrival.ticksLeft > 0 && m_arrival.dashLeft > 0.0f && !isHealing() &&
+               distanceToBody(target) - weaponReach(target) <= sim::Fixed::fromFloat(m_arrival.dashLeft);
     }
 
     void Unit::swingAt(IGameElement& target, const float dt) {
@@ -877,8 +889,12 @@ namespace rts::core::model {
                         const auto blow = blowAt(target);
                         applySkillsOf(target);
                         if (m_haste.any()) m_skills.hasteTicks = ticksOf(m_haste.seconds);
+                        const bool spreads = m_arrival.fresh && m_firstMoments.firstBlast.any() &&
+                                             target.movementDomain() == core::data::MovementDomain::Ground;
+                        m_arrival.fresh = false;
                         if (isRanged() && m_fireProjectile) {
-                            m_fireProjectile(m_position, &target, damage, m_weaponType, m_teamId, m_splash,
+                            m_fireProjectile(m_position, &target, damage, m_weaponType, m_teamId,
+                                             spreads ? m_firstMoments.firstBlast : m_splash,
                                              projectileSpriteKey(), blow);
                         } else {
                             const auto* victim = m_drain.any() ? dynamic_cast<const Unit*>(&target) : nullptr;
@@ -1171,7 +1187,8 @@ namespace rts::core::model {
             return amount;
         }
         // What the friends around it keep off comes from everywhere. Of both the stronger one counts.
-        const float around = amount * (1.0f - m_pierceCut);
+        const float cut = m_arrival.ticksLeft > 0 ? std::max(m_pierceCut, m_firstMoments.pierceCut) : m_pierceCut;
+        const float around = amount * (1.0f - cut);
         if (!m_inShieldWall) {
             return around;
         }
@@ -1195,6 +1212,10 @@ namespace rts::core::model {
         m_skills.cooldownTicks = std::max(0, m_skills.cooldownTicks - 1);
         m_skills.revealTicks = std::max(0, m_skills.revealTicks - 1);
         m_skills.hasteTicks = std::max(0, m_skills.hasteTicks - 1);
+        if (m_arrival.ticksLeft > 0 && --m_arrival.ticksLeft == 0) {
+            m_arrival.dashLeft = 0.0f;
+            if (!m_firstMoments.firstBlast.any()) m_arrival.fresh = false;
+        }
         if (!m_charge.any() && !m_shieldWall.any()) {
             return;
         }
@@ -1401,6 +1422,13 @@ namespace rts::core::model {
         leaveTheMap();
     }
 
+    void Unit::arrive() {
+        m_arrival = { .ticksLeft = ticksOf(m_firstMoments.seconds), .omenTicks = ticksOf(m_firstMoments.omenSeconds),
+                      .spot = m_position,
+                      .fresh = m_firstMoments.firstShotRange > 0.0f || m_firstMoments.firstBlast.any(),
+                      .dashLeft = m_firstMoments.dash };
+    }
+
     void Unit::drinkFrom(const float lostHp) {
         if (m_action == ActionType::Dead || !m_drain.any()) return;
         setHp(m_hp + std::floor(std::min(m_drain.most, lostHp * m_drain.share)));
@@ -1460,7 +1488,8 @@ namespace rts::core::model {
         float armor = m_armor;
         if (m_brace.any() && hasStoodFor(m_brace.stillSeconds)) armor += m_brace.armor;
         if (m_lastStand.any() && m_hp <= m_maxHp * m_lastStand.hpShare) armor += m_lastStand.armor;
-        return armor;
+        if (m_arrival.ticksLeft > 0) armor += m_firstMoments.armor;
+        return armor + m_gateArmor;
     }
 
     float Unit::getSightRange() const noexcept {
@@ -1746,7 +1775,8 @@ namespace rts::core::model {
             .afflictions = m_afflictions,
             .reshaping = m_reshaping,
             .reshapeRest = m_reshapeRest,
-            .grave = m_grave
+            .grave = m_grave,
+            .arrival = m_arrival
         };
     }
 
@@ -1797,6 +1827,7 @@ namespace rts::core::model {
         m_reshaping = state.reshaping;
         m_reshapeRest = state.reshapeRest;
         m_grave = state.grave;
+        m_arrival = state.arrival;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&

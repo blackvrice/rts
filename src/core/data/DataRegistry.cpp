@@ -634,6 +634,34 @@ namespace rts::core::data {
                     d.lastStand = { e["lastStand"].value("hpShare", 0.0f), e["lastStand"].value("armor", 0.0f) };
                     if (!requirePositive("lastStand.armor", id, d.lastStand.armor)) { allOk = false; continue; }
                 }
+                d.isPact = e.value("isPact", d.isPact);
+                if (e.contains("arrival")) {
+                    const auto& a = e["arrival"];
+                    auto& to = d.arrival;
+                    to = { .seconds = a.value("seconds", 0.0f), .armor = a.value("armor", 0.0f),
+                           .pierceCut = a.value("pierceCut", 0.0f), .firstShotRange = a.value("firstShotRange", 0.0f),
+                           .dash = a.value("dash", 0.0f), .omenSeconds = a.value("omenSeconds", 0.0f),
+                           .radius = a.value("radius", 0.0f), .slowShare = a.value("slowShare", 0.0f),
+                           .slowSeconds = a.value("slowSeconds", 0.0f), .damage = a.value("damage", 0.0f),
+                           .buildingShare = a.value("buildingShare", 1.0f) };
+                    if (a.contains("firstBlast")) {
+                        const auto& b = a["firstBlast"];
+                        to.firstBlast.outer = b.value("radius", 0.0f);
+                        to.firstBlast.share = b.value("share", 0.0f);
+                        to.firstBlast.maxOthers = b.value("maxOthers", 0);
+                        if (!requirePositive("arrival.firstBlast.radius", id, to.firstBlast.outer) ||
+                            !requirePositive("arrival.firstBlast.share", id, to.firstBlast.share)) { allOk = false; continue; }
+                    }
+                    if ((to.omenSeconds > 0.0f && !requirePositive("arrival.radius", id, to.radius)) ||
+                        (to.omenSeconds <= 0.0f && !to.firstBlast.any() && !requirePositive("arrival.seconds", id, to.seconds))) {
+                        allOk = false;
+                        continue;
+                    }
+                }
+                if (e.contains("nearGate")) {
+                    d.nearGate = { e["nearGate"].value("radius", 0.0f), e["nearGate"].value("armor", 0.0f) };
+                    if (!requirePositive("nearGate.radius", id, d.nearGate.radius)) { allOk = false; continue; }
+                }
                 d.unitsPerOrder = e.value("unitsPerOrder", d.unitsPerOrder);
                 if (!requirePositive("unitsPerOrder", id, d.unitsPerOrder)) { allOk = false; continue; }
                 // Looked up below, once every unit is known.
@@ -769,6 +797,15 @@ namespace rts::core::data {
                     d.remainsHurry = { e["remainsHurry"].value("remains", 0), e["remainsHurry"].value("share", 0.0f) };
                     if (!requirePositive("remainsHurry.remains", id, d.remainsHurry.remains) ||
                         !requirePositive("1 - remainsHurry.share", id, 1.0f - d.remainsHurry.share)) { allOk = false; continue; }
+                }
+                d.deliversEvery = e.value("deliversEvery", d.deliversEvery);
+                if (e.contains("descent")) {
+                    const auto& g = e["descent"];
+                    d.descent = { g.value("reach", 0.0f), g.value("omenSeconds", 0.0f), g.value("food", 0),
+                                  g.value("restSeconds", 0.0f), g.value("retrySeconds", 0.0f) };
+                    if (!requirePositive("descent.reach", id, d.descent.reach) ||
+                        !requirePositive("descent.omenSeconds", id, d.descent.omenSeconds) ||
+                        !requirePositive("descent.food", id, d.descent.food)) { allOk = false; continue; }
                 }
                 if (e.contains("restores")) {
                     const auto& r = e["restores"];
@@ -1097,6 +1134,12 @@ namespace rts::core::data {
     const RaceStaticData& DataRegistry::raceOrDefault(const type::TypeId id) const {
         const auto* d = race(id);
         return d ? *d : m_races.front();
+    }
+
+    bool DataRegistry::usesPacts(const RaceStaticData& race) const {
+        return std::ranges::any_of(race.buildings, [this](const type::TypeId building) {
+            return buildingOrDefault(building).deliversEvery > 0.0f;
+        });
     }
 
     bool DataRegistry::usesRemains(const RaceStaticData& race) const {

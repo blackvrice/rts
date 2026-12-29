@@ -81,6 +81,8 @@ namespace rts::core::data {
         const RaceStaticData& raceOrDefault(type::TypeId id) const;
         // Whether somebody it trains does something with those who fell.
         bool usesRemains(const RaceStaticData& race) const;
+        // Whether soldiers it trains wait as pacts until somebody lets them out.
+        bool usesPacts(const RaceStaticData& race) const;
         // Whether a building of this kind trains a unit that counts as army.
         bool producesArmy(const BuildingStaticData& building) const;
         // What a unit of this kind costs from nothing: one that is made of another includes it.

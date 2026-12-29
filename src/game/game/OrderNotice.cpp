@@ -39,6 +39,12 @@ namespace rts::core::manager {
                 case Reason::NothingToRepair:   return "refusal.nothing_to_repair";
                 case Reason::RepairStopped:     return "refusal.repair_stopped";
                 case Reason::NeedsDock:         return "refusal.needs_dock";
+                case Reason::NoPacts:           return "refusal.no_pacts";
+                case Reason::TooFarFromGate:    return "refusal.too_far_from_gate";
+                case Reason::GateRests:         return "refusal.gate_rests";
+                case Reason::GateIsOpen:        return "refusal.gate_is_open";
+                case Reason::UnseenGround:      return "refusal.unseen_ground";
+                case Reason::NoRoomToDescend:   return "refusal.no_room_to_descend";
             }
             return "";
         }

@@ -53,6 +53,18 @@ namespace rts::core::data {
         constexpr bool any() const noexcept { return remains > 0; }
     };
 
+    // Lets out waiting pacts all at once, on visible ground near it. All gates of a player share the
+    // times.
+    struct DescentData {
+        float reach { 0.0f };         // world units, from its center
+        float omenSeconds { 0.0f };   // everybody who sees the place is warned that long
+        int food { 0 };               // of all that come at once, at most
+        float restSeconds { 0.0f };   // until the next one, once anybody came
+        float retrySeconds { 0.0f };  // the same when nobody did, or the gate fell first
+
+        constexpr bool any() const noexcept { return reach > 0.0f; }
+    };
+
     struct BuildingStaticData {
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -99,6 +111,8 @@ namespace rts::core::data {
         bool storesRemains { false };
         RemainsSourceData remainsEvery {};
         RemainsHurryData remainsHurry {};
+        float deliversEvery { 0.0f };  // seconds from one waiting pact it lets out to the next
+        DescentData descent {};
         // Building types that must exist (completed) before this can be built: one of each group.
         std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).

@@ -151,6 +151,9 @@ data/
 | `drain` | object | 없음 | `{ "share": 0.25, "most": 5 }`. 생물 전투원이 실제로 잃은 체력의 이만큼을 돌려받는다(소수점 버림, 한 번에 `most`까지) |
 | `scent` | object | 없음 | `{ "radius": 215, "speed": 0.12 }`. 유해가 `radius` 안에 있으면 이만큼 빨라진다. 쓰지는 않는다 |
 | `lastStand` | object | 없음 | `{ "hpShare": 0.5, "armor": 2 }`. 체력이 이 비율 이하면 방어력이 는다 |
+| `isPact` | bool | false | 훈련이 끝나면 건물 앞에 서지 않고 플레이어의 대기 목록에 들어간다([ADR-0029](adr/0029-pacts-wait-with-the-player.md)). 그 종족에는 `deliversEvery`가 있는 건물이 있어야 한다 |
+| `arrival` | object | 없음 | 균열문으로 나온 유닛만 갖는 힘. `seconds` 동안 `armor`(방어력), `pierceCut`(덜 받는 관통 피해), `firstShotRange`(첫 공격의 사거리), `dash`(한 번 돌진하는 거리). `firstBlast` `{ "radius": 80, "share": 0.5, "maxOthers": 2 }`는 첫 공격이 곁에 주는 몫. `omenSeconds` 뒤에 `radius` 안의 땅의 적을 `slowShare`만큼 `slowSeconds` 동안 느리게 하고, `damage`를 준다(건물에는 `buildingShare`만큼) |
+| `nearGate` | object | 없음 | `{ "radius": 155, "armor": 2 }`. 자기 균열문이 `radius` 안에 있으면 방어력이 는다. 문이 여럿이어도 한 번 |
 | `burst` | object | 없음 | `{ "radius": 100, "seconds": 3, "everySeconds": 6, "rangeCut": 0.2 }`. 공격하는 동안 표적 둘레의 적에게. `slowShare`는 이동 속도, `rangeCut`은 쏘는 적의 사거리(공성 제외) |
 | `breach` | object | 없음 | `{ "everyHits": 3, "bonus": 30 }`. 건물을 때리는 이 번째마다 배율과 방어 없이 더한다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
@@ -283,6 +286,8 @@ data/
 | `storesRemains` | bool | false | 수습차가 유해를 내리고, 장송사가 하나를 챙겨 가는 곳 |
 | `remainsEvery` | object | 없음 | `{ "seconds": 24, "upTo": 3 }`. 비축이 `upTo`보다 적으면 이만큼마다 하나를 더한다. 여러 채여도 하나다 |
 | `remainsHurry` | object | 없음 | `{ "remains": 2, "share": 0.3 }`. 비축을 이만큼 써서 훈련 하나를 이 비율만큼 앞당긴다. 저절로 하고, 취소하면 돌려받는다 |
+| `deliversEvery` | number | 0 | 기다리는 계약을 이 초마다 하나씩 부른다. 처음 완성된 하나만 일한다 |
+| `descent` | object | 없음 | `{ "reach": 160, "omenSeconds": 3, "food": 10, "restSeconds": 24, "retrySeconds": 6 }`. 기다리는 계약을 `reach` 안의 땅에 인구 `food`까지 내린다. `omenSeconds`는 예고, `restSeconds`는 나온 뒤, `retrySeconds`는 아무도 못 나온 뒤에 쉬는 시간 |
 | `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 

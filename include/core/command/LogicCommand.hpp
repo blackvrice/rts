@@ -402,6 +402,28 @@ namespace rts::core::command {
         bool m_on;
     };
 
+    // Lets waiting pacts come down there through a selected rift gate.
+    class DescendCommand final : public LogicCommand {
+    public:
+        explicit DescendCommand(const core::model::Vector2D target) : m_target(target) {}
+
+        core::model::Vector2D target() const noexcept { return m_target; }
+
+    private:
+        core::model::Vector2D m_target;
+    };
+
+    // Whether the player's pacts wait for a rift instead of being called in by the throne.
+    class HoldPactsCommand final : public LogicCommand {
+    public:
+        explicit HoldPactsCommand(const bool on) : m_on(on) {}
+
+        bool on() const noexcept { return m_on; }
+
+    private:
+        bool m_on;
+    };
+
     // =========================================================
     // Ability
     // =========================================================

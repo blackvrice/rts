@@ -205,6 +205,12 @@ namespace rts::core::replay {
         if (const auto* a = dynamic_cast<const cmd::AutoRepairCommand*>(&c)) {
             return json{ { "t", "autorepair" }, { "on", a->on() } };
         }
+        if (const auto* d = dynamic_cast<const cmd::DescendCommand*>(&c)) {
+            return json{ { "t", "descend" }, { "x", d->target().x }, { "y", d->target().y } };
+        }
+        if (const auto* h = dynamic_cast<const cmd::HoldPactsCommand*>(&c)) {
+            return json{ { "t", "holdpacts" }, { "on", h->on() } };
+        }
         if (dynamic_cast<const cmd::CancelProductionCommand*>(&c)) {
             return json{ { "t", "cancel" } };
         }
@@ -291,6 +297,12 @@ namespace rts::core::replay {
         }
         if (t == "autorepair") {
             return std::make_unique<cmd::AutoRepairCommand>(j.value("on", false));
+        }
+        if (t == "descend") {
+            return std::make_unique<cmd::DescendCommand>(vec("x", "y"));
+        }
+        if (t == "holdpacts") {
+            return std::make_unique<cmd::HoldPactsCommand>(j.value("on", false));
         }
         if (t == "cancel") {
             return std::make_unique<cmd::CancelProductionCommand>(-1);

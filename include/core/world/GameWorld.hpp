@@ -57,6 +57,24 @@ namespace rts::core::world {
         int ticksLeft { 0 };
     };
 
+    // Soldiers a player has paid for that wait to be let out (RiftSystem), and take up their food all
+    // the while. They are no units yet: nobody can hit them, and they keep nobody in the match.
+    struct Pacts {
+        std::vector<type::TypeId> waiting;  // the one that is ready longest comes first
+        bool held { false };                // the throne does not let them out one by one
+        int throneTicks { 0 };              // it has worked on the first one for so long
+        // The descent that is under way: who comes, through which gate, and where.
+        std::vector<type::TypeId> coming;
+        ecs::EntityId gate { ecs::InvalidEntityId };
+        model::Vector2D spot {};
+        int omenTicks { 0 };
+        int gateRest { 0 };                 // until the next one can begin
+
+        bool any() const noexcept {
+            return held || throneTicks != 0 || gateRest != 0 || !waiting.empty() || !coming.empty();
+        }
+    };
+
     class GameWorld {
     public:
         using ReadLock = std::shared_lock<std::shared_mutex>;
@@ -151,6 +169,10 @@ namespace rts::core::world {
         void ageRemains();
         std::uint32_t nextRemainsId() const noexcept { return m_nextRemainsId; }
         void restoreRemains(std::vector<Remains> remains, std::uint32_t nextId);
+
+        // Caller holds a lock.
+        const Pacts& pacts(int playerId) const;
+        Pacts& pacts(const int playerId) { return m_pacts[playerId]; }
 
         // Match participants. Every element's getTeamId() is its owner's slot id
         // (0 = neutral). The local player is whose view the UI shows (HUD, fog,
@@ -258,6 +280,7 @@ namespace rts::core::world {
         std::vector<std::uint8_t> m_unitOccupancy;
         std::vector<Remains> m_remains;
         std::uint32_t m_nextRemainsId { 1 };
+        std::map<int, Pacts> m_pacts;
         bool m_remainsMatter { false };  // follows from the races of the players
         std::vector<model::PlayerSlot> m_players;
         int m_localPlayerId { 1 };  // TeamId::Player (default human slot)

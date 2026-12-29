@@ -216,6 +216,34 @@ namespace rts::core::data {
         constexpr bool any() const noexcept { return armor > 0.0f; }
     };
 
+    // What one that comes out of a rift can do at first (RiftSystem). One that the throne calls in
+    // has none of it.
+    struct ArrivalData {
+        float seconds { 0.0f };         // how long the first four last
+        float armor { 0.0f };
+        float pierceCut { 0.0f };       // part of pierce damage it keeps off
+        float firstShotRange { 0.0f };  // added to its range until its first shot
+        float dash { 0.0f };            // way it runs at an enemy much faster, once
+        // The first blow on the ground spreads like that, in place of what its blows do.
+        SplashRadii firstBlast {};
+        // So long after it came something happens to the enemies on the ground around the place
+        // where it came out, if it still lives.
+        float omenSeconds { 0.0f };
+        float radius { 0.0f };
+        float slowShare { 0.0f };
+        float slowSeconds { 0.0f };
+        float damage { 0.0f };          // of its weapon type
+        float buildingShare { 1.0f };   // of that damage, for buildings
+    };
+
+    // Takes blows better near a rift gate of its own or of an ally. A second gate adds nothing.
+    struct NearGateData {
+        float radius { 0.0f };  // world units, from center to center
+        float armor { 0.0f };
+
+        constexpr bool any() const noexcept { return armor > 0.0f; }
+    };
+
     struct UnitStaticData {
         std::string displayName { "Unit" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -278,6 +306,11 @@ namespace rts::core::data {
         DrainData drain {};
         ScentData scent {};
         LastStandData lastStand {};
+        // It waits as a pact of its player when its training is done, until a throne or a rift gate
+        // lets it out (world::Pacts).
+        bool isPact { false };
+        ArrivalData arrival {};
+        NearGateData nearGate {};
         int unitsPerOrder { 1 };       // come out together; goldCost and manaCost are for all of them, foodCost for one
         // The kind this one is made of. A building that produces it turns one of those into it;
         // goldCost and manaCost come on top of theirs, foodCost is the whole of it.

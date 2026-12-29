@@ -57,6 +57,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_fairies.cpp` | 요정족의 검사(융합 열두 순서, 거절과 환불, 분리, 빛과 치유, 정령의 능력, 순환 제단) |
 | `tests/rts_dwarves.cpp` | 드워프의 검사(장비 교체, 수리의 값과 두 명까지, 부두, 골렘의 수복, 자동 수리, 이동포, 화상, 폭탄) |
 | `tests/rts_undead.cpp` | 언데드의 검사(유해를 남기는 유닛, 수습차, 소환의 상한과 만료, 비축과 앞당긴 훈련, 흡혈, 세이브) |
+| `tests/rts_demons.cpp` | 마족의 검사(계약의 값과 인구, 왕좌의 부름, 강림과 취소, 좁은 자리, 강림 효과, 수인, 세이브) |
 | `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
 | `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이, 맞은 것이 하얘지는지, 건물이 어떻게 무너지는지 검사 |
@@ -135,6 +136,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `FusionSystem` | 융합과 분리: 거절하는 이유, 값과 환불, 짝짓기, 설 자리, 한 틱. 상태는 `Unit::reshaping()`에 있다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
 | `RepairSystem` | 기계 수리: 휘두를 때마다 체력을 주고 값을 받는다. 한 기계에 두 명까지. 광부 숙소가 일꾼을 보낸다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
 | `RemainsSystem` | 유해: 수습차가 모으고 내리기, 비축, 접골소의 단축, 장송사의 소환, 잔해병의 수명([ADR-0028](adr/0028-remains-belong-to-the-ground.md)). 유해 자체는 `GameWorld::remains()` |
+| `RiftSystem` | 계약과 강림: 왕좌의 부름, 거절하는 이유(`descendRefusal`), 문 열기와 취소, 설 자리, 속박관과 검은 태양의 예고([ADR-0029](adr/0029-pacts-wait-with-the-player.md)). 상태는 `GameWorld::pacts()`와 `Unit::arrival()` |
 | `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
 | `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
@@ -269,6 +271,9 @@ tests/rts_undead.cpp
     언데드: 누가 유해를 남기는지 · 수습차가 모으고 내리는 것과 명령의 우선 · 두 수습차가 하나를 나누지 않는지 · 적 곁의 유해 ·
     소환의 쉬는 시간과 상한(3기, 12기), 25초 · 예배당의 비축 · 접골소의 단축과 환불 · 흡혈이 듣지 않는 표적 ·
     구울과 거수 · 싸움 도중 열다섯 시점의 세이브/로드.
+tests/rts_demons.cpp
+    마족: 계약이 한 번만 나오는지와 인구 · 왕좌 둘 · 강림의 순서와 인구 10 · 문이 함께 쉬는 것 · 부서진 문과 취소 · 좁은 자리 ·
+    보이지 않는 땅 · 수인과 계약의 인구 다툼 · 계약만 남은 패배 · 강림 효과 일곱 · 늑대와 곰 · 열일곱 시점의 세이브/로드.
 
 tests/old_races/
     2단계 전의 휴먼과 4단계 전의 오크, 그때의 금광. 규칙 테스트가 `rts::test::loadOldRaces()`로 읽어, 진영의 수치를 바꿔도

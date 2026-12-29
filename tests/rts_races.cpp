@@ -132,7 +132,7 @@ namespace {
     // Peoples that share nothing, and each can go on from a worker and enough gold.
     void testRacesShareNothing() {
         std::set<std::string> taken;
-        expect(registry().races().size() == 5 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
+        expect(registry().races().size() == 6 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
                "there are humans, monsters, fairies and dwarves, humans first");
         for (const auto& race : registry().races()) {
             bool main = false, army = false, builder = false;
@@ -227,6 +227,7 @@ namespace {
                     }
                 }
             }
+            const bool usesPacts = registry().usesPacts(race);
             sim.tick();  // counts the supply
             const int supply = sim.economy(TeamId::Player).foodUsed;
             int food = 0;
@@ -251,10 +252,10 @@ namespace {
             }
             // docs/19 chapters 3.1 to 3.3. The fairies' six others come of two spirits each.
             const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : race.typeId == TypeId::intern("dwarf") ? 12
-                                    : race.typeId == TypeId::intern("undead") ? 11 : 13;
+                                    : race.typeId == TypeId::intern("undead") ? 11 : race.typeId == TypeId::intern("demon") ? 11 : 13;
             expect(ordered.size() == kinds, race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
-            sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : 1.0f)));  // some have to walk there
+            sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : usesPacts ? 4.0f : 1.0f)));  // some have to walk there, others wait for the throne
             for (std::size_t i = 0; i < ordered.size(); ++i) {
                 const bool isBase = std::ranges::any_of(ordered, [&](const TypeId kind) {
                     return registry().unitOrDefault(kind).convertsFrom == ordered[i];
@@ -557,11 +558,11 @@ namespace {
             for (int i = 0; i < 54 && !all; ++i) {  // nine minutes
                 all = sim.tickUntil(hasAll, SimHarness::secondsToTicks(10.0f));
                 // Nobody attacks here, so its army would fill the supply before the last kind has
-                // its turn. Soldiers fall now and then, as in a real match.
+                // its turn. Of what it has plenty of some fall now and then, as in a real match.
                 if (sim.economy(TeamId::Enemy).foodUsed < 140) continue;
                 for (const auto kind : trained) {
                     const auto units = sim.units(TeamId::Enemy, kind);
-                    if (units.empty() || !units.front()->countsAsArmy()) continue;
+                    if (units.size() < 3 || !units.front()->countsAsArmy()) continue;
                     const auto lock = sim.world().acquireWriteLock();
                     units.front()->takeDamage(100000.0f, nullptr);
                 }
@@ -825,6 +826,7 @@ namespace {
         click("나: 요정족");
         click("나: 드워프");
         click("나: 언데드");
+        click("나: 마족");
         expect(textAt("나: 인간").x > 0.0f, "after the last race comes the first one");
         config = {};
     }
