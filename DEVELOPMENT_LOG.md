@@ -5592,3 +5592,19 @@ HUD, 로비, 승패 화면에 남아 있던 영어 문구를 코드에서 `data/
 - 새 테스트 `testBaysShareTheOrders`, `testShotsAreHashedWithTheirOrigin`(`rts_dwarves`), `testTheLongerOneStays`(`rts_fairies`)는 고치기 전에 모두 실패합니다.
 - Debug 와 Release 의 CTest 26/26, 긴 결정론 검사 18/18. 골든 경기(90틱)에는 투사체가 없어 해시가 그대로입니다.
 - `RTS.exe`(Debug): 연병장 둘을 고르고 방패병을 네 번 주문하면 둘씩 나뉘어 넷이 함께 훈련합니다(대기열 4/10). 전에는 넷 모두 첫 연병장으로 갔습니다.
+
+## 2026-12-29 - 드워프 유닛 12종의 그림 (골든 해시 그대로)
+
+- **무엇을:** 드워프 유닛이 모두 우리 그림을 씁니다. 기계는 작은 건물 그림을, 보병은 상업용이 아닌 그림을 빌려 쓰고 있었습니다. 대기, 이동, 공격, 두 팀, 초상화, 생산 단추,
+  투사체입니다. 광부는 빈 바구니, 금, 마정석이 구별됩니다.
+- **어떻게:** PixelLab 41회. 받은 그림은 `art/dwarf_*/`의 `*_raw.png`이고 `scripts/unit_sheets.py`가 나머지를 만듭니다. 문장과 시드는 `docs/22-ART-ROSTER.md`에 있습니다.
+- **데이터:** `animations.json`에 `unit.dwarf_*`를 넣고 `unitSpriteSets`에서 드워프를 뺐습니다. `units.json`은 `portrait`만 바뀌었습니다. 규칙과 수치는 그대로입니다.
+
+### 검증
+
+- Debug CTest 26/26, `scripts/test_sprite_sheet.py` 34개 통과. 골든 해시 그대로입니다.
+- `RTS.exe`(Debug, 1920x1080): 12종의 대기, 드워프끼리의 싸움(두 팀), 금 채집, 한 유닛과 여러 유닛의 초상화, 성문의 생산 단추를 보았습니다.
+
+### 남은 일
+
+- 이동포를 펼친 모습, 죽는 동작, 드워프 건물. 다음 종족의 순서는 `docs/22` 1장입니다.

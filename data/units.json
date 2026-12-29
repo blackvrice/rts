@@ -1365,7 +1365,7 @@
     {
       "id": "dwarf_miner",
       "displayName": "Miner",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/dwarf_miner/dwarf_miner_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -1391,7 +1391,7 @@
     {
       "id": "dwarf_surveyor",
       "displayName": "Surveyor",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_06.png",
+      "portrait": "../../art/dwarf_surveyor/dwarf_surveyor_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1418,7 +1418,7 @@
     {
       "id": "dwarf_bulwark",
       "displayName": "Bulwark",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
+      "portrait": "../../art/dwarf_bulwark/dwarf_bulwark_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1444,7 +1444,7 @@
     {
       "id": "dwarf_musketeer",
       "displayName": "Musketeer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/dwarf_musketeer/dwarf_musketeer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1469,7 +1469,7 @@
     {
       "id": "dwarf_fitter",
       "displayName": "Fitter",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_10.png",
+      "portrait": "../../art/dwarf_fitter/dwarf_fitter_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1496,7 +1496,7 @@
     {
       "id": "dwarf_chassis",
       "displayName": "Chassis",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/dwarf_chassis/dwarf_chassis_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1522,7 +1522,7 @@
     {
       "id": "dwarf_rune_golem",
       "displayName": "Rune Golem",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_20.png",
+      "portrait": "../../art/dwarf_rune_golem/dwarf_rune_golem_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1549,7 +1549,7 @@
     {
       "id": "dwarf_flamer",
       "displayName": "Flame Sprayer",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/dwarf_flamer/dwarf_flamer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1579,7 +1579,7 @@
     {
       "id": "dwarf_flak",
       "displayName": "Star Chaser",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/dwarf_flak/dwarf_flak_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1609,7 +1609,7 @@
     {
       "id": "dwarf_howitzer",
       "displayName": "Thunder Howitzer",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/dwarf_howitzer/dwarf_howitzer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1642,7 +1642,7 @@
     {
       "id": "dwarf_clockhawk",
       "displayName": "Clockwork Hawk",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/dwarf_clockhawk/dwarf_clockhawk_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1670,7 +1670,7 @@
     {
       "id": "dwarf_zeppelin",
       "displayName": "Bomber Airship",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/dwarf_zeppelin/dwarf_zeppelin_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
