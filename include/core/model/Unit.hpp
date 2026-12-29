@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "IGameElement.hpp"
@@ -113,6 +114,9 @@ namespace rts::core::model {
             ecs::EntityId struckBuilding { ecs::InvalidEntityId };
             int hits { 0 };        // since the last one that did something special
             int hasteTicks { 0 };  // how long it still runs faster after a shot
+            bool settling { false };  // sets itself up and stays for it (UnitStaticData::foldSeconds)
+            int foldTicks { 0 };      // still packs up
+            int repairedHp { 0 };  // paid for only in part so far (RepairSystem)
         };
 
         // The trace a player's hunters left on it: their mark, or once they have used it up the
@@ -141,6 +145,9 @@ namespace rts::core::model {
             std::vector<Light> lights;    // at most one of each player, in the order they came
             int cutTicks { 0 };
             float cutShare { 0.0f };      // of its range
+            int burnTicks { 0 };
+            int burnBeat { 0 };
+            float burnPerSecond { 0.0f };
         };
 
         struct RuntimeState {
@@ -293,8 +300,20 @@ namespace rts::core::model {
 
         // Healing is an attack on a wounded friend that gives HP back: it chases, swings and
         // recovers in the same way, so the target is the attack target too.
-        bool canHeal() const noexcept { return m_healAmount > 0.f; }
-        // A living friend that lost HP. Machines are not flesh, and nobody heals itself.
+        bool canHeal() const noexcept { return m_healAmount > 0.f || canRepair(); }
+        // Those who repair do it for machines only, and all others for anything but machines.
+        bool canRepair() const noexcept { return m_repair.any(); }
+        const core::data::RepairData& repair() const noexcept { return m_repair; }
+        // Whether its work landed on a machine in this tick. RepairSystem takes it in the same tick
+        // and gives the HP, since somebody has to pay for them.
+        bool takeRepairStroke() noexcept { return std::exchange(m_repairStroke, false); }
+        // HP that were given back so far and not yet paid for in full.
+        int repairedHp() const noexcept { return m_skills.repairedHp; }
+        void setRepairedHp(const int hp) noexcept { m_skills.repairedHp = hp; }
+        // Near a building that flying machines are repaired at. AuraSystem sets it anew in every tick.
+        void setAtDock(const bool value) noexcept { m_atDock = value; }
+        bool isAtDock() const noexcept { return m_atDock; }
+        // A friend that lost HP and that it can do something for. Nobody heals itself.
         bool canHealTarget(const IGameElement* target) const;
         // The attack target is a friend.
         bool isHealing() const;
@@ -308,6 +327,8 @@ namespace rts::core::model {
         // ===== Becoming another kind of unit (ConversionSystem) =====
         // It stays on the map as what it is and takes no other orders until it is done.
         bool isConverting() const noexcept { return m_conversion.has_value(); }
+        // It stays what it is, and the building gives it HP back.
+        bool isRestoring() const noexcept { return m_conversion && m_conversion->target == m_typeId; }
         const std::optional<Conversion>& conversion() const noexcept { return m_conversion; }
         void beginConversion(type::TypeId target, const Building& building);
         // Stands at the building and waits for a place.
@@ -315,6 +336,7 @@ namespace rts::core::model {
         void startTraining() { m_conversion->training = true; }
         // Returns the seconds it has been trained for.
         float advanceTraining(const float dt) { return m_conversion->progress += dt; }
+        void startTrainingAgain() { m_conversion->progress = 0.0f; }
         // Drops it and stands idle, as it was before.
         void endConversion();
         // There is no way to the building. Read and answered in the same tick.
@@ -327,6 +349,10 @@ namespace rts::core::model {
         bool isReshaping() const noexcept { return m_reshaping.has_value(); }
         const std::optional<Reshaping>& reshaping() const noexcept { return m_reshaping; }
         // Free to begin, and long enough after the last time.
+        // It has begun to set itself up and can do nothing else before that is done.
+        bool isSettling() const noexcept { return m_skills.settling; }
+        // Stands so firmly that nobody pushes it aside or stuns it.
+        bool isSteady() const noexcept { return m_brace.steady && hasStoodFor(m_brace.stillSeconds); }
         bool canReshape() const noexcept { return takesOrders() && !isStunned() && m_reshapeRest == 0; }
         void beginReshaping(const Reshaping& change);
         // Returns the ticks that are left.
@@ -373,6 +399,8 @@ namespace rts::core::model {
         // They have used it, so for a while they cannot mark it again.
         bool wasHuntedBy(int team) const noexcept;
         bool isPoisoned() const noexcept { return m_afflictions.poisonTicks > 0; }
+        bool isBurning() const noexcept { return m_afflictions.burnTicks > 0; }
+        void burn(const core::data::PoisonData& fire);
         bool isSlowed() const noexcept { return m_afflictions.slowTicks > 0; }
         // Neither walks nor strikes.
         bool isStunned() const noexcept { return m_afflictions.stunTicks > kStunGuardTicks; }
@@ -578,6 +606,10 @@ namespace rts::core::model {
         bool loseHp(float amount);
         void trackAfflictions();
         void recover();
+        // It neither walks nor turns to anything else now.
+        bool isHeldInPlace() const noexcept { return isStunned() || isSettling() || m_skills.foldTicks > 0 || isSetUp(); }
+        // Has to pack up before it can move (trackSkills begins that as soon as it wants to).
+        bool isSetUp() const noexcept { return m_foldSeconds > 0.f && hasStoodFor(m_settleSeconds); }
         // Damage a second kind of hunter adds; leaves or uses up the mark of their player.
         float beHunted(int team, type::TypeId huntsAs);
         void beStunned(float seconds);
@@ -707,11 +739,15 @@ namespace rts::core::model {
         bool m_attacksAir = true;
         float m_healAmount = 0.f;
         float m_healSpirits = -1.f;
+        core::data::RepairData m_repair {};
+        bool m_repairStroke = false;
+        bool m_atDock = false;
         core::data::AuraData m_aura {};
         float m_attackBonus = 0.f;
         float m_pierceCut = 0.f;
         unsigned char m_tags = static_cast<unsigned char>(core::data::UnitTag::Living);
         float m_settleSeconds = 0.f;
+        float m_foldSeconds = 0.f;
         float m_minRange = 0.f;
         float m_bonusVsAir = 0.f;
         bool m_prefersAir = false;
@@ -729,6 +765,7 @@ namespace rts::core::model {
         float m_rangeVsLit = 0.f;
         core::data::HasteData m_haste {};
         core::data::BraceData m_brace {};
+        core::data::FarSightData m_farSight {};
         core::data::BurstData m_burst {};
         core::data::BreachData m_breach {};
         float m_wreckingHaste = 0.f;

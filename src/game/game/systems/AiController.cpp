@@ -17,6 +17,7 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
@@ -64,6 +65,8 @@ namespace rts::core::manager {
         constexpr int   kAiShort = 100;
 
         constexpr int   kAiSoldiersPerHelper = 4;
+        // Below this share of its HP a unit goes back to be mended, when there is a place for that.
+        constexpr float kAiMendBelow = 0.6f;
 
         // Whether paying `cost` leaves what is set aside. A resource the cost does not
         // touch is no reason to wait: soldiers that need no mana come when the mana is gone.
@@ -461,6 +464,32 @@ namespace rts::core::manager {
         }
         trainUnits(world, reserved);
         fuseSpirits(world, reserved);
+        mendUnits(world);
+    }
+
+    void AiController::mendUnits(world::GameWorld& world) const {
+        const auto& registry = data::DataRegistry::global();
+        for (const auto& element : world.getElements()) {
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != m_playerId || !building->isComplete() ||
+                building->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const auto& data = registry.buildingOrDefault(building->typeId());
+            if (data.autoRepairRadius > 0.0f) building->setAutoRepair(true);
+            // It takes the place of one in training, so one at a time.
+            if (data.restores.kinds.empty() || !queries::conversionsAt(world, *building).empty() ||
+                world.playerResources(m_playerId).gold < kAiShort) {
+                continue;
+            }
+            for (const auto& other : world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(other);
+                if (unit && unit->isWaitingForOrders() && unit->getHp() < unit->getMaxHp() * kAiMendBelow &&
+                    ConversionSystem::restore(*unit, *building)) {
+                    break;
+                }
+            }
+        }
     }
 
     void AiController::fuseSpirits(world::GameWorld& world, const model::Cost& reserved) const {
@@ -512,6 +541,7 @@ namespace rts::core::manager {
             return registry.unitOrDefault(unit).countsAsArmy && registry.unitOrDefault(unit).attacksAir;
         };
         int antiAirValue = 0;
+        int machines = 0;
         std::vector<std::shared_ptr<model::Building>> ready;
         for (const auto& element : world.getElements()) {
             const auto building = std::dynamic_pointer_cast<model::Building>(element);
@@ -557,6 +587,7 @@ namespace rts::core::manager {
             }
             workerCount += unit->canGather() ? 1 : 0;
             const auto kind = kindOf(*unit);
+            machines += unit->has(data::UnitTag::Machine) ? 1 : 0;
             antiAirValue += hitsAir(kind) ? valueOf(kind) : 0;
             const auto count = [&have](const type::TypeId one) {
                 if (const auto known = have.find(one); known != have.end()) ++known->second;
@@ -564,6 +595,8 @@ namespace rts::core::manager {
             count(kind);
             // Two that became one still are the soldiers it ordered.
             for (const auto part : registry.unitOrDefault(kind).fusedFrom) count(part);
+            // So is a machine with other equipment, or bare ones would be the rarest for ever.
+            if (registry.unitOrDefault(kind).isRefit) count(registry.unitOrDefault(kind).convertsFrom);
         }
         const int wanted = wantedWorkers(world, m_playerId);
         // While the enemy has more in the air than it could answer, those who can come first.
@@ -585,6 +618,13 @@ namespace rts::core::manager {
                     mostMana = std::max(mostMana, manaPercent(unit));
                 }
             }
+            // What reaches nothing but flyers waits until there are some.
+            const auto hasUse = [&](const type::TypeId unit) {
+                const auto& data = registry.unitOrDefault(unit);
+                // One to repair for every few machines, and none before there are any.
+                if (data.repair.any()) return (have.at(unit) + 1) * kAiSoldiersPerHelper <= machines;
+                return data.attacksGround || !data.attacksAir || needsAntiAir;
+            };
             const auto rank = [&](const type::TypeId unit) {
                 // With mana to spare there may be more of the kind that takes the most of it.
                 const int lead = spareMana && manaPercent(unit) == mostMana ? kAiMixSlack : 0;
@@ -594,7 +634,7 @@ namespace rts::core::manager {
             };
             type::TypeId rarest {};
             for (const auto unit : units) {
-                if (have.contains(unit) && registry.unitOrDefault(unit).countsAsArmy &&
+                if (have.contains(unit) && registry.unitOrDefault(unit).countsAsArmy && hasUse(unit) &&
                     (!rarest.valid() || rank(unit) < rank(rarest))) {
                     rarest = unit;
                 }
@@ -610,20 +650,27 @@ namespace rts::core::manager {
         for (const auto& building : ready) {
             // 병력을 생산하지 않는 건물은 경제 건물이다 — 일꾼 상한을 적용하고
             // 집결점을 주지 않는다. "타운홀인가"가 아니라 "무엇을 생산하는가"로 가른다.
-            const bool army = building->producesArmy();
             const auto& buildingData = registry.buildingOrDefault(building->typeId());
+            // A hall that can train soldiers does so once there are enough workers.
+            const bool army = building->producesArmy() ||
+                (workerCount >= wanted && std::ranges::any_of(buildingData.produces, [&registry](const auto kind) {
+                    return registry.unitOrDefault(kind).countsAsArmy;
+                }));
             // A kind made of another needs one of those that stands about, or else the building that
             // trains those makes the whole of it.
             auto offers = buildingData.produces;
             std::erase_if(offers, [&](const type::TypeId kind) {
-                const auto base = registry.unitOrDefault(kind).convertsFrom;
-                const auto recruit = base.valid() ? queries::findConvertible(world, *building, base) : nullptr;
-                return base.valid() && !(recruit && recruit->isWaitingForOrders());
+                const auto& data = registry.unitOrDefault(kind);
+                const auto base = data.convertsFrom;
+                const auto recruit = base.valid() ? queries::findConvertible(world, *building, data) : nullptr;
+                // It keeps the equipment a machine has got already.
+                return base.valid() && !(recruit && recruit->typeId() == base && recruit->isWaitingForOrders());
             });
             offers.insert(offers.end(), buildingData.sendsOnTo.begin(), buildingData.sendsOnTo.end());
             std::erase_if(offers, [&](const type::TypeId kind) {
                 const auto base = have.find(registry.unitOrDefault(kind).convertsFrom);
-                return base != have.end() && base->second < kAiBaseSoldiers;
+                // A machine is worth little before it has its equipment.
+                return base != have.end() && !registry.unitOrDefault(kind).isRefit && base->second < kAiBaseSoldiers;
             });
             const auto unit = army ? rarestOf(offers) : ProductionSystem::defaultUnitFor(building->typeId());
             const auto* unitData = registry.unit(unit);
@@ -631,7 +678,7 @@ namespace rts::core::manager {
 
             const auto cost = queries::trainCost(*building, *unitData);
             if (army) {
-                building->setRally({ .point = rallyPoint(world) });
+                if (building->producesArmy()) building->setRally({ .point = rallyPoint(world) });
                 auto kept = reserved;
                 // The hall trains one worker at a time. Without this the barracks would have
                 // spent the gold for the next one before it is done.

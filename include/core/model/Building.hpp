@@ -38,6 +38,7 @@ namespace rts::core::model {
             bool completed { true };
             float buildTime { 0.0f };
             float buildProgress { 0.0f };
+            bool autoRepair { false };
         };
 
         // An id nobody registered gets the numbers of the barracks, since a constructor cannot
@@ -117,6 +118,10 @@ namespace rts::core::model {
         // Seconds until the unit in training comes out; 0 without one.
         float trainTimeLeft() const noexcept;
 
+        // Whether it sends workers to damaged machines (BuildingStaticData::autoRepairRadius).
+        void setAutoRepair(const bool value) noexcept { m_autoRepair = value; }
+        bool isAutoRepairing() const noexcept { return m_autoRepair; }
+
         void setRally(const Rally& rally) { m_rally = rally; }
         const std::optional<Rally>& rally() const noexcept { return m_rally; }
         RuntimeState runtimeState() const;
@@ -140,6 +145,7 @@ namespace rts::core::model {
         bool m_completed = true;
         float m_buildTime = 0.f;
         float m_buildProgress = 0.f;
+        bool m_autoRepair = false;
         GameState m_state{};
     };
 

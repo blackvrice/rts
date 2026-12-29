@@ -13,7 +13,8 @@ namespace rts::core::data {
     // What a unit is made of, one bit each. Skills ask for these instead of the armor type
     // (ADR-0022): only machines are repaired, only the living leave remains, and so on.
     enum class UnitTag : unsigned char {
-        Living = 1, Machine = 2, Undead = 4, Spirit = 8, Summoned = 16, Fairy = 32
+        Living = 1, Machine = 2, Undead = 4, Spirit = 8, Summoned = 16, Fairy = 32,
+        Construct = 64  // neither flesh nor machine: only the building that makes it mends it
     };
 
     // Damage class of an attack.
@@ -39,6 +40,9 @@ namespace rts::core::data {
         // Above 0 the others are not around the target but behind it: in a strip this wide that
         // goes on for `outer` in the direction of the shot.
         float width { 0.0f };
+        // Above 0 it is a bomb: it falls on the ground where the target stood and goes off this much
+        // later, so that whoever sees it can get away.
+        float fuseSeconds { 0.0f };
 
         bool any() const noexcept { return outer > 0.0f; }
         bool sharesTheHit() const noexcept { return any() && share > 0.0f; }

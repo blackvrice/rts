@@ -367,16 +367,24 @@ namespace rts::core::command {
 
     class RepairCommand final : public LogicCommand {
     public:
-        RepairCommand(int workerId, int targetId)
-            : m_workerId(workerId), m_targetId(targetId) {
-        }
+        // The machine under this point, by those of the selection that can repair it.
+        explicit RepairCommand(core::model::Vector2D target) : m_target(target) {}
 
-        int workerId() const noexcept { return m_workerId; }
-        int targetId() const noexcept { return m_targetId; }
+        const core::model::Vector2D& target() const noexcept { return m_target; }
 
     private:
-        int m_workerId;
-        int m_targetId;
+        core::model::Vector2D m_target;
+    };
+
+    // Whether the selected buildings send workers to damaged machines by themselves.
+    class AutoRepairCommand final : public LogicCommand {
+    public:
+        explicit AutoRepairCommand(const bool on) : m_on(on) {}
+
+        bool on() const noexcept { return m_on; }
+
+    private:
+        bool m_on;
     };
 
     // =========================================================

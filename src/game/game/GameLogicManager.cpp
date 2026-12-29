@@ -30,6 +30,7 @@
 #include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/RepairSystem.hpp"
 #include "game/game/systems/SkillSystem.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/MatchSnapshot.hpp"
@@ -209,6 +210,18 @@ namespace rts::core::manager {
             FusionSystem::split(m_world, own);
         });
 
+        onOrder<command::RepairCommand>([this](const auto& own, const auto& cmd) {
+            m_orders.repair(m_world, own, cmd);
+        });
+        onOrder<command::AutoRepairCommand>([](const auto& own, const auto& cmd) {
+            for (const auto& weak : own) {
+                const auto building = std::dynamic_pointer_cast<core::model::Building>(weak.lock());
+                if (building && core::data::DataRegistry::global().buildingOrDefault(building->typeId()).autoRepairRadius > 0.0f) {
+                    building->setAutoRepair(cmd.on());
+                }
+            }
+        });
+
         // Production and construction act on the first selected building/worker.
         onOrder<command::TrainUnitCommand>([this](const auto& own, const auto& cmd) {
             if (auto building = queries::firstSelectedBuilding(own)) {
@@ -271,6 +284,7 @@ namespace rts::core::manager {
         m_auras.update(m_world);
         SkillSystem::update(m_world);
         m_movement.update(m_world, dt, m_collision);
+        RepairSystem::update(m_world);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
         m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);

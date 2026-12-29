@@ -677,6 +677,9 @@ namespace rts::core::manager {
             case WorldOrderMode::Gather:
                 m_logicBus.push(std::make_unique<command::GatherCommand>(worldPos));
                 break;
+            case WorldOrderMode::Repair:
+                m_logicBus.push(std::make_unique<command::RepairCommand>(worldPos));
+                break;
             case WorldOrderMode::Build:
                 // Place the building the player armed from the build submenu.
                 m_logicBus.push(std::make_unique<command::BuildCommand>(m_pendingBuilding, worldPos));
@@ -890,8 +893,13 @@ namespace rts::core::manager {
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
                 break;
-            case command::GameplayInputAction::ReturnResource:
             case command::GameplayInputAction::Repair:
+                m_worldOrderMode = WorldOrderMode::Repair;
+                break;
+            case command::GameplayInputAction::AutoRepair:
+                m_logicBus.push(std::make_unique<command::AutoRepairCommand>(!m_autoRepairs));
+                break;
+            case command::GameplayInputAction::ReturnResource:
             case command::GameplayInputAction::UseAbility:
                 // These need selected unit, target, or ability ids that the HUD does not provide yet.
                 break;
@@ -1080,7 +1088,8 @@ namespace rts::core::manager {
                     selection.hasCombatStats = true;
                     selection.attackDamage = unit->getAttackDamage();
                     selection.attackBonus = unit->attackBonus();
-                    if (unit->isHealing()) selection.action = "Healing";
+                    if (unit->isHealing()) selection.action = unit->canRepair() ? "Repairing" : "Healing";
+                    selection.canRepair = unit->canRepair();
                     if (unit->isReshaping()) selection.action = unit->reshaping()->target.valid() ? "Fusing" : "Splitting";
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
@@ -1096,6 +1105,8 @@ namespace rts::core::manager {
                     const auto& bdata = registry.buildingOrDefault(building->typeId());
                     selection.producesUnits = !bdata.produces.empty() || !bdata.attunes.kinds.empty();
                     selection.underConstruction = !building->isComplete();
+                    selection.showsAutoRepair = bdata.autoRepairRadius > 0.0f;
+                    m_autoRepairs = selection.autoRepairs = building->isAutoRepairing();
                     selection.buildProgress01 = building->buildProgress01();
                     selection.trainProgress01 = building->trainProgress();
                     selection.trainQueueCount = building->trainQueueSize();
@@ -1109,7 +1120,9 @@ namespace rts::core::manager {
                     for (const auto& trainee : queries::conversionsAt(m_world, *building)) {
                         const auto& conversion = *trainee->conversion();
                         const auto& kind = registry.unitOrDefault(conversion.target);
-                        const float progress = conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f);
+                        const float progress = trainee->isRestoring()
+                            ? trainee->getHp() / trainee->getMaxHp()
+                            : conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f);
                         if (selection.trainQueue.empty()) selection.trainProgress01 = progress;
                         selection.trainQueue.push_back(
                             { kind.displayName, trainCommandIconKey(conversion.target), progress });
@@ -1222,6 +1235,7 @@ namespace rts::core::manager {
             cursorKey = "drag";
         } else if (m_worldOrderMode == WorldOrderMode::Move ||
                    m_worldOrderMode == WorldOrderMode::Patrol ||
+                   m_worldOrderMode == WorldOrderMode::Repair ||
                    m_worldOrderMode == WorldOrderMode::Gather) {
             cursorKey = "move";
         } else if (m_worldOrderMode == WorldOrderMode::AttackMove) {

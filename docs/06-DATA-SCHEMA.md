@@ -117,7 +117,7 @@ data/
 | `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
 | `splash.share` / `maxOthers` / `buildingShare` | number / int / number | 없음 / 제한 없음 / 1 | `share`가 있으면 거리에 따라 줄지 않고 `outer` 안의 가까운 적 `maxOthers`기에게 피해의 그만큼을 준다. 건물에는 `buildingShare`를 더 곱한다 |
 | `splash.width` | number | 없음 | `share`와 함께. 원이 아니라 표적 **뒤로** `outer`만큼 뻗는 이 너비의 띠다 |
-| `tags` | string[] | `[]` | `living`, `machine`, `undead`, `spirit`, `summoned`, `fairy`(페어리끼리는 치유하지 못한다). 안 적으면 생물이다. 치유는 생물에게만 듣는다. 모르는 태그가 있으면 로그를 남기고 그 유닛을 읽지 않는다 |
+| `tags` | string[] | `[]` | `living`, `machine`, `undead`, `spirit`, `summoned`, `fairy`(페어리끼리는 치유하지 못한다), `construct`(룬 골렘. 생물도 기계도 아니라 치유도 수리도 안 된다). 안 적으면 생물이다. 치유는 생물에게만 듣는다. 모르는 태그가 있으면 로그를 남기고 그 유닛을 읽지 않는다 |
 | `convertsFrom` | string | 없음 | 이 유닛은 그 유닛이 전직한 것이다. 값과 시간은 **추가분**만 적는다. 한 번만 된다(그 유닛이 또 전직한 것이면 거절). 이 유닛을 `produces`에 적은 건물이 훈련 시설이고, 바탕 유닛을 뽑는 건물의 메뉴에도 저절로 나온다 |
 | `settleSeconds` | number | 0 | 멈추고 이만큼 지나야 공격한다 |
 | `minRange` | number | 0 | 이보다 가까운 적은 치지 못한다(월드 단위). 사거리보다 작아야 한다 |
@@ -137,7 +137,13 @@ data/
 | `light` | object | 없음 | `{ "radius": 240, "seconds": 4, "everySeconds": 6 }`. 이 안의 적 하나를 저절로 비춘다 |
 | `rangeVsLit` | number | 0 | 내 빛이 있는 적에게 늘어나는 사거리 |
 | `haste` | object | 없음 | `{ "seconds": 1, "speed": 0.15 }`. 쏜 뒤 이 동안 빨라진다 |
-| `brace` | object | 없음 | `{ "stillSeconds": 2, "armor": 1 }`. 이만큼 서 있으면 방어가 는다 |
+| `splash.fuseSeconds` | number | 0 | 0보다 크면 폭탄이다. 쏜 때 표적이 서 있던 땅에 떨어지고 이만큼 뒤에 터진다. 그동안 빨간 원이 보인다 |
+| `brace` | object | 없음 | `{ "stillSeconds": 2, "armor": 1, "steady": true }`. 이만큼 서 있으면 방어가 는다. `steady`이면 기절하지도 밀리지도 않는다 |
+| `farSight` | object | 없음 | `{ "stillSeconds": 2, "sightRange": 13 }`. 이만큼 서 있으면 시야가 이 값이 된다(타일 수) |
+| `repair` | object | 없음 | `{ "amount": 8, "flyers": true }`. `attackCooldown`마다 `attackRange` 안의 기계 하나를 고친다. `flyers`이면 부두(`dockRadius`) 옆의 나는 기계도 고친다. 값은 `repairRule`이다 |
+| `burn` | object | 없음 | `{ "perSecond": 3, "seconds": 3 }`. 맞은 유닛과 둘레 피해를 받은 유닛이 탄다. 독과 달리 기계도 탄다. 타는 동안 스스로 낫지 못한다 |
+| `isRefit` | bool | false | `convertsFrom`과 함께. 전직이 아니라 장비다. 같은 바탕의 다른 장비를 단 유닛도 이것으로 바꿀 수 있고, 체력과 상태가 그대로다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
+| `foldSeconds` | number | 0 | `settleSeconds`와 함께. 0보다 크면 펴는 도중에 그만둘 수 없고, 다시 움직이려면 이만큼 접어야 한다 |
 | `burst` | object | 없음 | `{ "radius": 100, "seconds": 3, "everySeconds": 6, "rangeCut": 0.2 }`. 공격하는 동안 표적 둘레의 적에게. `slowShare`는 이동 속도, `rangeCut`은 쏘는 적의 사거리(공성 제외) |
 | `breach` | object | 없음 | `{ "everyHits": 3, "bonus": 30 }`. 건물을 때리는 이 번째마다 배율과 방어 없이 더한다 |
 | `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
@@ -147,6 +153,7 @@ data/
 `attackDamage`가 0이면 무기가 없는 유닛입니다. 적의 유닛을 쫓을 수는 있지만 때리지 않습니다.
 
 파일 맨 위의 `"fusionRule": { "reach": 96, "splitSeconds": 2, "restSeconds": 10 }`은 융합과 분리의 숫자입니다.
+파일 맨 위의 `"repairRule": { "hpPerGold": 5, "hpPerMana": 10, "maxHelpers": 2 }`는 수리의 값과 한 기계에 붙는 수입니다.
 
 파일 맨 위의 `"huntRule": { "markSeconds": 3, "bonus": 8, "immuneSeconds": 5 }`는 협공의 숫자입니다. 덮어쓰는 파일에 없으면 앞의 값이 남습니다.
 
@@ -262,6 +269,9 @@ data/
 | `trainSlots` | int | 1 | 전직하는 유닛을 한 번에 몇이나 훈련하는지. 직접 뽑는 유닛과 자리를 나눠 쓴다 |
 | `attunes` | object | 없음 | `{ "kinds": [...], "manaCost": 25, "seconds": 7 }`. 이 유닛들을 서로 바꾼다. 가까운 유닛 하나가 걸어온다 |
 | `quickSplitRadius` | number | 0 | 이 안에서는 분리가 절반의 시간에 끝난다 |
+| `restores` | object | 없음 | `{ "kinds": [...], "perSecond": 10, "hpPerGold": 5 }`. 이 유닛들을 하나씩 들여 고친다. 생산과 자리를 나눠 쓴다 |
+| `dockRadius` | number | 0 | 벽에서 이 안에 있는 나는 기계를 고칠 수 있다 |
+| `autoRepairRadius` | number | 0 | 0보다 크면 명령 칸에 `Auto` 단추가 생긴다. 켜면 이 안의 다친 기계에 둘레의 일꾼을 보낸다 |
 | `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 

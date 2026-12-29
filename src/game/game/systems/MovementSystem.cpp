@@ -729,7 +729,52 @@ namespace {
         bool resolved { false };
         rts::core::path::Path path;
         Vector2D finalTarget {};
+        // Where the unit has to stand before it can walk the path at all.
+        std::optional<Vector2D> stepOut {};
     };
+
+    // For a unit against a wall with every cell around it in the clearance of some building:
+    // one that was refitted or converted there, in a base built close together. No step from
+    // there is allowed, so it comes out at the nearest cell with a way to the goal.
+    PathPlan planOutOfBuildings(
+        const GameWorld& world,
+        const rts::core::path::GridPos& start,
+        const rts::core::path::GridPos& goal,
+        const Vector2D& finalTarget) {
+        namespace path = rts::core::path;
+        constexpr int kFarthestCells = 10;
+        const auto& transform = world.gridTransform();
+        const auto from = walk::toFixed(transform.gridToWorldCenter(start));
+        std::optional<path::GridPos> closest;
+        std::int64_t closestDistance = 0;
+
+        // From the goal, so that every cell it finds leads there.
+        path::GridSearch search(
+            path::GridRegion::between({ 0, 0 }, { world.gridWidth() - 1, world.gridHeight() - 1 }), goal);
+        search.run(
+            [&](const path::GridPos cell) {
+                return world.gridQuery().isBlockedStatic(cell) ? path::GridSearch::kBlocked : 0;
+            },
+            [&](const path::GridPos cell) {
+                return path::openWalkCost(std::abs(start.x - cell.x), std::abs(start.y - cell.y));
+            },
+            [&](const path::GridPos cell) {
+                if (std::abs(cell.x - start.x) <= kFarthestCells && std::abs(cell.y - start.y) <= kFarthestCells) {
+                    const auto distance = walk::squaredDistance(walk::toFixed(transform.gridToWorldCenter(cell)), from);
+                    if (!closest || distance < closestDistance) {
+                        closestDistance = distance;
+                        closest = cell;
+                    }
+                }
+                return false;
+            });
+        if (!closest) {
+            return PathPlan { false, {}, finalTarget };
+        }
+        auto way = search.pathTo(*closest);
+        std::ranges::reverse(way);
+        return PathPlan { true, std::move(way), finalTarget, transform.gridToWorldCenter(*closest) };
+    }
 
     // For a unit that is shut in, or whose goal is. Other units do not count as obstacles
     // here, because they move on. Leads as close to the goal as buildings let it.
@@ -767,7 +812,8 @@ namespace {
             return PathPlan { true, search.pathTo(*reached), finalTarget };
         }
         if (closest == start) {
-            return PathPlan { false, {}, finalTarget };
+            return world.gridQuery().isBlockedStatic(start) ? planOutOfBuildings(world, start, goal, finalTarget)
+                                                            : PathPlan { false, {}, finalTarget };
         }
         return PathPlan { true, search.pathTo(closest), transform.gridToWorldCenter(closest) };
     }
@@ -842,6 +888,7 @@ namespace {
         }
 
         if (plan.resolved) {
+            if (plan.stepOut) unit.setPosition(*plan.stepOut);
             switch (kind) {
                 case PathOrderKind::Move:
                     unit.setMoveTargetWithPath(plan.path, plan.finalTarget);

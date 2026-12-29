@@ -125,7 +125,7 @@ namespace rts::core::manager {
                 world::emitSound(world, world::SoundCue::AttackOrder,
                                  target->getPosition(), 56.0f);
             } else {
-                queueMoveOrderForSelected(world, selected, target->getPosition());
+                queueMoveOrderForSelected(world, helpFriend(world, selected, *target, true), target->getPosition());
                 world::emitSound(world, world::SoundCue::MoveOrder,
                                  target->getPosition(), 44.0f);
             }
@@ -145,7 +145,8 @@ namespace rts::core::manager {
         if (!world.areEnemies(attackerTeam, target->getTeamId())) {
             world::emitSound(world, world::SoundCue::MoveOrder,
                              target->getPosition(), 44.0f);
-            m_movement.issueMove(world, selected, target->getPosition());
+            const auto others = helpFriend(world, selected, *target, false);
+            if (!others.empty()) m_movement.issueMove(world, others, target->getPosition());
             return;
         }
 
@@ -211,6 +212,49 @@ namespace rts::core::manager {
         m_economy.issueGather(world, selected, *resource);
         world::emitSound(world, world::SoundCue::ResourceGather,
                          resource->getPosition(), 46.0f);
+    }
+
+    SelectionSystem::SelectedList UnitOrderSystem::helpFriend(
+        world::GameWorld& world, const SelectionSystem::SelectedList& selected, model::IGameElement& target,
+        const bool append) {
+        SelectionSystem::SelectedList others;
+        const auto* building = dynamic_cast<const model::Building*>(&target);
+        for (const auto& weak : selected) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+            if (!unit || unit.get() == &target) continue;
+            const bool repairs = unit->canRepair() && unit->canHealTarget(&target);
+            if (repairs && append) {
+                unit->enqueueOrder({ .type = model::OrderType::Attack, .targetEntityId = target.entityId() });
+                if (unit->getAction() == model::ActionType::Idle) issueNextQueuedOrder(world, *unit);
+            } else if (repairs) {
+                m_movement.cancelQueuedPaths({ weak });
+                unit->clearOrderQueue();
+                unit->attack(&target);
+            } else if (append || !building || !ConversionSystem::restore(*unit, *building)) {
+                others.push_back(weak);
+            }
+        }
+        return others;
+    }
+
+    void UnitOrderSystem::repair(
+        world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+        const command::RepairCommand& cmd) {
+        const auto target = queries::findCommandTargetAt(world, cmd.target(), selected);
+        auto* unit = dynamic_cast<model::Unit*>(target.get());
+        const auto repairs = [unit](const auto& weak) {
+            const auto one = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+            return one && one->canRepair() && one->canHealTarget(unit);
+        };
+        if (!unit || std::ranges::none_of(selected, repairs)) {
+            const bool flies = unit && unit->isFlying() && unit->has(data::UnitTag::Machine) &&
+                               !world.areEnemies(unit->getTeamId(), world.localPlayerId()) && unit->getHp() < unit->getMaxHp();
+            world::emitRefusal(world, world.localPlayerId(),
+                               { .reason = flies ? world::RefusalReason::NeedsDock : world::RefusalReason::NothingToRepair });
+            return;
+        }
+        helpFriend(world, selected, *unit, false);
+        world::emitSound(world, world::SoundCue::MoveOrder, unit->getPosition(), 44.0f);
     }
 
     void UnitOrderSystem::stop(world::GameWorld& world, const SelectionSystem::SelectedList& selected) {

@@ -183,10 +183,12 @@ add_executable(RTS
         include/game/game/systems/ConversionSystem.hpp
         include/game/game/systems/FusionSystem.hpp
         include/game/game/systems/SkillSystem.hpp
+        include/game/game/systems/RepairSystem.hpp
         src/game/game/systems/AuraSystem.cpp
         src/game/game/systems/ConversionSystem.cpp
         src/game/game/systems/FusionSystem.cpp
         src/game/game/systems/SkillSystem.cpp
+        src/game/game/systems/RepairSystem.cpp
         include/game/game/systems/CombatSystem.hpp
         src/game/game/systems/CombatSystem.cpp
         include/game/game/systems/UnitOrderSystem.hpp
@@ -396,6 +398,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/ConversionSystem.cpp
                 src/game/game/systems/FusionSystem.cpp
                 src/game/game/systems/SkillSystem.cpp
+                src/game/game/systems/RepairSystem.cpp
                 src/game/game/systems/CombatSystem.cpp
                 src/game/game/systems/UnitOrderSystem.cpp
                 src/game/game/systems/AiController.cpp
@@ -493,6 +496,11 @@ if(BUILD_TESTING)
         target_link_libraries(rts_monsters PRIVATE rts_sim)
         add_test(NAME rts_monsters COMMAND rts_monsters)
 
+        # The dwarves: other equipment, repairs, and what machines do once they stand
+        add_executable(rts_dwarves tests/rts_dwarves.cpp)
+        target_include_directories(rts_dwarves PRIVATE tests)
+        target_link_libraries(rts_dwarves PRIVATE rts_sim)
+        add_test(NAME rts_dwarves COMMAND rts_dwarves)
         # The fairies: spirits that fuse and part, light, healing, and what spirits do around them
         add_executable(rts_fairies tests/rts_fairies.cpp)
         target_include_directories(rts_fairies PRIVATE tests)
@@ -559,7 +567,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_ai rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

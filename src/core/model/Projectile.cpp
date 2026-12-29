@@ -38,10 +38,23 @@ namespace rts::core::model {
         const float dx = m_lastKnownTargetPos.x - m_position.x;
         const float dy = m_lastKnownTargetPos.y - m_position.y;
         m_angleDeg = std::atan2(dy, dx) * (180.f / kPi);
+        m_fuseLeft = m_splash.fuseSeconds;
+        if (isBomb()) m_position = m_lastKnownTargetPos;
     }
 
     void Projectile::tick(float dt) {
         if (m_expired) return;
+
+        if (isBomb()) {
+            m_fuseLeft -= dt;
+            if (m_fuseLeft > 0.f) return;
+            if (m_applySplash) {
+                m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType, m_ownerTeamId, m_shooter,
+                              m_splash, m_targetLayer, nullptr, m_origin, m_blow);
+            }
+            m_expired = true;
+            return;
+        }
 
         if (m_target && m_target->getAction() != ActionType::Dead) {
             m_lastKnownTargetPos = m_target->getPosition();
@@ -59,13 +72,13 @@ namespace rts::core::model {
             if (m_splash.any() && !shares && m_applySplash) {
                 // Area shot: damage everyone in range around the impact point.
                 m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
-                              m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr, m_origin);
+                              m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr, m_origin, m_blow);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
                 m_target->takeHit(m_damage, m_weaponType, m_origin, m_ownerTeamId, m_blow, nullptr);
                 m_target->noticeShot(m_shooter);
                 if (shares && m_applySplash) {
                     m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
-                                  m_ownerTeamId, m_shooter, m_splash, m_targetLayer, m_target, m_origin);
+                                  m_ownerTeamId, m_shooter, m_splash, m_targetLayer, m_target, m_origin, m_blow);
                 }
             }
             m_expired = true;

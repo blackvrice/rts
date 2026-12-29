@@ -446,6 +446,10 @@ namespace rts::platform::interforyta {
                                             option.unit, option.locked});
                     }
                 }
+                if (selection.showsAutoRepair) {
+                    commands.push_back({selection.autoRepairs ? "Auto: on" : "Auto: off", "command.repair", "",
+                                        Kind::Action, Action::AutoRepair});
+                }
                 commands.push_back({"Cancel", "command.cancel", "C", Kind::Action, Action::CancelProduction});
                 break;
             case HudSelectionKind::Worker:
@@ -461,6 +465,9 @@ namespace rts::platform::interforyta {
                                 {"Gather", "command.gather", "G", Kind::Action, Action::Gather},
                                 {"Build", "command.build", "B", Kind::OpenBuildMenu, Action::Build},
                                 attackMove};
+                    if (selection.canRepair) {
+                        commands.push_back({"Repair", "command.repair", "R", Kind::Action, Action::Repair});
+                    }
                     // A race with more buildings than one page has room for keeps some apart.
                     if (std::ranges::contains(selection.buildOptions, true, &core::render::HudBuildOption::research)) {
                         commands.push_back({"Research", "command.research_menu", "", Kind::OpenResearchMenu});
@@ -470,6 +477,9 @@ namespace rts::platform::interforyta {
             case HudSelectionKind::CombatUnit:
                 commands = {move, stop, hold, attackMove,
                             {"Patrol", "command.patrol", "P", Kind::Action, Action::Patrol}};
+                if (selection.canRepair) {
+                    commands.push_back({"Repair", "command.repair", "R", Kind::Action, Action::Repair});
+                }
                 // The card has nine places. What spirits can do together comes before what a right
                 // click and the P key do as well.
                 if (selection.fuseOptions.size() + (selection.showsSplit ? 1 : 0) > 4) {

@@ -208,6 +208,19 @@ namespace rts::core::viewmodel {
                 });
         }
 
+        if (unit->isBurning()) {
+            out.emplace(
+                core::render::RenderLayer::World,
+                zPicture - 1,
+                render::DrawCircle{
+                    .cx = foot.x,
+                    .cy = foot.y,
+                    .radius = 25.0f,
+                    .border_color = 0xFFFF6A1Eu,
+                    .color = 0x50FF6A1Eu
+                });
+        }
+
         if (unit->aura().any()) {
             const bool shelters = unit->aura().pierceCut > 0.0f;
             // How far it reaches, under every unit so that a crowd does not hide who stands in it.

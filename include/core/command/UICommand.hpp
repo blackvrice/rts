@@ -166,7 +166,8 @@ namespace rts::core::command {
         ReturnResource,
         Repair,
         UseAbility,
-        Split
+        Split,
+        AutoRepair
     };
 
     class GameplayInputCommand final : public UICommand {

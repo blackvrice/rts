@@ -70,6 +70,7 @@ namespace rts::core::manager {
             AttackMove,
             Patrol,
             Gather,
+            Repair,
             Build
         };
 
@@ -127,6 +128,7 @@ namespace rts::core::manager {
         core::world::GameWorld& m_world;
         CameraManager& m_camera;
         WorldOrderMode m_worldOrderMode { WorldOrderMode::Attack };
+        bool m_autoRepairs { false };  // of the selected building, for the button that changes it
         // Building armed for placement, chosen from the worker build submenu.
         core::type::TypeId m_pendingBuilding {};
         bool m_shift { false };

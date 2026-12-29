@@ -9,9 +9,11 @@ namespace rts::core::command {
     class GatherCommand;
     class MoveCommand;
     class PatrolCommand;
+    class RepairCommand;
 }
 
 namespace rts::core::model {
+    class IGameElement;
     class Unit;
     struct UnitOrder;
 }
@@ -36,7 +38,8 @@ namespace rts::core::manager {
         void move(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                   const command::MoveCommand& cmd);
         // Smart right-click: resource -> gather, enemy -> attack, friendly or
-        // empty ground -> move. Shift appends to the order queue instead.
+        // empty ground -> move, unless it is a machine to repair or a building that mends the
+        // unit. Shift appends to the order queue instead.
         // For a selected building this and move() set the rally point, wherever the click lands.
         void attack(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                     const command::AttackCommand& cmd);
@@ -46,6 +49,9 @@ namespace rts::core::manager {
                     const command::PatrolCommand& cmd);
         void gather(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
                     const command::GatherCommand& cmd);
+        // Only for those of the selection that can repair. The others go on with what they do.
+        void repair(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+                    const command::RepairCommand& cmd);
         // Also calls off the conversion of a unit that is becoming another kind.
         void stop(world::GameWorld& world, const SelectionSystem::SelectedList& selected);
         void hold(const SelectionSystem::SelectedList& selected);
@@ -54,6 +60,10 @@ namespace rts::core::manager {
         void handleQueuedOrders(world::GameWorld& world);
 
     private:
+        // Puts those to work who can do something for a friend or who are mended there, and gives
+        // back the others.
+        SelectionSystem::SelectedList helpFriend(world::GameWorld& world, const SelectionSystem::SelectedList& selected,
+                                                 model::IGameElement& target, bool append);
         // Sends what the selected buildings train from now on to `point`, workers to gather
         // the resource there. True when that is all to do, because no unit is selected.
         bool rallySelectedBuildings(world::GameWorld& world,

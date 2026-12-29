@@ -191,6 +191,10 @@ namespace rts::core::manager {
         if (unit.hasWorkRoute()) {
             return std::nullopt;
         }
+        // Others have to go round it.
+        if (unit.isSteady()) {
+            return std::nullopt;
+        }
         const bool atWork = unit.getAction() == model::ActionType::Gather ||
                             unit.getAction() == model::ActionType::Build ||
                             unit.getAction() == model::ActionType::Train;

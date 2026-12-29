@@ -98,20 +98,22 @@ namespace rts::core::world {
         const float angleDeg,
         const float damage, const int ownerTeam, const ecs::EntityId shooter, const float speed,
         const data::WeaponType weapon, const data::SplashRadii splash,
-        const std::string& spriteKey, const model::Vector2D origin, const data::Blow& blow) {
+        const std::string& spriteKey, const model::Vector2D origin, const data::Blow& blow, const float fuseLeft) {
         model::Projectile::SplashApplier applySplash;
         if (splash.any()) {
             applySplash = [this](const model::Vector2D& center, float dmg,
                                  data::WeaponType wt, int team, ecs::EntityId from,
                                  data::SplashRadii radii, data::MovementDomain layer,
-                                 const model::IGameElement* struck, const model::Vector2D& origin) {
-                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin);
+                                 const model::IGameElement* struck, const model::Vector2D& origin,
+                                 const data::Blow& struckBy) {
+                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin, struckBy);
             };
         }
         auto projectile = std::make_shared<model::Projectile>(
             position, target, damage, ownerTeam, shooter, speed, weapon,
             splash, std::move(applySplash), spriteKey, blow);
         projectile->restoreFlight(lastKnownTargetPosition, angleDeg, targetLayer, origin);
+        if (projectile->isBomb()) projectile->restoreFuse(fuseLeft);
         if (const auto from = resolve(shooter)) projectile->setLaunchLayer(from->movementDomain());
         m_projectiles.push_back(std::move(projectile));
     }
@@ -177,8 +179,9 @@ namespace rts::core::world {
             applySplash = [this](const model::Vector2D& center, float dmg,
                                  data::WeaponType wt, int team, ecs::EntityId from,
                                  data::SplashRadii radii, data::MovementDomain layer,
-                                 const model::IGameElement* struck, const model::Vector2D& origin) {
-                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin);
+                                 const model::IGameElement* struck, const model::Vector2D& origin,
+                                 const data::Blow& struckBy) {
+                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin, struckBy);
             };
         }
 
@@ -244,9 +247,10 @@ namespace rts::core::world {
                                       const ecs::EntityId shooter,
                                       const data::SplashRadii& splash,
                                       const data::MovementDomain layer,
-                                      const model::IGameElement* struck, const model::Vector2D& origin) {
+                                      const model::IGameElement* struck, const model::Vector2D& origin,
+                                      const data::Blow& blow) {
         if (splash.sharesTheHit()) {
-            shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck, origin);
+            shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck, origin, blow);
             return;
         }
         for (const auto& element : m_elements) {
@@ -277,7 +281,8 @@ namespace rts::core::world {
     void GameWorld::shareHit(const model::Vector2D& center, const float damage, const data::WeaponType weapon,
                              const int ownerTeam, const ecs::EntityId shooter, const data::SplashRadii& splash,
                              const data::MovementDomain layer, const model::IGameElement* struck,
-                             const model::Vector2D& origin) {
+                             const model::Vector2D& origin, const data::Blow& blow) {
+        const auto* kind = data::DataRegistry::global().unit(blow.kind);
         const auto fixed = [](const model::Vector2D& p) {
             return sim::FixedVec2 { sim::Fixed::fromFloat(p.x), sim::Fixed::fromFloat(p.y) };
         };
@@ -318,6 +323,10 @@ namespace rts::core::world {
             other.element->takeDamage(
                 damage * share * data::damageMultiplier(weapon, other.element->armorType()), nullptr);
             other.element->noticeShot(shooter);
+            // Fire spreads to all it touches.
+            if (auto* unit = kind && kind->burn.any() ? dynamic_cast<model::Unit*>(other.element.get()) : nullptr) {
+                unit->burn(kind->burn);
+            }
         }
     }
 
@@ -644,6 +653,15 @@ namespace rts::core::world {
                     mixF(suffers.cutShare * 100.0f);
                 }
                 if (state.reshapeRest != 0) mixSigned(state.reshapeRest);
+                // The same for what the dwarves bring.
+                if (suffers.burnTicks != 0) {
+                    mixSigned(suffers.burnTicks);
+                    mixSigned(suffers.burnBeat);
+                    mixF(suffers.burnPerSecond);
+                }
+                if (skills.settling) mixBool(true);
+                if (skills.foldTicks != 0) mixSigned(skills.foldTicks);
+                if (skills.repairedHp != 0) mixSigned(skills.repairedHp);
                 if (state.reshaping) {
                     mixTypeId(state.reshaping->target);
                     mixEntityId(state.reshaping->partner);
@@ -666,6 +684,7 @@ namespace rts::core::world {
                 }
                 mixF(state.buildTime);
                 mixF(state.buildProgress);
+                if (state.autoRepair) mixBool(true);
             } else if (resource) {
                 mixTypeId(resource->typeId());
                 mixSigned(resource->totalAmount());
@@ -709,6 +728,7 @@ namespace rts::core::world {
                 if (splash.width > 0.0f) mixF(splash.width);
             }
             mixEntityId(projectile->target() ? projectile->target()->entityId() : ecs::InvalidEntityId);
+            if (projectile->isBomb()) mixF(projectile->fuseLeft());
             // Only shots at flyers, so matches without any keep the hash they always had.
             if (projectile->targetLayer() == data::MovementDomain::Air) {
                 mixSigned(static_cast<int>(projectile->targetLayer()));

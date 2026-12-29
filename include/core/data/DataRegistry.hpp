@@ -68,6 +68,7 @@ namespace rts::core::data {
         const UnitStaticData* fusionOf(type::TypeId a, type::TypeId b) const;
         // The kinds that fusions make, in the order of their names.
         const std::vector<type::TypeId>& fusions() const noexcept { return m_fusions; }
+        const RepairRule& repairRule() const noexcept { return m_repairRule; }
         // How a building turns a unit into this kind (see AttuneData); null when none does.
         const AttuneData* attunementTo(type::TypeId kind) const;
 
@@ -120,6 +121,7 @@ namespace rts::core::data {
         std::vector<RaceStaticData> m_races;
         HuntRule m_huntRule {};
         FusionRule m_fusionRule {};
+        RepairRule m_repairRule {};
         std::vector<type::TypeId> m_fusions;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.

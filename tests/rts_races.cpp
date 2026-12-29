@@ -131,8 +131,8 @@ namespace {
     // Peoples that share nothing, and each can go on from a worker and enough gold.
     void testRacesShareNothing() {
         std::set<std::string> taken;
-        expect(registry().races().size() == 3 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
-               "there are humans, monsters and fairies, humans first");
+        expect(registry().races().size() == 4 && registry().races().front().typeId == human() && registry().race(monster()) && registry().race(fae()),
+               "there are humans, monsters, fairies and dwarves, humans first");
         for (const auto& race : registry().races()) {
             bool main = false, army = false, builder = false;
             for (const auto id : race.buildings) {
@@ -249,7 +249,7 @@ namespace {
                 longest = std::max(longest, seconds);
             }
             // docs/19 chapters 3.1 to 3.3. The fairies' six others come of two spirits each.
-            const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : 13;
+            const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : race.typeId == TypeId::intern("dwarf") ? 12 : 13;
             expect(ordered.size() == kinds, race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : 1.0f)));  // some have to walk there
@@ -541,6 +541,9 @@ namespace {
                     // An altar only turns spirits it has into others. The computer trains those it wants.
                     if (!data.isMainBuilding && data.attunes.kinds.empty() && sim.buildings(TeamId::Enemy, building).empty()) missing.push_back(building);
                     for (const auto unit : data.produces) {
+                        // Against nobody in the air it has no use for those that reach only flyers.
+                        const auto& kind = registry().unitOrDefault(unit);
+                        if (kind.attacksAir && !kind.attacksGround) continue;
                         const auto units = sim.units(TeamId::Enemy, unit);
                         if (!units.empty()) trained.insert(unit);
                         if (!trained.contains(unit)) missing.push_back(unit);
@@ -816,6 +819,7 @@ namespace {
                belongings(sim, TeamId::Enemy).starts_with("fae_world_tree "), "with the races of the buttons");
         click("YOU: Monster");
         click("YOU: Fairy Folk");
+        click("YOU: Dwarf");
         expect(textAt("YOU: Human").x > 0.0f, "after the last race comes the first one");
         config = {};
     }

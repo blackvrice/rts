@@ -198,6 +198,12 @@ namespace rts::core::replay {
         if (dynamic_cast<const cmd::SplitCommand*>(&c)) {
             return json{ { "t", "split" } };
         }
+        if (const auto* r = dynamic_cast<const cmd::RepairCommand*>(&c)) {
+            return json{ { "t", "repair" }, { "x", r->target().x }, { "y", r->target().y } };
+        }
+        if (const auto* a = dynamic_cast<const cmd::AutoRepairCommand*>(&c)) {
+            return json{ { "t", "autorepair" }, { "on", a->on() } };
+        }
         if (dynamic_cast<const cmd::CancelProductionCommand*>(&c)) {
             return json{ { "t", "cancel" } };
         }
@@ -278,6 +284,12 @@ namespace rts::core::replay {
         }
         if (t == "split") {
             return std::make_unique<cmd::SplitCommand>();
+        }
+        if (t == "repair") {
+            return std::make_unique<cmd::RepairCommand>(vec("x", "y"));
+        }
+        if (t == "autorepair") {
+            return std::make_unique<cmd::AutoRepairCommand>(j.value("on", false));
         }
         if (t == "cancel") {
             return std::make_unique<cmd::CancelProductionCommand>(-1);

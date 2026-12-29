@@ -146,7 +146,8 @@ namespace rts::core::model {
             .rally = m_rally,
             .completed = m_completed,
             .buildTime = m_buildTime,
-            .buildProgress = m_buildProgress
+            .buildProgress = m_buildProgress,
+            .autoRepair = m_autoRepair
         };
     }
 
@@ -155,6 +156,7 @@ namespace rts::core::model {
         m_trainTimer = std::max(0.0f, state.trainTimer);
         m_rally = state.rally;
         m_completed = state.completed;
+        m_autoRepair = state.autoRepair;
         m_buildTime = std::max(0.0f, state.buildTime);
         m_buildProgress = std::max(0.0f, state.buildProgress);
         if (!m_completed && m_buildTime <= 0.0f) {

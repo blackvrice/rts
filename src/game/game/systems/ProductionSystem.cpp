@@ -237,7 +237,7 @@ namespace rts::core::manager {
         const auto& data = registry.unitOrDefault(unit);
         const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
         if (data.convertsFrom.valid() && std::ranges::contains(produces, unit)) {
-            queries::findConvertible(world, building, data.convertsFrom)->beginConversion(unit, building);
+            queries::findConvertible(world, building, data)->beginConversion(unit, building);
         } else if (std::ranges::contains(registry.buildingOrDefault(building.typeId()).attunes.kinds, unit)) {
             queries::findAttunable(world, building, unit)->beginConversion(unit, building);
         } else {
