@@ -18,6 +18,9 @@ from unit_sheets import ART, CARGO, OUTLINE, copy, is_fae_blue, palette_map, put
 # The violets of a mana vein. The light one of CARGO would count as team blue.
 CRYSTAL = CARGO["mana"][:2] + ((0xE8, 0xCC, 0xFF),)
 
+# The water of the element well: green, so that it is no team color.
+WATER = ((0x2A, 0x7A, 0x5C), (0x4F, 0xB5, 0x8C), (0xB4, 0xF0, 0xCC))
+
 LOW = 14                         # rows above the ground in which grass grows
 
 # drop: the first row that goes away as a whole. grass: from this row on, green dots are cleared; above it
@@ -44,6 +47,16 @@ BUILDINGS = {
     "dwarf_boiler_house": Base(60, 60, 0, 63),
     "dwarf_airship_dock": Base(64, 64, 0, 63),
     "dwarf_engineering_lab": Base(58, 58, 0, 43),
+    "fae_world_tree": Base(64, 64, 0, 87),
+    "fae_resonance_stone": Base(40, 40, 0, 47),
+    "fae_mana_spring": Base(38, 32, 4, 43),
+    "fae_moon_post": Base(64, 64, 0, 63),
+    "fae_lantern_garden": Base(54, 47, 5, 57),
+    "fae_element_well": Base(64, 64, 0, 63),
+    "fae_binding_ring": Base(56, 56, 0, 43),
+    "fae_cycle_altar": Base(58, 49, 4, 59),
+    "fae_life_tree": Base(48, 48, 0, 47),
+    "fae_spirit_shrine": Base(60, 60, 0, 43),
 }
 
 
@@ -98,10 +111,20 @@ def touched(name, im):
     for x, y in im.opaque():
         p = im.at(x, y)
         light, a, b = oklab(p[:3])
-        if name in ("human_refinery", "dwarf_steam_drill") and a > 0.06 and b < 0:    # crystals
+        if name in ("human_refinery", "dwarf_steam_drill", "fae_mana_spring") and a > 0.06 and b < 0:    # crystals
             haze = name == "dwarf_steam_drill" and light < 0.7 and a < 0.1 and b > -0.1    # a gray glow
             put(out, x, y, CRYSTAL[0 if haze or light < 0.5 else 1 if light < 0.75 else 2] + (255,))
         elif name in ("dwarf_steam_drill", "dwarf_miner_lodge") and light < 0.36 and b < -0.06:    # navy outlines
+            put(out, x, y, OUTLINE + (255,))
+        elif name == "fae_element_well" and y > 20 and b < 0 and (
+                light > 0.3 and is_fae_blue(p[:3], False) or a < -0.02):
+            gray = round(light * 250)                                  # the water drop, and the steam of the well
+            put(out, x, y, (WATER[0 if light < 0.5 else 1 if light < 0.8 else 2] if x > 44 else (gray,) * 3) + (255,))
+        elif name == "fae_cycle_altar" and 34 <= x <= 42 and 30 <= y <= 42 and b < 0.01 and light > 0.3:    # the moon
+            put(out, x, y, (round(light * 250),) * 3 + (255,))
+        elif name == "fae_life_tree" and not all(                      # came without an outline
+                0 <= x + i < im.width and 0 <= y + j < im.height and im.at(x + i, y + j)[3]
+                for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
             put(out, x, y, OUTLINE + (255,))
         elif name == "human_refinery" and y > 16 and is_fae_blue(p[:3], False):    # bluish stone
             put(out, x, y, (round(light * 200),) * 3 + (255,))
