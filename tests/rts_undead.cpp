@@ -158,6 +158,24 @@ namespace {
         scene.wait(1.0f);
         expect(cart->grave().claim == 0 && cart->getPosition().y > 340.0f, "it goes where it is sent instead");
 
+        // Even when what it was after is gone in that very tick, whoever took it.
+        for (const bool byItself : { false, true }) {
+            Scene other;
+            const auto sent = other.unit("undead_cart", { 700.0f, 320.0f });
+            other.body({ 900.0f, 320.0f });
+            expect(other.within(1.0f, [&] { return sent->grave().claim != 0; }), "it goes for them");
+            const auto after = sent->grave().claim;
+            other.sim.select(sent->entityId());
+            other.sim.send(command::MoveCommand({ 700.0f, 900.0f }));
+            other.change([&] {
+                if (byItself) sent->setPosition({ 850.0f, 320.0f });
+                else other.sim.world().takeRemains(after);
+            });
+            other.wait(1.0f);
+            expect(sent->grave().remains == (byItself ? 1 : 0) && other.onTheGround() == 0, "they are gone");
+            expect(sent->getPosition().y > 340.0f, "a cart keeps the order it got while its remains went away");
+        }
+
         scene.store(10);
         scene.body(cart->getPosition());
         expect(scene.within(2.0f, [&] { return cart->grave().remains == 1; }), "it takes along what it passes");

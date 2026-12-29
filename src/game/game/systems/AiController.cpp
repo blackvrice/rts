@@ -1,7 +1,6 @@
 #include "game/game/systems/AiController.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <map>
 #include <optional>
 #include <set>
@@ -15,6 +14,7 @@
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
@@ -25,6 +25,7 @@
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
 #include "game/game/systems/RiftSystem.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -76,7 +77,7 @@ namespace rts::core::manager {
         constexpr int   kAiArmyValuePerGate = 500;
         constexpr int   kAiDescentFood = 8;
         // From the gate to where they come down: in front of it, and well within its reach.
-        constexpr float kAiDescentDistance = 110.0f;
+        constexpr sim::Fixed kAiDescentDistance = sim::Fixed::fromInt(110);
         // Below this share of its HP a unit goes back to be mended, when there is a place for that.
         constexpr float kAiMendBelow = 0.6f;
 
@@ -896,14 +897,14 @@ namespace rts::core::manager {
         // While the gate rests, the throne calls them in.
         if (!gate || pacts.gateRest > 0 || !pacts.coming.empty()) return;
 
-        const auto at = gate->getPosition();
-        std::optional<model::Vector2D> enemy;
-        for (const auto& near : world::queryRadius(world, at, kAiDefenseRadius)) {
+        const auto at = walk::toFixed(gate->getPosition());
+        std::optional<sim::FixedVec2> enemy;
+        for (const auto& near : world::queryRadius(world, gate->getPosition(), kAiDefenseRadius)) {
             const auto unit = std::dynamic_pointer_cast<model::Unit>(near);
             if (unit && unit->countsAsArmy() && unit->getAction() != model::ActionType::Dead &&
-                world.areEnemies(m_playerId, unit->getTeamId()) &&
-                (!enemy || queries::distanceSq(unit->getPosition(), at) < queries::distanceSq(*enemy, at))) {
-                enemy = unit->getPosition();
+                world.areEnemies(m_playerId, unit->getTeamId())) {
+                const auto spot = walk::toFixed(unit->getPosition());
+                if (!enemy || (spot - at).length() < (*enemy - at).length()) enemy = spot;
             }
         }
         if (threatened && !enemy) return;  // they are needed at home
@@ -916,17 +917,15 @@ namespace rts::core::manager {
         }
         // Towards the enemy, and otherwise wherever there is room beside the gate.
         const auto hall = targetHall(world);
-        const auto toward = enemy ? *enemy : hall ? hall->getPosition() : at;
-        const float way = std::sqrt(queries::distanceSq(toward, at));
-        std::vector<model::Vector2D> spots;
-        if (way > 1.0f) {
-            const float part = std::min(1.0f, kAiDescentDistance / way);
-            spots.push_back({ at.x + (toward.x - at.x) * part, at.y + (toward.y - at.y) * part });
-        }
-        for (const auto& [dx, dy] : { std::pair { 0.0f, 1.0f }, { 1.0f, 0.0f }, { 0.0f, -1.0f }, { -1.0f, 0.0f } }) {
-            spots.push_back({ at.x + dx * kAiDescentDistance, at.y + dy * kAiDescentDistance });
-        }
-        for (const auto& spot : spots) {
+        const auto toward = enemy ? *enemy : hall ? walk::toFixed(hall->getPosition()) : at;
+        constexpr sim::Fixed kNone {};
+        // Without anywhere to go the first one is the gate itself, which is refused like any wall.
+        for (const auto& place : { sim::stepToward(at, toward, kAiDescentDistance),
+                                   at + sim::FixedVec2 { kNone, kAiDescentDistance },
+                                   at + sim::FixedVec2 { kAiDescentDistance, kNone },
+                                   at - sim::FixedVec2 { kNone, kAiDescentDistance },
+                                   at - sim::FixedVec2 { kAiDescentDistance, kNone } }) {
+            const auto spot = walk::toWorld(place);
             if (RiftSystem::descendRefusal(world, *gate, spot).refused()) continue;
             RiftSystem::open(world, *gate, spot);
             return;

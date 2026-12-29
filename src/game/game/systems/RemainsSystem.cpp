@@ -186,17 +186,18 @@ namespace rts::core::manager {
         // Its player sees them, and it can be there before they are gone.
         bool isWorthTheWay(const world::GameWorld& world, const model::Unit& cart, const world::Remains& one) {
             const auto cell = world.gridTransform().worldToGrid(one.position);
-            const float reach = cart.getMoveSpeed() * static_cast<float>(one.ticksLeft) * sim::kFixedDeltaSeconds;
-            return between(one.position, cart.getPosition()) <= sim::Fixed::fromFloat(reach) &&
+            // Per tick first: the speed times all the ticks would not fit into Fixed.
+            const auto step = sim::Fixed::fromFloat(cart.getMoveSpeed()) / sim::Fixed::fromInt(sim::kLogicTickHz);
+            return between(one.position, cart.getPosition()) <= step * sim::Fixed::fromInt(one.ticksLeft) &&
                    world.fog(cart.getTeamId()).get(cell.x, cell.y) == map::FogOfWar::State::Visible &&
                    !isGuarded(world, cart.getTeamId(), one.position);
         }
 
-        // Ends a claim that leads nowhere any more.
+        // Ends a claim that leads nowhere any more. A cart that has one still walks to it: an order to
+        // go somewhere else has ended the claim (MovementSystem::enqueuePathRequest).
         void checkClaim(const world::GameWorld& world, MovementSystem& movement, model::Unit& cart) {
             if (cart.grave().claim == 0) return;
-            const auto* one = world.findRemains(cart.grave().claim);
-            if (!one) {
+            if (!world.findRemains(cart.grave().claim)) {
                 cart.claimRemains(0);
                 // Whoever had them first: it does not walk on to an empty spot.
                 if (cart.getAction() == model::ActionType::Move && !cart.hasQueuedOrders()) {
@@ -205,13 +206,8 @@ namespace rts::core::manager {
                 }
                 return;
             }
-            // The path may end a little beside them. Farther off its player sent it somewhere else.
-            constexpr sim::Fixed kSamePlace = sim::Fixed::fromInt(96);
-            const bool sentAway = cart.getAction() == model::ActionType::Move
-                ? between(cart.finalTargetWorld(), one->position) > kSamePlace
-                : cart.getAction() != model::ActionType::Idle;
-            if (sentAway) {
-                cart.claimRemains(0);
+            if (cart.getAction() != model::ActionType::Move && cart.getAction() != model::ActionType::Idle) {
+                cart.claimRemains(0);  // it was told to do something else
             } else if (cart.isWaitingForOrders()) {
                 cart.claimRemains(0);  // there is no way to them
                 cart.restSkill(kCartRestSeconds);
@@ -264,8 +260,8 @@ namespace rts::core::manager {
             std::ranges::stable_sort(pairs, {}, &Pair::distance);
             for (const auto& [c, r, distance] : pairs) {
                 if (!free[c] || !open[r]) continue;
-                free[c]->claimRemains(open[r]->id);
                 movement.issueMove(world, *free[c], open[r]->position);
+                free[c]->claimRemains(open[r]->id);  // after the order: every order ends a claim
                 free[c] = nullptr;
                 open[r] = nullptr;
             }

@@ -147,7 +147,9 @@ namespace rts::core::sim {
     //                    소환된 유닛은 잃은 유닛으로 세지 않는다. 저장은 v16 부터 읽는다.
     //   v46 (2026-12-29) 마족이 여섯째 진영으로 들어왔다(건물 10, 유닛 11). 계약 대기 목록, 왕좌의 부름, 균열문의 강림과
     //                    강림한 유닛의 첫 순간. 저장은 v16 부터 읽는다.
-    inline constexpr std::uint32_t kSimVersion = 46;
+    //   v47 (2026-12-29) 수습차의 유해가 사라지는 틱에 받은 이동 명령이 취소되지 않는다. 어떤 이동 명령이든 받으면
+    //                    그 유해를 놓는다. AI 가 강림할 자리와 수습차가 닿는 거리를 고정소수점으로 센다.
+    inline constexpr std::uint32_t kSimVersion = 47;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;
