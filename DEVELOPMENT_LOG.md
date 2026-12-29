@@ -5717,6 +5717,24 @@ HUD, 로비, 승패 화면에 남아 있던 영어 문구를 코드에서 `data/
 
 - 몬스터의 건물. 짓는 중과 무너진 그림. `연구 건물` 단추의 빌린 그림. `GPU fence timeout`의 원인.
 
+## 2026-12-29 - 몬스터 건물 10종의 그림 (골든 해시 그대로)
+
+- **무엇을:** 몬스터 건물 10종이 우리 그림을 씁니다. 두 팀, 초상화, 건설 단추입니다. 이제 네 종족의 유닛과 건물은 빌린 그림을 쓰지 않습니다.
+- **어떻게:** PixelLab 12회. 받은 그림은 `art/monster_buildings/`의 `*_raw.png`이고 `scripts/building_sheets.py`가 나머지를 만듭니다. 문장과 시드는 `docs/22-ART-ROSTER.md` 10장에 있습니다.
+- **스크립트:** 풀의 외곽선을 지우는 규칙이 어두운 입구까지 지우던 것을 고쳤습니다. 다른 세 종족의 그림은 다시 만들어도 바이트까지 같습니다.
+- **테스트:** `rts_headless_smoke`의 "그림자가 다른 유닛 위에 지지 않는다"는 경로의 `art/monster_`로 유닛을 골라, 새 폴더 `art/monster_buildings/`의 건물까지 유닛으로 셌습니다. 건물을 빼고 셉니다. 그리는 순서는 바뀌지 않았습니다.
+- **데이터:** `animations.json`의 `building.monster_*`와 `command.build.monster_*`, `buildings.json`의 `portrait`만 바뀌었습니다. 규칙과 수치는 그대로입니다.
+
+### 검증
+
+- Debug CTest 26/26, `scripts/test_sprite_sheet.py` 34개 통과. 골든 해시 그대로입니다.
+- `RTS.exe`(Debug, 1920x1080): 두 팀의 10종, 6종이 맞고 불타는 모습, 우두머리 굴의 초상화, 로비에서 몬스터를 골라 시작한 경기에서 건설 단추 10개와 먹이 저장굴을 짓는 모습을 보았습니다.
+- 게임에서 보지 못한 것: 지맥 위에 결정 채굴굴을 짓는 모습, 나머지 9종의 초상화.
+
+### 남은 일
+
+- 짓는 중과 무너진 그림. 금광, 지형, UI, 명령 단추, 효과의 빌린 그림. 예전 건물(`town_hall`, `house` 등)의 빌린 그림은 그 건물을 지울 때 함께 지웁니다. `GPU fence timeout`의 원인.
+
 ## 2026-12-29 - 언데드가 다섯째 진영으로 들어옵니다 (★ simVersion 45, 세이브 v17, 골든 해시 그대로)
 
 20장의 6단계입니다. 건물 9종과 유닛 12종, 유해, 소환, 흡혈이 들어갑니다. 결정은 [ADR-0028](docs/adr/0028-remains-belong-to-the-ground.md)에 있습니다.
@@ -5768,6 +5786,6 @@ HUD, 로비, 승패 화면에 남아 있던 영어 문구를 코드에서 `data/
 
 ## 2026-12-29 - 언데드와 마족에 master의 그림을 합칩니다 (골든 해시 그대로)
 
-- PR 83~86(드워프, 요정족, 몬스터, 인간의 그림)을 `feat/demons`에 합쳤습니다. 충돌은 이 파일과 `data/animations.json`의 `unitSpriteSets`였습니다. 제 그림이 생긴 유닛의 빌린 항목은 master를 따라 지우고, 언데드와 마족의 항목만 남겼습니다.
+- PR 83~87(드워프, 요정족, 몬스터, 인간의 그림과 몬스터 건물)을 `feat/demons`에 합쳤습니다. 충돌은 이 파일과 `data/animations.json`의 `unitSpriteSets`였습니다. 제 그림이 생긴 유닛의 빌린 항목은 master를 따라 지우고, 언데드와 마족의 항목만 남겼습니다.
 - 그림 묶음의 이름이 바뀌어 빌려 쓰던 유닛 넷(`undead_bones`, `undead_dart`, `undead_echo`, `demon_chain`)이 비었습니다. `human_shield`, `human_javelineer`, `human_recruit`로 이었습니다. 데이터 검사가 찾았습니다.
 - 검증: CTest 28/28(Debug, Release), 긴 결정론 검사 18/18, 데이터 검사, `RTS.exe`(Debug)에서 마족의 강림과 새 그림.

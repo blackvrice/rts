@@ -177,7 +177,7 @@
     {
       "id": "monster_den",
       "displayName": "Chieftain Den",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "../../art/monster_buildings/monster_den_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -194,7 +194,7 @@
     {
       "id": "monster_larder",
       "displayName": "Larder",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/monster_buildings/monster_larder_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -212,7 +212,7 @@
     {
       "id": "monster_hunting_ground",
       "displayName": "Hunting Ground",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "../../art/monster_buildings/monster_hunting_ground_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -229,7 +229,7 @@
     {
       "id": "monster_beast_lair",
       "displayName": "Beast Lair",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/monster_buildings/monster_beast_lair_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -246,7 +246,7 @@
     {
       "id": "monster_mire",
       "displayName": "Mire",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/monster_buildings/monster_mire_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -263,7 +263,7 @@
     {
       "id": "monster_rock_nest",
       "displayName": "Rock Nest",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/monster_buildings/monster_rock_nest_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -280,7 +280,7 @@
     {
       "id": "monster_wind_cliff",
       "displayName": "Wind Cliff",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/monster_buildings/monster_wind_cliff_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -297,7 +297,7 @@
     {
       "id": "monster_crystal_pit",
       "displayName": "Crystal Pit",
-      "portrait": "../../art/mana/orc_refinery_blue.png",
+      "portrait": "../../art/monster_buildings/monster_crystal_pit_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -315,7 +315,7 @@
     {
       "id": "monster_evolution_nest",
       "displayName": "Evolution Nest",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/monster_buildings/monster_evolution_nest_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -333,7 +333,7 @@
     {
       "id": "monster_dragon_altar",
       "displayName": "Dragon Altar",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/monster_buildings/monster_dragon_altar_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
