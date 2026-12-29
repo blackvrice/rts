@@ -196,7 +196,7 @@ namespace {
             const auto& [below, under] = fromTheGroundUp[i - 1];
             expect(under.last < span.first, std::string(name) + " lies over " + below);
         }
-        expect(circle(38.0f).first >= 0 && circle(38.0f).last < sprite("Resources/").first,
+        expect(circle(38.0f).first >= 0 && circle(38.0f).last < sprite("terrain/gold_").first,
                "the ring of a resource does not tint its picture");
     }
 

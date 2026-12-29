@@ -11,6 +11,7 @@ must be confirmed from the original source before a public release (roadmap
 | Orc axe warrior (still, idle, move, attack) | `art/orc_warrior/` | Generated on 2026-12-26 with PixelLab (Pixen and PixMiniMax, free trial plan), then edited. Prompts: `docs/16-ART-TEST-ORC-WARRIOR.md` chapter 3 | PixelLab terms allow commercial use and leave ownership with the user; outputs may not train other models. Not checked whether the free trial differs. Loaded by the game in place of the warrior. |
 | Mana vein, human and orc mines | `art/mana/` | Drawn on 2026-12-28 by `scripts/draw_mana_art.py`, written for this project | Own work; nothing borrowed |
 | Pegasus knight (still, wing beat, spear throw) | `art/pegasus/` | Generated on 2026-12-27 with PixelLab (Pixen and PixMiniMax, free trial plan), then edited. Prompts: `docs/18-ART-TEST-PEGASUS.md` chapters 2, 4 and 5. The flying spear (`pegasus_spear.png`) was drawn by hand | Same PixelLab terms as the orc axe warrior |
+| Ground, water, shore and gold piles | `art/terrain/` | Generated on 2026-12-29 with PixelLab (Pixen, texture and top-down tileset tools, Tier 1 plan), then converted by `scripts/terrain_sheets.py`. Prompts: `docs/22-ART-ROSTER.md` chapter 11 | Same PixelLab terms as the orc axe warrior |
 | Gameplay sound cues | (none, synthesized at runtime by `SfmlAudioManager`) | Generated in code | Project code, no third-party license |
 
 Notes:

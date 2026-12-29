@@ -178,7 +178,7 @@ namespace {
             for (const auto& item : m_queue.commands()) {
                 const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
                 if (!sprite || !sprite->showInHud) continue;
-                found += sprite->texturePath.contains("/Gold/") ? "gold" : sprite->texturePath.contains("mana_vein") ? "mana" : sprite->texturePath;
+                found += sprite->texturePath.contains("/terrain/gold_") ? "gold" : sprite->texturePath.contains("mana_vein") ? "mana" : sprite->texturePath;
             }
             return found;
         }
