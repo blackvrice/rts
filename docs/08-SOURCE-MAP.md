@@ -16,7 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/와 dwarf_buildings/는 scripts/building_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/는 scripts/building_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.

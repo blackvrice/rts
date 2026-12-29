@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 인간, 드워프 건물 20종이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 인간, 드워프, 요정족 건물 30종이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -17,7 +17,7 @@
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
 | 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
-| 5 | 건물 약 40 | 인간 10종(7장), 드워프 10종(8장), 채취소 | 요정족, 몬스터 |
+| 5 | 건물 약 40 | 인간 10종(7장), 드워프 10종(8장), 요정족 10종(9장), 채취소 | 몬스터 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
 | 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
 
@@ -390,5 +390,52 @@ PixelLab **12회**(처음 10, 공학 연구소 2)를 썼습니다. 만드는 방
 - 마정석의 가장 밝은 보라는 팀의 밝은 파랑으로 세어져 빨강 팀에서 결정이 분홍이 되었다. `building_sheets.py`의 `CRYSTAL`은 더 붉은 빛의 보라를 쓴다. 인간 정제소도 같은 잘못이 있어 다시 만들었다.
 
 ### 8.3 남은 것
+
+- 7.4와 같다. 짓는 중과 무너진 그림이 없다.
+
+---
+
+## 9. 요정족 건물
+
+밝은 크림색 나무와 돌에 파란 잎을 얹고 금빛 등불을 답니다. 잎이 팀 색입니다. 나무와 숲이지만 초록은 쓰지 않습니다. 풀밭에 묻히고, 받침을 지우는 스크립트가 초록을 풀로 압니다.
+PixelLab **10회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 7.1과 같습니다. `anchorY`의 바닥은 3×3과 세계수 전당이 36, 2×2가 24, 결합 고리와 정령 성소가 28입니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 세계수 전당 `fae_world_tree` | 88×64 | 78×62 | 1301 | 46% |
+| 공명석 `fae_resonance_stone` | 48×48 | 40×36 | 1302 | 37% |
+| 마력 옹달샘 `fae_mana_spring` | 48×48 | 40×34 | 1303 | 39% |
+| 달그늘 초소 `fae_moon_post` | 64×64 | 62×59 | 1304 | 27% |
+| 꽃등 정원 `fae_lantern_garden` | 64×64 | 54×49 | 1305 | 27% |
+| 원소 우물 `fae_element_well` | 64×64 | 62×57 | 1306 | 27% |
+| 결합 고리 `fae_binding_ring` | 44×56 | 44×47 | 1307 | 19% |
+| 순환 제단 `fae_cycle_altar` | 64×64 | 58×57 | 1308 | 38% |
+| 생명의 나무 `fae_life_tree` | 48×48 | 42×44 | 1309 | 59% |
+| 정령 성소 `fae_spirit_shrine` | 44×60 | 42×55 | 1310 | 38% |
+
+### 9.1 문장
+
+처음은 `chibi …, straight front elevation, flat front facing the viewer, symmetrical, level horizontal base.`이고 끝은 `Not isometric. No ground, no grass, no green, no shadow, no people.`입니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 세계수 전당 | elven great world tree hall, very wide and massive. One huge thick ancient trunk with pale cream bark and wide spreading roots, a tall round-arched golden door, a very wide dense crown of bright blue leaves in three big round clumps, hanging golden lanterns. All leaves are bright blue |
+| 공명석 | resonance stone. One big smooth oval standing stone of pale cream rock with a glowing bright blue spiral, held by two curved wooden roots, a wide collar of bright blue leaves at the foot, two golden bells |
+| 마력 옹달샘 | crystal spring shrine. Two curved pale trunks grow into an arch, a wide thick roof of bright blue leaves, a low cream stone basin with a cluster of tall glowing violet crystals, two golden lanterns |
+| 달그늘 초소 | archer lodge. Wide graceful hall of pale cream wood, a big sweeping bright blue leaf-shaped roof with upturned tips, a large silver crescent moon, a big golden longbow left and right of the door |
+| 꽃등 정원 | fairy lantern garden house. One big fat mushroom house with a wide round bright blue cap with cream dots, a smaller blue mushroom on each side, four big glowing golden paper lanterns |
+| 원소 우물 | elemental well temple. A wide round well of cream stone with swirling white light rising, four carved pillars with one orange flame, one brown rock, one white cloud swirl and one bright blue water drop, a wide bright blue leaf roof |
+| 결합 고리 | magic ring gate. One big upright round ring of thick braided pale wood with golden bands, bright blue leaves all around, a swirling glowing golden light inside, a low stone step |
+| 순환 제단 | altar of the seasons. A wide stepped altar of cream stone, a big round golden sun and moon disc, two pillars that carry a wide arch of dense bright blue leaves, two long bright blue banners, golden candles |
+| 생명의 나무 | small tree of life. A short thick twisted pale trunk with a glowing golden heart-shaped hollow, one big round dense crown of bright blue leaves with many round golden fruits |
+| 정령 성소 | spirit shrine, one whole tall slim building. A tall pointed bright blue leaf roof with upturned tips, an open round window with one big white and golden spirit flame, a long bright blue banner with a gold leaf |
+
+### 9.2 스크립트가 고친 것
+
+- 원소 우물의 물방울과 김은 푸른색이라 빨강 팀에서 붉어졌다. 물방울은 청록(`WATER`), 김은 흰색으로 바꾼다. 불과 물이 두 팀에서 모두 구별된다.
+- 순환 제단의 달도 같은 까닭으로 흰색이 된다.
+- 생명의 나무는 외곽선 없이 나와서 가장자리 한 도트를 외곽선 색으로 바꾼다.
+
+### 9.3 남은 것
 
 - 7.4와 같다. 짓는 중과 무너진 그림이 없다.

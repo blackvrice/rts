@@ -665,7 +665,7 @@
     {
       "id": "fae_world_tree",
       "displayName": "World Tree",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "../../art/fae_buildings/fae_world_tree_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -682,7 +682,7 @@
     {
       "id": "fae_resonance_stone",
       "displayName": "Resonance Stone",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/fae_buildings/fae_resonance_stone_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -700,7 +700,7 @@
     {
       "id": "fae_mana_spring",
       "displayName": "Mana Spring",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/fae_buildings/fae_mana_spring_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -718,7 +718,7 @@
     {
       "id": "fae_moon_post",
       "displayName": "Moonshade Post",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/fae_buildings/fae_moon_post_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -735,7 +735,7 @@
     {
       "id": "fae_lantern_garden",
       "displayName": "Lantern Garden",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/fae_buildings/fae_lantern_garden_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -752,7 +752,7 @@
     {
       "id": "fae_element_well",
       "displayName": "Element Well",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "../../art/fae_buildings/fae_element_well_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -769,7 +769,7 @@
     {
       "id": "fae_binding_ring",
       "displayName": "Binding Ring",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/fae_buildings/fae_binding_ring_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -786,7 +786,7 @@
     {
       "id": "fae_cycle_altar",
       "displayName": "Cycle Altar",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/fae_buildings/fae_cycle_altar_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -804,7 +804,7 @@
     {
       "id": "fae_life_tree",
       "displayName": "Tree of Life",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/fae_buildings/fae_life_tree_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -822,7 +822,7 @@
     {
       "id": "fae_spirit_shrine",
       "displayName": "Spirit Shrine",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/fae_buildings/fae_spirit_shrine_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
