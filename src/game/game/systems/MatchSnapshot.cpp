@@ -124,7 +124,10 @@ namespace {
             { "recoveryTicks", skills.recoveryTicks },
             { "struckBuilding", entityRef(skills.struckBuilding) },
             { "hits", skills.hits },
-            { "hasteTicks", skills.hasteTicks }
+            { "hasteTicks", skills.hasteTicks },
+            { "settling", skills.settling },
+            { "foldTicks", skills.foldTicks },
+            { "repairedHp", skills.repairedHp }
         };
     }
 
@@ -147,6 +150,9 @@ namespace {
             { "poisonTicks", suffers.poisonTicks },
             { "poisonBeat", suffers.poisonBeat },
             { "poisonPerSecond", suffers.poisonPerSecond },
+            { "burnTicks", suffers.burnTicks },
+            { "burnBeat", suffers.burnBeat },
+            { "burnPerSecond", suffers.burnPerSecond },
             { "slowTicks", suffers.slowTicks },
             { "slowShare", suffers.slowShare },
             { "stunTicks", suffers.stunTicks }
@@ -168,6 +174,9 @@ namespace {
         suffers.poisonTicks = j.value("poisonTicks", 0);
         suffers.poisonBeat = j.value("poisonBeat", 0);
         suffers.poisonPerSecond = j.value("poisonPerSecond", 0.0f);
+        suffers.burnTicks = j.value("burnTicks", 0);
+        suffers.burnBeat = j.value("burnBeat", 0);
+        suffers.burnPerSecond = j.value("burnPerSecond", 0.0f);
         suffers.slowTicks = j.value("slowTicks", 0);
         suffers.slowShare = j.value("slowShare", 0.0f);
         suffers.stunTicks = j.value("stunTicks", 0);
@@ -313,6 +322,9 @@ namespace {
                 entityIdFromJson(skills->value("struckBuilding", nlohmann::json::object())), remap);
             to.hits = skills->value("hits", 0);
             to.hasteTicks = skills->value("hasteTicks", 0);
+            to.settling = skills->value("settling", false);
+            to.foldTicks = skills->value("foldTicks", 0);
+            to.repairedHp = skills->value("repairedHp", 0);
         }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
@@ -333,7 +345,8 @@ namespace {
             { "hasRallyPoint", state.rally.has_value() },
             { "completed", state.completed },
             { "buildTime", state.buildTime },
-            { "buildProgress", state.buildProgress }
+            { "buildProgress", state.buildProgress },
+            { "autoRepair", state.autoRepair }
         };
         if (state.rally) {
             out["rallyPoint"] = vecJson(state.rally->point);
@@ -359,6 +372,7 @@ namespace {
             }
         }
         state.completed = j.value("completed", true);
+        state.autoRepair = j.value("autoRepair", false);
         state.buildTime = j.value("buildTime", 0.0f);
         state.buildProgress = j.value("buildProgress", 0.0f);
         return state;
@@ -518,7 +532,9 @@ namespace rts::core::manager::snapshot {
                               { "share", projectile->splash().share },
                               { "maxOthers", projectile->splash().maxOthers },
                               { "buildingShare", projectile->splash().buildingShare },
-                              { "width", projectile->splash().width } } },
+                              { "width", projectile->splash().width },
+                              { "fuseSeconds", projectile->splash().fuseSeconds } } },
+                { "fuseLeft", projectile->fuseLeft() },
                 { "origin", vecJson(projectile->origin()) },
                 { "kind", data::typeIdJson(projectile->blow().kind) },
                 { "special", projectile->blow().special },
@@ -675,10 +691,12 @@ namespace rts::core::manager::snapshot {
                                         splash.value("share", 0.0f),
                                         splash.value("maxOthers", 0),
                                         splash.value("buildingShare", 1.0f),
-                                        splash.value("width", 0.0f) },
+                                        splash.value("width", 0.0f),
+                                        splash.value("fuseSeconds", 0.0f) },
                     p.value("sprite", std::string {}),
                     vecFromJson(p.value("origin", json::object())),
-                    { .kind = nameFromJson(p, "kind"), .special = p.value("special", false) });
+                    { .kind = nameFromJson(p, "kind"), .special = p.value("special", false) },
+                    p.value("fuseLeft", 0.0f));
             }
             return;
         }

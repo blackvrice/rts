@@ -237,6 +237,9 @@ namespace rts::core::render {
         std::vector<HudTrainOption> fuseOptions {};
         bool showsSplit { false };
         bool splitLocked { false };
+        bool canRepair { false };
+        bool showsAutoRepair { false };  // a building that can send workers to damaged machines
+        bool autoRepairs { false };      // and does
         // Actual in-progress/queued units for a selected production building.
         std::vector<HudProductionQueueItem> trainQueue {};
     };

@@ -30,6 +30,7 @@
 #include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/RepairSystem.hpp"
 #include "game/game/systems/SkillSystem.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/MatchSnapshot.hpp"
@@ -223,6 +224,15 @@ namespace rts::core::manager {
             FusionSystem::split(m_world, own);
         });
 
+        onOrder<command::AutoRepairCommand>([](const auto& own, const auto& cmd) {
+            for (const auto& weak : own) {
+                const auto building = std::dynamic_pointer_cast<core::model::Building>(weak.lock());
+                if (building && core::data::DataRegistry::global().buildingOrDefault(building->typeId()).autoRepairRadius > 0.0f) {
+                    building->setAutoRepair(cmd.on());
+                }
+            }
+        });
+
         // Each order for production or construction goes to one building or worker of the selection.
         onOrder<command::TrainUnitCommand>([this](const auto&, const auto& cmd) {
             if (auto building = queries::nextToTrain(m_world, m_world.localPlayerId())) {
@@ -286,6 +296,7 @@ namespace rts::core::manager {
         SkillSystem::update(m_world);
         m_movement.update(m_world, dt, m_collision);
         ConstructionSystem::repairBuildings(m_world, dt);
+        RepairSystem::update(m_world);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
         m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);

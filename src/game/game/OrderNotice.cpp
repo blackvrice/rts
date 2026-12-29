@@ -35,8 +35,10 @@ namespace rts::core::manager {
                 case Reason::NothingToSplit:    return "refusal.nothing_to_split";
                 case Reason::TooWeakToSplit:    return "refusal.too_weak_to_split";
                 case Reason::NoRoomToSplit:     return "refusal.no_room_to_split";
+                case Reason::NothingToRefit:    return "refusal.nothing_to_refit";
                 case Reason::NothingToRepair:   return "refusal.nothing_to_repair";
                 case Reason::RepairStopped:     return "refusal.repair_stopped";
+                case Reason::NeedsDock:         return "refusal.needs_dock";
             }
             return "";
         }

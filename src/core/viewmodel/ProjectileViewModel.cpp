@@ -50,6 +50,18 @@ namespace rts::core::viewmodel {
     void ProjectileViewModel::buildRenderCommands(render::RenderQueue& out) const {
         if (!m_proj || m_proj->expired()) return;
 
+        if (m_proj->isBomb()) {
+            // Where it goes off, so that those below can get away. The ring closes in until then.
+            const auto spot = m_proj->position();
+            const float reach = m_proj->splash().outer;
+            const float left = std::clamp(m_proj->fuseLeft() / m_proj->splash().fuseSeconds, 0.0f, 1.0f);
+            for (const float radius : { reach, reach * left }) {
+                out.emplace(core::render::RenderLayer::World, 6,
+                            core::render::DrawCircle{ .cx = spot.x, .cy = spot.y, .radius = radius,
+                                                      .border_color = 0xE0FF4030u, .color = 0x30FF4030u });
+            }
+        }
+
         // 보간된 좌표로 그린다 (docs/02-ARCHITECTURE.md 7.1).
         auto pos = m_interp.render();
         pos.y -= heightAt(pos);

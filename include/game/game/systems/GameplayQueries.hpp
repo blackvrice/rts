@@ -169,16 +169,21 @@ namespace rts::core::manager::queries {
                                                type::TypeId target);
     std::vector<std::shared_ptr<model::Unit>> conversionsAt(const world::GameWorld& world,
                                                             const model::Building& building);
-    // The unit of kind `base` the building would convert next: one that has nothing to do first,
-    // then the nearest. None that fights, none that is being converted already.
+    // The unit the building would turn into `kind` next: one of the kind it is made of, and for
+    // other equipment then also one that has some already. Those that have nothing to do come first,
+    // then the nearest. None that fights, sets itself up or is being converted already.
     std::shared_ptr<model::Unit> findConvertible(const world::GameWorld& world, const model::Building& building,
-                                                 type::TypeId base);
+                                                 const data::UnitStaticData& kind);
+    // How many others repair this machine or are on their way to it.
+    int otherRepairers(const world::GameWorld& world, const model::Unit& machine, const model::Unit& except);
     // The same for putting up a building, before a site is chosen.
     world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, type::TypeId building);
 
     // Of several selected, the one that puts up a building. It is the first in the world and not the
     // first the player picked: the HUD, which sees only the world, colours the site for the same one.
     std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, int playerId);
+    // Whether anybody selected can repair: builders buildings, others machines.
+    bool selectionRepairs(const world::GameWorld& world, int playerId);
 
     // The first selected building of the world, whose buttons the HUD shows, and every other selected
     // one of its type. They train as one: a unit goes to the shortest queue, and cancelling takes the

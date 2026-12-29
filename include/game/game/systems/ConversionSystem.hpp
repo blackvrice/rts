@@ -22,6 +22,10 @@ namespace rts::core::manager {
     //
     // The extra cost is paid with the order. It comes back when the building falls, the way there
     // is lost or the player calls it off, but not when the unit dies.
+    //
+    // A building that restores units (BuildingStaticData::restores) works on them in the same way:
+    // the unit walks there and takes a place, but it stays what it is, and each HP is paid for as
+    // it comes back.
     class ConversionSystem {
     public:
         // Tells every building how many units it works on. Before the buildings act in a tick.
@@ -34,6 +38,9 @@ namespace rts::core::manager {
         // Sends a unit whose conversion is paid for to the nearest building that can do it, one with
         // a free place first. Without any it stays what it is, and its owner gets the extra cost back.
         static bool sendOn(world::GameWorld& world, model::Unit& unit, type::TypeId target);
+
+        // Sends a damaged unit there to be restored. False when the building does not do that.
+        static bool restore(model::Unit& unit, const model::Building& building);
 
         // Calls it off and gives back the extra cost.
         static void cancel(world::GameWorld& world, model::Unit& unit);

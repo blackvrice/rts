@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <tuple>
 #include <optional>
 #include <utility>
 
@@ -441,8 +442,10 @@ namespace rts::core::manager::queries {
         if (load >= static_cast<std::size_t>(model::Building::kMaxTrainQueue)) {
             return { .reason = world::RefusalReason::QueueFull };
         }
-        if (here && data->convertsFrom.valid() && !findConvertible(world, building, data->convertsFrom)) {
-            return { .reason = world::RefusalReason::NothingToConvert, .missingUnit = data->convertsFrom };
+        if (here && data->convertsFrom.valid() && !findConvertible(world, building, *data)) {
+            return { .reason = data->isRefit ? world::RefusalReason::NothingToRefit
+                                             : world::RefusalReason::NothingToConvert,
+                     .missingUnit = data->convertsFrom };
         }
         if (attuned && !findAttunable(world, building, unit)) {
             return { .reason = world::RefusalReason::NothingToAttune };
@@ -478,18 +481,19 @@ namespace rts::core::manager::queries {
         // The nearest unit of its owner that is free and that `fits`, one without orders first.
         template <typename Fits>
         std::shared_ptr<model::Unit> findFreeUnit(
-            const world::GameWorld& world, const model::Building& building, const Fits& fits) {
+            const world::GameWorld& world, const model::Building& building, const Fits& fits,
+            const type::TypeId preferred = {}) {
             std::shared_ptr<model::Unit> best;
-            std::pair<bool, float> bestRank;
+            std::tuple<bool, bool, float> bestRank;
             for (const auto& element : world.getElements()) {
                 auto unit = std::dynamic_pointer_cast<model::Unit>(element);
                 if (!unit || unit->getTeamId() != building.getTeamId() || !fits(unit->typeId()) ||
-                    unit->isConverting() || unit->isReshaping() || unit->attackTarget() ||
+                    unit->isConverting() || unit->isReshaping() || unit->isSettling() || unit->attackTarget() ||
                     unit->getAction() == model::ActionType::Dead) {
                     continue;
                 }
-                const std::pair rank { !unit->isWaitingForOrders(),
-                                       distanceSq(unit->getPosition(), building.getPosition()) };
+                const std::tuple rank { preferred.valid() && unit->typeId() != preferred, !unit->isWaitingForOrders(),
+                                        distanceSq(unit->getPosition(), building.getPosition()) };
                 if (!best || rank < bestRank) {
                     bestRank = rank;
                     best = std::move(unit);
@@ -500,8 +504,24 @@ namespace rts::core::manager::queries {
     }
 
     std::shared_ptr<model::Unit> findConvertible(
-        const world::GameWorld& world, const model::Building& building, const type::TypeId base) {
-        return findFreeUnit(world, building, [base](const type::TypeId kind) { return kind == base; });
+        const world::GameWorld& world, const model::Building& building, const data::UnitStaticData& kind) {
+        const auto& registry = data::DataRegistry::global();
+        const auto base = kind.convertsFrom;
+        return findFreeUnit(world, building, [&](const type::TypeId one) {
+            if (one == base) return true;
+            const auto& other = registry.unitOrDefault(one);
+            return kind.isRefit && other.isRefit && other.convertsFrom == base && one != kind.typeId;
+        }, base);
+    }
+
+    int otherRepairers(const world::GameWorld& world, const model::Unit& machine, const model::Unit& except) {
+        int count = 0;
+        for (const auto& element : world.getElements()) {
+            const auto* unit = dynamic_cast<const model::Unit*>(element.get());
+            count += unit && unit != &except && unit->canRepair() && unit->attackTarget() == &machine &&
+                     unit->isHealing() ? 1 : 0;
+        }
+        return count;
     }
 
     std::shared_ptr<model::Unit> findAttunable(
@@ -577,6 +597,13 @@ namespace rts::core::manager::queries {
             }
         }
         return nullptr;
+    }
+
+    bool selectionRepairs(const world::GameWorld& world, const int playerId) {
+        return std::ranges::any_of(world.getElements(), [&](const auto& element) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            return unit && (unit->canBuild() || unit->canRepair()) && takesOrdersOf(*unit, playerId);
+        });
     }
 
     std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, const int teamId) {

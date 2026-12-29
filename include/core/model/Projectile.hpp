@@ -14,10 +14,10 @@ namespace rts::core::model {
     class Projectile {
     public:
         // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
-        // radii, layer the blast is in, the one hit already or null, where the shot came from).
+        // radii, layer the blast is in, the one hit already or null, where the shot came from, who struck).
         using SplashApplier = std::function<void(
             const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii,
-            data::MovementDomain, const IGameElement*, const Vector2D&)>;
+            data::MovementDomain, const IGameElement*, const Vector2D&, const data::Blow&)>;
 
         Projectile(Vector2D origin, IGameElement* target, float damage,
                    int ownerTeamId, ecs::EntityId shooter, float speed, data::WeaponType weaponType,
@@ -39,10 +39,18 @@ namespace rts::core::model {
             m_angleDeg = angleDeg;
             m_targetLayer = targetLayer;
         }
+        // The same for a bomb that lies there already.
+        void restoreFuse(const float secondsLeft) noexcept {
+            m_position = m_lastKnownTargetPos;
+            m_fuseLeft = secondsLeft;
+        }
         // Only for drawing the way up to a flyer or down from one.
         void setLaunchLayer(const data::MovementDomain layer) noexcept { m_launchLayer = layer; }
 
         bool     expired()   const noexcept { return m_expired; }
+        // Lies where it is and goes off by itself (SplashRadii::fuseSeconds).
+        bool     isBomb()    const noexcept { return m_splash.fuseSeconds > 0.f; }
+        float    fuseLeft()  const noexcept { return m_fuseLeft; }
         Vector2D position()  const noexcept { return m_position; }
         Vector2D lastKnownTargetPosition() const noexcept { return m_lastKnownTargetPos; }
         // Where the target is, or was when it died: a blast stays in that layer.
@@ -79,6 +87,7 @@ namespace rts::core::model {
         std::string   m_spriteKey;
         data::Blow    m_blow;
         float         m_angleDeg { 0.f };
+        float         m_fuseLeft { 0.f };
         bool          m_expired  { false };
     };
 }

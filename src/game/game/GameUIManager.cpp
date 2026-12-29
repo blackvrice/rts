@@ -204,9 +204,11 @@ namespace rts::core::manager {
             for (const auto& producer : producers) {
                 for (const auto& trainee : queries::conversionsAt(world, *producer)) {
                     const auto& conversion = *trainee->conversion();
+                    const float progress = trainee->isRestoring()
+                        ? trainee->getHp() / trainee->getMaxHp()
+                        : conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f);
                     selection.trainQueue.push_back(
-                        { unitName(conversion.target), trainCommandIconKey(conversion.target),
-                          conversion.progress / std::max(queries::conversionSeconds(conversion.target), 0.1f) });
+                        { unitName(conversion.target), trainCommandIconKey(conversion.target), progress });
                 }
             }
             selection.trainQueueCount = static_cast<int>(selection.trainQueue.size());
@@ -944,11 +946,14 @@ namespace rts::core::manager {
                 break;
             case command::GameplayInputAction::Repair: {
                 const auto lock = m_world.acquireReadLock();
-                if (queries::selectedBuilder(m_world, m_world.localPlayerId())) {
+                if (queries::selectionRepairs(m_world, m_world.localPlayerId())) {
                     m_worldOrderMode = WorldOrderMode::Repair;
                 }
                 break;
             }
+            case command::GameplayInputAction::AutoRepair:
+                m_logicBus.push(std::make_unique<command::AutoRepairCommand>(!m_autoRepairs));
+                break;
             case command::GameplayInputAction::ReturnResource:
             case command::GameplayInputAction::UseAbility:
                 // These need selected unit, target, or ability ids that the HUD does not provide yet.
@@ -1147,8 +1152,9 @@ namespace rts::core::manager {
                     selection.armed = unit->isArmed();
                     selection.attackDamage = unit->getAttackDamage();
                     selection.attackBonus = unit->attackBonus();
-                    if (unit->isHealing()) selection.action = texts.text("state.heal");
+                    if (unit->isHealing()) selection.action = texts.text(unit->canRepair() ? "state.repair" : "state.heal");
                     if (unit->isReshaping()) selection.action = texts.text(unit->reshaping()->target.valid() ? "state.fuse" : "state.split");
+                    selection.canRepair = unit->canRepair();
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
                     selection.groundOnly = unit->isArmed() && !unit->attacksAir();
@@ -1168,6 +1174,8 @@ namespace rts::core::manager {
                     const auto& bdata = registry.buildingOrDefault(building->typeId());
                     selection.producesUnits = !bdata.produces.empty() || !bdata.attunes.kinds.empty();
                     selection.underConstruction = !building->isComplete();
+                    selection.showsAutoRepair = bdata.autoRepairRadius > 0.0f;
+                    m_autoRepairs = selection.autoRepairs = building->isAutoRepairing();
                     selection.buildProgress01 = building->buildProgress01();
                     // Several of one type train as one, so the queue is that of all of them.
                     const auto producers = selection.takesOrders

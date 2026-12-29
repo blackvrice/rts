@@ -211,7 +211,9 @@ namespace {
             "orc_worker", "orc_warrior", "orc_banner", "orc_wolf", "orc_champion", "orc_berserker", "orc_ram",
             "monster_burrower", "monster_herder", "monster_wolf", "monster_boar", "monster_spider", "monster_basalt",
             "monster_troll", "monster_ogre", "monster_wyvern",
-            "fae_keeper", "fae_fire", "fae_earth", "fae_cinder", "fae_magma", "fae_silt"
+            "fae_keeper", "fae_fire", "fae_earth", "fae_cinder", "fae_magma", "fae_silt",
+            "dwarf_miner", "dwarf_bulwark", "dwarf_chassis", "dwarf_rune_golem", "dwarf_flamer",
+            "dwarf_howitzer", "dwarf_zeppelin"
         };
         const auto flyer = field.add("pegasus", 1000, 1000, TeamId::Enemy);
         const auto soldier = field.add("warrior", 1000, 1000, TeamId::Enemy);
@@ -220,6 +222,8 @@ namespace {
             Unit unit(id);
             unit.setTeamId(TeamId::Player);
             if (!unit.canAttackTarget(flyer.get())) found.insert(std::string(id.str()));
+            // The star chaser and the clockwork hawk are for flyers only. The fitter keeps its distance.
+            if (id.str() == "dwarf_flak" || id.str() == "dwarf_clockhawk") return;
             expect(unit.canAttackTarget(soldier.get()), std::string(id.str()) + " reaches what is on the ground");
         };
         for (const auto& race : registry().races()) {

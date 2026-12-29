@@ -1,6 +1,7 @@
 #include "game/game/systems/ConversionSystem.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,30 @@ namespace rts::core::manager {
             const auto* attunes = registry.attunementTo(target);
             resources.refund(attunes ? attunes->cost() : registry.conversionCost(registry.unitOrDefault(target)));
             world.setPlayerResources(team, resources);
+        }
+
+        // One tick of getting its HP back. It leaves its place when it is well or the gold is gone.
+        void restoreSome(world::GameWorld& world, model::Unit& unit, const model::Building& building, const float dt) {
+            const auto& restores = data::DataRegistry::global().buildingOrDefault(building.typeId()).restores;
+            const float missing = unit.getMaxHp() - unit.getHp();
+            if (missing <= 0.0f) {
+                unit.endConversion();
+                return;
+            }
+            if (unit.advanceTraining(dt) < 1.0f) return;
+            unit.startTrainingAgain();
+            const float given = std::min(missing, restores.perSecond);
+            const model::Cost cost { .gold = static_cast<int>(std::ceil(given / static_cast<float>(restores.hpPerGold))) };
+            auto resources = world.playerResources(unit.getTeamId());
+            if (!resources.canAfford(cost)) {
+                world::emitRefusal(world, unit.getTeamId(), { .reason = world::RefusalReason::NotEnoughResources,
+                                                              .missingGold = cost.gold - resources.gold });
+                unit.endConversion();
+                return;
+            }
+            resources.pay(cost);
+            world.setPlayerResources(unit.getTeamId(), resources);
+            unit.setHp(unit.getHp() + given);
         }
 
         void finish(world::GameWorld& world, MovementSystem& movement, model::Unit& unit,
@@ -84,6 +109,10 @@ namespace rts::core::manager {
         // that acts before the next look at those who wait. So neither keeps the other out.
         for (const auto& unit : units) {
             if (!unit->isConverting() || !unit->conversion()->training) continue;
+            if (unit->isRestoring()) {
+                restoreSome(world, *unit, *buildingOf(world, *unit), dt);
+                continue;
+            }
             if (unit->advanceTraining(dt) >= queries::conversionSeconds(unit->conversion()->target)) {
                 finish(world, movement, *unit, *buildingOf(world, *unit));
             }
@@ -119,9 +148,20 @@ namespace rts::core::manager {
         return true;
     }
 
+    bool ConversionSystem::restore(model::Unit& unit, const model::Building& building) {
+        const auto& kinds = data::DataRegistry::global().buildingOrDefault(building.typeId()).restores.kinds;
+        if (!std::ranges::contains(kinds, unit.typeId()) || !building.isComplete() || unit.isConverting() ||
+            unit.getTeamId() != building.getTeamId() || unit.getHp() >= unit.getMaxHp() ||
+            unit.getAction() == model::ActionType::Dead) {
+            return false;
+        }
+        unit.beginConversion(unit.typeId(), building);
+        return true;
+    }
+
     void ConversionSystem::cancel(world::GameWorld& world, model::Unit& unit) {
         if (!unit.isConverting()) return;
-        refund(world, unit.getTeamId(), unit.conversion()->target);
+        if (!unit.isRestoring()) refund(world, unit.getTeamId(), unit.conversion()->target);
         unit.endConversion();
     }
 

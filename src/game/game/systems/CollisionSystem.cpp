@@ -251,6 +251,10 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
+        // Others have to go round it.
+        if (unit.isSteady()) {
+            return std::nullopt;
+        }
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
 

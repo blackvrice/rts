@@ -2772,7 +2772,7 @@ namespace {
         for (const auto id : units) {
             const std::string type { id.str() };
             const auto& data = registry.unitOrDefault(id);
-            if (data.isUnarmed()) continue;
+            if (data.isUnarmed() || !data.attacksGround) continue;  // the victim stands on the ground
             // Not too close for its weapon, and long enough for it to set itself up.
             WatchedFight fight(type, data.minRange > 0.0f ? 250 : 60);
             fight.victim->setHp(1000.0f);

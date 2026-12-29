@@ -628,7 +628,7 @@ int validateData(const std::string& dir) {
         { .reason = RefusalReason::NotEnoughResources, .missingGold = 1, .missingMana = 1 },
     };
     for (int r = static_cast<int>(RefusalReason::SupplyFull);
-         r <= static_cast<int>(RefusalReason::RepairStopped); ++r) {
+         r <= static_cast<int>(RefusalReason::NeedsDock); ++r) {
         refusals.push_back({ .reason = static_cast<RefusalReason>(r),
                              .missingBuilding = registry.races().front().buildings.front(),
                              .missingUnit = registry.workerOf(registry.races().front()) });

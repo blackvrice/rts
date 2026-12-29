@@ -76,8 +76,10 @@ namespace rts::core::world {
         NothingToSplit,
         TooWeakToSplit,   // not enough HP for two
         NoRoomToSplit,
+        NothingToRefit,   // like NothingToConvert, for equipment
         NothingToRepair,
-        RepairStopped  // a repair under way: the resources ran out
+        RepairStopped,    // the repair of a building under way: the resources ran out
+        NeedsDock         // a flying machine is repaired only beside a dock, and not by workers
     };
 
     struct OrderRefusal {
@@ -85,7 +87,7 @@ namespace rts::core::world {
         int missingGold { 0 };  // both only for NotEnoughResources and RepairStopped
         int missingMana { 0 };
         type::TypeId missingBuilding {};  // only for MissingBuilding
-        type::TypeId missingUnit {};      // only for NothingToConvert
+        type::TypeId missingUnit {};      // only for NothingToConvert and NothingToRefit
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
     };

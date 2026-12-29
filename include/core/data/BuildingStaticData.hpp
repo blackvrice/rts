@@ -30,6 +30,13 @@ namespace rts::core::data {
         ::rts::core::model::Cost cost() const { return { 0, manaCost, 0 }; }
     };
 
+    // Mends units of these kinds, one at a time. It takes the place of one in training.
+    struct RestoreData {
+        std::vector<::rts::core::type::TypeId> kinds {};
+        float perSecond { 0.0f };
+        int hpPerGold { 1 };
+    };
+
     struct BuildingStaticData {
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -67,6 +74,11 @@ namespace rts::core::data {
         AttuneData attunes {};
         // A fused spirit within this distance (from center to center) parts in half the time.
         float quickSplitRadius { 0.0f };
+        RestoreData restores {};
+        // Flying machines this near to its walls can be repaired.
+        float dockRadius { 0.0f };
+        // When its player wants it to, it sends workers to damaged machines this near to it.
+        float autoRepairRadius { 0.0f };
         // Building types that must exist (completed) before this can be built: one of each group.
         std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).

@@ -38,11 +38,13 @@ namespace rts::core::manager::snapshot {
     //      and how long a unit has been left alone.
     // v14: spirits that fuse or part ("reshaping"), the light on a unit, its shorter range.
     // v15: the "record" of the match, with mana, and what a worker does after it brought its cargo
-    //      home. The two lines of versions up to v14 met here, so older saves are refused.
-    inline constexpr int kSaveVersion = 15;
+    //      home. The two lines of versions up to v14 met here.
+    // v16: burns, repairs that are paid for in part, machines that set themselves up, bombs with a
+    //      fuse, and buildings that send workers to repair ("autoRepair").
+    inline constexpr int kSaveVersion = 16;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
-    // (ADR-0022, ADR-0025).
-    inline constexpr int kOldestSaveVersion = 15;
+    // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
+    inline constexpr int kOldestSaveVersion = 16;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

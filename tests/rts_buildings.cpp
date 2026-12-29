@@ -286,7 +286,7 @@ namespace {
     }
 
     void testRefusedRepairs() {
-        const std::string nothing = "여기에는 수리할 건물이 없습니다", outOfReach = "일꾼이 갈 수 없는 곳입니다";
+        const std::string nothing = "여기에는 수리할 것이 없습니다", outOfReach = "일꾼이 갈 수 없는 곳입니다";
         RepairCrew game;
         game.setHealth(1.0f);
         expectRefusal(game, "open ground", command::RepairCommand({ 640.0f, 640.0f }),

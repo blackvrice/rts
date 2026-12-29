@@ -122,9 +122,11 @@ namespace rts::core::model {
         m_attacksAir = staticData.attacksAir;
         m_healAmount = staticData.healAmount;
         m_healSpirits = staticData.healSpirits;
+        m_repair = staticData.repair;
         m_aura = staticData.aura;
         m_tags = staticData.tags;
         m_settleSeconds = staticData.settleSeconds;
+        m_foldSeconds = staticData.foldSeconds;
         m_minRange = staticData.minRange;
         m_bonusVsAir = staticData.bonusVsAir;
         m_prefersAir = staticData.prefersAir;
@@ -140,6 +142,7 @@ namespace rts::core::model {
         m_rangeVsLit = staticData.rangeVsLit;
         m_haste = staticData.haste;
         m_brace = staticData.brace;
+        m_farSight = staticData.farSight;
         m_burst = staticData.burst;
         m_breach = staticData.breach;
         m_wreckingHaste = staticData.wreckingHaste;
@@ -163,7 +166,8 @@ namespace rts::core::model {
     }
 
     ActionType Unit::getAnimationAction() const {
-        return isStunned() ? ActionType::Idle : m_animationAction;
+        const bool waits = isStunned() || (m_animationAction == ActionType::Move && isHeldInPlace());
+        return waits ? ActionType::Idle : m_animationAction;
     }
 
     std::optional<AttackSwing> Unit::swing() const {
@@ -215,6 +219,7 @@ namespace rts::core::model {
 
         if (m_action == ActionType::Attack ||
             (m_action == ActionType::Hold && m_animationAction == ActionType::Attack)) {
+            if (canRepair() && isHealing()) return m_animationAction == ActionType::Move ? "move.hammer" : "build";
             return m_animationAction == ActionType::Move ? "move.knife" : "attack.knife";
         }
 
@@ -315,10 +320,16 @@ namespace rts::core::model {
 
     bool Unit::canHealTarget(const IGameElement* target) const {
         const auto* unit = canHeal() ? dynamic_cast<const Unit*>(target) : nullptr;
-        return unit && unit != this && unit->m_action != ActionType::Dead && isFriend(*unit) &&
-               unit->m_hp < unit->m_maxHp &&
-               !unit->has(core::data::UnitTag::Machine) &&
-               !(has(core::data::UnitTag::Fairy) && unit->has(core::data::UnitTag::Fairy));
+        if (!unit || unit == this || unit->m_action == ActionType::Dead || !isFriend(*unit) || unit->m_hp >= unit->m_maxHp) {
+            return false;
+        }
+        using enum core::data::UnitTag;
+        if (canRepair()) {
+            // Nobody works on it while it gets other equipment.
+            return unit->has(Machine) && !unit->isConverting() &&
+                   (!unit->isFlying() || (m_repair.flyers && unit->isAtDock()));
+        }
+        return !unit->has(Machine) && !unit->has(Construct) && !(has(Fairy) && unit->has(Fairy));
     }
 
     bool Unit::isHealing() const {
@@ -470,7 +481,7 @@ namespace rts::core::model {
 
     void Unit::updateMove(float dt)
     {
-        if (!isTraveling() || isStunned()) return;
+        if (!isTraveling() || isHeldInPlace()) return;
 
         Vector2D delta{ m_moveTarget.x - m_position.x, m_moveTarget.y - m_position.y };
         float distSq = delta.x * delta.x + delta.y * delta.y;
@@ -496,7 +507,7 @@ namespace rts::core::model {
 
     void Unit::updateMove(float dt, const world::GridTransform& tf)
     {
-        if (!isTraveling() || isStunned()) return;
+        if (!isTraveling() || isHeldInPlace()) return;
 
         sim::Fixed rest = walkRoute(dt, tf);
         if (m_gridPath.empty() && walkStraight(m_finalTargetWorld, rest)) {
@@ -565,7 +576,7 @@ namespace rts::core::model {
     void Unit::trackMoveProgress() {
         trackSkills();
         trackAfflictions();
-        if (isStunned()) {
+        if (isHeldInPlace()) {
             return;  // it does not move, but nothing is in its way either
         }
         if (m_action != ActionType::Idle) {
@@ -640,7 +651,10 @@ namespace rts::core::model {
     }
 
     void Unit::stepTo(const Vector2D& spot, const float dt) {
-        if (isStunned()) return;
+        if (isHeldInPlace()) {
+            if (isSetUp() && !isStunned()) m_animationAction = ActionType::Move;  // it packs up first
+            return;
+        }
         m_animationAction = walkToward(spot, dt) ? ActionType::Idle : ActionType::Move;
     }
 
@@ -650,7 +664,7 @@ namespace rts::core::model {
     }
 
     void Unit::returnToPost(const float dt) {
-        if (!m_aside || isStunned()) {
+        if (!m_aside || isHeldInPlace()) {
             return;
         }
         constexpr int kGiveUpTicks = 3 * sim::kLogicTickHz;
@@ -720,10 +734,11 @@ namespace rts::core::model {
     }
 
     void Unit::endAttack() {
+        const bool worked = canGather() && isHealing();
         m_attackTargetId = ecs::InvalidEntityId;
         // Direct attacks ask the logic layer for a nearby replacement target;
         // attack-move and patrol keep using their existing search/resume flow.
-        m_attackRetargetRequested = !m_attackMoveActive && !m_patrolActive;
+        m_attackRetargetRequested = !m_attackMoveActive && !m_patrolActive && !worked;
         m_gridPath.clear();
         m_action = ActionType::Idle;
         m_animationAction = ActionType::Idle;
@@ -775,7 +790,7 @@ namespace rts::core::model {
             if (target && target->getAction() != ActionType::Dead && !fightsInPlace(*target)) {
                 m_animationAction = ActionType::Move;
                 breakOffSwing(dt);
-                walkRoute(dt, tf);
+                if (!isHeldInPlace()) walkRoute(dt, tf);
                 return;
             }
             m_gridPath.clear();
@@ -803,6 +818,7 @@ namespace rts::core::model {
             m_animationAction = ActionType::Move;
             const bool recovering = m_attackPhase == AttackPhase::Cooldown;
             breakOffSwing(dt);
+            if (isHeldInPlace()) return;
 
             // Head for the nearest point of the body, not its center: attackers of a
             // building then spread along the wall instead of crowding toward one line.
@@ -837,6 +853,7 @@ namespace rts::core::model {
         switch (m_attackPhase) {
             case AttackPhase::Ready:
                 if (!hasStoodFor(m_settleSeconds)) {
+                    m_skills.settling = m_foldSeconds > 0.0f;
                     break;
                 }
                 m_attackPhase = AttackPhase::PreCast;
@@ -847,7 +864,9 @@ namespace rts::core::model {
                 if (attackTimer <= 0.f) {
                     // FirePoint: ranged units launch a projectile (damage applied on
                     // arrival); melee units land the hit immediately.
-                    if (auto* ally = isHealing() ? dynamic_cast<Unit*>(&target) : nullptr) {
+                    if (canRepair() && isHealing()) {
+                        m_repairStroke = true;
+                    } else if (auto* ally = isHealing() ? dynamic_cast<Unit*>(&target) : nullptr) {
                         const bool spirit = ally->has(core::data::UnitTag::Spirit) && m_healSpirits >= 0.0f;
                         ally->setHp(ally->m_hp + (spirit ? m_healSpirits : m_healAmount));
                     } else {
@@ -944,6 +963,7 @@ namespace rts::core::model {
             m_afflictions.poisonPerSecond = std::max(kind->poison.perSecond, isPoisoned() ? m_afflictions.poisonPerSecond : 0.0f);
             m_afflictions.poisonTicks = std::max(m_afflictions.poisonTicks, ticksOf(kind->poison.seconds));
         }
+        if (kind->burn.any()) burn(kind->burn);
         return beHunted(team, kind->huntsAs);
     }
 
@@ -980,8 +1000,15 @@ namespace rts::core::model {
         });
     }
 
+    void Unit::burn(const core::data::PoisonData& fire) {
+        if (m_action == ActionType::Dead) return;
+        auto& now = m_afflictions;
+        now.burnPerSecond = std::max(fire.perSecond, isBurning() ? now.burnPerSecond : 0.0f);
+        now.burnTicks = std::max(now.burnTicks, ticksOf(fire.seconds));
+    }
+
     void Unit::beStunned(const float seconds) {
-        if (m_afflictions.stunTicks > 0) {
+        if (m_afflictions.stunTicks > 0 || isSteady()) {
             return;
         }
         m_afflictions.stunTicks = kStunGuardTicks + ticksOf(seconds);
@@ -1041,6 +1068,11 @@ namespace rts::core::model {
             mine.poisonBeat = theirs.poisonBeat;
         }
         mine.poisonTicks = std::max(mine.poisonTicks, theirs.poisonTicks);
+        if (theirs.burnTicks > 0 && (mine.burnTicks == 0 || theirs.burnPerSecond > mine.burnPerSecond)) {
+            mine.burnPerSecond = theirs.burnPerSecond;
+            mine.burnBeat = theirs.burnBeat;
+        }
+        mine.burnTicks = std::max(mine.burnTicks, theirs.burnTicks);
         if (theirs.slowTicks > 0 && (mine.slowTicks == 0 || theirs.slowShare > mine.slowShare)) {
             mine.slowShare = theirs.slowShare;
             mine.slowTicks = theirs.slowTicks;
@@ -1069,15 +1101,20 @@ namespace rts::core::model {
         for (auto& light : now.lights) --light.ticks;
         std::erase_if(now.lights, [](const Light& light) { return light.ticks <= 0; });
         m_reshapeRest = std::max(0, m_reshapeRest - 1);
-        if (now.poisonTicks > 0) {
-            --now.poisonTicks;
-            // Once a second, and a new dose does not start that second again.
-            if (++now.poisonBeat >= sim::kLogicTickHz) {
-                now.poisonBeat = 0;
-                if (!loseHp(now.poisonPerSecond)) return;
+        // Once a second, and a new dose does not start that second again. False when it died of it.
+        const auto suffer = [this](int& ticks, int& beat, const float perSecond) {
+            if (ticks <= 0) {
+                beat = 0;
+                return true;
             }
-        } else {
-            now.poisonBeat = 0;
+            --ticks;
+            if (++beat < sim::kLogicTickHz) return true;
+            beat = 0;
+            return loseHp(perSecond);
+        };
+        if (!suffer(now.poisonTicks, now.poisonBeat, now.poisonPerSecond) ||
+            !suffer(now.burnTicks, now.burnBeat, now.burnPerSecond)) {
+            return;
         }
         recover();
     }
@@ -1086,7 +1123,8 @@ namespace rts::core::model {
         constexpr int kCalmLimit = 60 * sim::kLogicTickHz;  // nothing asks for more
         m_skills.calmTicks = std::min(m_skills.calmTicks + 1, kCalmLimit);
         const auto& recovery = m_recovery.any() ? m_recovery : m_rest;
-        if (!recovery.any() || m_hp >= m_maxHp || m_skills.calmTicks < ticksOf(recovery.afterSeconds)) {
+        // Burns do not close while they burn.
+        if (!recovery.any() || isBurning() || m_hp >= m_maxHp || m_skills.calmTicks < ticksOf(recovery.afterSeconds)) {
             m_skills.recoveryTicks = 0;
         } else if (++m_skills.recoveryTicks >= ticksOf(recovery.everySeconds)) {
             m_skills.recoveryTicks = 0;
@@ -1143,8 +1181,11 @@ namespace rts::core::model {
 
     void Unit::trackSkills() {
         constexpr int kStillLimit = 10 * sim::kLogicTickHz;  // nothing asks for more
-        const bool walks = m_animationAction == ActionType::Move;
+        const bool walks = m_animationAction == ActionType::Move && !isSettling();
+        m_skills.foldTicks = std::max(0, m_skills.foldTicks - 1);
+        if (walks && isSetUp()) m_skills.foldTicks = ticksOf(m_foldSeconds);
         m_skills.stillTicks = walks ? 0 : std::min(m_skills.stillTicks + 1, kStillLimit);
+        if (isSettling() && hasStoodFor(m_settleSeconds)) m_skills.settling = false;
         m_skills.cooldownTicks = std::max(0, m_skills.cooldownTicks - 1);
         m_skills.revealTicks = std::max(0, m_skills.revealTicks - 1);
         m_skills.hasteTicks = std::max(0, m_skills.hasteTicks - 1);
@@ -1289,6 +1330,10 @@ namespace rts::core::model {
             m_animationAction = ActionType::Idle;
             return;
         }
+        if (m_foldSeconds > 0.0f && isHeldInPlace()) {
+            m_animationAction = ActionType::Move;  // it packs up first
+            return;
+        }
         m_animationAction = walkToWork(*building, kBuildReach, dt, tf) ? ActionType::Idle : ActionType::Move;
     }
 
@@ -1398,7 +1443,7 @@ namespace rts::core::model {
     }
 
     float Unit::getSightRange() const noexcept {
-        return m_sightRange;
+        return m_farSight.any() && hasStoodFor(m_farSight.stillSeconds) ? m_farSight.sightRange : m_sightRange;
     }
 
     float Unit::getAcquisitionRange() const noexcept {

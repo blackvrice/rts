@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "core/data/DataRegistry.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
@@ -153,6 +154,11 @@ namespace rts::core::manager {
             if (!ally || !healer.canHealTarget(ally.get())) {
                 continue;
             }
+            // More of them would only stand about.
+            if (healer.canRepair() && queries::otherRepairers(world, *ally, healer) >=
+                                          data::DataRegistry::global().repairRule().maxHelpers) {
+                continue;
+            }
             if (healer.isInWeaponRange(*ally)) {
                 if (!weakest || needsHealingMore(*ally, *weakest)) {
                     weakest = ally;
@@ -180,6 +186,13 @@ namespace rts::core::manager {
 
             const bool heals = swings && healer->isHealing();
             const auto* current = dynamic_cast<const model::Unit*>(healer->attackTarget());
+            if (healer->canGather()) {
+                // Workers repair what they are told to and then go back to what they did before.
+                if (heals && !healer->canHealTarget(current)) {
+                    healer->endAttack();
+                }
+                continue;
+            }
             std::shared_ptr<model::IGameElement> ally;
             if (heals && healer->hasQueuedOrders()) {
                 // Orders are waiting: it goes on once this one friend is well.
@@ -305,7 +318,7 @@ namespace rts::core::manager {
                 continue;
             }
 
-            auto target = unit->canHeal() ? findHealTarget(world, *unit, false) : nullptr;
+            auto target = unit->canHeal() && !unit->canGather() ? findHealTarget(world, *unit, false) : nullptr;
             if (!target) {
                 target = findClosestHoldTarget(world, *unit);
             }

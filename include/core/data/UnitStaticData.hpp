@@ -56,7 +56,8 @@ namespace rts::core::data {
         float immuneSeconds { 0.0f };  // until the same player can mark that enemy again
     };
 
-    // Goes on hurting the living it hits. Another hit begins it anew and adds nothing.
+    // Goes on hurting whoever it hits: poison only the living, fire everybody. Another hit begins it
+    // anew and adds nothing.
     struct PoisonData {
         float perSecond { 0.0f };
         float seconds { 0.0f };
@@ -98,8 +99,33 @@ namespace rts::core::data {
     struct BraceData {
         float stillSeconds { 0.0f };
         float armor { 0.0f };
+        bool steady { false };  // nothing stuns it or pushes it aside
 
-        constexpr bool any() const noexcept { return armor > 0.0f; }
+        constexpr bool any() const noexcept { return armor > 0.0f || steady; }
+    };
+
+    // Sees farther while it stands.
+    struct FarSightData {
+        float stillSeconds { 0.0f };
+        float sightRange { 0.0f };  // in place of its own, in the same tiles
+
+        constexpr bool any() const noexcept { return sightRange > 0.0f; }
+    };
+
+    // Gives HP back to a machine with each swing, at the range and the speed of an attack.
+    struct RepairData {
+        float amount { 0.0f };
+        bool flyers { false };  // those at a dock too (BuildingStaticData::dockRadius)
+
+        constexpr bool any() const noexcept { return amount > 0.0f; }
+    };
+
+    // What repairing costs and how many can work on the same machine. The same for everybody who
+    // repairs, so it stands once in units.json.
+    struct RepairRule {
+        int hpPerGold { 1 };
+        int hpPerMana { 1 };
+        int maxHelpers { 1 };
     };
 
     // From time to time something bursts where its target stands, and all enemies around that it
@@ -175,10 +201,13 @@ namespace rts::core::data {
         // attack. 0: the unit cannot heal.
         float healAmount { 0.0f };
         float healSpirits { -1.0f };  // the same for spirits; below 0: as much as for anybody
+        RepairData repair {};
         AuraData aura {};
         unsigned char tags { static_cast<unsigned char>(UnitTag::Living) };  // UnitTag bits
         // Has to stand this long before it strikes: a machine sets itself up, a crossbow aims.
         float settleSeconds { 0.0f };
+        // Above 0 it cannot break that off, and it takes this long to pack up before it moves again.
+        float foldSeconds { 0.0f };
         float minRange { 0.0f };      // to the edge of the target's body; nothing closer can be hit
         float bonusVsAir { 0.0f };    // damage added against flyers, before the armor type counts
         bool prefersAir { false };    // looks for flyers first
@@ -189,6 +218,7 @@ namespace rts::core::data {
         // What it hunts as; soldiers of the same one do not add to each other. Empty: it does not hunt.
         ::rts::core::type::TypeId huntsAs {};
         PoisonData poison {};
+        PoisonData burn {};
         SlowData slow {};
         PursuitData pursuit {};
         RecoveryData recovery {};
@@ -196,6 +226,7 @@ namespace rts::core::data {
         float rangeVsLit { 0.0f };    // added against those a friend's light is on
         HasteData haste {};
         BraceData brace {};
+        FarSightData farSight {};
         BurstData burst {};
         BreachData breach {};
         float wreckingHaste { 0.0f };  // part of the cooldown it saves from the second blow on a building on
@@ -203,6 +234,9 @@ namespace rts::core::data {
         // The kind this one is made of. A building that produces it turns one of those into it;
         // goldCost and manaCost come on top of theirs, foodCost is the whole of it.
         ::rts::core::type::TypeId convertsFrom {};
+        // It is that kind with other equipment, so any kind with this flag that is made of the same
+        // one can become it as well.
+        bool isRefit { false };
         // The two kinds that become this one when they join in the field. No building makes it;
         // goldCost and manaCost come on top of theirs.
         std::array<::rts::core::type::TypeId, 2> fusedFrom {};

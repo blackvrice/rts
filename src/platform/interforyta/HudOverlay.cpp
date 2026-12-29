@@ -505,6 +505,10 @@ namespace rts::platform::interforyta {
                         commands.push_back(trainButton(option));
                     }
                 }
+                if (selection.showsAutoRepair) {
+                    commands.push_back({text(selection.autoRepairs ? "command.auto_repair_on" : "command.auto_repair_off"),
+                                        "command.auto_repair", "", Kind::Action, Action::AutoRepair});
+                }
                 commands.push_back({text("command.cancel"), "command.cancel", "C", Kind::Action, Action::CancelProduction});
                 break;
             case HudSelectionKind::Worker:
@@ -530,6 +534,9 @@ namespace rts::platform::interforyta {
             case HudSelectionKind::CombatUnit:
                 commands = {move, stop, hold, attackMove,
                             {text("command.patrol"), "command.patrol", "P", Kind::Action, Action::Patrol}};
+                if (selection.canRepair) {
+                    commands.push_back({text("command.repair"), "command.repair", "R", Kind::Action, Action::Repair});
+                }
                 // The card has nine places. What spirits can do together comes before what a right
                 // click and the P key do as well.
                 if (selection.fuseOptions.size() + (selection.showsSplit ? 1 : 0) > 4) {

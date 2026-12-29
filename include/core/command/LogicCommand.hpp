@@ -391,6 +391,17 @@ namespace rts::core::command {
         bool m_append;
     };
 
+    // Whether the selected buildings send workers to damaged machines by themselves.
+    class AutoRepairCommand final : public LogicCommand {
+    public:
+        explicit AutoRepairCommand(const bool on) : m_on(on) {}
+
+        bool on() const noexcept { return m_on; }
+
+    private:
+        bool m_on;
+    };
+
     // =========================================================
     // Ability
     // =========================================================

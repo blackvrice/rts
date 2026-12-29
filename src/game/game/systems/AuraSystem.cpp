@@ -67,6 +67,23 @@ namespace rts::core::manager {
             unit->setRest(best);
         }
 
+        // Flying machines can be repaired only beside a dock.
+        std::vector<std::shared_ptr<model::Building>> docks;
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building && building->isComplete() && building->getAction() != model::ActionType::Dead &&
+                data::DataRegistry::global().buildingOrDefault(building->typeId()).dockRadius > 0.0f) {
+                docks.push_back(std::move(building));
+            }
+        }
+        for (const auto& unit : units) {
+            unit->setAtDock(unit->isFlying() && std::ranges::any_of(docks, [&](const auto& dock) {
+                return world.areAllies(dock->getTeamId(), unit->getTeamId()) &&
+                       unit->distanceToBody(*dock) <= sim::Fixed::fromFloat(
+                           data::DataRegistry::global().buildingOrDefault(dock->typeId()).dockRadius);
+            }));
+        }
+
         const auto standsFirm = [](const model::Unit& unit) {
             return unit.shieldWall().any() && unit.hasStoodFor(unit.shieldWall().stillSeconds);
         };
