@@ -14,6 +14,7 @@
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
@@ -23,6 +24,8 @@
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
+#include "game/game/systems/RiftSystem.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
     namespace {
@@ -66,6 +69,15 @@ namespace rts::core::manager {
         constexpr int   kAiShort = 100;
 
         constexpr int   kAiSoldiersPerHelper = 4;
+        // Carts that bring home remains, and the army it wants before the first one.
+        constexpr int   kAiCarts = 2;
+        constexpr int   kAiArmyValuePerCart = 500;
+        // Army it wants before it puts up a rift gate at the front, and how much food has to wait
+        // before it opens it without an enemy there.
+        constexpr int   kAiArmyValuePerGate = 500;
+        constexpr int   kAiDescentFood = 8;
+        // From the gate to where they come down: in front of it, and well within its reach.
+        constexpr sim::Fixed kAiDescentDistance = sim::Fixed::fromInt(110);
         // Below this share of its HP a unit goes back to be mended, when there is a place for that.
         constexpr float kAiMendBelow = 0.6f;
 
@@ -99,6 +111,13 @@ namespace rts::core::manager {
         // What it is, or what it is becoming.
         type::TypeId kindOf(const model::Unit& unit) {
             return unit.isConverting() ? unit.conversion()->target : unit.typeId();
+        }
+
+        // Calls `visit` with every soldier of the player that waits to be let out or is on its way.
+        void forEachPact(const world::GameWorld& world, const int playerId, const auto& visit) {
+            const auto& pacts = world.pacts(playerId);
+            std::ranges::for_each(pacts.waiting, visit);
+            std::ranges::for_each(pacts.coming, visit);
         }
 
         int valueOf(const type::TypeId kind) {
@@ -208,6 +227,9 @@ namespace rts::core::manager {
                 value += valueOf(kindOf(*unit));
             }
         }
+        if (!idleOnly) {
+            forEachPact(world, teamId, [&value](const type::TypeId kind) { value += valueOf(kind); });
+        }
         return value;
     }
 
@@ -282,6 +304,11 @@ namespace rts::core::manager {
             return building.extracts.has_value();
         });
         if (mine && nextVein(world, *mine)) return mine;
+
+        const auto* gate = firstOf([&](const data::BuildingStaticData& building) {
+            return building.descent.any() && !owned.contains(building.typeId);
+        });
+        if (gate && armyValue(world, m_playerId, false) >= kAiArmyValuePerGate) return gate;
 
         // One building makes one soldier at a time. When those are cheap it cannot spend what comes
         // in, so with enough for another one and a soldier on top, there is another one.
@@ -367,8 +394,11 @@ namespace rts::core::manager {
             }
             return;
         }
-        if (const auto site = ConstructionSystem::findBuildSiteNear(
-                world, hall->getPosition(), rallyPoint(world), data, *builder)) {
+        // A rift gate stands where the army gathers, everything else at home.
+        const auto enemyHall = data.descent.any() ? targetHall(world) : nullptr;
+        const auto center = enemyHall ? rallyPoint(world) : hall->getPosition();
+        const auto front = enemyHall ? enemyHall->getPosition() : rallyPoint(world);
+        if (const auto site = ConstructionSystem::findBuildSiteNear(world, center, front, data, *builder)) {
             ConstructionSystem::orderWorkerToBuild(world, production, movement, *builder, data.typeId, *site);
         }
     }
@@ -599,6 +629,10 @@ namespace rts::core::manager {
             // So is a machine with other equipment, or bare ones would be the rarest for ever.
             if (registry.unitOrDefault(kind).isRefit) count(registry.unitOrDefault(kind).convertsFrom);
         }
+        forEachPact(world, m_playerId, [&](const type::TypeId kind) {
+            if (const auto known = have.find(kind); known != have.end()) ++known->second;
+            antiAirValue += hitsAir(kind) ? valueOf(kind) : 0;
+        });
         const int wanted = wantedWorkers(world, m_playerId);
         // While the enemy has more in the air than it could answer, those who can come first.
         const bool needsAntiAir = enemyAirValue > antiAirValue;
@@ -673,7 +707,14 @@ namespace rts::core::manager {
                 // A machine is worth little before it has its equipment.
                 return base != have.end() && !registry.unitOrDefault(kind).isRefit && base->second < kAiBaseSoldiers;
             });
-            const auto unit = army ? rarestOf(offers) : ProductionSystem::defaultUnitFor(building->typeId());
+            // A cart pays off once there are fights. It takes one turn of the building now and then.
+            const auto cart = std::ranges::find_if(offers, [&](const type::TypeId kind) {
+                return registry.unitOrDefault(kind).hauls > 0 && have.contains(kind);
+            });
+            const bool wantsCart = cart != offers.end() && have.at(*cart) < kAiCarts &&
+                armyValue(world, m_playerId, false) >= kAiArmyValuePerCart * (have.at(*cart) + 1);
+            const auto unit = wantsCart ? *cart
+                            : army ? rarestOf(offers) : ProductionSystem::defaultUnitFor(building->typeId());
             const auto* unitData = registry.unit(unit);
             if (!unitData) continue;  // the building trains nothing, or nothing right now
 
@@ -699,7 +740,7 @@ namespace rts::core::manager {
                     kept.mana += next.mana;
                 }
                 if (!leaves(resources, cost, kept)) continue;
-            } else if (workerCount >= wanted) {
+            } else if (!wantsCart && workerCount >= wanted) {
                 continue;
             }
             if (!queries::trainRefusal(world, *building, unit).refused()) {
@@ -817,6 +858,7 @@ namespace rts::core::manager {
             if (walker && flyer) break;
         }
 
+        openRifts(world, walker || flyer);
         if (!walker && !flyer) {
             return;
         }
@@ -835,6 +877,59 @@ namespace rts::core::manager {
             }
         }
         world::emitSound(world, world::SoundCue::AttackOrder, (walker ? walker : flyer)->getPosition(), 34.0f);
+    }
+
+    void AiController::openRifts(world::GameWorld& world, const bool threatened) const {
+        const auto& registry = data::DataRegistry::global();
+        if (!registry.usesPacts(queries::raceOf(world, m_playerId))) return;
+        std::shared_ptr<model::Building> gate;
+        for (const auto& element : world.getElements()) {
+            auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building && building->getTeamId() == m_playerId && building->isComplete() &&
+                building->getAction() != model::ActionType::Dead &&
+                registry.buildingOrDefault(building->typeId()).descent.any()) {
+                gate = std::move(building);
+                break;
+            }
+        }
+        auto& pacts = world.pacts(m_playerId);
+        pacts.held = false;
+        // While the gate rests, the throne calls them in.
+        if (!gate || pacts.gateRest > 0 || !pacts.coming.empty()) return;
+
+        const auto at = walk::toFixed(gate->getPosition());
+        std::optional<sim::FixedVec2> enemy;
+        for (const auto& near : world::queryRadius(world, gate->getPosition(), kAiDefenseRadius)) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(near);
+            if (unit && unit->countsAsArmy() && unit->getAction() != model::ActionType::Dead &&
+                world.areEnemies(m_playerId, unit->getTeamId())) {
+                const auto spot = walk::toFixed(unit->getPosition());
+                if (!enemy || (spot - at).length() < (*enemy - at).length()) enemy = spot;
+            }
+        }
+        if (threatened && !enemy) return;  // they are needed at home
+
+        int food = 0;
+        for (const auto kind : pacts.waiting) food += registry.unitOrDefault(kind).foodCost;
+        if (food < (enemy ? 1 : kAiDescentFood)) {
+            pacts.held = true;
+            return;
+        }
+        // Towards the enemy, and otherwise wherever there is room beside the gate.
+        const auto hall = targetHall(world);
+        const auto toward = enemy ? *enemy : hall ? walk::toFixed(hall->getPosition()) : at;
+        constexpr sim::Fixed kNone {};
+        // Without anywhere to go the first one is the gate itself, which is refused like any wall.
+        for (const auto& place : { sim::stepToward(at, toward, kAiDescentDistance),
+                                   at + sim::FixedVec2 { kNone, kAiDescentDistance },
+                                   at + sim::FixedVec2 { kAiDescentDistance, kNone },
+                                   at - sim::FixedVec2 { kNone, kAiDescentDistance },
+                                   at - sim::FixedVec2 { kAiDescentDistance, kNone } }) {
+            const auto spot = walk::toWorld(place);
+            if (RiftSystem::descendRefusal(world, *gate, spot).refused()) continue;
+            RiftSystem::open(world, *gate, spot);
+            return;
+        }
     }
 
     void AiController::updateWaves(world::GameWorld& world, MovementSystem& movement, const float dt) {

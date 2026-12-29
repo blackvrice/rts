@@ -37,6 +37,34 @@ namespace rts::core::data {
         int hpPerGold { 1 };
     };
 
+    // Adds remains to those its player keeps, however many buildings of the kind there are.
+    struct RemainsSourceData {
+        float seconds { 0.0f };  // for each
+        int upTo { 0 };          // it stops while there are that many
+
+        constexpr bool any() const noexcept { return seconds > 0.0f; }
+    };
+
+    // Uses up remains its player keeps to train a unit faster, as soon as there are enough.
+    struct RemainsHurryData {
+        int remains { 0 };
+        float share { 0.0f };  // of the training it saves
+
+        constexpr bool any() const noexcept { return remains > 0; }
+    };
+
+    // Lets out waiting pacts all at once, on visible ground near it. All gates of a player share the
+    // times.
+    struct DescentData {
+        float reach { 0.0f };         // world units, from its center
+        float omenSeconds { 0.0f };   // everybody who sees the place is warned that long
+        int food { 0 };               // of all that come at once, at most
+        float restSeconds { 0.0f };   // until the next one, once anybody came
+        float retrySeconds { 0.0f };  // the same when nobody did, or the gate fell first
+
+        constexpr bool any() const noexcept { return reach > 0.0f; }
+    };
+
     struct BuildingStaticData {
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -79,6 +107,12 @@ namespace rts::core::data {
         float dockRadius { 0.0f };
         // When its player wants it to, it sends workers to damaged machines this near to it.
         float autoRepairRadius { 0.0f };
+        // Remains are brought here, and those who summon take one along from here.
+        bool storesRemains { false };
+        RemainsSourceData remainsEvery {};
+        RemainsHurryData remainsHurry {};
+        float deliversEvery { 0.0f };  // seconds from one waiting pact it lets out to the next
+        DescentData descent {};
         // Building types that must exist (completed) before this can be built: one of each group.
         std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).

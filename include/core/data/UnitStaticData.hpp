@@ -174,6 +174,76 @@ namespace rts::core::data {
         constexpr bool any() const noexcept { return amount > 0.0f; }
     };
 
+    // What those who fell leave on the ground (world::Remains). The same for everybody, so it stands
+    // once in units.json.
+    struct RemainsRule {
+        float seconds { 0.0f };  // until they are gone
+        int mostStored { 0 };    // that a player can keep at home
+    };
+
+    // Raises remains near it as soldiers that last for a while, by itself and only in a fight.
+    struct SummonData {
+        ::rts::core::type::TypeId kind {};
+        float radius { 0.0f };
+        float everySeconds { 0.0f };
+        int mostEach { 0 };   // of one that summons, at the same time
+        int mostInAll { 0 };  // of one player
+
+        constexpr bool any() const noexcept { return radius > 0.0f; }
+    };
+
+    // Gets back a part of the HP it takes from living soldiers.
+    struct DrainData {
+        float share { 0.0f };
+        float most { 0.0f };  // with one blow
+
+        constexpr bool any() const noexcept { return share > 0.0f; }
+    };
+
+    // Runs faster near remains, whoever left them.
+    struct ScentData {
+        float radius { 0.0f };
+        float speed { 0.0f };  // added share of its own speed
+
+        constexpr bool any() const noexcept { return speed > 0.0f; }
+    };
+
+    // Takes blows better once it has little HP left.
+    struct LastStandData {
+        float hpShare { 0.0f };
+        float armor { 0.0f };
+
+        constexpr bool any() const noexcept { return armor > 0.0f; }
+    };
+
+    // What one that comes out of a rift can do at first (RiftSystem). One that the throne calls in
+    // has none of it.
+    struct ArrivalData {
+        float seconds { 0.0f };         // how long the first four last
+        float armor { 0.0f };
+        float pierceCut { 0.0f };       // part of pierce damage it keeps off
+        float firstShotRange { 0.0f };  // added to its range until its first shot
+        float dash { 0.0f };            // way it runs at an enemy much faster, once
+        // The first blow on the ground spreads like that, in place of what its blows do.
+        SplashRadii firstBlast {};
+        // So long after it came something happens to the enemies on the ground around the place
+        // where it came out, if it still lives.
+        float omenSeconds { 0.0f };
+        float radius { 0.0f };
+        float slowShare { 0.0f };
+        float slowSeconds { 0.0f };
+        float damage { 0.0f };          // of its weapon type
+        float buildingShare { 1.0f };   // of that damage, for buildings
+    };
+
+    // Takes blows better near a rift gate of its own or of an ally. A second gate adds nothing.
+    struct NearGateData {
+        float radius { 0.0f };  // world units, from center to center
+        float armor { 0.0f };
+
+        constexpr bool any() const noexcept { return armor > 0.0f; }
+    };
+
     struct UnitStaticData {
         std::string displayName { "Unit" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
@@ -230,6 +300,17 @@ namespace rts::core::data {
         BurstData burst {};
         BreachData breach {};
         float wreckingHaste { 0.0f };  // part of the cooldown it saves from the second blow on a building on
+        int hauls { 0 };               // remains it collects by itself and has room for
+        SummonData summons {};
+        float lifeSeconds { 0.0f };    // above 0 it is gone after that
+        DrainData drain {};
+        ScentData scent {};
+        LastStandData lastStand {};
+        // It waits as a pact of its player when its training is done, until a throne or a rift gate
+        // lets it out (world::Pacts).
+        bool isPact { false };
+        ArrivalData arrival {};
+        NearGateData nearGate {};
         int unitsPerOrder { 1 };       // come out together; goldCost and manaCost are for all of them, foodCost for one
         // The kind this one is made of. A building that produces it turns one of those into it;
         // goldCost and manaCost come on top of theirs, foodCost is the whole of it.
@@ -265,6 +346,7 @@ namespace rts::core::data {
         // Soldiers without a weapon help the others and stay behind them.
         bool isUnarmed() const noexcept { return attackDamage <= 0.0f; }
         bool has(const UnitTag tag) const noexcept { return (tags & static_cast<unsigned char>(tag)) != 0; }
+        bool usesRemains() const noexcept { return hauls > 0 || summons.any(); }
     };
 
     inline UnitStaticData warriorUnitStaticData() {

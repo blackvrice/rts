@@ -134,6 +134,8 @@ namespace rts::core::render {
 
     struct UpdateHudResources {
         model::PlayerResourceState resources;
+        int mostRemains { 0 };  // 0: the player's race has no use for remains
+        int pacts { -1 };       // soldiers that wait to be let out; below 0: the race has no pacts
     };
 
     // Kind of the primary selected element, so the HUD can show context-relevant
@@ -240,6 +242,10 @@ namespace rts::core::render {
         bool canRepair { false };
         bool showsAutoRepair { false };  // a building that can send workers to damaged machines
         bool autoRepairs { false };      // and does
+        bool showsDescend { false };     // a rift gate
+        bool descendLocked { false };
+        bool showsHoldPacts { false };   // a throne that lets out pacts one by one
+        bool holdsPacts { false };       // and leaves them to the gates
         // Actual in-progress/queued units for a selected production building.
         std::vector<HudProductionQueueItem> trainQueue {};
     };

@@ -1397,6 +1397,8 @@ namespace rts::core::manager {
         if (kind != PathOrderKind::Patrol || patrolStart.has_value()) {
             unit->stop();
         }
+        // Wherever it is sent now, it is not on its way to those remains any more.
+        unit->claimRemains(0);
 
         m_pathRequests.push_back(PathRequest {
             .id = id,

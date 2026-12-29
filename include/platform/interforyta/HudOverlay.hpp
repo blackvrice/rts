@@ -31,7 +31,7 @@ namespace rts::platform::interforyta {
         // as its portrait so the panel plays the same animation. Its texture may be null.
         // The button of the idle workers is there only while there are some.
         void draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
-                  const core::model::PlayerResourceState& resources,
+                  const core::render::UpdateHudResources& resources,
                   const core::render::UpdateHudSelection& selection,
                   const core::render::UpdateMinimap& minimap, const std::string& notice,
                   const TextureRegion& liveSprite, int idleWorkers);
@@ -66,7 +66,7 @@ namespace rts::platform::interforyta {
         // Clicks need the press and the release on the same button.
         Button button(const std::string& id, const hud::Box& box);
 
-        void drawResources(UiCanvas& canvas, const core::model::PlayerResourceState& resources) const;
+        void drawResources(UiCanvas& canvas, const core::render::UpdateHudResources& shown) const;
         void drawIdleWorkers(UiCanvas& canvas, const hud::Box& box, int count);
         void drawMinimapPanel(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateMinimap& minimap);
         void drawPortraitGrid(UiCanvas& canvas, const hud::Box& status, const core::render::UpdateHudSelection& selection);

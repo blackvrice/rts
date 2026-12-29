@@ -77,6 +77,9 @@ namespace rts::core::manager {
         // They stay around their base for as long as there is gold.
         void updateWorkers(world::GameWorld& world, const EconomySystem& economy, float dt);
         void updateDefense(world::GameWorld& world, MovementSystem& movement, float dt);
+        // Saves up pacts for its gate at the front and opens it, at once when an enemy is there.
+        // With an attack elsewhere, or while the gate rests, the throne calls them in.
+        void openRifts(world::GameWorld& world, bool threatened) const;
         // Launches an attack wave once enough idle soldiers have massed, or after a
         // timeout, whichever comes first.
         void updateWaves(world::GameWorld& world, MovementSystem& movement, float dt);

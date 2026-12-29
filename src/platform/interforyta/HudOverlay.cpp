@@ -160,7 +160,7 @@ namespace rts::platform::interforyta {
     }
 
     void HudOverlay::draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
-                          const core::model::PlayerResourceState& resources,
+                          const core::render::UpdateHudResources& resources,
                           const core::render::UpdateHudSelection& selection,
                           const core::render::UpdateMinimap& minimap, const std::string& notice,
                           const TextureRegion& liveSprite, const int idleWorkers) {
@@ -204,11 +204,15 @@ namespace rts::platform::interforyta {
         }
     }
 
-    void HudOverlay::drawResources(UiCanvas& canvas, const core::model::PlayerResourceState& resources) const {
+    void HudOverlay::drawResources(UiCanvas& canvas, const core::render::UpdateHudResources& shown) const {
+        const auto& resources = shown.resources;
+        const bool showsRemains = shown.mostRemains > 0;
+        const bool showsPacts = shown.pacts >= 0;
         // HUD ADJUST: top-right resource pills are positioned and spaced in this block.
         const Vector2D size{142.0f, 34.0f};
         constexpr float kTop = 12.0f, kGap = 12.0f;
-        float x = std::max(canvas.size().x, 1280.0f) - kMargin - size.x * 4.0f - kGap * 3.0f;
+        float x = std::max(canvas.size().x, 1280.0f) - kMargin - size.x * 4.0f - kGap * 3.0f -
+                  (showsRemains || showsPacts ? size.x + kGap : 0.0f);
         const auto pill = [&](const std::string& label, const std::string& value, const UiColor color,
                               const core::data::SpriteClip* icon, const UiColor valueColor = kTextMain) {
             drawResourcePill(canvas, {{x, kTop}, {x + size.x, kTop + size.y}}, label, value, color, icon, valueColor);
@@ -222,6 +226,13 @@ namespace rts::platform::interforyta {
         sword.texture = kSwords;
         sword.sourceW = 96;
         sword.sourceH = 128;
+        if (showsRemains) {
+            pill(text("hud.remains"), std::to_string(resources.remains) + "/" + std::to_string(shown.mostRemains), kPanelHigh,
+                 registry.sprite("world.remains"));
+        }
+        if (showsPacts) {
+            pill(text("hud.pacts"), std::to_string(shown.pacts), kPanelHigh, registry.sprite("command.descend"));
+        }
         pill(text("hud.gold"), formatNumber(resources.gold), kMineral, registry.sprite("resource.gold.6"));
         pill(text("hud.mana"), formatNumber(resources.mana), kGas, registry.sprite("resource.mana"));
         pill(text("hud.supply"), std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
@@ -508,6 +519,14 @@ namespace rts::platform::interforyta {
                 if (selection.showsAutoRepair) {
                     commands.push_back({text(selection.autoRepairs ? "command.auto_repair_on" : "command.auto_repair_off"),
                                         "command.auto_repair", "", Kind::Action, Action::AutoRepair});
+                }
+                if (selection.showsDescend) {
+                    commands.push_back({text("command.descend"), "command.descend", "", Kind::Action, Action::Descend, {},
+                                        selection.descendLocked});
+                }
+                if (selection.showsHoldPacts) {
+                    commands.push_back({text(selection.holdsPacts ? "command.pacts_held" : "command.pacts_called"),
+                                        "command.hold_pacts", "", Kind::Action, Action::HoldPacts});
                 }
                 commands.push_back({text("command.cancel"), "command.cancel", "C", Kind::Action, Action::CancelProduction});
                 break;
