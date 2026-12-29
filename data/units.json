@@ -1700,7 +1700,7 @@
     {
       "id": "undead_digger",
       "displayName": "Gravekeeper",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/undead_digger/undead_digger_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -1726,7 +1726,7 @@
     {
       "id": "undead_cart",
       "displayName": "Corpse Cart",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/undead_cart/undead_cart_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1755,7 +1755,7 @@
     {
       "id": "undead_bones",
       "displayName": "Bone Shield",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
+      "portrait": "../../art/undead_bones/undead_bones_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1781,7 +1781,7 @@
     {
       "id": "undead_dart",
       "displayName": "Bone Javelin",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_06.png",
+      "portrait": "../../art/undead_dart/undead_dart_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1807,7 +1807,7 @@
     {
       "id": "undead_ghoul",
       "displayName": "Ghoul",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_02.png",
+      "portrait": "../../art/undead_ghoul/undead_ghoul_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1834,7 +1834,7 @@
     {
       "id": "undead_cantor",
       "displayName": "Dirge Singer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
+      "portrait": "../../art/undead_cantor/undead_cantor_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1861,7 +1861,7 @@
     {
       "id": "undead_echo",
       "displayName": "Echo",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_12.png",
+      "portrait": "../../art/undead_echo/undead_echo_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1888,7 +1888,7 @@
     {
       "id": "undead_giant",
       "displayName": "Stitched Giant",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_20.png",
+      "portrait": "../../art/undead_giant/undead_giant_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1916,7 +1916,7 @@
     {
       "id": "undead_ossuary",
       "displayName": "Ossuary Thrower",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/undead_ossuary/undead_ossuary_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1943,7 +1943,7 @@
     {
       "id": "undead_duelist",
       "displayName": "Vampire Duelist",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/undead_duelist/undead_duelist_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1971,7 +1971,7 @@
     {
       "id": "undead_bats",
       "displayName": "Scout Bats",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_23.png",
+      "portrait": "../../art/undead_bats/undead_bats_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1998,7 +1998,7 @@
     {
       "id": "undead_nightcount",
       "displayName": "Nightwing Count",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
+      "portrait": "../../art/undead_nightcount/undead_nightcount_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
