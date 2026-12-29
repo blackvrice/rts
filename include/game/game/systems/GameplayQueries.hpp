@@ -169,6 +169,8 @@ namespace rts::core::manager::queries {
                                                type::TypeId target);
     std::vector<std::shared_ptr<model::Unit>> conversionsAt(const world::GameWorld& world,
                                                             const model::Building& building);
+    // How many it has to do: the units in its queue and those that become another kind there.
+    int ordersAt(const world::GameWorld& world, const model::Building& building);
     // The unit the building would turn into `kind` next: one of the kind it is made of, and for
     // other equipment then also one that has some already. Those that have nothing to do come first,
     // then the nearest. None that fights, sets itself up or is being converted already.
@@ -186,8 +188,8 @@ namespace rts::core::manager::queries {
     bool selectionRepairs(const world::GameWorld& world, int playerId);
 
     // The first selected building of the world, whose buttons the HUD shows, and every other selected
-    // one of its type. They train as one: a unit goes to the shortest queue, and cancelling takes the
-    // last one out of the longest. Those two are null when no building is selected.
+    // one of its type. They train as one: a unit goes to the one with the least to do, and cancelling
+    // takes the last one from the one with the most. Those two are null when no building is selected.
     std::vector<std::shared_ptr<model::Building>> selectedProducers(const world::GameWorld& world, int playerId);
     std::shared_ptr<model::Building> nextToTrain(const world::GameWorld& world, int playerId);
     std::shared_ptr<model::Building> nextToCancel(const world::GameWorld& world, int playerId);

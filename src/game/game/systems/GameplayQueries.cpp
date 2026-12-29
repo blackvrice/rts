@@ -438,8 +438,7 @@ namespace rts::core::manager::queries {
                 return { .reason = world::RefusalReason::MissingBuilding, .missingBuilding = finisher };
             }
         }
-        const auto load = static_cast<std::size_t>(building.trainQueueSize()) + conversionsAt(world, building).size();
-        if (load >= static_cast<std::size_t>(model::Building::kMaxTrainQueue)) {
+        if (ordersAt(world, building) >= model::Building::kMaxTrainQueue) {
             return { .reason = world::RefusalReason::QueueFull };
         }
         if (here && data->convertsFrom.valid() && !findConvertible(world, building, *data)) {
@@ -475,6 +474,10 @@ namespace rts::core::manager::queries {
             return std::pair { -unit->conversion()->progress, unit->entityId().index };
         });
         return units;
+    }
+
+    int ordersAt(const world::GameWorld& world, const model::Building& building) {
+        return building.trainQueueSize() + static_cast<int>(conversionsAt(world, building).size());
     }
 
     namespace {
@@ -573,7 +576,7 @@ namespace rts::core::manager::queries {
         for (auto& building : selectedProducers(world, playerId)) {
             // A site cannot train. It gets the order only when there is nothing else, to be refused.
             if (!next || (building->isComplete() && (!next->isComplete() ||
-                                                     building->trainQueueSize() < next->trainQueueSize()))) {
+                                                     ordersAt(world, *building) < ordersAt(world, *next)))) {
                 next = std::move(building);
             }
         }
@@ -584,7 +587,7 @@ namespace rts::core::manager::queries {
         std::shared_ptr<model::Building> next;
         for (auto& building : selectedProducers(world, playerId)) {
             // The last of the longest, since training fills the first of the shortest.
-            if (!next || building->trainQueueSize() >= next->trainQueueSize()) next = std::move(building);
+            if (!next || ordersAt(world, *building) >= ordersAt(world, *next)) next = std::move(building);
         }
         return next;
     }

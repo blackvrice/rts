@@ -206,6 +206,34 @@ namespace {
                "a right click has the building repaired and the golem mended there");
     }
 
+    // Several bays share the orders as barracks do, though a refit is in no queue of theirs.
+    void testBaysShareTheOrders() {
+        Scene scene;
+        const auto first = scene.building("dwarf_refit_bay", { 1000.0f, 1000.0f }, TeamId::Player);
+        const auto second = scene.building("dwarf_refit_bay", { 1400.0f, 1000.0f }, TeamId::Player);
+        for (int i = 0; i < 4; ++i) scene.unit("dwarf_chassis", { 1000.0f + 100.0f * static_cast<float>(i), 1300.0f });
+        scene.sim.select(first->entityId());
+        scene.sim.send(command::SelectCommand(second->getPosition(), second->getPosition(), true));
+        const auto loads = [&] {
+            const auto lock = scene.sim.world().acquireReadLock();
+            return std::to_string(queries::conversionsAt(scene.sim.world(), *first).size()) + " " +
+                   std::to_string(queries::conversionsAt(scene.sim.world(), *second).size()) + "; ";
+        };
+        std::string steps;
+        for (int i = 0; i < 4; ++i) {
+            scene.sim.send(command::TrainUnitCommand(-1, unitId("dwarf_flamer")));
+            steps += loads();
+        }
+        expect(steps == "1 0; 1 1; 2 1; 2 2; ", "each order goes to the bay with the least to do: " + steps);
+        steps.clear();
+        for (int i = 0; i < 4; ++i) {
+            scene.sim.send(command::CancelProductionCommand(-1));
+            steps += loads();
+        }
+        expect(steps == "2 1; 1 1; 1 0; 0 0; ", "cancelling goes the same way back: " + steps);
+        expect(gold(scene) == 1000 && mana(scene) == 1000, "and the price comes back");
+    }
+
     // docs/19 line 512: the bay falls in the middle of it.
     void testRefitBayFalls() {
         Scene scene;
@@ -468,6 +496,23 @@ namespace {
     }
 
     // The most different things at once, and saved in the middle of each of them.
+    // How a shield takes a shot and whom it goes on to depend on where it came from (docs/03, H3).
+    void testShotsAreHashedWithTheirOrigin() {
+        const auto hashWithShotFrom = [](const Vector2D& origin) {
+            Scene scene(false);
+            const auto target = scene.unit("dwarf_chassis", { 1000.0f, 1000.0f }, TeamId::Enemy);
+            scene.change([&] {
+                scene.sim.world().restoreProjectile({ 900.0f, 1000.0f }, target.get(), target->getPosition(), target->movementDomain(),
+                    0.0f, 10.0f, TeamId::Player, {}, 400.0f, rts::core::data::WeaponType::Normal, {}, {}, origin);
+            });
+            const auto lock = scene.sim.world().acquireReadLock();
+            return scene.sim.world().worldHash();
+        };
+        const auto fromTheWest = hashWithShotFrom({ 700.0f, 1000.0f });
+        expect(fromTheWest == hashWithShotFrom({ 700.0f, 1000.0f }), "the same shot has the same hash");
+        expect(fromTheWest != hashWithShotFrom({ 900.0f, 700.0f }), "a shot from elsewhere has another");
+    }
+
     void testSavesGoOnTheSame() {
         const auto play = [](const int savedAt) {
             Scene scene;
@@ -524,6 +569,7 @@ int main() {
     testRefit();
     testComesOutOfACrowdedBase();
     testRepairsBuildingsAndMachines();
+    testBaysShareTheOrders();
     testRefitBayFalls();
     testNoRepairWhileRefitting();
     testRepair();
@@ -536,6 +582,7 @@ int main() {
     testFire();
     testStarChaser();
     testBomb();
+    testShotsAreHashedWithTheirOrigin();
     testSavesGoOnTheSame();
 
     std::filesystem::remove_all(g_dir, ec);

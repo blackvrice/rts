@@ -356,6 +356,27 @@ namespace {
                "and to both when it parts");
     }
 
+    // The same again only lasts longer, whichever of the two is left.
+    void testTheLongerOneStays() {
+        for (const bool longerOnFire : { true, false }) {
+            Scene scene;
+            const auto fire = scene.unit("fae_fire", { 1000.0f, 1000.0f });
+            const auto water = scene.unit("fae_water", { 1060.0f, 1000.0f });
+            scene.change([&] {
+                const auto& longer = longerOnFire ? fire : water;
+                const auto& shorter = longerOnFire ? water : fire;
+                for (const auto& [unit, seconds] : { std::pair { longer, 30.0f }, std::pair { shorter, 8.0f } }) {
+                    unit->beSlowed(0.3f, seconds);
+                    unit->beCutShort(0.2f, seconds);
+                }
+            });
+            const auto steam = fused(scene, fire, water, "fae_steam");
+            scene.wait(10.0f);
+            expect(steam && steam->isSlowed() && steam->isCutShort(),
+                   std::string("what lasts longer goes on, on the ") + (longerOnFire ? "fire" : "water"));
+        }
+    }
+
     void testLightGivesReach() {
         Scene scene;
         const auto bow = scene.unit("fae_longbow", { 1000.0f, 1000.0f });
@@ -573,6 +594,7 @@ int main() {
     testSplit();
     testSplitNeedsGround();
     testWhatEnemiesDidStays();
+    testTheLongerOneStays();
     testLightGivesReach();
     testPollen();
     testSlowEveryThirdHit();
