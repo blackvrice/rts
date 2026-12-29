@@ -1141,7 +1141,9 @@ namespace {
             const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
             return sprite && (sprite->texturePath.find("Units/") != std::string::npos ||
                               sprite->texturePath.find("orc_warrior") != std::string::npos ||
-                              sprite->texturePath.find("art/monster_") != std::string::npos);
+                              (sprite->texturePath.find("art/monster_") != std::string::npos &&
+                               // Buildings lie under the shadows of the units on purpose.
+                               sprite->texturePath.find("art/monster_buildings/") == std::string::npos));
         });
         const auto flashes = positions([](const auto& item) {
             const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
