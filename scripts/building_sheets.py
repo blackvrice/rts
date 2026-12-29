@@ -15,6 +15,9 @@ import sys
 from sprite_sheet import CLEAR, Image, natural_key, oklab, read_png, write_png
 from unit_sheets import ART, CARGO, OUTLINE, copy, is_fae_blue, palette_map, put, recolor, red, without_specks
 
+# The violets of a mana vein. The light one of CARGO would count as team blue.
+CRYSTAL = CARGO["mana"][:2] + ((0xE8, 0xCC, 0xFF),)
+
 LOW = 14                         # rows above the ground in which grass grows
 
 # drop: the first row that goes away as a whole. grass: from this row on, green dots are cleared; above it
@@ -31,6 +34,16 @@ BUILDINGS = {
     "human_refinery": Base(41, 41, 4, 43),
     "human_smithy": Base(41, 41, 6, 41),
     "human_spire": Base(58, 51, 8, 30),
+    "dwarf_mountain_gate": Base(56, 56, 2, 85),
+    "dwarf_miner_lodge": Base(48, 48, 0, 47),
+    "dwarf_gate_guard": Base(64, 64, 0, 63),
+    "dwarf_steam_drill": Base(52, 52, 0, 47),
+    "dwarf_foundry": Base(57, 57, 5, 57),
+    "dwarf_refit_bay": Base(64, 64, 0, 63),
+    "dwarf_rune_forge": Base(39, 39, 0, 47),
+    "dwarf_boiler_house": Base(60, 60, 0, 63),
+    "dwarf_airship_dock": Base(64, 64, 0, 63),
+    "dwarf_engineering_lab": Base(58, 58, 0, 43),
 }
 
 
@@ -85,8 +98,11 @@ def touched(name, im):
     for x, y in im.opaque():
         p = im.at(x, y)
         light, a, b = oklab(p[:3])
-        if name == "human_refinery" and a > 0.06 and b < 0:            # the crystals of the veins are violet
-            put(out, x, y, CARGO["mana"][0 if light < 0.5 else 1 if light < 0.75 else 2] + (255,))
+        if name in ("human_refinery", "dwarf_steam_drill") and a > 0.06 and b < 0:    # crystals
+            haze = name == "dwarf_steam_drill" and light < 0.7 and a < 0.1 and b > -0.1    # a gray glow
+            put(out, x, y, CRYSTAL[0 if haze or light < 0.5 else 1 if light < 0.75 else 2] + (255,))
+        elif name in ("dwarf_steam_drill", "dwarf_miner_lodge") and light < 0.36 and b < -0.06:    # navy outlines
+            put(out, x, y, OUTLINE + (255,))
         elif name == "human_refinery" and y > 16 and is_fae_blue(p[:3], False):    # bluish stone
             put(out, x, y, (round(light * 200),) * 3 + (255,))
         elif name in ("human_spire", "human_capital") and is_grass(p):  # green threads on the banner
