@@ -79,8 +79,8 @@ namespace rts::core::viewmodel {
         const std::string label = std::to_string(m_node->remaining());
         out.emplace(core::render::RenderLayer::World, 6,
             core::render::DrawText{
-                // Above the roof of a mine, which is as tall as the vein below it.
-                .pos = {pos.x - 12.f, pos.y - (isGold ? 56.f : 76.f)},
+                // Above a full pile of gold, and above the roof of a mine on a vein.
+                .pos = {pos.x - 12.f, pos.y - (isGold ? 62.f : 76.f)},
                 .color = isGold ? 0xFFD700FFu : 0xE4DAFFFFu,  // RGBA
                 .fontId = 1u,
                 .size = 14,
