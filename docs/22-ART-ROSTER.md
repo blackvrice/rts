@@ -1,0 +1,288 @@
+# 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
+
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
+
+작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
+이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
+
+---
+
+## 1. 명부와 순서
+
+빌린 그림(Tiny Swords 등)은 상업용이 아니므로 출시 전에 모두 바꿔야 합니다.
+
+| 순서 | 묶음 | 우리 그림 | 빌린 그림 |
+|---|---|---|---|
+| 1 | **드워프 유닛 12** | ✅ 12 | 0 |
+| 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
+| 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
+| 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
+| 5 | 건물 약 40 | 채취소만 | 나머지 |
+| 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
+| 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
+
+---
+
+## 2. 한 종족을 만드는 방법
+
+PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(만들기 10, 고치기 4, 동작 27), 요정족 15종에 **58회**(만들기 19, 동작 39), 몬스터 11종에 **51회**(만들기 13, 고치기 1, 동작 37), 인간 12종에 **54회**(만들기 12, 동작 42)를 썼습니다. 다시 뽑은 동작은 와이번의 비행, 시민과 장창병의 공격입니다.
+
+1. **기준 그림**: Pixen, `side · east`, Single color outline, Medium detail, 배경 제거. 3장의 문장을 쓴다.
+2. **캔버스에 놓기**: 땅의 유닛은 96×96에서 발이 (48, 88), 비행 유닛은 128×128에서 가운데가 64. 도트를 늘리거나 줄이지 않는다.
+3. **동작**: PixMiniMax. 대기와 공격은 8장에 첫 그림을 마지막 그림으로도 준다. 달리기는 12장에 마지막을 비운다.
+4. **`art/<유닛>/<유닛>_<동작>_raw.png`** 로 저장한다. 프레임을 한 줄로 놓고 색은 받은 그대로 둔다.
+5. **`py scripts/unit_sheets.py [유닛]`** 이 게임이 읽는 시트, 빨강 팀, 아이콘, 투사체를 만든다. 쓸 프레임과 손질은 모두 이 스크립트에 있다.
+6. `data/animations.json`에 `unit.<유닛>.<팀>.<동작>`을 적고, `data/units.json`의 `portrait`와 `command.train.<유닛>`은 `_icon.png`를 가리킨다.
+
+**스크립트가 하는 일**
+
+| 일 | 까닭 |
+|---|---|
+| 색 16개를 유닛의 프레임에서 고른다 | 유닛마다 팔레트를 손으로 정하지 않아도 된다. 외곽선 1, 팀 색 3, 나머지 12 |
+| 파랑을 밝기로 나눠 팀 색 세 개로 바꾼다 | 받은 파랑은 유닛마다 다르다. 강철도 푸르지만 채도가 낮아 구별된다 (OKLab 0.07) |
+| 달리기의 머리를 기준 그림에 맞춘다 | 제자리에서 뛰지 않고 조금씩 흘러간다 |
+| 달리기의 한 바퀴를 골라 쓴다 | 대개 8장마다 같은 다리로 돌아온다 |
+| 기계 넷의 이동과 대기를 직접 만든다 | 차체가 도트까지 같다. 궤도의 마디가 한 장에 1도트씩 돌고 몸체가 1도트 떨린다 |
+| 광부의 바구니를 비우고 금과 마정석을 담는다. 숲지기, 굴고블린, 시민의 바구니에는 더미를 얹는다 (`BASKETS`) | 나르는 것이 보인다 |
+| 쏘는 유닛의 그림에서 날아가는 화살과 공을 지운다 (`SHOOTERS`, `CUTS`) | 게임이 투사체를 따로 그린다 |
+
+---
+
+## 3. 드워프
+
+2.5등신이고 넓고 낮은 네모입니다. 무릎까지 오는 주황 수염, 구리와 검은 쇠가 종족의 색입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 채굴공 `dwarf_miner` | 56×44 | 231 · 433 · 423 · 403 | 4 | 7~12% |
+| 측량사 `dwarf_surveyor` | 56×44 | 281 · 435 · 425 · 405 | 2 | 19~22% |
+| 방벽병 `dwarf_bulwark` | 56×44 | 221 · 432 · 422 · 402 | 4 | 17~19% |
+| 화승총병 `dwarf_musketeer` | 56×44 | 211 · 431 · 421 · 401 | 3 | 21~25% |
+| 정비공 `dwarf_fitter` | 56×44 | 271 · 434 · 424 · 404 | 3 | 10~12% |
+| 룬 골렘 `dwarf_rune_golem` | 64×56 | 241 · 436 · 426 · 406 | 4 | 11~12% |
+| 궤도차 `dwarf_chassis` | 72×48 | 201, 고치기 301 · 연기 415 · 공격 407 | 4 | 9~11% |
+| 불꽃 분사차 `dwarf_flamer` | 80×64 | 고치기 302 · 공격 408 | 3 | 11~12% |
+| 별쫓이 포차 `dwarf_flak` | 80×64 | 고치기 303 · 공격 409 | 2 | 12% |
+| 천둥 이동포 `dwarf_howitzer` | 80×64 | 고치기 304 · 공격 410 | 1 | 8~9% |
+| 태엽매 `dwarf_clockhawk` | 72×60 | 261 · 비행 413 · 공격 414 | 3 | 25% |
+| 중폭격 비행선 `dwarf_zeppelin` | 96×68 | 251 · 공격 412 (비행은 공격에서 폭탄을 뺀 것) | 1 | 39% |
+
+팀 색의 기준은 20%입니다. 넷만 넘습니다. 게임의 싸움에서는 파랑과 빨강이 모두 구별됐지만, 광부와 이동포가 가장 약합니다.
+
+### 3.1 기준 그림의 문장
+
+보병 다섯은 아래의 틀에 유닛마다 다른 부분을 넣었습니다.
+
+```text
+super-deformed chibi dwarf <역할>, 2.5 heads tall, huge head on a very short wide square body, full body, side view facing right, standing ready. <수염과 머리>. <손에 든 것>. <파란 옷>, <장화>. No ground shadow.
+```
+
+| 유닛 | 수염과 머리 | 손과 등 | 옷 |
+|---|---|---|---|
+| 채굴공 | Big bushy orange beard, round copper miner's helmet with a small yellow lamp on the front | One hand holds an iron pickaxe resting low in front on the right. A big wicker ore basket on the back | Bright blue shirt with rolled sleeves and bright blue trousers, brown leather apron |
+| 측량사 | Gray braided beard, wide-brimmed brown leather hat with a bright blue band | One hand holds a short copper pistol pointing right at chest height, a long brass telescope is strapped across the back | Wide bright blue cloak covering the back and body down to the knees |
+| 방벽병 | Big bushy orange beard, heavy dark iron helmet covering the brow | One arm holds a huge rectangular tower shield in front on the right, as tall as the body, its face painted bright blue with an iron rim and copper rivets. The other hand holds a short iron war hammer | Dark iron plate armor, bright blue cloth skirt |
+| 화승총병 | Big bushy orange beard down to the belt, round dark iron helmet with a copper rim | Both hands hold one long copper-barreled musket pointing forward to the right at chest height | Long bright blue coat reaching the knees, brown leather belt |
+| 정비공 | Big bushy orange beard tied in a braid, bald head with round brass goggles over the eyes | Both hands hold one huge iron wrench in front on the right. A round copper steam tank with a small pipe on the back | Bright blue work overalls covering the body and legs |
+
+```text
+hulking stone golem built by dwarves, short legs and a massive square torso, small head sunk between the shoulders, huge stone fists hanging to the knees, full body, side view facing right, standing ready. Rough warm gray stone blocks held together by copper bands, glowing orange runes carved into the chest and fists, orange glowing eyes. A wide bright blue cloth banner hangs from the waist to the knees and a bright blue cloth drapes over the shoulder. No ground shadow.
+```
+
+```text
+small fantasy steam-powered tracked war machine, side view facing right, full vehicle. A low heavy boxy hull of dark iron plates with copper rivets rolling on one long caterpillar track with round iron wheels. A round copper boiler with a short smokestack at the back, a blunt iron ram plate at the front on the right. A flat empty round turret mount on top. Wide bright blue painted armor panels along the whole side of the hull. No people, no gun, no ground, no shadow.
+```
+
+```text
+heavy fantasy bomber airship built by dwarves, side view facing right, whole airship in flight. A big fat egg-shaped balloon made of bright blue cloth panels bound with dark iron ribs and copper rivets, blunt copper nose cap on the right, small tail fins on the left. Under it hangs a short dark iron gondola with a copper steam engine, a propeller at the back and round black bombs hanging below. No people, no ground, no shadow, no clouds.
+```
+
+```text
+clockwork mechanical hawk built by dwarves, side view facing right, in flight, whole bird. Body of copper plates and visible brass gears, dark iron hooked beak, one glowing orange eye, iron talons tucked. One huge wing of dark iron feathers with wide bright blue cloth stretched between them is raised up and back, the far wing shows behind it, a fan tail of bright blue cloth. A small gun barrel under the chest pointing right. No ground, no shadow.
+```
+
+**개조하는 기계 셋은 새로 그리지 않고 궤도차의 그림을 고쳤습니다.** 문장 끝에 `Keep the blue armor hull, the caterpillar track and their position exactly the same.`를 넣으면
+차체가 도트까지 그대로여서, 장비를 바꿔도 같은 차로 보이고 궤도를 한 번만 만들면 됩니다.
+
+### 3.2 알게 된 것
+
+- **동작의 문장에는 끝나는 자세까지 적는다.** `then lowers the musket back to the ready stance, feet planted`.
+- **`flash`는 몸 전체를 물들일 수 있다.** 포차의 한 장은 온통 금색이라 뺐고, 분사차의 두 장은 노즐만 남겼다.
+- 불꽃과 연기가 그림에 들어 있으므로 투사체에도 그림을 줘서 게임의 불꽃과 겹치지 않게 했다. 투사체(`art/dwarf_shots/`)는 스크립트가 찍는다.
+- 비행선의 제자리 비행은 김이 풍선 위에 하얗게 떠서 버리고 공격의 프레임을 다시 썼다.
+
+### 3.3 남은 것
+
+- 이동포를 펼친 모습은 없다. 펼치는 중에도 같은 그림이다.
+- 기계의 그림(폭 약 110px)은 부딪히는 원(지름 56px)보다 넓어서, 붙어 서면 서로 가린다.
+- 죽는 동작과 건물은 없다.
+
+---
+
+## 4. 요정족
+
+엘프는 길고 날씬하며 은빛 머리, 상아색, 옅은 나무색을 씁니다. 정령은 사람이 아니라 원소가 뭉친 작은 몸이고, 합친 정령은 두 원소가 한 몸에 보입니다.
+**모든 정령이 파란 천을 두릅니다.** 물과 폭풍을 파랗게 그리면 팀 색과 섞이므로 물은 청록, 번개는 노랑입니다.
+
+사슴과 뇌운령은 128×128(발과 아래 끝이 104), 나머지는 96×96(88)입니다. 떠 있거나 도는 일곱은 대기와 이동이 같은 시트(`_fly`)입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 숲지기 `fae_keeper` | 56×48 | 501 · 641 · 621 · 601 | 4 | 14~16% |
+| 장궁수 `fae_longbow` | 56×48 | 502 · 642 · 622 · 602 | 4 | 14~15% |
+| 사슴 궁기병 `fae_stag` | 76×72 | 503 · 643 · 623 · 603 | 5 | 15~18% |
+| 등불 페어리 `fae_lantern` | 48×44 | 504 · 비행 631 · 604 | 3 | 10% |
+| 꽃가루 페어리 `fae_pollen` | 52×48 | 505 · 비행 632 · 605 | 3 | 10% |
+| 불씨 `fae_fire` | 48×48 | 506 · 644 · 624 · 606 | 4 | 11~14% |
+| 물결 `fae_water` | 48×48 | 507 · 645 · 625 · 607 | 5 | 16~20% |
+| 산들 `fae_wind` | 48×48 | 524 · 비행 633 · 608 | 4 | 17% |
+| 흙결 `fae_earth` | 52×44 | 509 · 646 · 626 · 609 | 4 | 11~12% |
+| 증기령 `fae_steam` | 60×60 | 510 · 647 · 627 · 610 | 4 | 21~24% |
+| 잿바람 `fae_cinder` | 60×60 | 521 · 비행 634 · 611 | 4 | 9~13% |
+| 용암령 `fae_magma` | 64×60 | 512 · 648 · 628 · 612 | 4 | 16~23% |
+| 뇌운령 `fae_storm` | 72×60 | 513 · 비행 635 · 613 | 4 | 17~18% |
+| 갯벌령 `fae_silt` | 64×56 | 514 · 비행 636 · 614 | 4 | 15~21% |
+| 모래폭풍 `fae_sand` | 60×60 | 515 · 비행 637 · 615 | 4 | 24% |
+
+### 4.1 기준 그림의 문장
+
+모두 `full body, side view facing right`와 `No ground, no shadow.`를 넣었습니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 숲지기 | super-deformed chibi elf gardener, 2.5 heads tall, huge head on a slender short body. Very long pointed ears swept back, long silver hair, a hat made of one big green leaf. One hand holds a small curved sickle low in front on the right. A pale wicker basket on the back. Bright blue tunic and wide bright blue apron down to the knees |
+| 장궁수 | super-deformed chibi elf archer. Long silver hair in a ponytail. One hand holds a huge curved pale wooden longbow as tall as the body upright in front on the right. Bright blue hooded cloak down to the knees, ivory leather armor |
+| 사슴 궁기병 | chibi elf archer riding a big stag. Light cream coat, large pale branching antlers, four short legs all visible on the ground. A wide bright blue cloth drapes over the stag's back and flank |
+| 등불 페어리 | tiny chibi lantern fairy in flight. Short golden hair, bright blue leaf-petal dress. Four pale ivory dragonfly wings on the back raised up. Both hands hold a big glowing round golden paper lantern in front |
+| 꽃가루 페어리 | tiny chibi flower fairy in flight. Long pink hair with a big pink flower on top, wide bright blue petal skirt. Two big round pale yellow butterfly wings. Both hands hold an open pink flower full of golden pollen |
+| 불씨 | small cute fire spirit, a living flame with a big round head and a short stubby body, two short arms and two short legs. A tall flame of hair curling up and back. A wide bright blue cloth scarf, its long end flying behind |
+| 물결 | small cute water spirit, a living drop of sea-green water. Body of green teal water with pale mint highlights, a curling wave of white foam as hair. A wide bright royal blue cloth sash |
+| 산들 | small cute chubby cloud-like wind spirit, **not human**. A big round white ball of swirling air as the head with a spiral curl on top. No legs: the lower body is a wide spinning white and pale green tornado with clear spiral stripes, narrow at the bottom |
+| 흙결 | small sturdy earth spirit, a living boulder with a big round mossy stone head, two big stone fists and two short stone legs. One small sprout on top of the head. A wide bright blue cloth around the waist |
+| 증기령 | big steam spirit, a tall round body of thick white steam clouds rising from a wide black iron cauldron belly with glowing orange embers inside. A wide bright blue cloth cape |
+| 잿바람 | big chunky chibi ash wind spirit, an angry whirlwind of dark charcoal smoke and glowing orange embers. Huge round head of black ash with tall orange flame hair. No legs: the whole lower body is a wide spinning tornado of dark ash with bright orange fire stripes |
+| 용암령 | huge lava spirit, a massive hunched body of black volcanic rock with wide cracks of glowing lava, a crater of bubbling lava on the back, two huge rock fists dripping lava. A wide bright blue cloth hangs from the waist |
+| 뇌운령 | big thundercloud spirit floating in the air, a wide puffy dark gray storm cloud body with a big face, two zigzag yellow lightning bolts hang below the cloud instead of legs. A wide bright blue cloth scarf |
+| 갯벌령 | big swamp mud spirit, a heavy round slumped body of wet olive brown mud, green reeds and cattails on the head and back, the lower body is a wide mound of mud. A wide bright blue cloth draped over the shoulder |
+| 모래폭풍 | big sandstorm spirit, a tall spinning whirlwind of golden yellow sand with brown rocks flying around in it, a head wrapped in a bright blue desert turban and veil, the lower body is a narrow spinning tornado of sand |
+
+### 4.2 알게 된 것
+
+- **회오리 몸은 `No legs:`로 시작해야 나온다.** `instead of legs`만 쓴 잿바람은 사람의 다리가 나왔고, 산들은 사람 얼굴이 됐다. 이 둘만 다시 만들었다.
+- **숨쉬기에 `swells`를 쓰면 구름은 두 배로 부푼다.** 증기령의 대기는 앞의 세 장만 오가며 쓴다.
+- **발사하는 문장에 `is gone at once`를 넣어도 한두 장에는 화살이 남는다.** 스크립트가 지운다.
+- 물 자신의 청록은 팀 색으로 세지 않도록 물결만 규칙이 다르다(`is_fae_blue`).
+- 투사체 9종은 `art/fae_shots/`에 스크립트가 찍는다.
+
+### 4.3 남은 것
+
+- 합치는 순간과 나뉘는 순간의 동작, 죽는 동작, 건물은 없다.
+- 합친 정령의 그림(폭 110~140px)은 부딪히는 원(지름 64px)보다 넓어서, 붙어 싸우면 서로 많이 가린다.
+
+---
+
+## 5. 몬스터
+
+사람 꼴보다 짐승이 많습니다. 고블린과 오우거는 황토색과 흙색 살이고 초록 살은 쓰지 않습니다. 짐승도 파란 천이나 스카프를 둘러 편을 알아봅니다.
+멧돼지, 독창수, 지룡, 오우거, 하피, 와이번은 128×128(발과 아래 끝이 104), 나머지는 96×96(88)입니다. 하피와 와이번은 대기와 이동이 같은 시트(`_fly`)입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 굴고블린 `monster_burrower` | 56×44 | 701 · 841 · 821 · 801 | 5 | 14~15% |
+| 그물꾼 `monster_netter` | 56×44 | 702 · 842 · 822 · 802 | 4 | 25~30% |
+| 갈퀴늑대 `monster_wolf` | 60×44 | 703 · 843 · 823 · 803 | 4 | 11~13% |
+| 철갑멧돼지 `monster_boar` | 72×52 | 704 · 844 · 824 · 804 | 5 | 25~27% |
+| 독창수 `monster_venom` | 72×48 | 705 · 845 · 825 · 805 | 4 | 16~18% |
+| 늪거미 `monster_spider` | 68×48 | 706 · 846 · 826 · 806 | 5 | 19~20% |
+| 고대 지룡 `monster_basalt` | 96×64 | 707(고치기 731) · 847 · 827 · 807 | 5 | 26~28% |
+| 바위트롤 `monster_troll` | 64×60 | 708 · 848 · 828 · 808 | 3 | 13~16% |
+| 오우거 `monster_ogre` | 72×68 | 709 · 849 · 829 · 809 | 4 | 9~10% |
+| 하피 `monster_harpy` | 72×64 | 722 · 비행 830 · 810 | 4 | 28~35% |
+| 와이번 `monster_wyvern` | 96×76 | 711 · 비행 832 · 811 | 4 | 22% |
+
+### 5.1 기준 그림의 문장
+
+모두 `side view facing right`와 `No ground, no shadow.`를 넣었습니다. 짐승은 `whole creature`, 사람 꼴은 `super-deformed chibi …, full body`로 시작합니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 굴고블린 | goblin digger, 2.5 heads tall, small hunched short body. Ochre yellow-brown skin, very long pointed ears, big hooked nose, a leather miner's cap. One hand holds a short bone pickaxe low in front on the right. A big wicker basket on the back. Bright blue ragged shirt and wide bright blue trousers |
+| 그물꾼 | goblin net thrower, small wiry short body. One hand holds a bundled rope net with round stone weights low in front on the right. Wide bright blue hooded cape over the head and back down to the knees |
+| 갈퀴늑대 | chibi wild wolf standing on four legs. Warm brown fur with a long shaggy cream mane, very big curved bone claws, bushy tail. A wide bright blue cloth scarf is tied around the neck. No rider, no saddle |
+| 철갑멧돼지 | chibi armored war boar on four short legs. Massive heavy front, dark brown bristly fur, two huge curved ivory tusks, a thick dark iron plate on the forehead, a big bright blue painted armor plate over the shoulder and a wide bright blue cloth over the back |
+| 독창수 | chibi lizardman spear thrower, huge lizard head with a long snout, short body leaning forward, thick long straight tail to the left. Dark moss green scales, sandy yellow belly. A long bone spear with a dripping bright yellow-green poison tip, pointing right at shoulder height. A quiver of spears on the back. Wide bright blue cloth poncho |
+| 늪거미 | chibi giant swamp spider standing low on eight thick hairy legs. Big round head on the right, a huge round abdomen on the left raised up, olive brown body with moss, a wide bright blue painted stripe pattern on the abdomen. No web |
+| 고대 지룡 | massive ancient wingless ground dragon on four short thick legs. Dark gray hexagonal basalt stone columns rise like a crest along the back, warm amber glow in the cracks, thick stone club tail. A wide bright blue cloth over the back and flank. No wings |
+| 바위트롤 | hulking chibi rock troll, huge hunched body, small head with a very long drooping nose, long thick arms hanging to the knees with big stone fists. Warm gray stony skin with green moss. Wide bright blue cloth skirt and sash |
+| 오우거 | giant chibi ogre gate breaker, huge fat round belly, small bald head with one short horn. Pale clay tan skin. Both hands hold one enormous wooden log ram with an iron band, resting on the shoulder. Wide bright blue cloth loincloth and a cloth over one shoulder |
+| 하피 | chibi harpy monster in flight, **half person half bird**. Fierce grinning human-like face, wild long dark brown hair with feathers. A thick brown leather and feather tunic from neck to thighs. Two huge wings raised up and back, bright blue long feathers with sharp steel-gray blade tips, big yellow talons |
+| 와이번 | chibi wyvern in flight. Big heavy horned dragon head, rusty red-brown thick scales, cream belly, two legs tucked under the body, long tail with a spiked tip. One huge bat wing raised up and back with a wide bright blue wing membrane, the far wing shows behind it. No front legs |
+
+### 5.2 알게 된 것
+
+- **날개의 팀 색은 동작의 문장에도 써야 한다.** 와이번의 첫 비행(831)은 날개를 내리면 붉은 겉면만 보였다. `the wing membranes stay bright blue in every frame on both sides`를 넣은 832가 맞았다.
+- **동작의 순서는 바뀌어 올 수 있다.** 오우거는 내리친 다음 들어 올렸고, 거미는 거미줄을 먼저 뱉고 일어섰다. 다시 뽑지 않고 `UNITS`의 장 번호로 순서를 바꿨다.
+- 하피를 `a big bird monster`라고 쓰면 독수리가 나온다.
+- 그물이 펼쳐진 장, 와이번 입 앞의 불덩이가 있는 장은 쓰지 않는다. 게임이 투사체를 따로 그린다.
+- 투사체 5종(그물, 창, 거미줄, 깃, 불)은 `art/monster_shots/`에 스크립트가 찍는다.
+
+### 5.3 남은 것
+
+- 죽는 동작과 건물은 없다. 독창수의 독, 그물에 걸린 모습도 따로 그리지 않는다.
+- 가축몰이꾼(`monster_herder`)은 오크 전사와 그림이 같다.
+
+---
+
+## 6. 인간
+
+유닛마다 다른 투구와 모자가 실루엣을 만듭니다. 쇠, 가죽, 참나무가 종족의 색이고 파란 천을 넓게 입습니다.
+투창 민병, 장창병, 투석기, 전령, 기사, 활공기는 128×128(발과 아래 끝이 104), 나머지는 96×96(88)입니다. 활공기는 대기와 이동이 같은 시트(`_fly`)입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 시민 `human_citizen` | 56×48 | 901 · 991 · 971 · 1012 | 5 | 12~13% |
+| 신병 `human_recruit` | 56×44 | 902 · 992 · 972 · 952 | 4 | 11~15% |
+| 투창 민병 `human_javelineer` | 72×48 | 903 · 993 · 973 · 953 | 4 | 32~34% |
+| 방패병 `human_shield` | 56×48 | 904 · 994 · 974 · 954 | 3 | 25~30% |
+| 장창병 `human_pike` | 92×48 | 905 · 995 · 975 · 1015 | 5 | 12~15% |
+| 중쇠뇌병 `human_arbalest` | 64×48 | 906 · 996 · 976 · 956 | 4 | 16~18% |
+| 투석기 `human_trebuchet` | 92×76 | 907 · 997 · 977 · 957 | 5 | 9~10% |
+| 전령 `human_courier` | 76×72 | 908 · 998 · 978 · 958 | 4 | 19~22% |
+| 왕국 기사 `human_knight` | 68×64 | 909 · 999 · 979 · 959 | 3 | 21% |
+| 연금술사 `human_alchemist` | 56×48 | 910 · 1000 · 980 · 960 | 4 | 14~17% |
+| 전투 마법사 `human_mage` | 56×56 | 911 · 1001 · 981 · 961 | 4 | 32~34% |
+| 활공기 `human_glider` | 96×72 | 912 · 비행 982 · 962 | 3 | 24~31% |
+
+### 6.1 기준 그림의 문장
+
+사람은 `super-deformed chibi …, 2.5 heads tall, huge head on a small short body, full body, side view facing right`로 시작하고 `No ground shadow.`로 끝냅니다. 기계와 전령은 `whole machine`, `whole horse and rider`입니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 시민 | peasant worker, short brown hair, a wide yellow straw hat. A short iron pickaxe low in front on the right. A big open wooden crate on the back. Bright blue shirt and wide bright blue apron |
+| 신병 | recruit soldier, young face, a plain round iron kettle helmet with a wide brim, a short straight sword low in front, no shield. Wide bright blue tunic with a leather belt over cream padded sleeves |
+| 투창 민병 | militia javelin thrower, short brown beard, a wide bright blue hood with a short shoulder cape. One long javelin pointing right at shoulder height, a leather quiver of javelins on the back. Brown leather vest, bright blue skirt |
+| 방패병 | shield bearer, a square steel helmet with an open face and a bright blue plume. A huge tall rectangular tower shield as tall as the body in front on the right, painted bright blue with a steel rim. A short mace |
+| 장창병 | pikeman, a pointed steel helmet with a neck guard, a mustache. Both hands hold one very long wooden pike, level at waist height, pointing right. Wide bright blue tunic |
+| 중쇠뇌병 | heavy crossbow soldier, a flat steel cap over a brown leather coif. A huge heavy wooden crossbow level at chest height, pointing right. Wide bright blue padded coat, a bag of bolts on the hip |
+| 투석기 | medieval field trebuchet, oak timber frame on four small thick wheels, a long throwing arm down to the left with a rope sling holding a round gray stone, a heavy iron counterweight box on the right painted bright blue. A wide bright blue banner over the frame. No people |
+| 전령 | messenger rider on a slim fast reddish brown horse. A brown cap with a long white feather, a short curved saber, a leather mail bag. Wide bright blue cape and a wide bright blue cloth over the horse's back |
+| 왕국 기사 | royal knight **on foot**, big broad body, full polished steel plate armor, a closed helmet with a very tall bright blue feather crest. One huge two-handed sword pointing up to the right. Bright blue tabard with a gold trim and a bright blue cape. No horse, no shield |
+| 연금술사 | alchemist, round brass goggles, messy ginger hair and beard. Holds up a round flask of glowing orange potion. A backpack full of colorful bottles. Wide long bright blue coat |
+| 전투 마법사 | battle mage, a big pointed wide-brimmed bright blue hat, a long white beard. A tall wooden staff with a glowing golden orb. Wide long bright blue robe with cream trim, a steel shoulder plate |
+| 활공기 | alchemical glider flying machine in flight, a slim oak hull like a small boat, a small propeller at the tail on the left, one pilot with a leather cap and goggles. Two big bat-shaped wings of bright blue canvas on wooden ribs raised up. Round glass bombs with orange liquid under the hull |
+
+### 6.2 알게 된 것
+
+- **연장을 들어 올리는 동작은 연장이 보이는 자리를 써야 한다.** 시민의 첫 공격(951)은 곡괭이가 몸 뒤로 사라졌다. `the whole pickaxe is clearly visible in the air above the hat`을 넣은 1012가 맞았다.
+- **찌르는 무기는 뒤로 빼는 거리를 써야 한다.** 장창병의 첫 공격(955)은 거의 제자리였다. `until the steel tip is close to the front hand`와 `a big step`을 넣은 1015가 맞았다.
+- 긴 무기는 앞으로 내미는 장이 캔버스 밖으로 나간다. 기준 그림에서 장창의 자루를 8도트 줄여 창끝을 x 113에 두었다.
+- 기준 그림에 섞여 온 분홍과 보라 테두리(신병, 기사)와 기사의 바닥 그림자는 동작을 뽑기 전에 손으로 고쳤다. 동작은 기준 그림을 그대로 따라간다.
+- 강철은 푸르지만 팀 색으로 세지 않는다. 빨강 팀의 검, 투구, 갑옷이 쇠의 색 그대로인지 확인했다.
+- 흰 궤적이 얼굴을 덮은 장(전령), 모자 위에 해가 뜬 장(마법사), 방패가 깨진 장(방패병), 불똥이 튄 장(투석기)은 쓰지 않는다.
+- 투사체 6종(투창, 쇠뇌살, 돌, 플라스크, 마법, 폭탄)은 `art/human_shots/`에 스크립트가 찍는다.
+
+### 6.3 남은 것
+
+- 죽는 동작과 건물은 없다. 중쇠뇌병이 자리 잡은 모습과 기사의 돌격도 따로 그리지 않는다.
+- 단추와 초상화는 유닛의 온몸을 줄인 것이라 30도트에서 작게 보인다. 얼굴만 잘라 쓰면 더 잘 보인다.
