@@ -21,6 +21,8 @@ CRYSTAL = CARGO["mana"][:2] + ((0xE8, 0xCC, 0xFF),)
 # The water of the element well: green, so that it is no team color.
 WATER = ((0x2A, 0x7A, 0x5C), (0x4F, 0xB5, 0x8C), (0xB4, 0xF0, 0xCC))
 
+VIOLET = ("human_refinery", "dwarf_steam_drill", "fae_mana_spring", "monster_crystal_pit")    # these have crystals
+
 LOW = 14                         # rows above the ground in which grass grows
 
 # drop: the first row that goes away as a whole. grass: from this row on, green dots are cleared; above it
@@ -57,6 +59,16 @@ BUILDINGS = {
     "fae_cycle_altar": Base(58, 49, 4, 59),
     "fae_life_tree": Base(48, 48, 0, 47),
     "fae_spirit_shrine": Base(60, 60, 0, 43),
+    "monster_den": Base(57, 54, 3, 84),
+    "monster_larder": Base(48, 48, 0, 47),
+    "monster_hunting_ground": Base(48, 40, 2, 61),
+    "monster_beast_lair": Base(55, 51, 1, 62),
+    "monster_mire": Base(55, 55, 6, 57),
+    "monster_rock_nest": Base(58, 50, 2, 61),
+    "monster_wind_cliff": Base(59, 54, 6, 57),
+    "monster_crystal_pit": Base(41, 41, 3, 44),
+    "monster_evolution_nest": Base(48, 48, 0, 47),
+    "monster_dragon_altar": Base(57, 50, 2, 41),
 }
 
 
@@ -84,7 +96,8 @@ def off_the_ground(im, base):
                     put(out, x, y, CLEAR)
             elif is_grass(p):
                 put(out, x, y, CLEAR if y >= base.grass else out.at(x, y - 1))
-            elif y >= base.grass and p[3] and is_dark(p) and not any(
+            elif y >= base.grass and p[3] and is_dark(p) and not all(    # inside a dark gate all are solid
+                    solid(x + a, y + b) for a in (-1, 0, 1) for b in (-1, 0, 1)) and not any(
                     solid(x + a, y + b) and not is_dark(im.at(x + a, y + b)) for a in (-1, 0, 1) for b in (-1, 0, 1)):
                 put(out, x, y, CLEAR)                     # the outline of the grass
     cut = copy(out)
@@ -111,7 +124,7 @@ def touched(name, im):
     for x, y in im.opaque():
         p = im.at(x, y)
         light, a, b = oklab(p[:3])
-        if name in ("human_refinery", "dwarf_steam_drill", "fae_mana_spring") and a > 0.06 and b < 0:    # crystals
+        if name in VIOLET and a > 0.06 and b < 0:    # crystals
             haze = name == "dwarf_steam_drill" and light < 0.7 and a < 0.1 and b > -0.1    # a gray glow
             put(out, x, y, CRYSTAL[0 if haze or light < 0.5 else 1 if light < 0.75 else 2] + (255,))
         elif name in ("dwarf_steam_drill", "dwarf_miner_lodge") and light < 0.36 and b < -0.06:    # navy outlines
@@ -126,6 +139,12 @@ def touched(name, im):
                 0 <= x + i < im.width and 0 <= y + j < im.height and im.at(x + i, y + j)[3]
                 for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
             put(out, x, y, OUTLINE + (255,))
+        elif name == "monster_larder" and 22 <= x <= 32 and 13 <= y <= 23 and is_fae_blue(p[:3], False):    # fish
+            put(out, x, y, (round(light * 220),) * 3 + (255,))
+        elif (name == "monster_hunting_ground" and y > 33 and (
+                is_fae_blue(p[:3], False) or is_dark(p) and not 3 < x < 49)
+              or name == "monster_rock_nest" and y > 48 and (is_fae_blue(p[:3], False) or y > 51 and not 1 < x < 57)):
+            put(out, x, y, CLEAR)                                      # weeds and what is left of their outline
         elif name == "human_refinery" and y > 16 and is_fae_blue(p[:3], False):    # bluish stone
             put(out, x, y, (round(light * 200),) * 3 + (255,))
         elif name in ("human_spire", "human_capital") and is_grass(p):  # green threads on the banner

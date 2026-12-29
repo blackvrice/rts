@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 인간, 드워프, 요정족 건물 30종이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 건물 40종이 게임에 들어갔다.** 네 종족의 유닛과 건물은 끝났고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -17,7 +17,7 @@
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
 | 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
-| 5 | 건물 약 40 | 인간 10종(7장), 드워프 10종(8장), 요정족 10종(9장), 채취소 | 몬스터 |
+| 5 | **건물 40** (인간 7장, 드워프 8장, 요정족 9장, 몬스터 10장) | ✅ 40 | 0 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
 | 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
 
@@ -437,5 +437,52 @@ PixelLab **10회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 
 - 생명의 나무는 외곽선 없이 나와서 가장자리 한 도트를 외곽선 색으로 바꾼다.
 
 ### 9.3 남은 것
+
+- 7.4와 같다. 짓는 중과 무너진 그림이 없다.
+
+---
+
+## 10. 몬스터 건물
+
+짐승의 뼈와 엄니, 거친 통나무와 바위에 파란 가죽을 씌웁니다. 가죽이 팀 색입니다. 건물마다 큰 물건 하나(짐승의 입, 알, 고치, 용의 머리뼈)가 실루엣을 만듭니다.
+PixelLab **12회**(처음 10, 늪 웅덩이 2)를 썼습니다. 만드는 방법은 7.1과 같습니다. `anchorY`의 바닥은 3×3과 우두머리 굴이 36, 2×2가 24, 고대 용의 제단이 28입니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 우두머리 굴 `monster_den` | 88×64 | 86×54 | 1401 | 34% |
+| 먹이 저장굴 `monster_larder` | 48×48 | 44×39 | 1402 | 14% |
+| 사냥터 `monster_hunting_ground` | 64×64 | 60×39 | 1403 | 37% |
+| 야수 소굴 `monster_beast_lair` | 64×64 | 60×51 | 1404 | 15% |
+| 늪 웅덩이 `monster_mire` | 64×64 | 62×51 | 1421 | 39% |
+| 바위 둥지 `monster_rock_nest` | 64×64 | 60×54 | 1406 | 12% |
+| 바람 절벽 `monster_wind_cliff` | 64×64 | 52×58 | 1407 | 17% |
+| 결정 채굴굴 `monster_crystal_pit` | 48×48 | 44×35 | 1408 | 31% |
+| 진화 둥지 `monster_evolution_nest` | 48×48 | 44×42 | 1409 | 23% |
+| 고대 용의 제단 `monster_dragon_altar` | 44×60 | 30×57 | 1410 | 11% |
+
+### 10.1 문장
+
+처음과 끝은 9.1과 같습니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 우두머리 굴 | monster chieftain den, very wide and massive. A huge wide war tent of thick bright blue hide stretched over giant curved ivory rib bones and logs, a giant horned beast skull over the dark entrance, two smaller tents left and right, two torches, two tattered banners |
+| 먹이 저장굴 | monster food larder. A small low burrow of rocks and logs, a big wide bright blue hide roof held by crossed bones, smoked hams and fish on a wooden rack, a big clay pot |
+| 사냥터 | monster hunting camp. A wide open hall of rough brown logs, a big slanted bright blue hide roof, crossed bone spears over the entrance, a stretched fur hide on a frame, a rope net with stone weights |
+| 야수 소굴 | monster beast lair. A wide rough brown rock cave whose entrance is a giant open wolf-like beast mouth with huge ivory fangs, a big bright blue hide cover draped over the top, thick bones in front |
+| 늪 웅덩이 | swamp poison den. A wide low hut of dark crooked planks, a very big drooping bright blue reed roof like a mushroom cap, white spider webs left and right, a black iron cauldron with bubbling yellow poison in the open door. Not isometric, no side wall, no floor |
+| 바위 둥지 | giant rock nest. A massive pile of huge warm gray boulders with pointed stone columns like a crown, a dark gate with glowing orange lava cracks, two very big cream dragon eggs on top, a long bright blue cloth with a white claw mark on each side |
+| 바람 절벽 | wind cliff roost. A tall rugged brown rock pillar with ledges, a big round nest of branches with bright blue feathers on top, long ragged bright blue streamers blowing in the wind. No birds |
+| 결정 채굴굴 | monster crystal digging pit. Two huge curved ivory tusks carry a wide bright blue hide awning, a big cluster of tall glowing violet crystals breaks out of brown rocks, a wooden bucket on a rope |
+| 진화 둥지 | monster evolution nest. One big round glowing amber cocoon egg with a curled beast shadow inside, held by thick curved ivory rib claws, a collar of bright blue hide around the base and over the top |
+| 고대 용의 제단 | ancient dragon altar, one whole tall narrow monument. A giant ivory dragon skull with long horns on a dark gray totem pillar, an orange fire in the jaws, a long bright blue banner with a gold claw mark |
+
+### 10.2 알게 된 것
+
+- `hut on stilts`는 비스듬한 집을 준다. 늪 웅덩이의 첫 그림(1405)이 그랬다.
+- 풀의 외곽선을 지우는 규칙이 어두운 입구까지 지워 구멍을 냈다. 이제 둘레가 모두 건물인 어두운 도트는 남긴다. 다른 세 종족의 그림은 바이트까지 그대로다.
+- 먹이 저장굴의 생선은 푸른색이라 빨강 팀에서 붉어져 회색으로 바꾼다.
+
+### 10.3 남은 것
 
 - 7.4와 같다. 짓는 중과 무너진 그림이 없다.
