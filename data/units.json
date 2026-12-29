@@ -2027,7 +2027,7 @@
     {
       "id": "demon_scribe",
       "displayName": "Seal Scribe",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/demon_scribe/demon_scribe_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -2052,7 +2052,7 @@
     {
       "id": "demon_chain",
       "displayName": "Chainbearer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
+      "portrait": "../../art/demon_chain/demon_chain_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2079,7 +2079,7 @@
     {
       "id": "demon_riftbow",
       "displayName": "Rift Archer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/demon_riftbow/demon_riftbow_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2106,7 +2106,7 @@
     {
       "id": "demon_lancer",
       "displayName": "Lunger",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/demon_lancer/demon_lancer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2133,7 +2133,7 @@
     {
       "id": "demon_binder",
       "displayName": "Binder",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
+      "portrait": "../../art/demon_binder/demon_binder_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2161,7 +2161,7 @@
     {
       "id": "demon_maw",
       "displayName": "Wallmaw",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_20.png",
+      "portrait": "../../art/demon_maw/demon_maw_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2188,7 +2188,7 @@
     {
       "id": "demon_ashray",
       "displayName": "Ashstorm Ray",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_23.png",
+      "portrait": "../../art/demon_ashray/demon_ashray_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2217,7 +2217,7 @@
     {
       "id": "demon_eclipse",
       "displayName": "Black Sun",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
+      "portrait": "../../art/demon_eclipse/demon_eclipse_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2245,7 +2245,7 @@
     {
       "id": "demon_wolfkin",
       "displayName": "Wolfkin Tracker",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_17.png",
+      "portrait": "../../art/demon_wolfkin/demon_wolfkin_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2271,7 +2271,7 @@
     {
       "id": "demon_bearkin",
       "displayName": "Bearkin Gatekeeper",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_19.png",
+      "portrait": "../../art/demon_bearkin/demon_bearkin_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -2298,7 +2298,7 @@
     {
       "id": "demon_hawkkin",
       "displayName": "Hawkkin Scouts",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_23.png",
+      "portrait": "../../art/demon_hawkkin/demon_hawkkin_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,

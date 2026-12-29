@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종의 유닛과 다섯 종족의 건물 49종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 마족이 다음이고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 다섯 종족의 건물 49종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 마족 건물이 다음이고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -20,7 +20,8 @@
 | 5 | **건물 40** (인간 7장, 드워프 8장, 요정족 9장, 몬스터 10장) | ✅ 40 | 0 |
 | 6 | **언데드 유닛 12** (12장) | ✅ 12 | 0 |
 | 6-1 | **언데드 건물 9** (13장) | ✅ 9 | 0 |
-| 6-2 | 마족 유닛과 건물 | 없음 | 전부 |
+| 6-2 | **마족 유닛 11** (14장) | ✅ 11 | 0 |
+| 6-3 | 마족 건물 10 | 없음 | 전부 |
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
 | 8 | UI, 명령 단추, 효과 | 유닛과 건물의 아이콘만 | 나머지 (자원 표시의 고기와 채집 단추의 도구 포함) |
 
@@ -621,3 +622,66 @@ PixelLab **9회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 7
 ### 13.3 남은 것
 
 - 7.4와 같다. 짓는 중과 무너진 그림이 없다.
+
+---
+
+## 14. 마족 유닛
+
+숯빛 살과 상아색 뿔, 주황 불빛입니다. 셋은 마족이 아니라 수인(늑대, 곰, 매)이라 제 털 색을 지닙니다. 파란 옷과 날개막, 방패가 팀 색입니다.
+쇄도자, 성벽포식자, 검은 태양, 늑대, 곰, 가오리, 매는 128×128(발이 104), 나머지는 96×96(88)입니다. 가오리와 매는 대기와 이동이 같은 시트(`_fly`)입니다.
+PixelLab **68회**입니다(만들기 15, 고치기 6, 동작 47).
+
+| 유닛 | 받은 캔버스 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 봉인공 `demon_scribe` | 56×48 | 1701 · 1841 · 1821 · 1801 | 5 | 16~19% |
+| 사슬병 `demon_chain` | 56×48 | 1702 · 1842 · 1822 · 1862 | 4 | 12~16% |
+| 균열궁수 `demon_riftbow` | 64×48 | 1703 · 1843 · 1823 · 1803 | 5 | 31~34% |
+| 쇄도자 `demon_lancer` | 84×52 | 1704 · 1844 · 1824 · 1804 | 4 | 21~24% |
+| 속박관 `demon_binder` | 56×56 | 1705 · 1845 · 1825 · 1805 | 5 | 20~22% |
+| 성벽포식자 `demon_maw` | 84×64 | 1706, 고침 1738 · 1906 · 1896 · 1886 | 4 | 27~28% |
+| 재폭풍 가오리 `demon_ashray` | 96×72 | 1707, 고침 1731 · 비행 1827 · 1807 | 4 | 24~25% |
+| 검은 태양 `demon_eclipse` | 76×76 | 1722 · 1848 · 1828 · 1808 | 4 | 9~12% |
+| 늑대 수인 추적자 `demon_wolfkin` | 60×48 | 1709 · 1849 · 1829 · 1809 | 4 | 16~17% |
+| 곰 수인 문지기 `demon_bearkin` | 72×64 | 1710, 고침 1737 · 1900 · 1890 · 1880 | 4 | 36~38% |
+| 매 수인 척후대 `demon_hawkkin` | 72×64 | 1711 · 비행 1831 · 1811 | 4 | 20~20% |
+
+### 14.1 기준 그림의 문장
+
+앞뒤 문장은 6.1과 같습니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 봉인공 | demon seal scribe worker. Charcoal gray skin, two short curled ivory horns, small glowing orange eyes, round brass glasses. A small iron hammer low in front, a big open black iron box on the back. Wide bright blue robe and apron with gold trim |
+| 사슬병 | demon chain soldier. A closed black iron helmet with two ivory bull horns and glowing orange eye slits, black iron armor. A big round black iron shield with a bright blue painted face, a short thick iron chain with a spiky ball. Wide bright blue skirt and scarf |
+| 균열궁수 | demon archer. Charcoal gray skin, long pointed ears, one long horn swept back, glowing orange eyes. A big curved black bow with glowing orange cracks, no arrow on it, a quiver. Wide bright blue hooded short cape and skirt |
+| 쇄도자 | demon charger with a lance, lean body with black goat legs and hooves. Two long ivory horns pointing forward, a wild mane of orange fire. Both hands hold one long black iron lance level at waist height, pointing right. Bright blue tattered half cape and waist cloth |
+| 속박관 | demon binding warlock. A white bone mask with one glowing orange eye, tall ivory antler horns. One hand stretched out with a small floating ring of glowing orange runes, black iron chains around the arms. Very wide long bright blue robe with gold trim and a high collar |
+| 성벽포식자 | wall eater demon beast, a huge fat four-legged monster with a gigantic open mouth full of big blunt ivory teeth that takes half of the body. Charcoal gray rocky hide with glowing orange cracks, two thick ivory horns, short thick legs. A bright blue saddle cloth with gold trim |
+| 재폭풍 가오리 | flying demon manta ray, one single creature in flight. A flat charcoal gray body with glowing orange cracks, two very big wide wing fins raised up with bright blue membranes, a long thin tail with an ember at the tip |
+| 검은 태양 | demon king, big broad body. A closed black iron helmet with glowing orange eye slits and two very big curved ivory horns, no hat. Black armor with gold trim. One clawed hand holds a small black ball with an orange rim. Very wide long bright blue cape and tabard |
+| 늑대 수인 | wolf beastkin hunter, a wolf person standing on two legs. Light gray and white fur, yellow eyes, a big bushy tail, crouching ready to run. Wide bright blue scarf and loincloth, brown leather straps |
+| 곰 수인 | bear beastkin gatekeeper, a big fat brown bear person standing on two legs. Warm brown fur with a cream muzzle, a black iron ring collar, a huge black iron door plate as a shield. Bright blue tabard and shoulder cloth with gold trim |
+| 매 수인 | hawk beastkin scout, one hawk person in flight. Huge tan and white hawk head with a hooked yellow beak, two big wings raised up with bright blue feathers, yellow bird feet. A short throwing knife in the right hand. Bright blue scarf |
+
+고친 문장 셋입니다.
+
+- 성벽포식자(1738): `The small blue saddle cloth becomes a wider bright blue horse blanket with a gold hem: it covers the back from the neck to the tail and hangs down only to the middle of the belly. All four gray legs with the orange cracks stay fully visible below it.`
+- 곰(1737): `Dress the bear in a long wide bright blue tabard with a gold hem that covers the whole belly and hips down to the knees. Paint a bright blue panel with a gold rim on the black iron shield.`
+- 가오리(1731): `Give the ray an evil demon face: angry narrow glowing orange eyes with dark brows, a wide jaw full of sharp ivory teeth, two long ivory horns pointing forward instead of the orange ears.`
+
+### 14.2 알게 된 것
+
+- **팀 색의 넓이는 동작을 뽑기 전에 잰다.** 성벽포식자는 5%, 곰은 7%뿐이라 편을 알아볼 수 없었다. 천을 넓혀 고치고 동작을 모두 다시 뽑았다(8회).
+- **종족의 이름보다 몸을 쓴다.** 가오리를 `stingray monster ... bat-like wing fins`로 다시 뽑으니 용이 되었다. 처음 그림의 몸을 두고 얼굴만 고치는 편이 맞았다.
+- **관을 쓴 투구는 실크해트가 된다**(1708). `no hat`과 닫힌 투구로 바꿨다.
+- **머리 뒤의 원반은 말로 되지 않는다.** `behind the head`가 머리 위의 접시가 되었다. 검은 태양의 해는 받은 그림(1722)에서 접시를 지우고 손으로 찍은 것이다. 동작을 뽑을 때는 그대로 따라왔고, 이동의 몇 장에서는 해 안에 불꽃이 인다.
+- **먼지를 막으려면 먼지를 말하지 않는다.** `no dust`를 넣은 포식자와 곰의 공격에 먼지가 꼈다. `clean empty background`와 `the body and all four legs stay perfectly still`이 맞았다.
+- **멀리 뻗는 무기는 뻗은 모습을 쓴다.** 사슬병의 첫 공격(1802)은 철퇴가 앞으로 나가지 않았다. `the chain is stretched out straight and level to the right past the shield`를 넣은 1862가 맞았다.
+- 속박관의 손과 사슬병의 팔은 진홍색으로 나와 빨강 팀으로 보였다. 스크립트가 회색 살로 바꾼다(`gray_skin`).
+- 봉인공의 짐은 등에 진 상자 안에 보인다(`BASKETS`).
+- 투사체 5종(화살, 고리, 재, 검은 공, 칼)은 `art/demon_shots/`에 스크립트가 찍는다.
+
+### 14.3 남은 것
+
+- 마족 건물은 빌린 그림이다. 강림하는 효과도 그렇다.
+- 죽는 동작의 그림은 없다.
