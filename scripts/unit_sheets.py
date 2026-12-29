@@ -38,7 +38,29 @@ UNITS = {
     "dwarf_howitzer": Unit({"attack": ALL}),
     "dwarf_zeppelin": Unit({"attack": ALL}, None),
     "dwarf_clockhawk": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_keeper": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL}),
+    "fae_longbow": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL}),
+    "fae_stag": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}, 104),
+    "fae_lantern": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_pollen": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_fire": Unit({"idle": ALL, "move": range(2, 11), "attack": ALL}),
+    "fae_water": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "fae_wind": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_earth": Unit({"idle": ALL, "move": range(3, 12), "attack": (0, 1, 2, 2, 4, 5, 6, 7)}),  # 3: a green smear
+    # The steam swells to twice its size later on: only the first breath is used, there and back.
+    "fae_steam": Unit({"idle": (0, 1, 2, 2, 1, 0), "move": ALL, "attack": ALL}),
+    "fae_cinder": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_magma": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}),
+    "fae_storm": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_silt": Unit({"fly": ALL, "attack": ALL}, None),
+    "fae_sand": Unit({"fly": ALL, "attack": ALL}, None),
 }
+# What leaves these is drawn by the game (SHOTS), so it goes out of the frames.
+SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae_steam", "fae_cinder",
+            "fae_storm", "fae_silt", "fae_sand")
+# Shots that touch the shooter, so they are no loose group: frame and the first column that is emptied.
+CUTS = {"fae_longbow": (4, 74), "fae_stag": (5, 99), "fae_storm": (4, 108)}
+GATHERERS = ("dwarf_miner", "fae_keeper")
 MACHINES = ("dwarf_chassis", "dwarf_flamer", "dwarf_flak", "dwarf_howitzer")
 # The four machines are one chassis, so their armor has to come out the same.
 MACHINE_BLUES = [(128,), (173,), (205,)]
@@ -135,10 +157,21 @@ def cluster(counts, k):
     return [min(b or items, key=lambda i: far(i[0], centers[n]))[2] for n, b in enumerate(bins)]
 
 
-def palette_map(frames, blues=None):
+def is_fae_blue(rgb, water):
+    """The fae wear cyan cloth as well. The water spirit is teal itself: only its royal blue sash counts."""
+    light, a, b = oklab(rgb)
+    if water:
+        return light > 0.3 and b < -0.1
+    return is_team_blue(rgb) or (light > 0.3 and a < -0.05 and b < 0)
+
+
+def palette_map(name, frames, blues=None):
     counts = collections.Counter(p[:3] for f in frames for p in f.pixels if p[3])
-    blue = {c: n for c, n in counts.items() if is_team_blue(c)}
+    fae = name.startswith("fae_")
+    blue = {c: n for c, n in counts.items() if (is_fae_blue(c, name == "fae_water") if fae else is_team_blue(c))}
     dark = {c for c in counts if oklab(c)[0] < 0.24 and c not in blue}
+    if fae:                                               # navy lines around the cloth are outline too
+        dark |= {c for c in counts if c not in blue and oklab(c)[0] < 0.32 and oklab(c)[2] < -0.06}
     rest = {c: n for c, n in counts.items() if c not in blue and c not in dark}
     table = {c: OUTLINE for c in dark}
     own = cluster(rest, OWN_COLORS)
@@ -257,6 +290,57 @@ def loaded(frames, cargo):
     return out
 
 
+def without_shot(frames, still):
+    """Loose groups of dots in front of the shooter: the arrow or the ball that is already on its way."""
+    front = max(x for x, _ in still.opaque())
+    out = []
+    for f in frames:
+        g = copy(f)
+        body = max(groups(f), key=len)
+        for group in groups(f):
+            if len(group) < len(body) and min(x for x, _ in group) >= front - 6:
+                for x, y in group:
+                    put(g, x, y, CLEAR)
+        out.append(g)
+    return out
+
+
+def pointed(im, start, end):
+    """The jet of water runs out of the canvas: from start to end it narrows to a point."""
+    out = copy(im)
+    rows = [y for x, y in im.opaque() if x == im.width - 1]
+    middle, half = (min(rows) + max(rows)) / 2, (max(rows) - min(rows)) / 2 + 1
+    for x, y in im.opaque():
+        if x >= start and abs(y - middle) > half * (end - x) / (end - start):
+            put(out, x, y, CLEAR)
+    return out
+
+
+# The keeper's basket on the still, and the heap that lies on it: outline, dark, middle, light.
+BASKET = (28, 67, 38, 79)
+HEAP = (29, 63, ("...kkk...", ".kkmlmkk.", "kmlmdmlmk", "kdmlmmdmk"))
+
+
+def heaped(frames, still, cargo):
+    """A heap on the keeper's basket. The basket is found again in every frame."""
+    left, top, right, low = BASKET
+    basket = [(x, y, still.at(x, y)) for y in range(top, low + 1) for x in range(left, right + 1) if still.at(x, y)[3]]
+    dark, middle, light = CARGO[cargo]
+    ink = {"k": OUTLINE, "d": dark, "m": middle, "l": light}
+    out = []
+    for f in frames:
+        def misses(way):
+            return sum(far(p, f.at(x + way[0], y + way[1])) for x, y, p in basket), abs(way[0]) + abs(way[1])
+        dx, dy = min(((a, b) for a in range(-7, 8) for b in range(-7, 8)), key=misses)
+        f = copy(f)
+        for row, dots in enumerate(HEAP[2]):
+            for column, c in enumerate(dots):
+                if c in ink:
+                    put(f, HEAP[0] + column + dx, HEAP[1] + row + dy, ink[c] + (255,))
+        out.append(f)
+    return out
+
+
 def icon(still):
     """The still without its margin, on the smallest square: portraits and buttons draw it whole."""
     dots = still.opaque()
@@ -274,17 +358,31 @@ def icon(still):
 SHOTS = {
     "dwarf_ball": ("..yyoWWk", ".yooWWWk", "..yyoWWk"),
     "dwarf_shell": ("....kkkkkk..", ".yokccsssSk.", "yoWkccsssSSk", ".yokccssssk.", "....kkkkkk.."),
+    "fae_arrow": ("ii.............", ".iwwwwwwwwwwkS.", "kiiiiiiiiiikSWS", ".iwwwwwwwwwwkS.", "ii............."),
+    "fae_flame": ("...rroo...", ".rrooyyo..", "r.royyYYyo", ".rooyyYYyo", "r.rooyyyo.", "...rroo..."),
+    "fae_drop": ("...ttt...", ".ttgggtt.", "t.tgmmggt", ".tggmmmgt", "t.tggmggt", ".ttgggtt.", "...ttt..."),
+    "fae_gust": ("....pppp.", "..ppiiiip", ".p..ppp.p", "pppp.ip.p", "....pp..p", "..piiiip.", "...pppp.."),
+    "fae_puff": ("..ppp.pp..", ".pvvvpvvp.", "pvvvvvvvvp", "pvvvvvvvip", ".piivviip.", "..ppppp..."),
+    "fae_ember": ("..k.rroo....", "kkrrroooyyo.", ".krrooyyYYYo", "kkrrroooyyo.", "..k.rroo...."),
+    "fae_bolt": ("....yYy.......", "...yYYy..yYYYy", ".yYYYYYyyYYy..", "yYy..yYYYYy...", "......yYy....."),
+    "fae_mud": ("..kkkk..", ".kbbnbk.", "kbnnnbbk", "kbbnbbdk", "kdbbbddk", ".kddddk.", "..kkkk.."),
+    "fae_rock": ("a...kkkk.", ".a.kbnnbk", "aaakbbnbk", ".aakdbbbk", "a...kkkk."),
     "dwarf_bomb": ("...yo..", "...kk..", ".kkkkk.", "kksskkk", "kkskkkk", "kkkkkkk", ".kkkkk."),
 }
 INK = {"k": OUTLINE, "y": (0xFF, 0xE0, 0x7A), "o": (0xF0, 0x8A, 0x30), "W": (0xC4, 0xC1, 0xBA),
+       "i": (0xF3, 0xEA, 0xD6), "w": (0xC9, 0xA2, 0x6B), "Y": (0xFF, 0xF6, 0xC8), "r": (0xD8, 0x42, 0x1C),
+       "t": (0x1E, 0x7A, 0x5E), "g": (0x46, 0xBE, 0x8E), "m": (0xCE, 0xF6, 0xDC), "p": (0x9A, 0x8F, 0x84),
+       "v": (0xFF, 0xFF, 0xFF), "b": (0x7A, 0x56, 0x2C), "n": (0xA8, 0x80, 0x48), "d": (0x54, 0x38, 0x1C),
+       "a": (0xE4, 0xB8, 0x58),
        "c": (0xB5, 0x52, 0x22), "s": (0x56, 0x54, 0x4F), "S": (0x87, 0x85, 0x80)}
 
 
 def draw_shots():
-    os.makedirs(os.path.join(ART, "dwarf_shots"), exist_ok=True)
     for name, rows in SHOTS.items():
+        folder = os.path.join(ART, name.partition("_")[0] + "_shots")
+        os.makedirs(folder, exist_ok=True)
         dots = [INK[c] + (255,) if c in INK else CLEAR for row in rows for c in row]
-        write_png(os.path.join(ART, "dwarf_shots", name + ".png"), Image(len(rows[0]), len(rows), dots))
+        write_png(os.path.join(folder, name + ".png"), Image(len(rows[0]), len(rows), dots))
 
 
 # ----- one unit -------------------------------------------------------------------------
@@ -321,16 +419,29 @@ def build(name):
             for cargo in CARGO:
                 clips[f"{clip}_{cargo}"] = loaded(clips[clip], cargo)
             clips[clip] = loaded(clips[clip], None)
+    if name == "fae_keeper":
+        for clip in ("idle", "move"):
+            for cargo in CARGO:
+                clips[f"{clip}_{cargo}"] = heaped(clips[clip], still, cargo)
+    if name in SHOOTERS:
+        clips["attack"] = without_shot(clips["attack"], still)
+    if name in CUTS:
+        i, column = CUTS[name]
+        f = clips["attack"][i]
+        clips["attack"][i] = Image(f.width, f.height, [CLEAR if n % f.width >= column else p
+                                                       for n, p in enumerate(f.pixels)])
+    if name == "fae_water":
+        clips["attack"][5] = pointed(clips["attack"][5], 76, 88)
 
-    # The colors of the cargo come on top of the unit's own: only the miner has them.
-    extra = {c: c for steps in CARGO.values() for c in steps} if name == "dwarf_miner" else {}
+    # The colors of the cargo come on top of the unit's own: only who gathers has them.
+    extra = {c: c for steps in CARGO.values() for c in steps} if name in GATHERERS else {}
     plain = [f for clip, frames in clips.items() if clip.partition("_")[2] not in CARGO for f in frames]
-    table = palette_map([still] + plain, MACHINE_BLUES if name in MACHINES else None)
+    table = palette_map(name, [still] + plain, MACHINE_BLUES if name in MACHINES else None)
     for steps in clips.values():
         for f in steps:
             for p in f.pixels:
-                if p[3] and p[:3] not in table and p[:3] in extra:
-                    table[p[:3]] = p[:3]
+                if p[3] and p[:3] not in table:
+                    table[p[:3]] = extra.get(p[:3], OUTLINE)
     write_png(os.path.join(folder, f"{name}_still.png"), recolor(still, table))
     write_png(os.path.join(folder, f"{name}_icon.png"), icon(recolor(still, table)))
     for clip, frames in clips.items():

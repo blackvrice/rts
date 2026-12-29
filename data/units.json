@@ -954,7 +954,7 @@
     {
       "id": "fae_keeper",
       "displayName": "Grove Keeper",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/fae_keeper/fae_keeper_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -979,7 +979,7 @@
     {
       "id": "fae_longbow",
       "displayName": "Elf Longbow",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/fae_longbow/fae_longbow_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1004,7 +1004,7 @@
     {
       "id": "fae_stag",
       "displayName": "Stag Archer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_22.png",
+      "portrait": "../../art/fae_stag/fae_stag_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1030,7 +1030,7 @@
     {
       "id": "fae_lantern",
       "displayName": "Lantern Fairy",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_23.png",
+      "portrait": "../../art/fae_lantern/fae_lantern_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1059,7 +1059,7 @@
     {
       "id": "fae_pollen",
       "displayName": "Pollen Fairy",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_24.png",
+      "portrait": "../../art/fae_pollen/fae_pollen_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": false,
@@ -1089,7 +1089,7 @@
     {
       "id": "fae_fire",
       "displayName": "Ember",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_11.png",
+      "portrait": "../../art/fae_fire/fae_fire_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1115,7 +1115,7 @@
     {
       "id": "fae_water",
       "displayName": "Ripple",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_12.png",
+      "portrait": "../../art/fae_water/fae_water_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1141,7 +1141,7 @@
     {
       "id": "fae_wind",
       "displayName": "Breeze",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/fae_wind/fae_wind_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1166,7 +1166,7 @@
     {
       "id": "fae_earth",
       "displayName": "Clod",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
+      "portrait": "../../art/fae_earth/fae_earth_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1193,7 +1193,7 @@
     {
       "id": "fae_steam",
       "displayName": "Steam Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_15.png",
+      "portrait": "../../art/fae_steam/fae_steam_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1221,7 +1221,7 @@
     {
       "id": "fae_cinder",
       "displayName": "Cinder Wind",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_16.png",
+      "portrait": "../../art/fae_cinder/fae_cinder_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1250,7 +1250,7 @@
     {
       "id": "fae_magma",
       "displayName": "Magma Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_17.png",
+      "portrait": "../../art/fae_magma/fae_magma_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1279,7 +1279,7 @@
     {
       "id": "fae_storm",
       "displayName": "Storm Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_18.png",
+      "portrait": "../../art/fae_storm/fae_storm_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1308,7 +1308,7 @@
     {
       "id": "fae_silt",
       "displayName": "Silt Spirit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_19.png",
+      "portrait": "../../art/fae_silt/fae_silt_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -1337,7 +1337,7 @@
     {
       "id": "fae_sand",
       "displayName": "Sandstorm",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_20.png",
+      "portrait": "../../art/fae_sand/fae_sand_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,

@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 유닛 12종이 게임에 들어갔다.** 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 유닛 12종과 요정족 유닛 15종이 게임에 들어갔다.** 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -14,7 +14,7 @@
 | 순서 | 묶음 | 우리 그림 | 빌린 그림 |
 |---|---|---|---|
 | 1 | **드워프 유닛 12** | ✅ 12 | 0 |
-| 2 | 요정족 유닛 15 (수호자, 장궁병, 사슴, 등불, 꽃가루, 정령 10) | 0 | 15. 정령은 입자 그림이다 |
+| 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | 몬스터 유닛 12 | 1 (`monster_herder`). 여섯은 오크 전사를 크기만 바꿔 쓴다 | 11 |
 | 4 | 인간 유닛 13 | 1 (`human_skyguard`) | 12 |
 | 5 | 건물 약 40 | 채취소만 | 나머지 |
@@ -25,7 +25,7 @@
 
 ## 2. 한 종족을 만드는 방법
 
-PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**를 썼습니다(만들기 10, 고치기 4, 동작 27). 기준 그림과 동작을 다시 뽑은 적은 없습니다.
+PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(만들기 10, 고치기 4, 동작 27), 요정족 15종에 **58회**(만들기 19, 동작 39)를 썼습니다. 동작을 다시 뽑은 적은 없습니다.
 
 1. **기준 그림**: Pixen, `side · east`, Single color outline, Medium detail, 배경 제거. 3장의 문장을 쓴다.
 2. **캔버스에 놓기**: 땅의 유닛은 96×96에서 발이 (48, 88), 비행 유닛은 128×128에서 가운데가 64. 도트를 늘리거나 줄이지 않는다.
@@ -43,7 +43,8 @@ PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**�
 | 달리기의 머리를 기준 그림에 맞춘다 | 제자리에서 뛰지 않고 조금씩 흘러간다 |
 | 달리기의 한 바퀴를 골라 쓴다 | 대개 8장마다 같은 다리로 돌아온다 |
 | 기계 넷의 이동과 대기를 직접 만든다 | 차체가 도트까지 같다. 궤도의 마디가 한 장에 1도트씩 돌고 몸체가 1도트 떨린다 |
-| 광부의 바구니를 비우고 금과 마정석을 담는다 | 나르는 것이 보인다 |
+| 광부의 바구니를 비우고 금과 마정석을 담는다. 숲지기의 바구니에는 더미를 얹는다 | 나르는 것이 보인다 |
+| 쏘는 유닛의 그림에서 날아가는 화살과 공을 지운다 (`SHOOTERS`, `CUTS`) | 게임이 투사체를 따로 그린다 |
 
 ---
 
@@ -115,3 +116,65 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 - 이동포를 펼친 모습은 없다. 펼치는 중에도 같은 그림이다.
 - 기계의 그림(폭 약 110px)은 부딪히는 원(지름 56px)보다 넓어서, 붙어 서면 서로 가린다.
 - 죽는 동작과 건물은 없다.
+
+---
+
+## 4. 요정족
+
+엘프는 길고 날씬하며 은빛 머리, 상아색, 옅은 나무색을 씁니다. 정령은 사람이 아니라 원소가 뭉친 작은 몸이고, 합친 정령은 두 원소가 한 몸에 보입니다.
+**모든 정령이 파란 천을 두릅니다.** 물과 폭풍을 파랗게 그리면 팀 색과 섞이므로 물은 청록, 번개는 노랑입니다.
+
+사슴과 뇌운령은 128×128(발과 아래 끝이 104), 나머지는 96×96(88)입니다. 떠 있거나 도는 일곱은 대기와 이동이 같은 시트(`_fly`)입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 숲지기 `fae_keeper` | 56×48 | 501 · 641 · 621 · 601 | 4 | 14~16% |
+| 장궁수 `fae_longbow` | 56×48 | 502 · 642 · 622 · 602 | 4 | 14~15% |
+| 사슴 궁기병 `fae_stag` | 76×72 | 503 · 643 · 623 · 603 | 5 | 15~18% |
+| 등불 페어리 `fae_lantern` | 48×44 | 504 · 비행 631 · 604 | 3 | 10% |
+| 꽃가루 페어리 `fae_pollen` | 52×48 | 505 · 비행 632 · 605 | 3 | 10% |
+| 불씨 `fae_fire` | 48×48 | 506 · 644 · 624 · 606 | 4 | 11~14% |
+| 물결 `fae_water` | 48×48 | 507 · 645 · 625 · 607 | 5 | 16~20% |
+| 산들 `fae_wind` | 48×48 | 524 · 비행 633 · 608 | 4 | 17% |
+| 흙결 `fae_earth` | 52×44 | 509 · 646 · 626 · 609 | 4 | 11~12% |
+| 증기령 `fae_steam` | 60×60 | 510 · 647 · 627 · 610 | 4 | 21~24% |
+| 잿바람 `fae_cinder` | 60×60 | 521 · 비행 634 · 611 | 4 | 9~13% |
+| 용암령 `fae_magma` | 64×60 | 512 · 648 · 628 · 612 | 4 | 16~23% |
+| 뇌운령 `fae_storm` | 72×60 | 513 · 비행 635 · 613 | 4 | 17~18% |
+| 갯벌령 `fae_silt` | 64×56 | 514 · 비행 636 · 614 | 4 | 15~21% |
+| 모래폭풍 `fae_sand` | 60×60 | 515 · 비행 637 · 615 | 4 | 24% |
+
+### 4.1 기준 그림의 문장
+
+모두 `full body, side view facing right`와 `No ground, no shadow.`를 넣었습니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 숲지기 | super-deformed chibi elf gardener, 2.5 heads tall, huge head on a slender short body. Very long pointed ears swept back, long silver hair, a hat made of one big green leaf. One hand holds a small curved sickle low in front on the right. A pale wicker basket on the back. Bright blue tunic and wide bright blue apron down to the knees |
+| 장궁수 | super-deformed chibi elf archer. Long silver hair in a ponytail. One hand holds a huge curved pale wooden longbow as tall as the body upright in front on the right. Bright blue hooded cloak down to the knees, ivory leather armor |
+| 사슴 궁기병 | chibi elf archer riding a big stag. Light cream coat, large pale branching antlers, four short legs all visible on the ground. A wide bright blue cloth drapes over the stag's back and flank |
+| 등불 페어리 | tiny chibi lantern fairy in flight. Short golden hair, bright blue leaf-petal dress. Four pale ivory dragonfly wings on the back raised up. Both hands hold a big glowing round golden paper lantern in front |
+| 꽃가루 페어리 | tiny chibi flower fairy in flight. Long pink hair with a big pink flower on top, wide bright blue petal skirt. Two big round pale yellow butterfly wings. Both hands hold an open pink flower full of golden pollen |
+| 불씨 | small cute fire spirit, a living flame with a big round head and a short stubby body, two short arms and two short legs. A tall flame of hair curling up and back. A wide bright blue cloth scarf, its long end flying behind |
+| 물결 | small cute water spirit, a living drop of sea-green water. Body of green teal water with pale mint highlights, a curling wave of white foam as hair. A wide bright royal blue cloth sash |
+| 산들 | small cute chubby cloud-like wind spirit, **not human**. A big round white ball of swirling air as the head with a spiral curl on top. No legs: the lower body is a wide spinning white and pale green tornado with clear spiral stripes, narrow at the bottom |
+| 흙결 | small sturdy earth spirit, a living boulder with a big round mossy stone head, two big stone fists and two short stone legs. One small sprout on top of the head. A wide bright blue cloth around the waist |
+| 증기령 | big steam spirit, a tall round body of thick white steam clouds rising from a wide black iron cauldron belly with glowing orange embers inside. A wide bright blue cloth cape |
+| 잿바람 | big chunky chibi ash wind spirit, an angry whirlwind of dark charcoal smoke and glowing orange embers. Huge round head of black ash with tall orange flame hair. No legs: the whole lower body is a wide spinning tornado of dark ash with bright orange fire stripes |
+| 용암령 | huge lava spirit, a massive hunched body of black volcanic rock with wide cracks of glowing lava, a crater of bubbling lava on the back, two huge rock fists dripping lava. A wide bright blue cloth hangs from the waist |
+| 뇌운령 | big thundercloud spirit floating in the air, a wide puffy dark gray storm cloud body with a big face, two zigzag yellow lightning bolts hang below the cloud instead of legs. A wide bright blue cloth scarf |
+| 갯벌령 | big swamp mud spirit, a heavy round slumped body of wet olive brown mud, green reeds and cattails on the head and back, the lower body is a wide mound of mud. A wide bright blue cloth draped over the shoulder |
+| 모래폭풍 | big sandstorm spirit, a tall spinning whirlwind of golden yellow sand with brown rocks flying around in it, a head wrapped in a bright blue desert turban and veil, the lower body is a narrow spinning tornado of sand |
+
+### 4.2 알게 된 것
+
+- **회오리 몸은 `No legs:`로 시작해야 나온다.** `instead of legs`만 쓴 잿바람은 사람의 다리가 나왔고, 산들은 사람 얼굴이 됐다. 이 둘만 다시 만들었다.
+- **숨쉬기에 `swells`를 쓰면 구름은 두 배로 부푼다.** 증기령의 대기는 앞의 세 장만 오가며 쓴다.
+- **발사하는 문장에 `is gone at once`를 넣어도 한두 장에는 화살이 남는다.** 스크립트가 지운다.
+- 물 자신의 청록은 팀 색으로 세지 않도록 물결만 규칙이 다르다(`is_fae_blue`).
+- 투사체 9종은 `art/fae_shots/`에 스크립트가 찍는다.
+
+### 4.3 남은 것
+
+- 합치는 순간과 나뉘는 순간의 동작, 죽는 동작, 건물은 없다.
+- 합친 정령의 그림(폭 110~140px)은 부딪히는 원(지름 64px)보다 넓어서, 붙어 싸우면 서로 많이 가린다.
