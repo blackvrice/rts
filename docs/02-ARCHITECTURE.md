@@ -323,6 +323,7 @@ IProducer / IDropOff                                        (Building)
 ```text
 RenderCommand (variant)
   DrawSprite / DrawRect / DrawCircle / DrawText   월드 또는 UI
+  DrawShadow                                       그림자가 없는 시트의 유닛 발밑
   DrawTerrain                                      막힌 칸. 맵이 바뀔 때만 다시 만들어 매 프레임 공유
   DrawFog                                          타일 상태 + 월드 좌표 시야원
   UpdateHudResources / UpdateHudSelection / UpdateMinimap / UpdateHudCursor
@@ -333,8 +334,9 @@ RenderCommand (variant)
 번호가 같으면 넣은 차례를 지킵니다.
 
 ```text
--100 막힌 칸   -5 그을음   4 집결선, 건물·자원의 선택 원   5 건물·자원   6 건물의 불   9 유닛의 선택 원   10 유닛
-  11 투사체   12·13 건물의 막대   50 건설 위치   85 불꽃·먼지   90 깃발   100 안개
+-100 막힌 칸   -5 그을음   4 집결선, 건물·자원의 선택 원   5 건물·자원   6 건물의 불, 오라   7 그림자   9 유닛의 선택 원   10 유닛
+  11 투사체   12·13 건물의 막대   20 비행 유닛의 선택 원   21 비행 유닛   22 하늘로 가거나 하늘에서 온 투사체
+  50 건설 위치   85 불꽃·먼지   90 깃발   100 안개
 ```
 
 `InterforytaRenderManager`가 큐를 두 번 순회합니다.
@@ -460,7 +462,7 @@ LobbyScene -> GameScene
 
 | # | 문제 | 근거 | 영향 |
 |---|---|---|---|
-| A1 | 타입이 C++ enum | `enum class UnitType { Marine, Warrior, Archer, Worker }` | 맵/데이터가 새 타입을 추가할 수 없음 |
+| A1 | 자원의 타입이 C++ enum | `ResourceNode::ResourceType { Gold, Mana }`. 유닛과 건물은 2026-12-26에 문자열 id로 바꿨다 | 맵/데이터가 새 자원을 추가할 수 없음 |
 | A2 | 맵이 팀 · 색 · 조작 주체를 정의하지 못함 | 슬롯(`PlayerSlot`)과 동맹은 있으나 `MatchConfig`에서만 정한다. 맵은 번호와 시작 자원만 준다 | 맵별 팀 구성 불가 |
 | A3 | 지형 레이어 미배선 | `TileMapSoA`는 선언만, 로더가 안 채움. `TileStaticData`는 죽은 스텁 | 맵이 지형을 정의 못 함 |
 | A4 | 승패·AI 하드코딩 | `MatchRules`, `AiController`의 빌드오더 상태 | 맵별 목표 불가 |
@@ -529,7 +531,7 @@ platform/
 | 월드 체크섬으로 desync 검출 | AoE | ✅ `worldHash`, 30틱 체크포인트 |
 | 시뮬레이션 단일 스레드 | 결정론 권고 | ✅ `LogicThread` |
 | 시뮬레이션 / 렌더 완전 분리, headless 실행 | OpenRA (`NullRenderer`) | ✅ `RenderQueue` + smoke 타깃 |
-| 데이터 주도 룰셋으로 모드 지원 | OpenRA mods | 🔶 부분 — 타입 enum이 막고 있음 |
+| 데이터 주도 룰셋으로 모드 지원 | OpenRA mods | 🔶 부분 — 유닛과 건물은 된다. 자원은 enum이 막고 있음 |
 | 컴포지션(액터 + 트레이트) 모델 | OpenRA `TraitInfo` | 🔶 계획 (ADR-0003) |
 | 난수 없음 / 시드 동기화 | AoE | ✅ RNG 미사용 |
 
@@ -565,7 +567,6 @@ platform/
 - float 기반 충돌·사거리·투사체 -> 기기 간 bit-determinism 없음 (ADR-0006, 의도된 유보)
 - AI가 빌드오더 상태기계 -> 영향력 맵(influence map) 같은 표준 기법 미적용
 - 업그레이드/연구 콘텐츠 부재 -> 검증기 뼈대만 존재
-- 공중 유닛 미구현 -> MovementDomain::Air 예약만
 ```
 
 AI의 영향력 맵은 [01. 게임 디자인](01-GAME-DESIGN.md) 9장의 AI 프로필이

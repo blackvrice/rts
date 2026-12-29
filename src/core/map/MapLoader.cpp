@@ -58,6 +58,18 @@ namespace rts::core::map {
             };
         }
 
+        // Maps say "start_role" instead of a type for what every player begins with, whatever its
+        // race. Older maps name the hall and the worker of the first race, which means the same.
+        constexpr const char* kMainBuildingRole = "main_building";
+        constexpr const char* kWorkerRole = "worker";
+
+        std::string buildingFor(const std::string& type, const std::string& role) {
+            return role == kMainBuildingRole ? "town_hall" : role.empty() ? type : role;
+        }
+        std::string unitFor(const std::string& type, const std::string& role) {
+            return role.empty() ? type : role;
+        }
+
         std::string toLower(std::string s) {
             std::transform(s.begin(), s.end(), s.begin(),
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -89,7 +101,7 @@ namespace rts::core::map {
     // Loads a Tiled .tmx map via tmxlite. Object layers carry the entities
     // (class = building/unit/resource, with "kind"/"team" properties); any tile
     // layer whose name contains "collis" marks blocked tiles. Map-level int
-    // properties playerGold/playerWood/enemyGold/enemyWood seed the economy.
+    // properties playerGold/playerMana/enemyGold/enemyMana seed the economy.
     MapData loadTmxMap(const std::string& path) {
         tmx::Map map;
         if (!map.load(path)) {
@@ -107,15 +119,15 @@ namespace rts::core::map {
         if (tileSize.x > 0) m.tileSize = static_cast<float>(tileSize.x);
 
         const auto& mapProps = map.getProperties();
-        // playerGold/playerWood (id 1), enemyGold/enemyWood (id 2), pNGold/pNWood.
+        // playerGold/playerMana (id 1), enemyGold/enemyMana (id 2), pNGold/pNMana.
         const auto readTmxStart = [&](const int id, const std::string& prefix) {
             const MapData::StartResources defaults {};
             const int gold = tmxPropInt(mapProps, prefix + "Gold", -1);
-            const int wood = tmxPropInt(mapProps, prefix + "Wood", -1);
-            if (gold >= 0 || wood >= 0) {
+            const int mana = tmxPropInt(mapProps, prefix + "Mana", -1);
+            if (gold >= 0 || mana >= 0) {
                 m.startResources[id] = MapData::StartResources {
                     gold >= 0 ? gold : defaults.gold,
-                    wood >= 0 ? wood : defaults.wood
+                    mana >= 0 ? mana : defaults.mana
                 };
             }
         };
@@ -144,19 +156,22 @@ namespace rts::core::map {
                     const std::string cls = toLower(obj.getClass());
                     const auto& props = obj.getProperties();
                     const std::string kind = tmxPropString(props, "kind", obj.getName());
+                    const std::string role = tmxPropString(props, "start_role");
                     const std::string team = tmxPropString(props, "team", "neutral");
                     const model::Vector2D pos { obj.getPosition().x, obj.getPosition().y };
                     if (cls == "building") {
-                        if (const auto* d = registry.buildingById(kind)) {
-                            m.buildings.push_back({ d->buildingType, teamFromString(team), pos });
+                        const auto wanted = buildingFor(kind, role);
+                        if (const auto* d = registry.buildingById(wanted)) {
+                            m.buildings.push_back({ d->typeId, teamFromString(team), pos, wanted == "town_hall" });
                         } else {
-                            std::cerr << "[MapLoader] TMX unknown building kind '" << kind << "'\n";
+                            std::cerr << "[MapLoader] TMX unknown building kind '" << wanted << "'\n";
                         }
                     } else if (cls == "unit") {
-                        if (const auto* d = registry.unitById(kind)) {
-                            m.units.push_back({ d->unitType, teamFromString(team), pos });
+                        const auto wanted = unitFor(kind, role);
+                        if (const auto* d = registry.unitById(wanted)) {
+                            m.units.push_back({ d->typeId, teamFromString(team), pos, wanted == kWorkerRole });
                         } else {
-                            std::cerr << "[MapLoader] TMX unknown unit kind '" << kind << "'\n";
+                            std::cerr << "[MapLoader] TMX unknown unit kind '" << wanted << "'\n";
                         }
                     } else if (cls == "resource") {
                         if (const auto* d = registry.resourceById(kind)) {
@@ -182,26 +197,27 @@ namespace rts::core::map {
         m.height = 32;
         m.tileSize = 64.0f;
 
+        const auto townHall = type::TypeId::intern("town_hall");
+        const auto barracks = type::TypeId::intern("barracks");
         m.buildings = {
-            { model::BuildingType::TownHall, model::TeamId::Player, { 220.f, 220.f } },
-            { model::BuildingType::Barracks, model::TeamId::Player, { 500.f, 220.f } },
-            { model::BuildingType::TownHall, model::TeamId::Enemy,  { 1200.f, 760.f } },
-            { model::BuildingType::Barracks, model::TeamId::Enemy,  { 1480.f, 760.f } },
+            { townHall, model::TeamId::Player, { 220.f, 220.f }, true },
+            { barracks, model::TeamId::Player, { 500.f, 220.f } },
+            { townHall, model::TeamId::Enemy,  { 1200.f, 760.f }, true },
+            { barracks, model::TeamId::Enemy,  { 1480.f, 760.f } },
         };
 
         // One of each unit per team in a spaced row (110px columns).
-        const ::rts::UnitType row[] = {
-            ::rts::UnitType::Worker, ::rts::UnitType::Warrior,
-            ::rts::UnitType::Archer, ::rts::UnitType::Marine
+        const type::TypeId row[] = {
+            type::TypeId::intern("worker"), type::TypeId::intern("warrior"), type::TypeId::intern("archer")
         };
         float x = 240.f;
-        for (const auto type : row) { m.units.push_back({ type, model::TeamId::Player, { x, 460.f } }); x += 110.f; }
+        for (const auto type : row) { m.units.push_back({ type, model::TeamId::Player, { x, 460.f }, type == row[0] }); x += 110.f; }
         x = 1200.f;
-        for (const auto type : row) { m.units.push_back({ type, model::TeamId::Enemy, { x, 1000.f } }); x += 110.f; }
+        for (const auto type : row) { m.units.push_back({ type, model::TeamId::Enemy, { x, 1000.f }, type == row[0] }); x += 110.f; }
 
         m.resources = {
             { model::ResourceNode::ResourceType::Gold, { 120.f, 620.f } },
-            { model::ResourceNode::ResourceType::Wood, { 120.f, 760.f } },
+            { model::ResourceNode::ResourceType::Mana, { 120.f, 760.f } },
         };
         return m;
     }
@@ -243,27 +259,29 @@ namespace rts::core::map {
                 const MapData::StartResources defaults {};
                 m.startResources[id] = MapData::StartResources {
                     value.value("gold", defaults.gold),
-                    value.value("wood", defaults.wood)
+                    value.value("mana", defaults.mana)
                 };
             }
         }
 
         for (const auto& e : doc.value("buildings", json::array())) {
-            const auto* data = registry.buildingById(e.value("type", std::string{}));
+            const auto wanted = buildingFor(e.value("type", std::string{}), e.value("start_role", std::string{}));
+            const auto* data = registry.buildingById(wanted);
             if (!data) {
-                std::cerr << "[MapLoader] unknown building '" << e.value("type", std::string{}) << "'\n";
+                std::cerr << "[MapLoader] unknown building '" << wanted << "'\n";
                 continue;
             }
-            m.buildings.push_back({ data->buildingType, teamFromJson(e), readPos(e) });
+            m.buildings.push_back({ data->typeId, teamFromJson(e), readPos(e), wanted == "town_hall" });
         }
 
         for (const auto& e : doc.value("units", json::array())) {
-            const auto* data = registry.unitById(e.value("type", std::string{}));
+            const auto wanted = unitFor(e.value("type", std::string{}), e.value("start_role", std::string{}));
+            const auto* data = registry.unitById(wanted);
             if (!data) {
-                std::cerr << "[MapLoader] unknown unit '" << e.value("type", std::string{}) << "'\n";
+                std::cerr << "[MapLoader] unknown unit '" << wanted << "'\n";
                 continue;
             }
-            m.units.push_back({ data->unitType, teamFromJson(e), readPos(e) });
+            m.units.push_back({ data->typeId, teamFromJson(e), readPos(e), wanted == kWorkerRole });
         }
 
         for (const auto& e : doc.value("resources", json::array())) {
@@ -273,6 +291,12 @@ namespace rts::core::map {
                 continue;
             }
             m.resources.push_back({ data->resourceType, readPos(e) });
+        }
+
+        // The place for the rules of a scenario (docs/19 chapter 5). Nothing reads them yet, and a
+        // map that counts on them must not play as if it had none without a word.
+        if (!doc.value("triggers", json::array()).empty()) {
+            std::cerr << "[MapLoader] " << path << " has triggers, which this version ignores\n";
         }
 
         for (const auto& e : doc.value("blockedTiles", json::array())) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates data/maps/portfolio.json: a showcase scenario tuned for the
-portfolio video (base -> forest/canyon pathfinding -> central battle -> assault
+portfolio video (base -> ridge/canyon pathfinding -> central battle -> assault
 on the enemy base in the opposite corner).
 
 Re-run after editing layout: python scripts/gen_portfolio_map.py
@@ -50,20 +50,23 @@ for bx, by in [(150, 150), (175, 145), (110, 160), (165, 168), (140, 175)]:
 # --- Entities (world pixels) -------------------------------------------------
 buildings = [
     # Player base, bottom-left.
-    {"type": "town_hall", "team": "player", "x": 560,  "y": 3360},
+    {"start_role": "main_building", "team": "player", "x": 560,  "y": 3360},
     {"type": "barracks",  "team": "player", "x": 900,  "y": 3360},
+    {"type": "house",     "team": "player", "x": 760,  "y": 3240},
     # Enemy base, top-right (the assault objective).
-    {"type": "town_hall", "team": "enemy",  "x": 3440, "y": 620},
+    {"start_role": "main_building", "team": "enemy",  "x": 3440, "y": 620},
     {"type": "barracks",  "team": "enemy",  "x": 3060, "y": 620},
     {"type": "barracks",  "team": "enemy",  "x": 3440, "y": 980},
+    {"type": "house",     "team": "enemy",  "x": 3216, "y": 512},
+    {"type": "house",     "team": "enemy",  "x": 3216, "y": 608},
 ]
 
 units = [
     # Player workers (resource demo).
-    {"type": "worker", "team": "player", "x": 360, "y": 3240},
-    {"type": "worker", "team": "player", "x": 410, "y": 3240},
-    {"type": "worker", "team": "player", "x": 360, "y": 3300},
-    {"type": "worker", "team": "player", "x": 410, "y": 3300},
+    {"start_role": "worker", "team": "player", "x": 360, "y": 3240},
+    {"start_role": "worker", "team": "player", "x": 410, "y": 3240},
+    {"start_role": "worker", "team": "player", "x": 360, "y": 3300},
+    {"start_role": "worker", "team": "player", "x": 410, "y": 3300},
     # Player starting army (selection / control / combat demo).
     {"type": "warrior", "team": "player", "x": 720,  "y": 3520},
     {"type": "warrior", "team": "player", "x": 784,  "y": 3520},
@@ -72,15 +75,15 @@ units = [
     {"type": "archer",  "team": "player", "x": 720,  "y": 3600},
     {"type": "archer",  "team": "player", "x": 800,  "y": 3600},
     {"type": "archer",  "team": "player", "x": 880,  "y": 3600},
-    {"type": "marine",  "team": "player", "x": 1000, "y": 3520},
-    {"type": "marine",  "team": "player", "x": 1064, "y": 3520},
+    {"type": "knight",  "team": "player", "x": 1000, "y": 3520},
+    {"type": "knight",  "team": "player", "x": 1064, "y": 3520},
     # Enemy scouting patrol near the centre (first contact, ~1:20 beat).
     {"type": "warrior", "team": "enemy", "x": 2200, "y": 1640},
     {"type": "archer",  "team": "enemy", "x": 2264, "y": 1640},
     # Enemy workers.
-    {"type": "worker", "team": "enemy", "x": 3650, "y": 440},
-    {"type": "worker", "team": "enemy", "x": 3700, "y": 440},
-    {"type": "worker", "team": "enemy", "x": 3750, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3650, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3700, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3750, "y": 440},
     # Enemy garrison (final large-scale battle).
     {"type": "warrior", "team": "enemy", "x": 3260, "y": 820},
     {"type": "warrior", "team": "enemy", "x": 3324, "y": 820},
@@ -89,37 +92,36 @@ units = [
     {"type": "archer",  "team": "enemy", "x": 3260, "y": 900},
     {"type": "archer",  "team": "enemy", "x": 3340, "y": 900},
     {"type": "archer",  "team": "enemy", "x": 3420, "y": 900},
-    {"type": "marine",  "team": "enemy", "x": 3560, "y": 900},
-    {"type": "marine",  "team": "enemy", "x": 3624, "y": 900},
-    {"type": "marine",  "team": "enemy", "x": 3688, "y": 900},
+    {"type": "knight",  "team": "enemy", "x": 3560, "y": 900},
+    {"type": "mage",    "team": "enemy", "x": 3624, "y": 900},
+    {"type": "mage",    "team": "enemy", "x": 3688, "y": 900},
 ]
 
 resources = [
-    # Player base minerals + forest.
+    # Player base: gold and two mana veins.
     {"type": "gold", "x": 240, "y": 3180},
     {"type": "gold", "x": 240, "y": 3320},
     {"type": "gold", "x": 240, "y": 3460},
-    {"type": "wood", "x": 620, "y": 3720},
-    {"type": "wood", "x": 760, "y": 3720},
+    {"type": "gold", "x": 140, "y": 3180},
+    {"type": "gold", "x": 140, "y": 3320},
+    {"type": "gold", "x": 140, "y": 3460},
+    {"type": "mana", "x": 620, "y": 3720},
+    {"type": "mana", "x": 760, "y": 3720},
     # Contested centre expansion (mid-game economy + objective to fight over).
     {"type": "gold", "x": 2320, "y": 2240},
     {"type": "gold", "x": 2420, "y": 2240},
-    {"type": "wood", "x": 2520, "y": 2040},
-    {"type": "wood", "x": 2600, "y": 2040},
+    {"type": "mana", "x": 2520, "y": 2040},
+    {"type": "mana", "x": 2600, "y": 2040},
     # Enemy base economy.
     {"type": "gold", "x": 3880, "y": 520},
     {"type": "gold", "x": 3880, "y": 660},
     {"type": "gold", "x": 3880, "y": 800},
-    {"type": "wood", "x": 3380, "y": 360},
-    {"type": "wood", "x": 3480, "y": 360},
+    {"type": "gold", "x": 3980, "y": 520},
+    {"type": "gold", "x": 3980, "y": 660},
+    {"type": "gold", "x": 3980, "y": 800},
+    {"type": "mana", "x": 3380, "y": 360},
+    {"type": "mana", "x": 3480, "y": 360},
 ]
-
-# Forest belt flanking the lower pass: pure decoration/obstacle + gatherable.
-# Sits player-side of the lower ridge (tile y~195) with the chokepoint kept clear.
-for fx in range(560, 2200, 90):
-    if 1480 <= fx <= 1700:   # keep the central pass (tile x 94-104) open
-        continue
-    resources.append({"type": "wood", "x": fx, "y": 3120})
 
 
 def footprint_tiles(width_t, height_t, px, py):
@@ -133,11 +135,11 @@ def footprint_tiles(width_t, height_t, px, py):
 
 
 # --- Validation: no entity footprint should sit on a blocked tile -----------
-FOOT = {"town_hall": (4, 4), "barracks": (3, 3),
-        "gold": (2, 2), "wood": (2, 2)}
+FOOT = {"main_building": (4, 4), "barracks": (3, 3), "house": (2, 2),
+        "gold": (2, 2), "mana": (2, 2)}
 problems = []
 for e in buildings + resources:
-    fw, fh = FOOT[e["type"]]
+    fw, fh = FOOT[e.get("start_role") or e["type"]]
     for t in footprint_tiles(fw, fh, e["x"], e["y"]):
         if t in blocked:
             problems.append((e, t))
@@ -155,14 +157,14 @@ if problems:
         print("  ", p)
     raise SystemExit(1)
 
-START_RES = {"player": {"gold": 350, "wood": 200},
-             "enemy":  {"gold": 600, "wood": 400}}
+START_RES = {"player": {"gold": 350, "mana": 100},
+             "enemy":  {"gold": 600, "mana": 200}}
 
 maps_dir = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "data", "maps"))
 
 doc = {
     "_comment": "Portfolio showcase scenario (auto-generated by scripts/gen_portfolio_map.py). "
-                "Player base bottom-left, enemy base top-right; forest/canyon chokepoints "
+                "Player base bottom-left, enemy base top-right; canyon chokepoints "
                 "between them for the pathfinding demo. Edit the script, not this file.",
     "width": W,
     "height": H,
@@ -206,10 +208,13 @@ def write_tmx():
         obj_lines.append('  </object>')
         oid += 1
 
+    def named(e):
+        return ("start_role", e["start_role"]) if "start_role" in e else ("kind", e["type"])
+
     for b in buildings:
-        emit("building", b["x"], b["y"], [("kind", b["type"]), ("team", b["team"])])
+        emit("building", b["x"], b["y"], [named(b), ("team", b["team"])])
     for u in units:
-        emit("unit", u["x"], u["y"], [("kind", u["type"]), ("team", u["team"])])
+        emit("unit", u["x"], u["y"], [named(u), ("team", u["team"])])
     for r in resources:
         emit("resource", r["x"], r["y"], [("kind", r["type"])])
 
@@ -223,9 +228,9 @@ def write_tmx():
 <map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="{W}" height="{H}" tilewidth="{TILE}" tileheight="{TILE}" infinite="0" nextlayerid="3" nextobjectid="{next_object_id}">
  <properties>
   <property name="playerGold" type="int" value="{sr['player']['gold']}"/>
-  <property name="playerWood" type="int" value="{sr['player']['wood']}"/>
+  <property name="playerMana" type="int" value="{sr['player']['mana']}"/>
   <property name="enemyGold" type="int" value="{sr['enemy']['gold']}"/>
-  <property name="enemyWood" type="int" value="{sr['enemy']['wood']}"/>
+  <property name="enemyMana" type="int" value="{sr['enemy']['mana']}"/>
  </properties>
  <tileset firstgid="1" name="collision" tilewidth="{TILE}" tileheight="{TILE}" tilecount="1" columns="1">
   <image source="collision.png" width="{TILE}" height="{TILE}"/>

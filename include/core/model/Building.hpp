@@ -7,11 +7,12 @@
 #include <vector>
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
-#include "UnitType.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
 
+    // The built-in buildings by their old names. Only the seeds of the DataRegistry and the tests
+    // use it: what a building is, is its typeId().
     enum class BuildingType {
         TownHall,
         Barracks
@@ -26,21 +27,23 @@ namespace rts::core::model {
             std::optional<ResourceNode::ResourceType> gather {};
         };
 
-        // Spawn callback supplies the trained unit type, the building anchor (caller
-        // resolves a free tile around it), the rally if one was set, and the owning team.
-        using UnitSpawnFn = std::function<void(UnitType, const Vector2D& anchor,
-                                               const std::optional<Rally>& rally, int team)>;
+        // Told of every trained unit and of the building it comes out of.
+        using UnitSpawnFn = std::function<void(type::TypeId, const Building& building)>;
         static constexpr int kMaxTrainQueue = 5;
 
         struct RuntimeState {
-            std::vector<UnitType> trainQueue;
+            std::vector<type::TypeId> trainQueue;
             float trainTimer { 0.0f };
             std::optional<Rally> rally {};
             bool completed { true };
             float buildTime { 0.0f };
             float buildProgress { 0.0f };
+            bool autoRepair { false };
         };
 
+        // An id nobody registered gets the numbers of the barracks, since a constructor cannot
+        // refuse. Check it with DataRegistry::building(TypeId) first.
+        Building(type::TypeId typeId, Vector2D pos, int teamId);
         Building(BuildingType type, Vector2D pos, int teamId);
 
         // ===== IGameElement / IElement interface =====
@@ -58,6 +61,8 @@ namespace rts::core::model {
         void attack(IGameElement*) override {}
         void attackMove(const Vector2D&) override {}
         void takeDamage(float amount, IGameElement* attacker) override;
+        // Some blows do more to buildings (UnitStaticData::breach).
+        float sufferBlow(const data::Blow& blow, int team) override;
         void gather(IGameElement*) override {}
         void build(int, const Vector2D&) override {}
         void cast(int, const Vector2D&) override {}
@@ -68,9 +73,8 @@ namespace rts::core::model {
         ActionType getAction() const override;
 
         // ===== Custom members =====
-        BuildingType buildingType() const { return m_type; }
         // 이 건물의 타입 id. 해시·저장·전송에 쓸 수 있는 유일한 타입 표현이다.
-        type::TypeId typeId() const noexcept;
+        type::TypeId typeId() const noexcept { return m_typeId; }
         bool isDropOff() const noexcept;
         // 본진 건물인가. 완공 여부와 무관한 순수 데이터 질의다 — 짓는 중인 본진도
         // 본진이다 (패배 판정이 그렇게 동작한다).
@@ -98,14 +102,27 @@ namespace rts::core::model {
         // There is something for a worker to do here: finish the building, or repair it.
         bool needsWork() const noexcept { return m_hp > 0.f && (!m_completed || m_hp < m_maxHp); }
         float buildProgress01() const noexcept;
-        bool trainUnit(UnitType type);
-        // Returns the cancelled unit type so callers can refund its cost, or nullopt
+        bool trainUnit(type::TypeId unit);
+        // Returns the cancelled unit so callers can refund its cost, or nullopt
         // when the queue was empty.
-        std::optional<UnitType> cancelLastTrain();
+        std::optional<type::TypeId> cancelLastTrain();
         void setUnitSpawnFn(UnitSpawnFn fn);
+        // Units of its team it is converting right now. They take up places like the one in the
+        // queue does. ConversionSystem counts them anew in every tick.
+        void setTrainees(const int count) noexcept { m_trainees = count; }
+        int trainees() const noexcept { return m_trainees; }
+        // Room for one more, next to the trainees and the unit in training.
+        bool hasFreeSlot() const noexcept;
         int trainQueueSize() const { return static_cast<int>(m_trainQueue.size()); }
-        UnitType trainQueueAt(int i) const noexcept;
+        // Invalid when there is no such entry.
+        type::TypeId trainQueueAt(int i) const noexcept;
         float trainProgress() const noexcept;
+        // Seconds until the unit in training comes out; 0 without one.
+        float trainTimeLeft() const noexcept;
+
+        // Whether it sends workers to damaged machines (BuildingStaticData::autoRepairRadius).
+        void setAutoRepair(const bool value) noexcept { m_autoRepair = value; }
+        bool isAutoRepairing() const noexcept { return m_autoRepair; }
 
         void setRally(const Rally& rally) { m_rally = rally; }
         const std::optional<Rally>& rally() const noexcept { return m_rally; }
@@ -113,21 +130,24 @@ namespace rts::core::model {
         void restoreRuntimeState(const RuntimeState& state);
 
     private:
-        // Training time for the front-of-queue unit, from its static data; 0 without one.
+        // Training time for the front-of-queue unit, from its static data; 0 without one. One that is
+        // made of another kind leaves here as that kind, after the time that one takes.
         float currentTrainTime() const;
 
-        BuildingType m_type;
+        type::TypeId m_typeId;
         Vector2D m_position;
         float m_maxHp;
         float m_hp;
         int m_teamId;
         float m_trainTimer = 0.f;
-        std::deque<UnitType> m_trainQueue;
+        int m_trainees = 0;
+        std::deque<type::TypeId> m_trainQueue;
         UnitSpawnFn m_spawnFn;
         std::optional<Rally> m_rally {};
         bool m_completed = true;
         float m_buildTime = 0.f;
         float m_buildProgress = 0.f;
+        bool m_autoRepair = false;
         GameState m_state{};
     };
 

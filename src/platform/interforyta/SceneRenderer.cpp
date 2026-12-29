@@ -399,6 +399,21 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
     }
 
+    void SceneRenderer::draw(const core::render::DrawShadow& shadow) {
+        // Color and flatness of the shadows in the Tiny Swords sheets, in steps as large as the
+        // doubled pixels of our own art. Rows do not overlap, so the shade is even.
+        constexpr Color kShade = pack(15, 18, 26, 79);
+        constexpr float kFlatness = 0.4f, kStep = 2.0f;
+        const float middle = shadow.width * 0.5f;
+        const int half = static_cast<int>(std::lround(middle * kFlatness / kStep));
+        for (int row = -half; row < half; ++row) {
+            const float height = (static_cast<float>(row) + 0.5f) / static_cast<float>(half);
+            const float reach = std::round(middle * std::sqrt(1.0f - height * height) / kStep) * kStep;
+            solidRect(shadow.feet.x - reach, shadow.feet.y + static_cast<float>(row) * kStep,
+                      reach * 2.0f, kStep, kShade);
+        }
+    }
+
     void SceneRenderer::draw(const core::render::DrawFlag& flag) {
         constexpr float kPole = 46.0f, kClothWidth = 28.0f, kClothHeight = 20.0f;
         constexpr Color kOutline = pack(28, 24, 32, 255), kWood = pack(196, 154, 98, 255);
@@ -429,12 +444,29 @@ float4 PS(VertexOutput input) : SV_Target0 {
             // Tiny Swords sheets are one horizontal row of equally sized frames.
             const int available = std::max(1, (texture.width - sprite.sourceX) / sprite.sourceW);
             const int frames = std::clamp(sprite.frameCount, 1, available);
-            const int frame = sprite.framesPerSecond > 0.0f
-                ? static_cast<int>(std::floor((m_animationSeconds + sprite.clockOffset) * sprite.framesPerSecond)) % frames
-                : 0;
+            const int frame = sprite.frame >= 0 ? std::min(sprite.frame, frames - 1)
+                : sprite.framesPerSecond > 0.0f
+                    ? static_cast<int>(std::floor((m_animationSeconds + sprite.clockOffset) * sprite.framesPerSecond)) % frames
+                    : 0;
             source = {sprite.sourceX + frame * sprite.sourceW, sprite.sourceY, sprite.sourceW, sprite.sourceH};
         }
         return sprite.trimTransparent ? TextureStore::trim(texture, source) : source;
+    }
+
+    SourceRect SceneRenderer::currentFigure(TextureAsset& texture, const core::render::DrawSprite& sprite) const {
+        const SourceRect cell = currentFrame(texture, sprite);
+        if (sprite.trimTransparent || sprite.sourceW <= 0 || sprite.sourceH <= 0) {
+            return cell;
+        }
+        int left = cell.w, top = cell.h, right = 0, bottom = 0;
+        for (int x = sprite.sourceX, i = 0; i < sprite.frameCount && x + cell.w <= texture.width; ++i, x += cell.w) {
+            const SourceRect drawn = TextureStore::trim(texture, {x, cell.y, cell.w, cell.h});
+            left = std::min(left, drawn.x - x);
+            top = std::min(top, drawn.y - cell.y);
+            right = std::max(right, drawn.x - x + drawn.w);
+            bottom = std::max(bottom, drawn.y - cell.y + drawn.h);
+        }
+        return right > left && bottom > top ? SourceRect{cell.x + left, cell.y + top, right - left, bottom - top} : cell;
     }
 
     void SceneRenderer::draw(const core::render::DrawSprite& r) {

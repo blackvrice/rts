@@ -15,11 +15,15 @@ namespace rts::core::render {
 }
 
 namespace rts::core::manager {
-    // The page of the lobby that comes before a match: the maps, a picture of the chosen one, and
-    // the button that starts it. What a click leads to is up to LobbyUIManager.
+    // The page of the lobby that comes before a match: the maps, a picture of the chosen one, the
+    // races, and the button that starts it. What a click leads to is up to LobbyUIManager.
     class MapChooser {
     public:
-        enum class Click : std::uint8_t { Nothing, Back, Start };
+        enum class Click : std::uint8_t { Nothing, Back, Start, PlayerRace, ComputerRace };
+        // What the two buttons for the races say.
+        struct RaceLabels {
+            std::string player, computer;
+        };
 
         // Reads the maps. The one with this id is chosen, or the first when there is none.
         void open(const std::string& dataDirectory, const std::string& lastId);
@@ -28,7 +32,8 @@ namespace rts::core::manager {
         const map::MapEntry& chosen() const { return m_maps.at(m_chosen).entry; }
 
         Click click(const model::Vector2D& point, const model::Vector2D& screen);
-        void render(render::RenderQueue& out, const model::Vector2D& screen, const model::Vector2D& mouse) const;
+        void render(render::RenderQueue& out, const model::Vector2D& screen, const model::Vector2D& mouse,
+                    const RaceLabels& races) const;
 
     private:
         struct Map {
@@ -37,7 +42,7 @@ namespace rts::core::manager {
         };
         struct Layout {
             std::vector<model::Rect> maps;
-            model::Rect picture, back, start;
+            model::Rect picture, playerRace, computerRace, back, start;
         };
         Layout layout(const model::Vector2D& screen) const;
 

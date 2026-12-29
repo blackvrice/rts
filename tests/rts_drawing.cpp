@@ -42,6 +42,7 @@
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameUIManager.hpp"
+#include "sim/SimHarness.hpp"
 
 namespace {
     using rts::core::model::BuildingType;
@@ -119,7 +120,7 @@ namespace {
         if (!hall || !worker || !gold) return;
         const auto at = hall->getPosition();
         logicRouter.dispatch(command::SelectEntityCommand(worker->entityId().index, worker->entityId().generation));
-        uiRouter.dispatch(command::BuildMenuSelectCommand(static_cast<int>(BuildingType::Barracks)));
+        uiRouter.dispatch(command::BuildMenuSelectCommand(rts::test::buildingId("barracks")));
         uiRouter.dispatch(command::MouseMoveCommand(at - camera.position()));
         {
             const auto lock = world.acquireWriteLock();
@@ -132,7 +133,7 @@ namespace {
             world_ns::emitEffect(world, world_ns::EffectType::ScorchDecal, at, 26.0f, 7.0f, 0x24160D66u);
             world.spawnProjectile(std::make_shared<model::Projectile>(
                 at, hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
-                rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "arrow.png"));
+                rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "unit.archer.blue.projectile"));
         }
         {
             const auto lock = world.acquireReadLock();
@@ -180,8 +181,8 @@ namespace {
             { "a building", sprite("Buildings/") },
             { "its fire", sprite("Particle FX/Fire_") },
             { "the ring of a unit", circle(34.0f) },
-            { "a unit", sprite("Units/") },
-            { "a shot", sprite("arrow.png") },
+            { "a unit", sprite("Blue Units/Pawn/") },
+            { "a shot", sprite("Archer/Arrow.png") },
             { "the bars of a building", rect(false) },
             { "a new site", rect(true) },
             { "a hit", sprite("Particle FX/Explosion_01") },
@@ -260,10 +261,9 @@ namespace {
         {
             const auto lock = world.acquireWriteLock();
             world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Pierce, TeamId::Enemy,
-                                  rts::core::ecs::EntityId {}, {}, "arrow.png");
+                                  rts::core::ecs::EntityId {}, {}, "unit.archer.blue.projectile");
         }
-        const auto shot = middlesOf("Particle FX/Fire_01.png");
-        expect(shot.size() == 1 && above(shot[0], from, kBow), "a shot flashes at the bow");
+        expect(middlesOf("Particle FX/Fire_01.png").empty(), "an arrow leaves the bow without fire");
 
         std::shared_ptr<model::Projectile> arrow;
         {
@@ -297,6 +297,15 @@ namespace {
         expect(hits.size() == 2 && above(hits[0], impact, kBow) && above(hits[1], hall->getPosition(), kBow),
                "a hit flashes on the body, not at the feet");
 
+        // Magic has no picture of its own in the hand, so its bolt starts with a flash.
+        {
+            const auto lock = world.acquireWriteLock();
+            world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Magic, TeamId::Enemy,
+                                  rts::core::ecs::EntityId {}, {}, {});
+        }
+        const auto shot = middlesOf("Particle FX/Fire_01.png");
+        expect(shot.size() == 1 && above(shot[0], from, kBow), "a bolt flashes at the hand");
+
         // Dust and blasts belong to the ground.
         for (const auto& [type, texture] : { std::pair { world_ns::EffectType::DeathBurst, "Particle FX/Dust_02.png" },
                                              std::pair { world_ns::EffectType::ConstructionDust, "Particle FX/Dust_01.png" },
@@ -317,8 +326,8 @@ namespace {
         using viewmodel::HitFlash;
         {
             HitFlash flash;
-            const auto at = [&](const rts::core::sim::TickCount tick, const float alpha, const float hp) {
-                flash.update({ .tick = tick, .tickAlpha = alpha }, hp);
+            const auto at = [&](const rts::core::sim::TickCount tick, const float alpha, const float hp, const float maxHp = 100.0f) {
+                flash.update({ .tick = tick, .tickAlpha = alpha }, hp, maxHp);
                 return flash.strength();
             };
             expect(at(100, 0.0f, 50.0f) == 0.0f, "someone hurt before we saw them was not hit now");
@@ -328,6 +337,9 @@ namespace {
             expect(at(102, 0.0f, 40.0f) == next, "a pause holds it");
             expect(at(105, 0.0f, 40.0f) == 0.0f, "it is over soon");
             expect(at(120, 0.0f, 45.0f) == 0.0f, "healing is no hit");
+
+            expect(at(140, 0.0f, 20.0f, 60.0f) == 0.0f, "a spirit that splits was not hit");
+            expect(at(141, 0.0f, 19.0f, 60.0f) == 1.0f, "but it can be, right after");
 
             // A blow in every tick, for four seconds.
             int white = 0, flashes = 0;
@@ -475,6 +487,7 @@ int main() {
         std::cerr << "[rts_drawing] FAIL: the game data does not load\n";
         return 1;
     }
+    rts::test::loadOldRaces();
     testWhatLiesOverWhat();
     testShotsFlyAtTheHeightOfTheBow();
     testWhatIsHitTurnsWhite();

@@ -148,11 +148,11 @@ namespace {
             const auto lock = sim.world().acquireWriteLock();
             hall->setHp(hall->getMaxHp() * part);
         }
-        void setGold(const int gold, const int wood = 0) {
+        void setGold(const int gold, const int mana = 0) {
             const auto lock = sim.world().acquireWriteLock();
             auto resources = sim.economy(TeamId::Player);
             resources.gold = gold;
-            resources.wood = wood;
+            resources.mana = mana;
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
         int bank() const { return sim.economy(TeamId::Player).gold; }
@@ -186,7 +186,7 @@ namespace {
             game.sim.send(command::MoveCommand(away, true));
             byKey ? game.repair() : game.rightClick();
             game.sim.tick(5);
-            expect(game.crew.front()->isWalkingToBuild() && game.hall->getHp() == 750.0f,
+            expect(game.crew.front()->isWalkingToSite() && game.hall->getHp() == 750.0f,
                    how + "the worker has to get there first");
             const int ticks = game.ticksToRepair();
             // Half of twice the 30 seconds it takes to build one.
@@ -219,16 +219,17 @@ namespace {
         auto& registry = rts::core::data::DataRegistry::global();
         const auto dir = tempDir("data");
         std::ofstream(std::filesystem::path(dir) / "buildings.json")
-            << R"({ "buildings": [ { "id": "town_hall", "goldCost": 400, "woodCost": 150 } ] })";
+            << R"({ "buildings": [ { "id": "town_hall", "goldCost": 400, "manaCost": 150 } ] })";
         registry.loadFromDirectory(dir);
         {
             RepairCrew both;
             both.setGold(1000, 1000);
             both.repair();
             expect(both.ticksToRepair() > 0 && both.bank() == 1000 - 70 &&
-                   both.sim.economy(TeamId::Player).wood == 1000 - 27, "a building made of wood takes wood too");
+                   both.sim.economy(TeamId::Player).mana == 1000 - 27, "a building that costs mana takes mana too");
         }
         expect(registry.loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
+        rts::test::loadOldRaces();
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
     }
@@ -285,7 +286,7 @@ namespace {
     }
 
     void testRefusedRepairs() {
-        const std::string nothing = "여기에는 수리할 건물이 없습니다", outOfReach = "일꾼이 갈 수 없는 곳입니다";
+        const std::string nothing = "여기에는 수리할 것이 없습니다", outOfReach = "일꾼이 갈 수 없는 곳입니다";
         RepairCrew game;
         game.setHealth(1.0f);
         expectRefusal(game, "open ground", command::RepairCommand({ 640.0f, 640.0f }),
@@ -330,7 +331,7 @@ namespace {
             Crew game(2);
             const rts::core::model::Vector2D at { 640.0f, 640.0f };
             game.sim.select(game.crew.front()->entityId());
-            game.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), at));
+            game.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), at));
             std::shared_ptr<rts::core::model::Building> site;
             {
                 const auto lock = game.sim.world().acquireReadLock();
@@ -456,19 +457,21 @@ namespace {
         const rts::core::model::Vector2D at { 640.0f, 640.0f };
         game.sim.send(command::ToggleRecordCommand());
         game.sim.send(command::SelectCommand({ 0.0f, 0.0f }, { 1000.0f, 1000.0f }));
-        game.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), at));
+        game.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), at));
         game.sim.tick(150);
+        const auto progress = [&] {
+            const auto lock = game.sim.world().acquireReadLock();
+            const auto sites = game.sim.buildings(TeamId::Player, BuildingType::Barracks);
+            return sites.size() == 1 ? sites.front()->buildProgress01() : 0.0f;
+        };
+        const float left = progress();
         game.sim.send(command::StopCommand(-1));
         game.sim.tick(30);
         game.sim.send(command::MoveCommand({ 500.0f, 900.0f }));
         game.sim.send(command::RepairCommand(at, true));
         game.sim.tick(300);
         const auto recorded = game.sim.worldHash();
-        {
-            const auto lock = game.sim.world().acquireReadLock();
-            const auto sites = game.sim.buildings(TeamId::Player, BuildingType::Barracks);
-            expect(sites.size() == 1 && sites.front()->buildProgress01() > 0.3f, "the recorded worker went back to its site");
-        }
+        expect(left > 0.0f && progress() > left + 0.05f, "the recorded worker went back to its site");
         game.sim.send(command::ToggleRecordCommand());
         game.sim.send(command::PlayReplayCommand());
         game.sim.tick(480);
@@ -576,7 +579,7 @@ namespace {
             }
         }
         logicRouter.dispatch(command::SelectEntityCommand(workerId.index, workerId.generation));
-        uiRouter.dispatch(command::BuildMenuSelectCommand(static_cast<int>(model::BuildingType::Barracks)));
+        uiRouter.dispatch(command::BuildMenuSelectCommand(rts::test::buildingId("barracks")));
         // The footprint under the cursor, the only rectangle that a view model did not draw.
         const auto ghostAt = [&](const model::Vector2D& at) {
             uiRouter.dispatch(command::MouseMoveCommand(at - camera.position()));
@@ -641,7 +644,7 @@ namespace {
                 if (!hall) continue;
                 world.spawnProjectile(std::make_shared<rts::core::model::Projectile>(
                     hall->getPosition(), hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
-                    rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "arrow.png"));
+                    rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "unit.archer.blue.projectile"));
                 return;
             }
         };
@@ -740,6 +743,7 @@ int main() {
         std::cerr << "[rts_buildings] FAIL: the game data does not load\n";
         return 1;
     }
+    rts::test::loadOldRaces();
     testWorkersRepair();
     testRepairsStopWithoutGold();
     testRefusedRepairs();

@@ -49,13 +49,13 @@ namespace rts::platform::interforyta {
             // What a click does: fire a gameplay action, open/close the worker build
             // submenu (its state is GameUIManager's), arm a specific building, or train a
             // specific unit.
-            enum class Kind { Action, OpenBuildMenu, SelectBuild, CloseBuildMenu, SelectTrain };
+            enum class Kind { Action, OpenBuildMenu, OpenResearchMenu, SelectBuild, CloseBuildMenu, SelectTrain, SelectFusion };
             std::string label;
             std::string iconKey;       // data/animations.json key, e.g. command.move
             std::string hotkey;        // matches starCraftHotkeyAction
             Kind kind = Kind::Action;
             core::command::GameplayInputAction action{};
-            int payloadId = -1;        // buildingTypeId (SelectBuild) or unitTypeId (SelectTrain)
+            core::type::TypeId target{};  // the building of SelectBuild, the unit of SelectTrain and SelectFusion
             bool locked = false;       // greyed out; a click only asks why
             // Points into the selection of this frame; null for the plain commands.
             const core::render::HudTooltip* tooltip = nullptr;
@@ -77,7 +77,8 @@ namespace rts::platform::interforyta {
                             const core::render::UpdateHudSelection& selection);
         void drawCommandCard(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateHudSelection& selection);
         std::vector<CommandButton> commandButtons(const core::render::UpdateHudSelection& selection) const;
-        static CommandButton trainButton(const core::render::HudTrainOption& option);
+        static CommandButton trainButton(const core::render::HudTrainOption& option,
+                                         CommandButton::Kind kind = CommandButton::Kind::SelectTrain);
         static core::render::HudTooltip tooltipOf(const CommandButton& command);
         void activate(const CommandButton& command);
 

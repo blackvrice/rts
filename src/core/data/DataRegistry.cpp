@@ -14,23 +14,6 @@ namespace rts::core::data {
     using json = nlohmann::json;
 
     namespace {
-        // String id -> internal enum id. The enum is a code concept; JSON refers
-        // to it by a stable string. Unknown ids return nullopt (logged by caller).
-        std::optional<::rts::UnitType> unitTypeFromId(const std::string& id) {
-            if (id == "lancer")  return ::rts::UnitType::Marine;
-            if (id == "marine")  return ::rts::UnitType::Marine;
-            if (id == "warrior") return ::rts::UnitType::Warrior;
-            if (id == "archer")  return ::rts::UnitType::Archer;
-            if (id == "worker")  return ::rts::UnitType::Worker;
-            return std::nullopt;
-        }
-
-        std::optional<model::BuildingType> buildingTypeFromId(const std::string& id) {
-            if (id == "town_hall") return model::BuildingType::TownHall;
-            if (id == "barracks")  return model::BuildingType::Barracks;
-            return std::nullopt;
-        }
-
         WeaponType weaponTypeFromString(const std::string& s, const WeaponType fallback) {
             if (s == "normal") return WeaponType::Normal;
             if (s == "pierce") return WeaponType::Pierce;
@@ -51,6 +34,34 @@ namespace rts::core::data {
             if (s == "ground") return MovementDomain::Ground;
             if (s == "air")    return MovementDomain::Air;
             return fallback;
+        }
+
+        std::optional<UnitTag> tagFromString(const std::string& s) {
+            if (s == "living")   return UnitTag::Living;
+            if (s == "machine")  return UnitTag::Machine;
+            if (s == "undead")   return UnitTag::Undead;
+            if (s == "spirit")   return UnitTag::Spirit;
+            if (s == "summoned") return UnitTag::Summoned;
+            if (s == "fairy")    return UnitTag::Fairy;
+            if (s == "construct") return UnitTag::Construct;
+            return std::nullopt;
+        }
+
+        RecoveryData recoveryFrom(const json& r) {
+            return { r.value("amount", 0.0f), r.value("everySeconds", 1.0f), r.value("afterSeconds", 0.0f) };
+        }
+
+        // Each entry is a building, or a list of buildings of which one is enough.
+        std::vector<AnyBuilding> requirementsFrom(const json& list) {
+            std::vector<AnyBuilding> groups;
+            for (const auto& entry : list) {
+                AnyBuilding group;
+                for (const auto& id : entry.is_array() ? entry : json::array({ entry })) {
+                    group.push_back(type::TypeId::intern(id.get<std::string>()));
+                }
+                groups.push_back(std::move(group));
+            }
+            return groups;
         }
 
         bool readJsonFile(const std::string& path, json& out) {
@@ -98,13 +109,9 @@ namespace rts::core::data {
             { "archer", ::rts::UnitType::Archer },
             { "worker", ::rts::UnitType::Worker },
         };
-        m_buildingIds = {
-            { "town_hall", model::BuildingType::TownHall },
-            { "barracks", model::BuildingType::Barracks },
-        };
         m_resourceIds = {
             { "gold", ResourceType::Gold },
-            { "wood", ResourceType::Wood },
+            { "mana", ResourceType::Mana },
         };
 
         // ── TypeId 다리 (Phase 1.6b) ────────────────────────────────────────
@@ -130,13 +137,17 @@ namespace rts::core::data {
         const auto bindBuilding = [this](const model::BuildingType type, const char* id) {
             const auto tid = type::TypeId::intern(id);
             m_buildingTypeIds[type] = tid;
-            m_buildingByTypeId[tid.index()] = type;
             auto d = defaultBuildingStaticDataFor(type);
             d.typeId = tid;
             m_buildings[tid.index()] = d;
         };
         bindBuilding(model::BuildingType::TownHall, "town_hall");
         bindBuilding(model::BuildingType::Barracks, "barracks");
+        m_races = { RaceStaticData {
+            .typeId = type::TypeId::intern("human"),
+            .displayName = "Human",
+            .buildings = { typeIdFor(model::BuildingType::TownHall), typeIdFor(model::BuildingType::Barracks) }
+        } };
 
         const auto bindResource = [this](const ResourceType type, const char* id) {
             const auto tid = type::TypeId::intern(id);
@@ -147,7 +158,7 @@ namespace rts::core::data {
             m_resources[tid.index()] = d;
         };
         bindResource(ResourceType::Gold, "gold");
-        bindResource(ResourceType::Wood, "wood");
+        bindResource(ResourceType::Mana, "mana");
 
         seedSprites();
     }
@@ -189,6 +200,7 @@ namespace rts::core::data {
             m_sprites[prefix + "move"] = sheetClip(folder + "Archer_Run.png", 4, 10.f, 192, 96.f);
             m_sprites[prefix + "attack"] = sheetClip(folder + "Archer_Shoot.png", 8, 8.f, 192, 96.f);
             m_sprites[prefix + "hold"] = m_sprites[prefix + "idle"];
+            m_sprites[prefix + "projectile"] = SpriteClip { .texture = folder + "Arrow.png", .displayW = 42.f, .displayH = 42.f, .trim = true };
         };
         seedArcher("blue", "Blue");
         seedArcher("red", "Red");
@@ -213,26 +225,23 @@ namespace rts::core::data {
             };
 
             add("idle", "Pawn_Idle.png", 8, 6.f);
-            add("idle.axe", "Pawn_Idle Axe.png", 8, 6.f);
             add("idle.gold", "Pawn_Idle Gold.png", 8, 6.f);
             add("idle.hammer", "Pawn_Idle Hammer.png", 8, 6.f);
             add("idle.knife", "Pawn_Idle Knife.png", 8, 6.f);
             add("idle.meat", "Pawn_Idle Meat.png", 8, 6.f);
             add("idle.pickaxe", "Pawn_Idle Pickaxe.png", 8, 6.f);
-            add("idle.wood", "Pawn_Idle Wood.png", 8, 6.f);
+            add("idle.mana", "Pawn_Idle Gold.png", 8, 6.f);
             add("move", "Pawn_Run.png", 6, 10.f);
-            add("move.axe", "Pawn_Run Axe.png", 6, 10.f);
             add("move.gold", "Pawn_Run Gold.png", 6, 10.f);
             add("move.hammer", "Pawn_Run Hammer.png", 6, 10.f);
             add("move.knife", "Pawn_Run Knife.png", 6, 10.f);
             add("move.meat", "Pawn_Run Meat.png", 6, 10.f);
             add("move.pickaxe", "Pawn_Run Pickaxe.png", 6, 10.f);
-            add("move.wood", "Pawn_Run Wood.png", 6, 10.f);
+            add("move.mana", "Pawn_Run Gold.png", 6, 10.f);
             add("attack", "Pawn_Interact Knife.png", 4, 8.f);
             add("attack.knife", "Pawn_Interact Knife.png", 4, 8.f);
             add("attack.hammer", "Pawn_Interact Hammer.png", 3, 8.f);
             add("build", "Pawn_Interact Hammer.png", 3, 8.f);
-            add("gather.axe", "Pawn_Interact Axe.png", 6, 8.f);
             add("gather.pickaxe", "Pawn_Interact Pickaxe.png", 6, 8.f);
         };
         seedPawn("blue", "Blue");
@@ -279,8 +288,8 @@ namespace rts::core::data {
                 .trim = false
             };
         }
-        m_sprites["resource.wood"] = SpriteClip {
-            .texture = "Terrain/Resources/Wood/Wood Resource/Wood Resource.png",
+        m_sprites["resource.mana"] = SpriteClip {
+            .texture = "../../art/mana/mana_vein.png",
             .frameCount = 1, .fps = 0.f,
             .sourceX = 0, .sourceY = 0, .sourceW = 0, .sourceH = 0,
             .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 48.f,
@@ -321,6 +330,82 @@ namespace rts::core::data {
         m_sprites["command.build.barracks"] = commandClip("Buildings/Blue Buildings/Barracks.png", true);
     }
 
+    void DataRegistry::linkConversions() {
+        for (auto& [index, data] : m_buildings) {
+            data.sendsOnTo.clear();
+        }
+        for (const auto& race : m_races) {
+            for (const auto from : race.buildings) {
+                auto& trainer = m_buildings[from.index()];
+                for (const auto to : race.buildings) {
+                    for (const auto kind : m_buildings[to.index()].produces) {
+                        const auto base = unitOrDefault(kind).convertsFrom;
+                        if (base.valid() && std::ranges::contains(trainer.produces, base) &&
+                            !std::ranges::contains(trainer.sendsOnTo, kind)) {
+                            trainer.sendsOnTo.push_back(kind);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    model::Cost DataRegistry::fullCost(const UnitStaticData& unitData) const {
+        auto cost = unitData.cost();
+        if (const auto* base = unitData.convertsFrom.valid() ? unit(unitData.convertsFrom) : nullptr) {
+            cost.gold += base->goldCost;
+            cost.mana += base->manaCost;
+        }
+        for (const auto part : unitData.fusedFrom) {
+            if (const auto* base = part.valid() ? unit(part) : nullptr) {
+                cost.gold += base->goldCost;
+                cost.mana += base->manaCost;
+            }
+        }
+        return cost;
+    }
+
+    const UnitStaticData* DataRegistry::fusionOf(const type::TypeId a, const type::TypeId b) const {
+        for (const auto id : m_fusions) {
+            const auto* kind = unit(id);
+            const auto& from = kind->fusedFrom;
+            if ((from[0] == a && from[1] == b) || (from[0] == b && from[1] == a)) return kind;
+        }
+        return nullptr;
+    }
+
+    const AttuneData* DataRegistry::attunementTo(const type::TypeId kind) const {
+        for (const auto id : buildingTypeIds()) {
+            const auto& attunes = buildingOrDefault(id).attunes;
+            if (std::ranges::contains(attunes.kinds, kind)) return &building(id)->attunes;
+        }
+        return nullptr;
+    }
+
+    model::Cost DataRegistry::conversionCost(const UnitStaticData& unitData) const {
+        auto cost = unitData.cost();
+        if (unitData.convertsFrom.valid()) {
+            cost.food = std::max(0, cost.food - unitOrDefault(unitData.convertsFrom).foodCost);
+        }
+        return cost;
+    }
+
+    type::TypeId DataRegistry::mainBuildingOf(const RaceStaticData& race) const {
+        const auto main = std::ranges::find_if(race.buildings, [this](const type::TypeId id) {
+            return buildingOrDefault(id).isMainBuilding;
+        });
+        return main == race.buildings.end() ? type::TypeId {} : *main;
+    }
+
+    type::TypeId DataRegistry::workerOf(const RaceStaticData& race) const {
+        for (const auto id : race.buildings) {
+            for (const auto kind : buildingOrDefault(id).produces) {
+                if (unitOrDefault(kind).canGather) return kind;
+            }
+        }
+        return {};
+    }
+
     bool DataRegistry::loadFromDirectory(const std::string& dir) {
         const std::string base = dir.empty() || dir.back() == '/' || dir.back() == '\\'
             ? dir
@@ -331,6 +416,23 @@ namespace rts::core::data {
 
         // ----- Units -----
         if (json doc; readJsonFile(base + "units.json", doc)) {
+            if (doc.contains("huntRule")) {
+                const auto& rule = doc["huntRule"];
+                m_huntRule = { rule.value("markSeconds", 0.0f), rule.value("bonus", 0.0f), rule.value("immuneSeconds", 0.0f) };
+            }
+            if (doc.contains("fusionRule")) {
+                const auto& rule = doc["fusionRule"];
+                m_fusionRule = { rule.value("reach", 0.0f), rule.value("splitSeconds", 0.0f), rule.value("restSeconds", 0.0f) };
+            }
+            if (doc.contains("repairRule")) {
+                const auto& rule = doc["repairRule"];
+                m_repairRule = { rule.value("hpPerGold", 1), rule.value("hpPerMana", 1), rule.value("maxHelpers", 1) };
+                if (!requirePositive("hpPerGold", "repairRule", m_repairRule.hpPerGold) ||
+                    !requirePositive("hpPerMana", "repairRule", m_repairRule.hpPerMana)) {
+                    m_repairRule = {};
+                    allOk = false;
+                }
+            }
             for (const auto& e : doc.value("units", json::array())) {
                 const auto id = e.value("id", std::string{});
                 if (id.empty()) {
@@ -347,10 +449,8 @@ namespace rts::core::data {
                 if (const auto it = m_units.find(tid.index()); it != m_units.end()) {
                     d = it->second;
                 } else {
-                    // 스탯 기본값은 워리어에서 가져온다. unitType(enum)은 새 유닛에
-                    // 대응하는 값이 없으므로 워리어로 남는다 — enum 에 의존하는
-                    // 옛 경로(스프라이트 키 등)는 1.6d 에서 사라진다.
-                    d = defaultUnitStaticDataFor(::rts::UnitType::Warrior);
+                    // 안 적은 필드는 UnitStaticData 의 기본값이다(docs/06-DATA-SCHEMA.md 3장).
+                    // 워리어에서 가져오면 방어력과 초상화가 말없이 따라온다.
                     d.displayName = id;
                     std::cout << "[DataRegistry] new unit id '" << id << "' registered\n";
                 }
@@ -372,28 +472,171 @@ namespace rts::core::data {
                 d.domain        = movementDomainFromString(e.value("domain", std::string{}), d.domain);
                 d.attacksGround = e.value("attacksGround", d.attacksGround);
                 d.attacksAir    = e.value("attacksAir", d.attacksAir);
+                if (e.contains("splash")) {
+                    const auto& zones = e["splash"];
+                    d.splash = { zones.value("inner", 0.0f), zones.value("mid", 0.0f), zones.value("outer", 0.0f),
+                                 zones.value("share", 0.0f), zones.value("maxOthers", 0),
+                                 zones.value("buildingShare", 1.0f), zones.value("width", 0.0f),
+                                 zones.value("fuseSeconds", 0.0f) };
+                    // The falloff looks at the zones from the inside out.
+                    if (d.splash.inner < 0.0f || d.splash.inner > d.splash.mid || d.splash.mid > d.splash.outer) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' splash must be 0 <= inner <= mid <= outer, "
+                                                                      "entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                }
+                if (e.contains("heal")) {
+                    d.healAmount = e["heal"].value("amount", 0.0f);
+                    d.healSpirits = e["heal"].value("spirits", -1.0f);
+                    if (!requirePositive("heal.amount", id, d.healAmount)) { allOk = false; continue; }
+                }
+                if (e.contains("repair")) {
+                    d.repair = { e["repair"].value("amount", 0.0f), e["repair"].value("flyers", false) };
+                    if (!requirePositive("repair.amount", id, d.repair.amount)) { allOk = false; continue; }
+                }
+                if (e.contains("aura")) {
+                    d.aura = { e["aura"].value("radius", 0.0f), e["aura"].value("attack", 0.0f),
+                               e["aura"].value("pierceCut", 0.0f), e["aura"].value("stillSeconds", 0.0f) };
+                    if (!requirePositive("aura.radius", id, d.aura.radius)) { allOk = false; continue; }
+                    if (!requirePositive("aura.attack or aura.pierceCut", id, d.aura.attackBonus + d.aura.pierceCut)) {
+                        allOk = false;
+                        continue;
+                    }
+                }
+                if (e.contains("tags")) {
+                    d.tags = 0;
+                    bool known = true;
+                    for (const auto& name : e["tags"]) {
+                        const auto tag = tagFromString(name.get<std::string>());
+                        known = known && tag;
+                        d.tags |= tag ? static_cast<unsigned char>(*tag) : 0;
+                    }
+                    if (!known) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' has an unknown tag in " << e["tags"]
+                                  << ", entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                }
+                d.settleSeconds = e.value("settleSeconds", d.settleSeconds);
+                d.foldSeconds   = e.value("foldSeconds", d.foldSeconds);
+                d.minRange      = e.value("minRange", d.minRange);
+                d.bonusVsAir    = e.value("bonusVsAir", d.bonusVsAir);
+                d.prefersAir    = e.value("prefersAir", d.prefersAir);
+                d.stopsCharges  = e.value("stopsCharges", d.stopsCharges);
+                if (d.minRange < 0.0f || d.minRange >= d.attackRange || d.settleSeconds < 0.0f) {
+                    std::cerr << "[DataRegistry] unit '" << id << "' needs 0 <= minRange < attackRange and "
+                                                                  "settleSeconds >= 0, entry skipped\n";
+                    allOk = false;
+                    continue;
+                }
+                if (e.contains("charge")) {
+                    const auto& c = e["charge"];
+                    d.charge = { c.value("distance", 0.0f), c.value("bonus", 0.0f), c.value("reuseSeconds", 0.0f),
+                                 c.value("stunSeconds", 0.0f) };
+                    if (!requirePositive("charge.distance", id, d.charge.distance)) { allOk = false; continue; }
+                }
+                if (e.contains("shieldWall")) {
+                    const auto& w = e["shieldWall"];
+                    d.shieldWall = { w.value("radius", 0.0f), w.value("stillSeconds", 0.0f), w.value("reduction", 0.0f) };
+                    if (!requirePositive("shieldWall.reduction", id, d.shieldWall.reduction)) { allOk = false; continue; }
+                }
+                if (e.contains("reveal")) {
+                    d.reveal = { e["reveal"].value("seconds", 0.0f), e["reveal"].value("reuseSeconds", 0.0f),
+                                 e["reveal"].value("onlyMarked", false) };
+                    if (!requirePositive("reveal.seconds", id, d.reveal.seconds)) { allOk = false; continue; }
+                }
+                if (e.contains("huntsAs")) {
+                    d.huntsAs = type::TypeId::intern(e["huntsAs"].get<std::string>());
+                }
+                if (e.contains("poison")) {
+                    d.poison = { e["poison"].value("perSecond", 0.0f), e["poison"].value("seconds", 0.0f) };
+                    if (!requirePositive("poison.perSecond", id, d.poison.perSecond)) { allOk = false; continue; }
+                }
+                if (e.contains("burn")) {
+                    d.burn = { e["burn"].value("perSecond", 0.0f), e["burn"].value("seconds", 0.0f) };
+                    if (!requirePositive("burn.perSecond", id, d.burn.perSecond)) { allOk = false; continue; }
+                }
+                if (e.contains("slow")) {
+                    const auto& s = e["slow"];
+                    d.slow = { s.value("share", 0.0f), s.value("seconds", 0.0f), s.value("reuseSeconds", 0.0f),
+                               s.value("onlyAir", false), s.value("onlyMarked", false), s.value("everyHits", 0) };
+                    if (!requirePositive("slow.share", id, d.slow.share) ||
+                        !requirePositive("1 - slow.share", id, 1.0f - d.slow.share)) { allOk = false; continue; }
+                }
+                if (e.contains("pursuit")) {
+                    d.pursuit = { e["pursuit"].value("hpShare", 0.0f), e["pursuit"].value("speed", 0.0f) };
+                    if (!requirePositive("pursuit.speed", id, d.pursuit.speed)) { allOk = false; continue; }
+                }
+                if (e.contains("recovery")) {
+                    d.recovery = recoveryFrom(e["recovery"]);
+                    if (!requirePositive("recovery.amount", id, d.recovery.amount)) { allOk = false; continue; }
+                }
+                if (e.contains("light")) {
+                    const auto& l = e["light"];
+                    d.light = { l.value("radius", 0.0f), l.value("seconds", 0.0f), l.value("everySeconds", 0.0f) };
+                    if (!requirePositive("light.radius", id, d.light.radius)) { allOk = false; continue; }
+                }
+                d.rangeVsLit = e.value("rangeVsLit", d.rangeVsLit);
+                if (e.contains("haste")) {
+                    d.haste = { e["haste"].value("seconds", 0.0f), e["haste"].value("speed", 0.0f) };
+                    if (!requirePositive("haste.speed", id, d.haste.speed)) { allOk = false; continue; }
+                }
+                if (e.contains("brace")) {
+                    d.brace = { e["brace"].value("stillSeconds", 0.0f), e["brace"].value("armor", 0.0f),
+                                e["brace"].value("steady", false) };
+                    if (!d.brace.any()) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' brace needs armor or steady, entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                }
+                if (e.contains("farSight")) {
+                    d.farSight = { e["farSight"].value("stillSeconds", 0.0f), e["farSight"].value("sightRange", 0.0f) };
+                    if (!requirePositive("farSight.sightRange", id, d.farSight.sightRange)) { allOk = false; continue; }
+                }
+                if (e.contains("burst")) {
+                    const auto& b = e["burst"];
+                    d.burst = { b.value("radius", 0.0f), b.value("seconds", 0.0f), b.value("everySeconds", 0.0f),
+                                b.value("slowShare", 0.0f), b.value("rangeCut", 0.0f) };
+                    if (!requirePositive("burst.radius", id, d.burst.radius)) { allOk = false; continue; }
+                }
+                if (e.contains("breach")) {
+                    d.breach = { e["breach"].value("everyHits", 0), e["breach"].value("bonus", 0.0f) };
+                    if (!requirePositive("breach.everyHits", id, d.breach.everyHits)) { allOk = false; continue; }
+                }
+                d.wreckingHaste = e.value("wreckingHaste", d.wreckingHaste);
+                d.unitsPerOrder = e.value("unitsPerOrder", d.unitsPerOrder);
+                if (!requirePositive("unitsPerOrder", id, d.unitsPerOrder)) { allOk = false; continue; }
+                // Looked up below, once every unit is known.
+                if (e.contains("convertsFrom")) {
+                    d.convertsFrom = type::TypeId::intern(e["convertsFrom"].get<std::string>());
+                }
+                d.isRefit = e.value("isRefit", d.isRefit);
+                if (e.contains("fusedFrom")) {
+                    const auto& from = e["fusedFrom"];
+                    if (!from.is_array() || from.size() != 2 || from[0] == from[1]) {
+                        std::cerr << "[DataRegistry] unit '" << id << "' fusedFrom must name two different units, "
+                                                                      "entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                    d.fusedFrom = { type::TypeId::intern(from[0].get<std::string>()),
+                                    type::TypeId::intern(from[1].get<std::string>()) };
+                }
                 // 능력 플래그 — 씨드 기본값 위에 덮어쓴다 (docs/06-DATA-SCHEMA.md)
                 d.canGather           = e.value("canGather", d.canGather);
                 d.canBuild            = e.value("canBuild", d.canBuild);
                 d.autoAcquiresTargets = e.value("autoAcquiresTargets", d.autoAcquiresTargets);
                 d.countsAsArmy        = e.value("countsAsArmy", d.countsAsArmy);
                 // requirements: building string ids that must be completed to train
-                // this unit (unknown ids skipped). Upgrades have no ids defined yet.
+                // this unit (checked below). Upgrades have no ids defined yet.
                 if (e.contains("requirements")) {
-                    d.requirement.requiredBuildings.clear();
-                    for (const auto& bid : e["requirements"]) {
-                        const auto bt = buildingTypeFromId(bid.get<std::string>());
-                        if (bt) {
-                            d.requirement.requiredBuildings.push_back(*bt);
-                        } else {
-                            std::cerr << "[DataRegistry] unit '" << id << "' requires unknown building '"
-                                      << bid << "', skipped\n";
-                            allOk = false;
-                        }
-                    }
+                    d.requirement.requiredBuildings = requirementsFrom(e["requirements"]);
                 }
                 d.goldCost      = e.value("goldCost", d.goldCost);
-                d.woodCost      = e.value("woodCost", d.woodCost);
+                d.manaCost      = e.value("manaCost", d.manaCost);
                 d.foodCost      = e.value("foodCost", d.foodCost);
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
                 if (!requirePositive("sightRange", id, d.sightRange)) { allOk = false; continue; }
@@ -401,6 +644,35 @@ namespace rts::core::data {
                 if (!requirePositive("collisionRadius", id, d.collisionRadius)) { allOk = false; continue; }
                 m_units[tid.index()] = d;
                 ++unitCount;
+            }
+            // Made of itself or of something that has to be made first, it could never be ordered.
+            for (const auto id : unitTypeIds()) {
+                auto& d = m_units[id.index()];
+                if (!d.convertsFrom.valid()) continue;
+                const auto* base = unit(d.convertsFrom);
+                if (!base || base->convertsFrom.valid()) {
+                    std::cerr << "[DataRegistry] unit '" << id.str() << "' cannot be made of '"
+                              << d.convertsFrom.str() << "' (unknown, or made of another), skipped\n";
+                    d.convertsFrom = {};
+                    allOk = false;
+                }
+            }
+            m_fusions.clear();
+            for (const auto id : unitTypeIds()) {
+                auto& d = m_units[id.index()];
+                if (!d.isFusion()) continue;
+                const bool known = std::ranges::all_of(d.fusedFrom, [this](const type::TypeId part) {
+                    const auto* base = unit(part);
+                    return base && !base->isFusion() && base->domain == MovementDomain::Ground;
+                });
+                if (known) {
+                    m_fusions.push_back(id);
+                } else {
+                    std::cerr << "[DataRegistry] unit '" << id.str() << "' is fused from an unknown unit, a flyer or "
+                                                                        "another fusion, skipped\n";
+                    d.fusedFrom = {};
+                    allOk = false;
+                }
             }
         } else {
             allOk = false;
@@ -420,9 +692,8 @@ namespace rts::core::data {
                 if (const auto it = m_buildings.find(tid.index()); it != m_buildings.end()) {
                     d = it->second;
                 } else {
-                    // enum 대응이 없는 새 건물. buildingType 은 Barracks 로 남으며,
-                    // enum 에 기대는 경로(스프라이트 키 등)는 1.6d 에서 사라진다.
-                    d = defaultBuildingStaticDataFor(model::BuildingType::Barracks);
+                    // 유닛과 같다. 안 적은 필드는 BuildingStaticData 의 기본값이다. 병영에서
+                    // 가져오면 생산 목록과 선행 건물이 말없이 따라온다.
                     d.displayName = id;
                     std::cout << "[DataRegistry] new building id '" << id << "' registered\n";
                 }
@@ -435,17 +706,65 @@ namespace rts::core::data {
                 d.sightRange      = e.value("sightRange", d.sightRange);
                 d.buildTimeSeconds= e.value("buildTimeSeconds", d.buildTimeSeconds);
                 d.goldCost        = e.value("goldCost", d.goldCost);
-                d.woodCost        = e.value("woodCost", d.woodCost);
+                d.manaCost        = e.value("manaCost", d.manaCost);
                 d.providesSupply  = e.value("providesSupply", d.providesSupply);
                 d.isDropOff       = e.value("isDropOff", d.isDropOff);
                 d.isMainBuilding  = e.value("isMainBuilding", d.isMainBuilding);
-                // produces: list of unit string ids -> UnitType (unknown ids skipped).
+                d.isResearch      = e.value("isResearch", d.isResearch);
+                d.trainSlots      = e.value("trainSlots", d.trainSlots);
+                if (!requirePositive("trainSlots", id, d.trainSlots)) { allOk = false; continue; }
+                if (e.contains("rest")) {
+                    const auto& r = e["rest"];
+                    d.rest = { type::TypeId::intern(r.value("huntsAs", std::string {})), r.value("radius", 0.0f), recoveryFrom(r) };
+                    if (!requirePositive("rest.radius", id, d.rest.radius)) { allOk = false; continue; }
+                }
+                d.quickSplitRadius = e.value("quickSplitRadius", d.quickSplitRadius);
+                d.dockRadius       = e.value("dockRadius", d.dockRadius);
+                d.autoRepairRadius = e.value("autoRepairRadius", d.autoRepairRadius);
+                if (e.contains("restores")) {
+                    const auto& r = e["restores"];
+                    d.restores = { {}, r.value("perSecond", 0.0f), r.value("hpPerGold", 1) };
+                    if (!requirePositive("restores.perSecond", id, d.restores.perSecond) ||
+                        !requirePositive("restores.hpPerGold", id, d.restores.hpPerGold)) { allOk = false; continue; }
+                    for (const auto& uid : r.value("kinds", json::array())) {
+                        if (const auto* kind = unitById(uid.get<std::string>())) {
+                            d.restores.kinds.push_back(kind->typeId);
+                        } else {
+                            std::cerr << "[DataRegistry] building '" << id << "' restores unknown unit " << uid << ", skipped\n";
+                            allOk = false;
+                        }
+                    }
+                }
+                if (e.contains("attunes")) {
+                    const auto& a = e["attunes"];
+                    d.attunes = { {}, a.value("manaCost", 0), a.value("seconds", 0.0f) };
+                    if (!requirePositive("attunes.seconds", id, d.attunes.seconds)) { allOk = false; continue; }
+                    for (const auto& uid : a.value("kinds", json::array())) {
+                        if (const auto* kind = unitById(uid.get<std::string>())) {
+                            d.attunes.kinds.push_back(kind->typeId);
+                        } else {
+                            std::cerr << "[DataRegistry] building '" << id << "' attunes unknown unit " << uid << ", skipped\n";
+                            allOk = false;
+                        }
+                    }
+                }
+                if (e.contains("extracts")) {
+                    const auto* node = resourceById(e["extracts"].get<std::string>());
+                    if (!node) {
+                        std::cerr << "[DataRegistry] building '" << id << "' extracts unknown resource "
+                                  << e["extracts"] << ", skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                    d.extracts = node->resourceType;
+                }
+                // produces: list of unit string ids. units.json is read first, so a unit that
+                // only the data knows is found too. Unknown ids are skipped.
                 if (e.contains("produces")) {
                     d.produces.clear();
                     for (const auto& uid : e["produces"]) {
-                        const auto ut = unitTypeFromId(uid.get<std::string>());
-                        if (ut) {
-                            d.produces.push_back(*ut);
+                        if (const auto* produced = unitById(uid.get<std::string>())) {
+                            d.produces.push_back(produced->typeId);
                         } else {
                             std::cerr << "[DataRegistry] building '" << id << "' produces unknown unit '"
                                       << uid << "', skipped\n";
@@ -453,19 +772,9 @@ namespace rts::core::data {
                         }
                     }
                 }
-                // requirements: list of building string ids -> BuildingType.
+                // requirements: list of building string ids (checked below).
                 if (e.contains("requirements")) {
-                    d.requirements.clear();
-                    for (const auto& bid : e["requirements"]) {
-                        const auto bt = buildingTypeFromId(bid.get<std::string>());
-                        if (bt) {
-                            d.requirements.push_back(*bt);
-                        } else {
-                            std::cerr << "[DataRegistry] building '" << id << "' requires unknown building '"
-                                      << bid << "', skipped\n";
-                            allOk = false;
-                        }
-                    }
+                    d.requirements = requirementsFrom(e["requirements"]);
                 }
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
                 if (!requirePositive("footprintWidth", id, d.footprintWidth)) { allOk = false; continue; }
@@ -480,6 +789,87 @@ namespace rts::core::data {
         } else {
             allOk = false;
         }
+
+        // A prerequisite may come later in the file, and units.json is read before any building.
+        // So the names are looked up only now. Unknown ones are dropped, or nothing could meet them.
+        const auto dropUnknown = [&](const char* kind, const type::TypeId owner, std::vector<AnyBuilding>& required) {
+            for (auto& group : required) {
+                std::erase_if(group, [&](const type::TypeId needed) {
+                    if (building(needed)) return false;
+                    std::cerr << "[DataRegistry] " << kind << " '" << owner.str() << "' requires unknown building '"
+                              << needed.str() << "', skipped\n";
+                    allOk = false;
+                    return true;
+                });
+            }
+            std::erase_if(required, [](const AnyBuilding& group) { return group.empty(); });
+        };
+        for (const auto id : unitTypeIds()) dropUnknown("unit", id, m_units[id.index()].requirement.requiredBuildings);
+        for (const auto id : buildingTypeIds()) dropUnknown("building", id, m_buildings[id.index()].requirements);
+
+        // ----- Races -----
+        if (json doc; readJsonFile(base + "races.json", doc)) {
+            for (const auto& e : doc.value("races", json::array())) {
+                const auto id = e.value("id", std::string{});
+                if (id.empty()) {
+                    std::cerr << "[DataRegistry] race entry without an id, skipped\n";
+                    allOk = false;
+                    continue;
+                }
+                RaceStaticData d;
+                const auto known = std::ranges::find(m_races, type::TypeId::intern(id), &RaceStaticData::typeId);
+                if (known != m_races.end()) {
+                    d = *known;
+                } else {
+                    d.typeId = type::TypeId::intern(id);
+                    d.displayName = id;
+                }
+                d.displayName = e.value("displayName", d.displayName);
+                if (e.contains("buildings")) {
+                    d.buildings.clear();
+                    for (const auto& bid : e["buildings"]) {
+                        if (const auto* listed = buildingById(bid.get<std::string>())) {
+                            d.buildings.push_back(listed->typeId);
+                        } else {
+                            std::cerr << "[DataRegistry] race '" << id << "' lists unknown building "
+                                      << bid << ", skipped\n";
+                            allOk = false;
+                        }
+                    }
+                }
+                const json standIns = e.value("standIns", json::object());
+                for (const auto& [onMap, own] : standIns.items()) {
+                    const auto ownId = own.get<std::string>();
+                    const auto* unitOnMap = unitById(onMap);
+                    const auto* ownUnit = unitById(ownId);
+                    const auto* buildingOnMap = buildingById(onMap);
+                    const auto* ownBuilding = buildingById(ownId);
+                    if (unitOnMap && ownUnit) {
+                        d.standIns[unitOnMap->typeId.index()] = ownUnit->typeId;
+                    } else if (buildingOnMap && ownBuilding) {
+                        d.standIns[buildingOnMap->typeId.index()] = ownBuilding->typeId;
+                    } else {
+                        std::cerr << "[DataRegistry] race '" << id << "': '" << ownId << "' cannot stand in for '"
+                                  << onMap << "' (unknown, or not both units or both buildings), skipped\n";
+                        allOk = false;
+                    }
+                }
+                if (d.buildings.empty()) {
+                    std::cerr << "[DataRegistry] race '" << id << "' has nothing to build, skipped\n";
+                    allOk = false;
+                    continue;
+                }
+                if (known != m_races.end()) {
+                    *known = std::move(d);
+                } else {
+                    m_races.push_back(std::move(d));
+                }
+            }
+        } else {
+            allOk = false;
+        }
+
+        linkConversions();
 
         // ----- Resources -----
         if (json doc; readJsonFile(base + "resources.json", doc)) {
@@ -505,6 +895,8 @@ namespace rts::core::data {
                 d.gatherAmountPerTrip  = e.value("gatherAmountPerTrip", d.gatherAmountPerTrip);
                 d.gatherDurationSeconds= e.value("gatherDurationSeconds", d.gatherDurationSeconds);
                 d.maxGatherers         = e.value("maxGatherers", d.maxGatherers);
+                d.gatherAmountWhenDepleted = e.value("gatherAmountWhenDepleted", d.gatherAmountWhenDepleted);
+                d.needsExtractor       = e.value("needsExtractor", d.needsExtractor);
                 d.footprintWidth       = e.value("footprintWidth", d.footprintWidth);
                 d.footprintHeight      = e.value("footprintHeight", d.footprintHeight);
                 if (!requirePositive("initialAmount", id, d.initialAmount)) { allOk = false; continue; }
@@ -515,6 +907,18 @@ namespace rts::core::data {
             }
         } else {
             allOk = false;
+        }
+
+        // The building takes the exact place of the node, so both have to cover the same tiles.
+        for (const auto id : buildingTypeIds()) {
+            const auto& d = m_buildings[id.index()];
+            if (!d.extracts) continue;
+            const auto& node = resource(*d.extracts);
+            if (d.footprintWidth != node.footprintWidth || d.footprintHeight != node.footprintHeight) {
+                std::cerr << "[DataRegistry] building '" << id.str() << "' has another footprint than the resource '"
+                          << node.typeId.str() << "' it extracts\n";
+                allOk = false;
+            }
         }
 
         // ----- Sprites / animations -----
@@ -545,6 +949,15 @@ namespace rts::core::data {
                 c.anchorX     = e.value("anchorX", c.anchorX);
                 c.anchorY     = e.value("anchorY", c.anchorY);
                 c.trim        = e.value("trim", c.trim);
+                c.shadowW     = e.value("shadowW", c.shadowW);
+                c.launchHeight = e.value("launchHeight", c.launchHeight);
+                c.hitFrame    = e.value("hitFrame", c.hitFrame);
+                if (c.hitFrame >= c.frameCount) {
+                    std::cerr << "[DataRegistry] sprite '" << key << "' has no frame " << c.hitFrame
+                              << " for its hitFrame, ignored\n";
+                    c.hitFrame = -1;
+                    allOk = false;
+                }
                 if (c.texture.empty()) {
                     std::cerr << "[DataRegistry] sprite '" << key << "' has no texture, skipped\n";
                     allOk = false;
@@ -573,7 +986,7 @@ namespace rts::core::data {
         }
 
         std::cout << "[DataRegistry] loaded " << unitCount << " units, "
-                  << buildingCount << " buildings, " << resourceCount
+                  << buildingCount << " buildings, " << m_races.size() << " races, " << resourceCount
                   << " resources, " << spriteCount << " sprites from " << dir
                   << (allOk ? "" : " (with warnings)") << std::endl;
         return allOk;
@@ -611,10 +1024,37 @@ namespace rts::core::data {
         return it == m_units.end() ? nullptr : &it->second;
     }
 
+    const UnitStaticData& DataRegistry::unitOrDefault(const type::TypeId id) const {
+        const auto* d = unit(id);
+        return d ? *d : unit(::rts::UnitType::Warrior);
+    }
+
     const BuildingStaticData* DataRegistry::building(const type::TypeId id) const {
         if (!id.valid()) return nullptr;
         const auto it = m_buildings.find(id.index());
         return it == m_buildings.end() ? nullptr : &it->second;
+    }
+
+    const BuildingStaticData& DataRegistry::buildingOrDefault(const type::TypeId id) const {
+        const auto* d = building(id);
+        return d ? *d : building(model::BuildingType::Barracks);
+    }
+
+    const RaceStaticData* DataRegistry::race(const type::TypeId id) const {
+        const auto it = std::ranges::find(m_races, id, &RaceStaticData::typeId);
+        return it == m_races.end() ? nullptr : &*it;
+    }
+
+    const RaceStaticData& DataRegistry::raceOrDefault(const type::TypeId id) const {
+        const auto* d = race(id);
+        return d ? *d : m_races.front();
+    }
+
+    bool DataRegistry::producesArmy(const BuildingStaticData& building) const {
+        // A hall that also trains scouts is still a hall.
+        return !building.isMainBuilding && std::ranges::any_of(building.produces, [this](const type::TypeId unit) {
+            return unitOrDefault(unit).countsAsArmy;
+        });
     }
 
     const ResourceStaticData* DataRegistry::resource(const type::TypeId id) const {
@@ -644,12 +1084,6 @@ namespace rts::core::data {
         return it->second;
     }
 
-    std::optional<model::BuildingType> DataRegistry::buildingEnumFor(const type::TypeId id) const {
-        const auto it = m_buildingByTypeId.find(id.index());
-        if (it == m_buildingByTypeId.end()) return std::nullopt;
-        return it->second;
-    }
-
     std::optional<ResourceType> DataRegistry::resourceEnumFor(const type::TypeId id) const {
         const auto it = m_resourceByTypeId.find(id.index());
         if (it == m_resourceByTypeId.end()) return std::nullopt;
@@ -669,11 +1103,8 @@ namespace rts::core::data {
     }
 
     const BuildingStaticData* DataRegistry::buildingById(const std::string& id) const {
-        if (const auto tid = type::TypeId::find(id)) {
-            if (const auto* d = building(*tid)) return d;
-        }
-        const auto it = m_buildingIds.find(id);
-        return it == m_buildingIds.end() ? nullptr : &building(it->second);
+        const auto tid = type::TypeId::find(id);
+        return tid ? building(*tid) : nullptr;
     }
 
     const ResourceStaticData* DataRegistry::resourceById(const std::string& id) const {

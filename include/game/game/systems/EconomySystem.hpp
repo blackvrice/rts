@@ -20,6 +20,8 @@ namespace rts::core::manager {
     // resource snapshot used for change logging.
     class EconomySystem {
     public:
+        // Tells every resource that needs a building on it whose stands there now.
+        void refreshExtractors(world::GameWorld& world) const;
         // Whether the resource is one of those around the base at `point`.
         static bool isNearby(const model::ResourceNode& resource, const model::Vector2D& point);
 
@@ -51,7 +53,7 @@ namespace rts::core::manager {
         void recomputeSupply(world::GameWorld& world);
 
     private:
-        // Logs gold/wood/food/army deltas for a team when they change (debug
+        // Logs gold/mana/food/army deltas for a team when they change (debug
         // output for the resource-change event).
         void logResourceChange(int teamId, const model::PlayerResourceState& current);
 

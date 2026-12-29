@@ -51,6 +51,8 @@ namespace rts::platform::interforyta {
         // HUD text, small unless `size` says otherwise. `position` is the left, centre or right end of the line.
         void hudText(const Vector2D& position, UiColor color, std::string_view utf8, Align align = Align::Left,
                      float size = kHudTextSize);
+        // Small HUD text that goes on in the next line, and is cut where the box ends.
+        void hudParagraph(const Vector2D& min, const Vector2D& max, UiColor color, std::string_view utf8);
 
     private:
         void addText(graphics_ui::core::FontId font, double size, double x, double y, UiColor color,

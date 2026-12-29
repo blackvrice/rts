@@ -64,7 +64,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 
 # 빌드
 & $cmake --build cmake-build-debug --target RTS -- -j 4
-& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check -- -j 4
+& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check -- -j 4
 
 # 테스트
 & $ctest --test-dir cmake-build-debug --output-on-failure
@@ -85,6 +85,12 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | `rts_sim` | 정적 라이브러리 | 플랫폼과 무관한 시뮬레이션 코드. 아래 테스트가 함께 쓴다 |
 | `rts_headless_smoke` | 테스트 실행 파일 | CTest. 그래픽 없이 런타임 계약 검사 |
 | `rts_sim_scenarios` | 테스트 실행 파일 | CTest. 게임플레이 시나리오 |
+| `rts_data_units` | 테스트 실행 파일 | CTest. 데이터에만 있는 유닛 |
+| `rts_data_buildings` | 테스트 실행 파일 | CTest. 데이터에만 있는 건물 |
+| `rts_races` | 테스트 실행 파일 | CTest. 종족마다의 건물과 유닛, 로비의 종족 고르기 |
+| `rts_abilities` · `rts_air` · `rts_chase` | 테스트 실행 파일 | CTest. 치유와 오라, 비행 유닛, 쫓기 |
+| `rts_mana` · `rts_humans` · `rts_monsters` · `rts_fairies` | 테스트 실행 파일 | CTest. 마정석, 진영마다의 능력 |
+| `rts_seats` · `rts_ai` | 테스트 실행 파일 | CTest. 시작 자리, AI 의 병력과 생산 |
 | `rts_buildings` | 테스트 실행 파일 | CTest. 건물 수리와 이어 짓기, 건물이 보여 주는 색 |
 | `rts_drawing` | 테스트 실행 파일 | CTest. 그리는 순서, 화살과 불꽃의 높이 |
 | `rts_command_card` | 테스트 실행 파일 | CTest. 명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것 |
@@ -109,6 +115,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 RTS.exe
 data/                       DataRegistry가 읽는 JSON + 맵
 Tiny Swords (Free Pack)/    아트 에셋
+art/                        직접 만든 그림. Tiny Swords 폴더에서 ../../art로 찾으므로 두 폴더의 위치를 함께 지킨다
 assets/audio/               사운드 (SonorytaAudioManager의 AudioRoot, WAV)
 *.dll                       tmxlite, MinGW 런타임
 ```

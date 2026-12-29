@@ -1,13 +1,13 @@
 #include "game/game/OrderNotice.hpp"
 
 #include "core/data/DataRegistry.hpp"
-#include "core/model/Building.hpp"
+#include "game/game/CommandTooltip.hpp"
 
 namespace rts::core::manager {
     namespace {
         const char* shortageKey(const world::OrderRefusal& refusal) {
-            return refusal.missingWood <= 0 ? "refusal.gold"
-                 : refusal.missingGold <= 0 ? "refusal.wood" : "refusal.gold_and_wood";
+            return refusal.missingMana <= 0 ? "refusal.gold"
+                 : refusal.missingGold <= 0 ? "refusal.mana" : "refusal.gold_and_mana";
         }
 
         const char* textKey(const world::OrderRefusal& refusal) {
@@ -16,6 +16,7 @@ namespace rts::core::manager {
                 case Reason::None:              break;
                 case Reason::NotEnoughResources: return shortageKey(refusal);
                 case Reason::SupplyFull:        return "refusal.supply_full";
+                case Reason::SupplyCapped:      return "refusal.supply_capped";
                 case Reason::MissingBuilding:   return "refusal.missing_building";
                 case Reason::MissingUpgrade:    return "refusal.missing_upgrade";
                 case Reason::QueueFull:         return "refusal.queue_full";
@@ -24,8 +25,20 @@ namespace rts::core::manager {
                 case Reason::BlockedSite:       return "refusal.blocked_site";
                 case Reason::SiteOutOfReach:    return "refusal.site_out_of_reach";
                 case Reason::NothingToGather:   return "refusal.nothing_to_gather";
+                case Reason::NeedsExtractor:    return "refusal.needs_extractor";
+                case Reason::NeedsResource:     return "refusal.needs_resource";
+                case Reason::NothingToConvert:  return "refusal.nothing_to_convert";
+                case Reason::NothingToAttune:   return "refusal.nothing_to_attune";
+                case Reason::NothingToFuse:     return "refusal.nothing_to_fuse";
+                case Reason::TooFarToFuse:      return "refusal.too_far_to_fuse";
+                case Reason::NotReadyToReshape: return "refusal.not_ready_to_reshape";
+                case Reason::NothingToSplit:    return "refusal.nothing_to_split";
+                case Reason::TooWeakToSplit:    return "refusal.too_weak_to_split";
+                case Reason::NoRoomToSplit:     return "refusal.no_room_to_split";
+                case Reason::NothingToRefit:    return "refusal.nothing_to_refit";
                 case Reason::NothingToRepair:   return "refusal.nothing_to_repair";
                 case Reason::RepairStopped:     return "refusal.repair_stopped";
+                case Reason::NeedsDock:         return "refusal.needs_dock";
             }
             return "";
         }
@@ -39,9 +52,9 @@ namespace rts::core::manager {
         std::string text = registry.text(textKey(refusal));
         data::fillIn(text, "{shortage}", registry.text(shortageKey(refusal)));  // has the amounts to fill in
         data::fillIn(text, "{gold}", std::to_string(refusal.missingGold));
-        data::fillIn(text, "{wood}", std::to_string(refusal.missingWood));
-        const auto building = registry.typeIdFor(refusal.missingBuilding);
-        data::fillIn(text, "{building}", registry.text("building." + std::string(building.str())));
+        data::fillIn(text, "{mana}", std::to_string(refusal.missingMana));
+        if (registry.building(refusal.missingBuilding)) data::fillIn(text, "{building}", buildingName(refusal.missingBuilding));
+        if (registry.unit(refusal.missingUnit)) data::fillIn(text, "{unit}", unitName(refusal.missingUnit));
         return text;
     }
 
@@ -52,6 +65,7 @@ namespace rts::core::manager {
             case world::SaveNotice::NotSaved:      key = "save.not_saved"; break;
             case world::SaveNotice::Loaded:        key = "save.loaded"; break;
             case world::SaveNotice::NotLoaded:     key = "save.not_loaded"; break;
+            case world::SaveNotice::OtherVersion:  key = "save.other_version"; break;
             case world::SaveNotice::NothingToLoad: key = "save.nothing_to_load"; break;
         }
         return data::DataRegistry::global().text(key);

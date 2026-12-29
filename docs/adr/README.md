@@ -37,3 +37,17 @@
 | [0011](0011-blackvrice-sdks.md) | 범용 기반 코드를 blackvrice SDK 로 교체 (Axiontela · Sonoryta) | Accepted | 2026-12-23 |
 | [0012](0012-interforyta-renderer.md) | SFML 과 Dear ImGui 를 Interforyta(GraphicsUI) 로 교체 | Accepted | 2026-12-23 |
 | [0013](0013-merge-diverged-lines.md) | 갈라진 두 개발 갈래를 하나로 합친다 | Accepted | 2026-12-23 |
+| [0014](0014-races.md) | 참가자마다 종족을 고른다. 맵은 첫 종족의 id로 적는다 | Accepted | 2026-12-26 |
+| [0015](0015-siege-and-machines.md) | 공성 무기와 기계를 넣는다. 공성은 건물과 기계만 잘 부순다 | Accepted | 2026-12-27 |
+| [0016](0016-healing-and-auras.md) | 치유는 아군을 대상으로 하는 공격이고, 오라는 틱마다 다시 계산한다 | Accepted | 2026-12-27 |
+| [0017](0017-flying-units.md) | 비행 유닛은 곧게 날고, 땅과는 서로 막지 않는다 | Accepted | 2026-12-27 |
+| [0018](0018-flyers-attack-from-a-distance.md) | 비행 유닛은 모두 떨어져서 공격한다. 천마 기사는 창을 던진다 | Accepted | 2026-12-27 |
+| [0019](0019-chasing-units-strike.md) | 시작한 공격은 끝까지 간다. 빠른 유닛은 달아나는 적을 맞힌다 | Accepted | 2026-12-27 |
+| [0020](0020-no-better-starting-place.md) | 더 좋은 시작 자리는 없다. 방향은 화면이 아니라 갈 곳이 정한다 | Accepted | 2026-12-27 |
+| [0021](0021-ai-attacks-the-nearest-enemy.md) | AI는 자기 본진에서 가장 가까운 적을 친다 | Accepted | 2026-12-27 |
+| [0022](0022-six-factions.md) | 여섯 진영으로 간다. 자원은 금과 마정석, 기술은 MP로 쓴다 | Accepted | 2026-12-28 |
+| [0023](0023-mana-mines.md) | 채취소는 지맥 위의 건물이다. 매장량은 지맥에 남고, 누가 캘 수 있는지는 매 틱 다시 구한다 | Accepted | 2026-12-28 |
+| [0024](0024-recruits-become-other-soldiers.md) | 전직은 같은 유닛의 종류를 바꾸고, 맵은 종족 대신 역할을 적는다 | Accepted | 2026-12-28 |
+| [0025](0025-monsters-and-afflictions.md) | 맞은 유닛이 상태를 갖고, 협공은 피해가 들어가는 길에서 판정한다 | Accepted | 2026-12-28 |
+| [0026](0026-spirits-fuse-and-part.md) | 융합은 앞 번호의 유닛이 이어받고, 분리만 새 유닛을 만든다 | Accepted | 2026-12-28 |
+| [0027](0027-machines-refit-and-repair.md) | 장비 교체는 전직의 장치를 쓰고, 기계의 수리는 치유와 같은 길을 가되 값을 받는다 | Accepted | 2026-12-29 |

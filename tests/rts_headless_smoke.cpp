@@ -31,12 +31,15 @@
 #include "core/sim/SimVersion.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/tech/TechTreeValidator.hpp"
+#include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/world/GameWorld.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/AttackAlerts.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameUIManager.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
 #include "game/lobby/LobbyUIManager.hpp"
+#include "sim/SimHarness.hpp"
 
 namespace {
     int g_failures = 0;
@@ -100,9 +103,9 @@ namespace {
         const auto portfolio = rts::core::map::loadMap(dataPath("maps/portfolio.tmx"));
         expect(portfolio.width == 256 && portfolio.height == 256, "portfolio.tmx is 256x256");
         expect(portfolio.tileSize == 16.0f, "portfolio.tmx tile size is 16");
-        expect(portfolio.buildings.size() == 5, "portfolio.tmx loads 5 buildings");
+        expect(portfolio.buildings.size() == 8, "portfolio.tmx loads 8 buildings");
         expect(portfolio.units.size() == 28, "portfolio.tmx loads 28 units");
-        expect(portfolio.resources.size() == 31, "portfolio.tmx loads 31 resources");
+        expect(portfolio.resources.size() == 20, "portfolio.tmx loads 20 resources");
         expect(portfolio.blockedTiles.size() > 1000, "portfolio.tmx loads collision tiles");
 
         const float portfolioWorldW = static_cast<float>(portfolio.width) * portfolio.tileSize;
@@ -122,26 +125,29 @@ namespace {
     }
 
     void testTechTree() {
-        using rts::core::model::BuildingType;
         using rts::core::tech::LockReason;
         using rts::core::tech::TechState;
         using rts::core::tech::TechTreeValidator;
+        const auto townHall = rts::core::type::TypeId::intern("town_hall");
+        const auto barracks = rts::core::type::TypeId::intern("barracks");
 
         const TechState empty {};
-        expect(TechTreeValidator::canBuild(empty, BuildingType::TownHall).ok,
+        expect(TechTreeValidator::canBuild(empty, townHall).ok,
                "Town Hall can be built without prerequisites");
 
         const auto barracksWithoutTownHall =
-            TechTreeValidator::canBuild(empty, BuildingType::Barracks);
+            TechTreeValidator::canBuild(empty, barracks);
         expect(!barracksWithoutTownHall.ok, "Barracks is locked without Town Hall");
         expect(barracksWithoutTownHall.reason == LockReason::MissingBuilding,
                "Barracks lock reason is MissingBuilding");
 
         TechState withTownHall {};
-        withTownHall.completedBuildings.insert(BuildingType::TownHall);
-        expect(TechTreeValidator::canBuild(withTownHall, BuildingType::Barracks).ok,
+        withTownHall.completedBuildings.insert(townHall);
+        expect(TechTreeValidator::canBuild(withTownHall, barracks).ok,
                "Barracks unlocks after Town Hall");
-        expect(TechTreeValidator::canProduce(withTownHall, rts::UnitType::Worker).ok,
+        expect(TechTreeValidator::canBuild(withTownHall, rts::core::type::TypeId::intern("no_such_building")).reason
+               == LockReason::UnknownBuilding, "A building nobody defined cannot be built");
+        expect(TechTreeValidator::canProduce(withTownHall, rts::core::type::TypeId::intern("worker")).ok,
                "Worker production has no extra tech prerequisite");
         expect(TechTreeValidator::canResearch(withTownHall, rts::core::data::UpgradeType::None).reason
                == LockReason::UnknownUpgrade,
@@ -301,12 +307,13 @@ namespace {
     void testReplayCommandTypeIds() {
         namespace replay = rts::core::replay;
         namespace command = rts::core::command;
+        using rts::core::type::TypeId;
         using json = nlohmann::json;
 
         // 생산 명령의 유닛 타입은 파일에 **문자열 id** 로 나가야 한다.
         // 숫자로 나가면 enum 선언 순서를 바꿨을 때 옛 리플레이가 조용히
         // 다른 유닛을 생산한다.
-        const command::TrainUnitCommand train(7, static_cast<int>(::rts::UnitType::Archer));
+        const command::TrainUnitCommand train(7, TypeId::intern("archer"));
         const auto encoded = replay::serializeLogicCommand(train);
         expect(encoded.has_value(), "TrainUnitCommand serializes");
         if (encoded) {
@@ -317,14 +324,14 @@ namespace {
             const auto* t = dynamic_cast<const command::TrainUnitCommand*>(back.get());
             expect(t != nullptr, "TrainUnitCommand deserializes");
             if (t) {
-                expect(t->unitTypeId() == static_cast<int>(::rts::UnitType::Archer),
+                expect(t->unit() == TypeId::intern("archer"),
                        "The trained unit type survives the round trip");
                 expect(t->buildingId() == 7, "The building id survives the round trip");
             }
         }
 
         // 음수는 타입이 아니라 센티널("기본 유닛")이다. 변환하면 안 된다.
-        const command::TrainUnitCommand fallback(-1, -1);
+        const command::TrainUnitCommand fallback(-1);
         const auto encodedFallback = replay::serializeLogicCommand(fallback);
         expect(encodedFallback.has_value(), "The default-unit train command serializes");
         if (encodedFallback) {
@@ -332,7 +339,7 @@ namespace {
                    "A sentinel unit type stays a number");
             auto back = replay::deserializeLogicCommand(*encodedFallback);
             const auto* t = dynamic_cast<const command::TrainUnitCommand*>(back.get());
-            expect(t && t->unitTypeId() == -1, "The sentinel survives the round trip");
+            expect(t && !t->unit().valid(), "The sentinel survives the round trip");
         }
 
         // 옛 리플레이(숫자 타입)도 계속 읽혀야 한다.
@@ -340,25 +347,35 @@ namespace {
                             { "ut", static_cast<int>(::rts::UnitType::Worker) } };
         auto legacyBack = replay::deserializeLogicCommand(legacy);
         const auto* lt = dynamic_cast<const command::TrainUnitCommand*>(legacyBack.get());
-        expect(lt && lt->unitTypeId() == static_cast<int>(::rts::UnitType::Worker),
+        expect(lt && lt->unit() == TypeId::intern("worker"),
                "A pre-1.6 replay with a numeric unit type still replays");
 
-        // 모르는 id 는 센티널로 떨어져야 한다 — 엉뚱한 유닛을 만드는 것보다
-        // 아무것도 안 만드는 쪽이 낫다.
+        // 모르는 유닛의 생산은 통째로 버린다. 센티널로 떨어뜨리면 그 건물의 기본 유닛이
+        // 나와서, 기록에 없는 유닛을 생산하게 된다.
         const json unknown { { "t", "train" }, { "bid", 3 }, { "ut", "no_such_unit" } };
-        auto unknownBack = replay::deserializeLogicCommand(unknown);
-        const auto* ut = dynamic_cast<const command::TrainUnitCommand*>(unknownBack.get());
-        expect(ut && ut->unitTypeId() == -1, "An unknown unit id falls back to the sentinel");
+        expect(!replay::deserializeLogicCommand(unknown), "An order for an unknown unit id trains nothing");
+        const json unknownNumber { { "t", "train" }, { "bid", 3 }, { "ut", 99 } };
+        expect(!replay::deserializeLogicCommand(unknownNumber), "Nor does one for an unknown unit number");
 
         // 건설 명령도 같은 계약.
         const command::BuildCommand build(
-            static_cast<int>(rts::core::model::BuildingType::TownHall), { 10.f, 20.f });
+            rts::core::type::TypeId::intern("town_hall"), { 10.f, 20.f });
         const auto encodedBuild = replay::serializeLogicCommand(build);
         expect(encodedBuild.has_value(), "BuildCommand serializes");
         if (encodedBuild) {
             expect((*encodedBuild)["bt"].get<std::string>() == "town_hall",
                    "The built building type uses its canonical id");
+            const auto back = replay::deserializeLogicCommand(*encodedBuild);
+            const auto* b = dynamic_cast<const command::BuildCommand*>(back.get());
+            expect(b && b->building() == TypeId::intern("town_hall"), "and comes back as the same building");
         }
+        const json legacyBuild { { "t", "build" }, { "bt", 1 }, { "x", 5.f }, { "y", 6.f } };
+        const auto legacyBuildBack = replay::deserializeLogicCommand(legacyBuild);
+        const auto* lb = dynamic_cast<const command::BuildCommand*>(legacyBuildBack.get());
+        expect(lb && lb->building() == TypeId::intern("barracks"),
+               "A pre-1.6 replay with a numeric building type still builds it");
+        const json unknownBuild { { "t", "build" }, { "bt", "no_such_building" }, { "x", 5.f }, { "y", 6.f } };
+        expect(!replay::deserializeLogicCommand(unknownBuild), "An order for an unknown building builds nothing");
     }
 
     void testModelTypeIds() {
@@ -371,8 +388,6 @@ namespace {
         rts::core::model::Unit fromId(workerId);
         expect(fromId.typeId() == workerId, "A unit built from a TypeId keeps that id");
         expect(fromId.canGather(), "A unit built from \"worker\" can gather");
-        expect(fromId.unitType() == ::rts::UnitType::Worker,
-               "The enum still agrees while it exists");
 
         // enum 으로 만든 유닛도 같은 id 를 말한다. 두 경로가 갈리면 해시가
         // 무엇을 가리키는지 알 수 없게 된다.
@@ -495,6 +510,9 @@ namespace {
             expect(tower->maxHp == 400.0f, "The new building keeps its authored maxHp");
             expect(tower->footprintWidth == 2, "The new building keeps its authored footprint");
             expect(!tower->isMainBuilding, "The new building is not a main building");
+            // It used to start as a copy of the barracks.
+            expect(tower->produces.empty() && tower->requirements.empty(),
+                   "What the new building leaves out is not that of the barracks");
             expect(tower->typeId.str() == "watchtower_smoke_test", "The new building carries its id");
         }
 
@@ -549,7 +567,7 @@ namespace {
             const auto lock = world.acquireReadLock();
             expect(world.gridWidth() == 256 && world.gridHeight() == 256,
                    "portfolio.tmx default match initializes 256x256 terrain");
-            expect(world.getElements().size() == 64,
+            expect(world.getElements().size() == 56,
                    "portfolio.tmx default match spawns the full entity roster");
         }
 
@@ -708,7 +726,6 @@ namespace {
     // A refused order shows its reason and sounds once, whether the UI or the simulation refused it.
     void testRefusalsReachTheScreen() {
         namespace render = rts::core::render;
-        using rts::core::model::BuildingType;
         rts::core::command::LogicCommandBus logicBus;
         rts::core::command::LogicCommandRouter logicRouter;
         rts::core::world::GameWorld world;
@@ -742,7 +759,7 @@ namespace {
                     frame.sounds += sound->cue == "shortage" ? 1 : 0;
                 } else if (const auto* selection = std::get_if<render::UpdateHudSelection>(&command.data)) {
                     for (const auto& option : selection->buildOptions) {
-                        if (option.buildingTypeId == static_cast<int>(BuildingType::Barracks)) {
+                        if (option.building == rts::core::type::TypeId::intern("barracks")) {
                             frame.barracksLocked = option.locked;
                         }
                     }
@@ -769,10 +786,10 @@ namespace {
                 }
             }
         }
-        const rts::core::command::BuildMenuSelectCommand pickBarracks(static_cast<int>(BuildingType::Barracks));
+        const rts::core::command::BuildMenuSelectCommand pickBarracks(rts::core::type::TypeId::intern("barracks"));
         const rts::core::command::GameplayInputCommand buildKey(rts::core::command::GameplayInputAction::Build);
 
-        setGold(100);
+        setGold(rts::core::data::buildingStaticDataFor(rts::core::model::BuildingType::Barracks).goldCost - 50);
         uiRouter.dispatch(buildKey);
         expect(renderFrame().notice.empty(), "the build key without a worker says nothing");
 
@@ -787,9 +804,11 @@ namespace {
         expect(!rightClickBuilds(), "a refused building is not armed");
 
         logicRouter.dispatch(rts::core::command::BuildCommand(
-            static_cast<int>(BuildingType::TownHall), { 3000.0f, 3000.0f }));
+            rts::core::type::TypeId::intern("town_hall"), { 3000.0f, 3000.0f }));
         const auto fromSimulation = renderFrame();
-        expect(fromSimulation.notice == "금이 300 부족합니다" && fromSimulation.sounds == 1,
+        const int missing = rts::core::data::buildingStaticDataFor(rts::core::model::BuildingType::TownHall).goldCost -
+                            rts::core::data::buildingStaticDataFor(rts::core::model::BuildingType::Barracks).goldCost + 50;
+        expect(fromSimulation.notice == "금이 " + std::to_string(missing) + " 부족합니다" && fromSimulation.sounds == 1,
                "an order refused by the simulation is shown too");
         expect(renderFrame().sounds == 0, "a refusal of the simulation sounds once");
 
@@ -1064,6 +1083,81 @@ namespace {
     }
 
     // From a hit in the simulation to the sound, the words, the minimap and the Space key.
+    // Arrows fly at the height of the bow, so the flashes at both ends must be up there too.
+    void testFlashesAreAsHighAsTheShots() {
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        rts::core::command::LogicCommandBus logicBus;
+        rts::core::command::LogicCommandRouter logicRouter;
+        world_ns::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.mapPath = dataPath("maps/portfolio.json");
+        config.races[config.localPlayerId] = rts::core::type::TypeId::intern("monster");  // the game draws their shadows
+        rts::core::manager::GameLogicManager logic(logicBus, logicRouter, world, config);
+        rts::core::command::UICommandRouter uiRouter;
+        render::RenderQueue renderQueue;
+        rts::core::manager::CameraManager camera;
+        rts::core::manager::GameUIManager ui(uiRouter, logicBus, renderQueue, world, camera);
+        logic.tick(rts::core::sim::kFixedDeltaSeconds);  // the player's units look around
+
+        const auto lock = world.acquireWriteLock();
+        rts::core::model::Vector2D place {};
+        for (const auto& element : world.getElements()) {
+            const auto unit = std::dynamic_pointer_cast<rts::core::model::Unit>(element);
+            if (unit && unit->getTeamId() == world.localPlayerId()) place = unit->getPosition();
+        }
+        world_ns::emitEffect(world, world_ns::EffectType::AttackFlash, place, 28.0f, 0.2f);
+        world_ns::emitEffect(world, world_ns::EffectType::HitSpark, place, 40.0f, 0.3f);
+        world_ns::emitEffect(world, world_ns::EffectType::DeathBurst, place, 52.0f, 0.6f);
+        ui.syncWithWorld();
+        ui.render();
+        // How far above its place each effect is drawn, or a number no effect has.
+        const auto heightOf = [&](const std::string& texture) {
+            for (const auto& item : renderQueue.commands()) {
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (sprite && sprite->texturePath == texture) return place.y - (sprite->y + sprite->h * 0.5f);
+            }
+            return -1000.0f;
+        };
+        constexpr float kShots = rts::core::viewmodel::ProjectileViewModel::kFlightHeight;
+        expect(std::abs(heightOf("Particle FX/Fire_01.png") - kShots) < 0.01f, "a shot flashes at the bow");
+        expect(std::abs(heightOf("Particle FX/Explosion_01.png") - kShots) < 0.01f, "a hit flashes on the body");
+        expect(std::abs(heightOf("Particle FX/Dust_02.png")) < 0.01f, "dust stays on the ground");
+
+        // The renderer draws from first to last, so the queue has to leave in that order.
+        const auto& commands = renderQueue.commands();
+        const auto positions = [&](const auto& matches) {
+            std::vector<std::size_t> result;
+            for (std::size_t i = 0; i < commands.size(); ++i) {
+                if (matches(commands[i])) result.push_back(i);
+            }
+            return result;
+        };
+        const auto shadows = positions([](const auto& item) {
+            return std::holds_alternative<render::DrawShadow>(item.data);
+        });
+        const auto units = positions([](const auto& item) {
+            const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+            return sprite && (sprite->texturePath.find("Units/") != std::string::npos ||
+                              sprite->texturePath.find("orc_warrior") != std::string::npos);
+        });
+        const auto flashes = positions([](const auto& item) {
+            const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+            return sprite && sprite->texturePath.starts_with("Particle FX/");
+        });
+        const auto fog = positions([](const auto& item) {
+            return std::holds_alternative<render::DrawFog>(item.data);
+        });
+        expect(shadows.size() >= 2 && units.size() > shadows.size() && flashes.size() == 3 && fog.size() == 1,
+               "the frame has shadows, units, flashes and the fog");
+        expect(!shadows.empty() && !units.empty() && shadows.back() < units.front(),
+               "no shadow falls on another unit");
+        expect(!units.empty() && !flashes.empty() && !fog.empty() &&
+               units.back() < flashes.front() && flashes.back() < fog.front(),
+               "flashes are in front of the units, and the fog covers all of it");
+    }
+
     void testAttackAlarmReachesTheScreen() {
         namespace command = rts::core::command;
         namespace model = rts::core::model;
@@ -1109,7 +1203,7 @@ namespace {
                 const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
                 if (candidate && (candidate->getTeamId() == world.localPlayerId()) == own &&
                     (building ? hall && hall->isMainBuilding()
-                              : unit && unit->unitType() == rts::UnitType::Warrior)) {
+                              : unit && unit->typeId() == rts::core::type::TypeId::intern("warrior"))) {
                     return candidate;
                 }
             }
@@ -1487,9 +1581,11 @@ int main() {
     testPortfolioGameTicks();
     testCameraBoundsFollowPortfolioMap();
     testBlockedTilesReachTheRenderer();
+    rts::test::loadOldRaces();
     testRefusalsReachTheScreen();
     testMenuAndPause();
     testAttackAlertsCountPlacesAndTime();
+    testFlashesAreAsHighAsTheShots();
     testAttackAlarmReachesTheScreen();
     testQuickSelection();
     testRallyFlags();

@@ -52,7 +52,6 @@ Steam에 출시 가능한 RTS를 만듭니다. 단순히 "게임 하나"가 아�
 - 멀티플레이어 (lockstep) — 설계는 열어두되 구현하지 않음
 - 캠페인 / 시나리오 진행 저장
 - 업그레이드·연구 콘텐츠 (검증기 뼈대만 존재)
-- 공중 유닛 (MovementDomain::Air 예약만 되어 있음)
 - 맵이 완전히 새로운 유닛 아트를 들고 오는 수준의 모드 지원
 ```
 
@@ -76,7 +75,7 @@ Steam에 출시 가능한 RTS를 만듭니다. 단순히 "게임 하나"가 아�
 | 스크립팅 | Lua 5.4 | **계획** — `external/lua` 예정 ([05](05-SCRIPTING.md)) |
 | 맵 컨테이너 | miniz (ZIP) | **계획** — `external/miniz` 예정 ([04](04-MAP-FORMAT.md)) |
 | 아트 | [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) (Pixel Frog) | |
-| 테스트 | CTest 7개 (계약 · 시나리오 · 결정론) | ([10](10-TESTING.md)) |
+| 테스트 | CTest 10개 (계약 · 시나리오 · 데이터 유닛과 건물 · 종족 · 결정론) | ([10](10-TESTING.md)) |
 
 ---
 

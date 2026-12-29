@@ -5,10 +5,10 @@
 #include <vector>
 
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::model {
     class IGameElement;
-    enum class BuildingType;
 }
 
 namespace rts::core::world {
@@ -39,7 +39,8 @@ namespace rts::core::world {
         ConstructionDust,
         ResourceGather,
         ScorchDecal,
-        BloodDecal
+        BloodDecal,
+        Heal
     };
 
     struct FeedbackEvent {
@@ -55,7 +56,8 @@ namespace rts::core::world {
     enum class RefusalReason : std::uint8_t {
         None,
         NotEnoughResources,
-        SupplyFull,
+        SupplyFull,    // more houses help
+        SupplyCapped,  // they do not: the most a player can have
         MissingBuilding,
         MissingUpgrade,
         QueueFull,
@@ -64,15 +66,28 @@ namespace rts::core::world {
         BlockedSite,
         SiteOutOfReach,
         NothingToGather,
+        NeedsExtractor,  // workers cannot use the resource without a building on it
+        NeedsResource,   // the building goes up only on a resource
+        NothingToConvert, // no unit of the kind it is made of is free
+        NothingToAttune,  // the same for a building that turns one of several kinds into another
+        NothingToFuse,    // the two kinds it takes are not both there
+        TooFarToFuse,     // or something is between them
+        NotReadyToReshape,
+        NothingToSplit,
+        TooWeakToSplit,   // not enough HP for two
+        NoRoomToSplit,
+        NothingToRefit,   // like NothingToConvert, for equipment
         NothingToRepair,
-        RepairStopped  // a repair under way: the resources ran out
+        RepairStopped,    // the repair of a building under way: the resources ran out
+        NeedsDock         // a flying machine is repaired only beside a dock, and not by workers
     };
 
     struct OrderRefusal {
         RefusalReason reason { RefusalReason::None };
         int missingGold { 0 };  // both only for NotEnoughResources and RepairStopped
-        int missingWood { 0 };
-        model::BuildingType missingBuilding {};  // only for MissingBuilding
+        int missingMana { 0 };
+        type::TypeId missingBuilding {};  // only for MissingBuilding
+        type::TypeId missingUnit {};      // only for NothingToConvert and NothingToRefit
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
     };
@@ -89,6 +104,7 @@ namespace rts::core::world {
         NotSaved,
         Loaded,
         NotLoaded,
+        OtherVersion,
         NothingToLoad
     };
 

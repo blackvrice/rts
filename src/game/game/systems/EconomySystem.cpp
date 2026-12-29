@@ -1,8 +1,10 @@
 #include "game/game/systems/EconomySystem.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
@@ -76,6 +78,32 @@ namespace rts::core::manager {
         return distance(resource.getPosition(), point) <= kNearbyResource;
     }
 
+    void EconomySystem::refreshExtractors(world::GameWorld& world) const {
+        std::vector<model::ResourceNode*> nodes;
+        for (const auto& element : world.getElements()) {
+            if (auto* node = dynamic_cast<model::ResourceNode*>(element.get()); node && node->needsExtractor()) {
+                node->clearExtractor();
+                nodes.push_back(node);
+            }
+        }
+        if (nodes.empty()) return;
+
+        const auto& tf = world.gridTransform();
+        const auto& registry = data::DataRegistry::global();
+        for (const auto& element : world.getElements()) {
+            const auto* building = dynamic_cast<const model::Building*>(element.get());
+            if (!building || building->getAction() == model::ActionType::Dead) continue;
+            const auto extracts = registry.buildingOrDefault(building->typeId()).extracts;
+            if (!extracts) continue;
+            const auto cell = tf.worldToGrid(building->getPosition());
+            for (auto* node : nodes) {
+                if (node->type() == *extracts && tf.worldToGrid(node->getPosition()) == cell) {
+                    node->setExtractor(building->getTeamId(), building->isComplete());
+                }
+            }
+        }
+    }
+
     void EconomySystem::issueGather(
         world::GameWorld& world,
         const SelectionSystem::SelectedList& selected,
@@ -131,8 +159,8 @@ namespace rts::core::manager {
                 case model::ResourceNode::ResourceType::Gold:
                     resources.gold += delivery->amount;
                     break;
-                case model::ResourceNode::ResourceType::Wood:
-                    resources.wood += delivery->amount;
+                case model::ResourceNode::ResourceType::Mana:
+                    resources.mana += delivery->amount;
                     break;
             }
 
@@ -165,7 +193,7 @@ namespace rts::core::manager {
 
             const auto last = std::dynamic_pointer_cast<model::ResourceNode>(
                 world.resolve(worker->targetResourceId()));
-            const bool canGoOn = last && !last->isDepleted();
+            const bool canGoOn = last && !last->isDepleted() && last->isOpenTo(worker->getTeamId());
             if (worker->getAction() != model::ActionType::Gather ||
                 (canGoOn && !worker->isNeedingResourceRedirect())) {
                 continue;
@@ -193,7 +221,7 @@ namespace rts::core::manager {
     void EconomySystem::recomputeSupply(world::GameWorld& world) {
         // Recompute population economy from live state each tick so it self-corrects
         // for deaths, cancels and spawns, per player slot:
-        //   capacity = sum of providesSupply over completed buildings
+        //   capacity = sum of providesSupply over completed buildings, up to kMaxFoodCapacity
         //   foodUsed = food of live units + food of units still in training queues
         //   army     = count of live units whose data sets countsAsArmy
         struct Tally {
@@ -213,24 +241,26 @@ namespace rts::core::manager {
                 const auto it = tally.find(building->getTeamId());
                 if (it == tally.end()) continue;
                 if (building->isComplete()) {
-                    it->second.capacity += registry.building(building->buildingType()).providesSupply;
+                    it->second.capacity += registry.buildingOrDefault(building->typeId()).providesSupply;
                 }
                 // Units still in production reserve their food before they spawn.
                 for (int i = 0; i < building->trainQueueSize(); ++i) {
-                    it->second.used += registry.unit(building->trainQueueAt(i)).foodCost;
+                    it->second.used += registry.unitOrDefault(building->trainQueueAt(i)).cost().food;
                 }
             } else if (auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 if (unit->getAction() == model::ActionType::Dead) continue;
                 const auto it = tally.find(unit->getTeamId());
                 if (it == tally.end()) continue;
-                it->second.used += registry.unit(unit->unitType()).foodCost;
+                // One that becomes something else takes the food of that from the start.
+                const auto kind = unit->isConverting() ? unit->conversion()->target : unit->typeId();
+                it->second.used += registry.unitOrDefault(kind).foodCost;
                 if (unit->countsAsArmy()) ++it->second.army;
             }
         }
 
         for (const auto& [playerId, counts] : tally) {
             auto resources = world.playerResources(playerId);
-            resources.foodCapacity = counts.capacity;
+            resources.foodCapacity = std::min(counts.capacity, model::kMaxFoodCapacity);
             resources.foodUsed = counts.used;
             resources.army = counts.army;
             world.setPlayerResources(playerId, resources);
@@ -243,7 +273,7 @@ namespace rts::core::manager {
         const int teamId, const model::PlayerResourceState& current) {
         const auto& prev = m_lastResourceLog[teamId];
         const bool changed = !m_resourceLogReady ||
-            prev.gold != current.gold || prev.wood != current.wood ||
+            prev.gold != current.gold || prev.mana != current.mana ||
             prev.foodUsed != current.foodUsed || prev.foodCapacity != current.foodCapacity ||
             prev.army != current.army;
         if (!changed) return;
@@ -255,7 +285,7 @@ namespace rts::core::manager {
             };
             std::cerr << "[Resource] team " << teamId
                       << " gold=" << current.gold << "(" << delta(current.gold, prev.gold) << ")"
-                      << " wood=" << current.wood << "(" << delta(current.wood, prev.wood) << ")"
+                      << " mana=" << current.mana << "(" << delta(current.mana, prev.mana) << ")"
                       << " food=" << current.foodUsed << "/" << current.foodCapacity
                       << " army=" << current.army << "(" << delta(current.army, prev.army) << ")\n";
         }

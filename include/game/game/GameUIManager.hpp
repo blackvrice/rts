@@ -5,7 +5,7 @@
 #pragma once
 
 #include <core/manager/IUIManager.hpp>
-#include "core/model/Building.hpp"  // BuildingType (member by value)
+#include "core/type/TypeId.hpp"
 #include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/sim/GameSpeed.hpp"
@@ -99,7 +99,11 @@ namespace rts::core::manager {
         void endPause();
         GameMenu::Match menuMatch() const;
         // Arms placement of the building, or says why it cannot be built now and returns false.
-        bool armBuildPlacement(core::model::BuildingType type);
+        bool armBuildPlacement(core::type::TypeId building);
+        // What the build hotkey arms: the last choice, or at first where the race trains its army.
+        // The caller holds the lock of the world: render() has it already, and a second one would wait for
+        // the tick that waits for the first.
+        core::type::TypeId hotkeyBuilding() const;
         // Shows a line of text for a while. A problem also makes a sound.
         void showNotice(std::string text, bool problem);
         void renderNotice();
@@ -128,9 +132,9 @@ namespace rts::core::manager {
         core::world::GameWorld& m_world;
         CameraManager& m_camera;
         WorldOrderMode m_worldOrderMode { WorldOrderMode::Attack };
-        // Building type armed for placement (chosen from the worker build submenu);
-        // defaulted in the constructor (header only forward-declares BuildingType).
-        core::model::BuildingType m_pendingBuildType {};
+        bool m_autoRepairs { false };  // of the selected building, for the button that changes it
+        // Building armed for placement, chosen from the worker build submenu.
+        core::type::TypeId m_pendingBuilding {};
         bool m_shift { false };
         bool m_ctrl { false };
         // Select-all-of-type request for the next release (ctrl held or double-click).
@@ -156,6 +160,7 @@ namespace rts::core::manager {
 
         GameMenu m_menu;
         bool m_buildMenuOpen { false };  // the worker's build submenu in the command card
+        bool m_buildMenuResearch { false };  // its second page
         bool m_pausedByKey { false };
         bool m_pauseSent { false };      // what the simulation was told last
         int m_speedPercent { core::sim::kNormalSpeed };

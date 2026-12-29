@@ -53,7 +53,7 @@ namespace rts::core::viewmodel {
         : m_building(std::move(building)) {}
 
     void BuildingViewModel::update(const ViewSyncContext& ctx) {
-        if (m_building) m_flash.update(ctx, m_building->getHp());
+        if (m_building) m_flash.update(ctx, m_building->getHp(), m_building->getMaxHp());
     }
 
     bool BuildingViewModel::expired() const {
@@ -121,9 +121,23 @@ namespace rts::core::viewmodel {
                 }
                 ahead += 0.37f;
             }
+        } else {
+            // A building of the data without art yet: the ground it takes up, in the team's colour.
+            // Unseen, it would only be a place where nobody can walk.
+            const auto half = m_building->bodyHalfExtents();
+            const model::Vector2D corner { half.x.toFloat(), half.y.toFloat() };
+            out.emplace(render::RenderLayer::World, 5,
+                render::DrawRect{
+                    .rect = model::Rect{
+                        model::Vector2D{pos.x - corner.x, pos.y - corner.y},
+                        model::Vector2D{pos.x + corner.x, pos.y + corner.y}
+                    },
+                    .border_color = 0x1A1A1AFFu,  // 0xRRGGBBAA, unlike the disc of a unit
+                    .color = model::usesBlueSprites(m_building->getTeamId()) ? 0x4A7FD0FFu : 0xD04A4AFFu
+                });
         }
 
-        // HP bar background. The bars lie above the units (10) and shots (11) in front of them.
+        // HP bar background. The bars lie above the units (10) and shots (11) in front of them, and below flyers (21).
         const float barW = 84.f;
         const float barH = 7.f;
         const float barX = pos.x - barW * 0.5f;

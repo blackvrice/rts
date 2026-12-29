@@ -9,7 +9,7 @@ namespace rts::core::world {
     // What one player did in the match.
     struct PlayerRecord {
         int goldGathered { 0 };
-        int woodGathered { 0 };
+        int manaGathered { 0 };
         int unitsTrained { 0 };  // not those the map starts with
         int unitsLost { 0 };
 

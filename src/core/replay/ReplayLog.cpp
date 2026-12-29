@@ -1,6 +1,7 @@
 #include "core/replay/ReplayLog.hpp"
 
 #include "core/data/DataRegistry.hpp"
+#include "core/data/TypeIdJson.hpp"
 #include "core/type/TypeId.hpp"
 
 #include <algorithm>
@@ -15,55 +16,8 @@ namespace rts::core::replay {
     namespace cmd = ::rts::core::command;
     using json = nlohmann::json;
 
-    namespace {
-        // ── 명령 안의 타입 식별자 (Phase 1.6c-2) ──────────────────────────
-        //
-        // 명령은 타입을 int 로 나릅니다 (UI 가 enum 을 캐스팅해 넣습니다).
-        // 그 int 를 리플레이 파일에 그대로 쓰면, enum 선언 순서를 바꿨을 때
-        // 옛 리플레이가 **조용히 다른 유닛을 생산합니다.**
-        //
-        // 그래서 파일에는 문자열 id 를 씁니다. 명령 클래스의 API 는 그대로
-        // 두었습니다 — 그건 1.6c-3 에서 모델과 함께 바꿉니다.
-        //
-        // 음수는 센티널입니다 ("기본 유닛", "지정 안 됨"). 타입이 아니므로
-        // 변환하지 않고 그대로 보냅니다.
-        template <typename EnumT>
-        json typeIdJson(const int raw) {
-            if (raw < 0) {
-                return raw;
-            }
-            const auto tid = data::DataRegistry::global().typeIdFor(static_cast<EnumT>(raw));
-            return tid.valid() ? json(std::string { tid.str() }) : json(raw);
-        }
-
-        // 문자열이면 새 포맷, 숫자면 옛 포맷. 모르는 id 는 -1 로 떨어뜨려
-        // 핸들러가 "지정 안 됨" 으로 처리하게 한다 — 엉뚱한 유닛을 만드는 것보다
-        // 아무것도 안 만드는 쪽이 낫다.
-        template <typename ResolveFn>
-        int typeIdFromJson(const json& node, ResolveFn resolve) {
-            if (node.is_string()) {
-                if (const auto tid = type::TypeId::find(node.get<std::string>())) {
-                    if (const auto e = resolve(*tid)) {
-                        return static_cast<int>(*e);
-                    }
-                }
-                return -1;
-            }
-            return node.is_number_integer() ? node.get<int>() : -1;
-        }
-
-        int unitTypeIdFromJson(const json& node) {
-            return typeIdFromJson(node, [](const type::TypeId t) {
-                return data::DataRegistry::global().unitEnumFor(t);
-            });
-        }
-
-        int buildingTypeIdFromJson(const json& node) {
-            return typeIdFromJson(node, [](const type::TypeId t) {
-                return data::DataRegistry::global().buildingEnumFor(t);
-            });
-        }
-    }
+    // 명령의 유닛과 건물은 파일에 **문자열 id** 로 쓴다. enum 의 숫자를 쓰던 옛 리플레이도 읽는다.
+    // 모르는 id 의 명령은 버린다 (core/data/TypeIdJson.hpp).
 
     void ReplayLog::clear() {
         m_entries.clear();
@@ -72,6 +26,7 @@ namespace rts::core::replay {
         m_mapPath.clear();
         m_simVersion = sim::kSimVersion;
         m_enemyAiPassive = false;
+        m_races.clear();
         m_result = "in_progress";
         m_durationTicks = 0;
     }
@@ -122,6 +77,11 @@ namespace rts::core::replay {
             { "enemyAiPassive", m_enemyAiPassive },
             { "durationTicks", m_durationTicks > 0 ? m_durationTicks : m_lastTick }
         };
+        json races = json::array();
+        for (const auto& [player, race] : m_races) {
+            races.push_back({ { "player", player }, { "race", data::typeIdJson(race) } });
+        }
+        doc["metadata"]["races"] = races;
         json cmds = json::array();
         for (const auto& e : m_entries) {
             cmds.push_back({ { "tick", e.tick }, { "cmd", e.cmd } });
@@ -165,6 +125,9 @@ namespace rts::core::replay {
             m_result = meta.value("result", m_result);
             m_enemyAiPassive = meta.value("enemyAiPassive", false);
             m_durationTicks = meta.value("durationTicks", 0ull);
+            for (const auto& r : meta.value("races", json::array())) {
+                m_races[r.value("player", 0)] = data::raceIdFromJson(r.value("race", json {}));
+            }
         }
         for (const auto& e : doc.value("commands", json::array())) {
             record(e.value("tick", 0ull), e.value("cmd", json::object()));
@@ -226,12 +189,21 @@ namespace rts::core::replay {
         }
         if (const auto* b = dynamic_cast<const cmd::BuildCommand*>(&c)) {
             return json{ { "t", "build" },
-                         { "bt", typeIdJson<model::BuildingType>(b->buildingTypeId()) },
+                         { "bt", data::typeIdJson(b->building()) },
                          { "x", b->position().x }, { "y", b->position().y } };
         }
         if (const auto* t = dynamic_cast<const cmd::TrainUnitCommand*>(&c)) {
             return json{ { "t", "train" }, { "bid", t->buildingId() },
-                         { "ut", typeIdJson<::rts::UnitType>(t->unitTypeId()) } };
+                         { "ut", t->unit().valid() ? data::typeIdJson(t->unit()) : json(-1) } };
+        }
+        if (const auto* f = dynamic_cast<const cmd::FuseCommand*>(&c)) {
+            return json{ { "t", "fuse" }, { "ut", data::typeIdJson(f->kind()) } };
+        }
+        if (dynamic_cast<const cmd::SplitCommand*>(&c)) {
+            return json{ { "t", "split" } };
+        }
+        if (const auto* a = dynamic_cast<const cmd::AutoRepairCommand*>(&c)) {
+            return json{ { "t", "autorepair" }, { "on", a->on() } };
         }
         if (dynamic_cast<const cmd::CancelProductionCommand*>(&c)) {
             return json{ { "t", "cancel" } };
@@ -294,12 +266,31 @@ namespace rts::core::replay {
             return std::make_unique<cmd::RepairCommand>(vec("x", "y"), j.value("append", false));
         }
         if (t == "build") {
-            return std::make_unique<cmd::BuildCommand>(
-                buildingTypeIdFromJson(j.value("bt", json(-1))), vec("x", "y"));
+            const auto building = data::buildingIdFromJson(j.value("bt", json(-1)));
+            if (!building.valid()) return nullptr;
+            return std::make_unique<cmd::BuildCommand>(building, vec("x", "y"));
         }
         if (t == "train") {
-            return std::make_unique<cmd::TrainUnitCommand>(
-                j.value("bid", -1), unitTypeIdFromJson(j.value("ut", json(-1))));
+            const json ordered = j.value("ut", json(-1));
+            type::TypeId unit {};
+            // 음수는 "그 건물의 기본 유닛" 이다. 모르는 유닛까지 그리로 떨어뜨리면 기록에 없는
+            // 유닛을 생산하므로, 그 명령은 버린다.
+            if (!ordered.is_number_integer() || ordered.get<int>() >= 0) {
+                unit = data::unitIdFromJson(ordered);
+                if (!unit.valid()) return nullptr;
+            }
+            return std::make_unique<cmd::TrainUnitCommand>(j.value("bid", -1), unit);
+        }
+        if (t == "fuse") {
+            const auto kind = data::unitIdFromJson(j.value("ut", json(-1)));
+            if (!kind.valid()) return nullptr;
+            return std::make_unique<cmd::FuseCommand>(kind);
+        }
+        if (t == "split") {
+            return std::make_unique<cmd::SplitCommand>();
+        }
+        if (t == "autorepair") {
+            return std::make_unique<cmd::AutoRepairCommand>(j.value("on", false));
         }
         if (t == "cancel") {
             return std::make_unique<cmd::CancelProductionCommand>(-1);

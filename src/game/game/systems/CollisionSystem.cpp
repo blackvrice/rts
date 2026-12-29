@@ -48,7 +48,7 @@ namespace {
         int fw = 0;
         int fh = 0;
         if (const auto* b = dynamic_cast<const rts::core::model::Building*>(&element)) {
-            const auto& d = rts::core::data::DataRegistry::global().building(b->buildingType());
+            const auto& d = rts::core::data::DataRegistry::global().buildingOrDefault(b->typeId());
             fw = d.footprintWidth;
             fh = d.footprintHeight;
         } else if (const auto* r = dynamic_cast<const rts::core::model::ResourceNode*>(&element)) {
@@ -145,13 +145,14 @@ namespace {
     // so whoever comes toward them or just stands there would hold them up for good. Instead, those
     // that gather and all other units walk through each other and nobody minds. Only the ones that
     // stand around until a slot is free keep apart, or the whole crowd would look like one worker.
-    // Builders walk through everybody too, but take up space at the site.
+    // Builders walk through everybody too, but take up space at the site. So do units that are on their
+    // way to a building that converts them.
     bool canBump(const rts::core::model::Unit& a, const rts::core::model::Unit& b) {
         using rts::core::model::ActionType;
         if (a.getAction() == ActionType::Gather || b.getAction() == ActionType::Gather) {
             return a.isWaitingToGather() && b.isWaitingToGather();
         }
-        return !a.isWalkingToBuild() && !b.isWalkingToBuild();
+        return !a.isWalkingToSite() && !b.isWalkingToSite();
     }
 
     std::size_t elementOrdinal(
@@ -173,8 +174,12 @@ namespace {
 namespace rts::core::manager {
     bool CollisionSystem::entersBlockedTerrain(
         const world::GameWorld& world,
+        const model::Unit& unit,
         const model::Vector2D& from,
         const model::Vector2D& to) {
+        if (unit.isFlying()) {
+            return false;
+        }
         const auto isBlocked = [&world](const model::Vector2D& p) {
             const auto cell = world.gridTransform().worldToGrid(p);
             return world.isTileBlocked(cell.x, cell.y);
@@ -196,6 +201,9 @@ namespace rts::core::manager {
         const std::optional<model::Vector2D> from) const {
         if (outsideWorldBounds(world, pos)) {
             return CollisionHit {};
+        }
+        if (unit.isFlying()) {
+            return std::nullopt;
         }
 
         StructureClearance clearance(world, unit, from);
@@ -220,6 +228,9 @@ namespace rts::core::manager {
             const float dx = otherPosition.x - pos.x;
             const float dy = otherPosition.y - pos.y;
             const auto* otherUnit = dynamic_cast<const model::Unit*>(other.get());
+            if (otherUnit && otherUnit->isFlying()) {
+                continue;
+            }
             const float minDistance = unit.getCollisionRadius() + collisionRadiusFor(*other);
 
             if ((dx * dx + dy * dy) < minDistance * minDistance &&
@@ -240,6 +251,10 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
+        // Others have to go round it.
+        if (unit.isSteady()) {
+            return std::nullopt;
+        }
         model::Vector2D push {};
         const auto selfOrdinal = elementOrdinal(world, unit);
 
@@ -248,6 +263,7 @@ namespace rts::core::manager {
             const auto otherUnit = std::dynamic_pointer_cast<model::Unit>(element);
             if (!otherUnit ||
                 otherUnit.get() == &unit ||
+                otherUnit->isFlying() != unit.isFlying() ||
                 otherUnit->getAction() == model::ActionType::Dead) {
                 ++otherOrdinal;
                 continue;
@@ -302,8 +318,11 @@ namespace rts::core::manager {
         const model::Vector2D& pos,
         const std::optional<model::Vector2D> from) const {
         if (outsideWorldBounds(world, pos) ||
-            entersBlockedTerrain(world, unit.getPosition(), pos)) {
+            entersBlockedTerrain(world, unit, unit.getPosition(), pos)) {
             return false;
+        }
+        if (unit.isFlying()) {
+            return true;
         }
 
         StructureClearance clearance(world, unit, from);
@@ -330,6 +349,9 @@ namespace rts::core::manager {
         const world::GameWorld& world,
         const model::Unit& unit,
         const model::Vector2D& pos) const {
+        if (unit.isFlying()) {
+            return std::nullopt;
+        }
         const float ur = unit.getCollisionRadius();
         model::Vector2D push {};
         bool overlapped = false;

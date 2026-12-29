@@ -147,6 +147,7 @@ namespace rts::platform::interforyta {
                                        fromRgba(data.border_color));
                     } else if constexpr (std::is_same_v<T, render::DrawSprite> ||
                                          std::is_same_v<T, render::DrawCircle> ||
+                                         std::is_same_v<T, render::DrawShadow> ||
                                          std::is_same_v<T, render::DrawDashedLine> ||
                                          std::is_same_v<T, render::DrawFlag> ||
                                          std::is_same_v<T, render::DrawTerrain>) {
@@ -186,7 +187,7 @@ namespace rts::platform::interforyta {
             if (hud.liveSprite) {
                 portrait.texture = m_textures.load(hud.liveSprite->texturePath);
                 if (portrait.texture) {
-                    portrait.source = m_scene.currentFrame(*portrait.texture, *hud.liveSprite);
+                    portrait.source = m_scene.currentFigure(*portrait.texture, *hud.liveSprite);
                 }
             }
             m_hud.draw(m_canvas, mouse,

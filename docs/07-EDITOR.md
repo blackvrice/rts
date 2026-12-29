@@ -130,7 +130,7 @@ v1은 사각형만입니다([04](04-MAP-FORMAT.md) 4.2).
          team        1~8
          color       색 선택
          faction     드롭다운
-         시작 자원   gold / wood
+         시작 자원   gold / mana
          인구 상한
          시작 카메라 위치   ("현재 화면 위치로 설정" 버튼)
          AI 프로필   드롭다운 (controller == ai 일 때)

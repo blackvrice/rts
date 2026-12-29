@@ -39,8 +39,11 @@ namespace rts::core::viewmodel {
         const auto pos    = m_node->getPosition();
         const bool isGold = m_node->type() == model::ResourceNode::ResourceType::Gold;
 
+        // The building on it is drawn instead, and only the amount stays.
+        const bool hidden = m_node->isBuiltOver();
+
         // 선택 링. 그림(5) 위에 두면 원의 색이 덮인다.
-        if (m_node->state().selected) {
+        if (m_node->state().selected && !hidden) {
             out.emplace(core::render::RenderLayer::World, 4,
                 core::render::DrawCircle{
                     .cx = pos.x, .cy = pos.y, .radius = 38.f,
@@ -55,9 +58,9 @@ namespace rts::core::viewmodel {
             const int stage = goldStoneStage(m_node->remaining(), m_node->totalAmount());
             spriteKey = "resource.gold." + std::to_string(stage);
         } else {
-            spriteKey = "resource.wood";
+            spriteKey = "resource.mana";
         }
-        if (const auto* clip = core::data::DataRegistry::global().sprite(spriteKey)) {
+        if (const auto* clip = core::data::DataRegistry::global().sprite(spriteKey); clip && !hidden) {
             out.emplace(core::render::RenderLayer::World, 5,
                 core::render::DrawSprite{
                     .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,
@@ -76,9 +79,9 @@ namespace rts::core::viewmodel {
         const std::string label = std::to_string(m_node->remaining());
         out.emplace(core::render::RenderLayer::World, 6,
             core::render::DrawText{
-                .pos = {pos.x - 12.f, pos.y - 56.f},
-                .color = (m_node->type() == model::ResourceNode::ResourceType::Gold)
-                       ? 0xFFFFD700u : 0xFF80FF80u,
+                // Above the roof of a mine, which is as tall as the vein below it.
+                .pos = {pos.x - 12.f, pos.y - (isGold ? 56.f : 76.f)},
+                .color = isGold ? 0xFFD700FFu : 0xE4DAFFFFu,  // RGBA
                 .fontId = 1u,
                 .size = 14,
                 .text = label

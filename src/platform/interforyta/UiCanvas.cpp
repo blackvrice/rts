@@ -133,6 +133,18 @@ namespace rts::platform::interforyta {
         addText(kHudFont, size, position.x, position.y - kHudTextLift, color, utf8, align);
     }
 
+    void UiCanvas::hudParagraph(const Vector2D& min, const Vector2D& max, const UiColor color,
+                                const std::string_view utf8) {
+        if (utf8.empty() || max.x <= min.x || max.y <= min.y) {
+            return;
+        }
+        ui::DrawText draw{{min.x, min.y - kHudTextLift, max.x - min.x, max.y - min.y}, kHudFont, kHudTextSize,
+                          validUtf8(utf8), color, {}};
+        draw.style.wrapping = ui::TextWrapping::word_wrap;
+        draw.style.trimming = ui::TextTrimming::character_ellipsis;
+        m_draws.emplace_back(std::move(draw));
+    }
+
     void UiCanvas::addText(const ui::FontId font, const double size, const double x, const double y,
                            const UiColor color, const std::string_view utf8, const Align align) {
         if (utf8.empty() || color.alpha == 0 || size <= 0.0) {

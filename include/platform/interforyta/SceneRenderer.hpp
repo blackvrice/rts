@@ -19,6 +19,7 @@ namespace rts::core::render {
     struct DrawFlag;
     struct DrawFog;
     struct DrawRect;
+    struct DrawShadow;
     struct DrawSprite;
     struct DrawTerrain;
 }
@@ -42,6 +43,7 @@ namespace rts::platform::interforyta {
         void draw(const core::render::DrawTerrain& terrain);
         void draw(const core::render::DrawRect& rect);
         void draw(const core::render::DrawCircle& circle);
+        void draw(const core::render::DrawShadow& shadow);
         void draw(const core::render::DrawDashedLine& line);
         void draw(const core::render::DrawFlag& flag);
         void draw(const core::render::DrawSprite& sprite);
@@ -58,6 +60,9 @@ namespace rts::platform::interforyta {
         void advanceAnimation(float speed);
         // Current animation frame of a sprite sheet, trimmed when the sprite asks for it.
         SourceRect currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) const;
+        // The current frame without the margin that every frame of an untrimmed sheet leaves free.
+        // For the HUD portrait: the crop is the same in all frames, so the figure keeps its size.
+        SourceRect currentFigure(TextureAsset& texture, const core::render::DrawSprite& sprite) const;
 
     private:
         using Color = std::uint32_t;  // bytes R, G, B, A in memory order

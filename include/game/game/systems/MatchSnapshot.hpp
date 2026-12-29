@@ -31,9 +31,20 @@ namespace rts::core::manager::snapshot {
     //     shooter of an arrow that was in the air.
     // v10: what new workers gather at a rally point ("rallyGather"), on buildings and on
     //      units still waiting for room.
-    //      Later v10 saves also have the "record" of the match. It is no simulation state, so the
-    //      version stays: a save without it loads as before, and its result shows no numbers.
-    inline constexpr int kSaveVersion = 10;
+    // v11: mana instead of wood, and what an empty vein still yields ("depletedGatherAmount").
+    // v12: conversions ("conversion"), what skills remember ("skills"), and where a shot came from
+    //      ("origin").
+    // v13: what enemies did to a unit ("afflictions"), who struck a shot ("kind", "special"),
+    //      and how long a unit has been left alone.
+    // v14: spirits that fuse or part ("reshaping"), the light on a unit, its shorter range.
+    // v15: the "record" of the match, with mana, and what a worker does after it brought its cargo
+    //      home. The two lines of versions up to v14 met here.
+    // v16: burns, repairs that are paid for in part, machines that set themselves up, bombs with a
+    //      fuse, and buildings that send workers to repair ("autoRepair").
+    inline constexpr int kSaveVersion = 16;
+    // Older saves are refused instead of guessed at: the orcs in them are gone from the data
+    // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
+    inline constexpr int kOldestSaveVersion = 16;
 
     // Serializes the live match: header (map, AI mode, tick, result, hash), the
     // player slots, the AI states (opaque array from the AI controllers), each

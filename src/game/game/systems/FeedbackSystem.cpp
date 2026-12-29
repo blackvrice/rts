@@ -7,6 +7,7 @@
 
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/Flight.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
@@ -35,7 +36,7 @@ namespace {
                 { -20.0f, 20.0f, 52.0f, 0.34f }, { 24.0f, -26.0f, 50.0f, 0.45f }, { 4.0f, 6.0f, 72.0f, 0.6f }
             };
             constexpr int kTownHall = 4;  // tiles
-            const int tiles = data::DataRegistry::global().building(building.buildingType()).footprintWidth;
+            const int tiles = data::DataRegistry::global().buildingOrDefault(building.typeId()).footprintWidth;
             const float scale = static_cast<float>(tiles) / kTownHall;
             const auto count = std::clamp<std::size_t>(static_cast<std::size_t>(tiles) + 2, 3, std::size(kBlasts));
             for (std::size_t i = 0; i < count; ++i) {
@@ -71,8 +72,15 @@ namespace rts::core::manager {
             bool complete = false;
             bool isBuilding = false;
             bool isResource = false;
+            int hunts = 0;
+            type::TypeId kind {};
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
+                if (unit->isAbsorbed()) continue;  // it lives on in another one
                 hp = unit->getHp();
+                kind = unit->typeId();
+                hunts = static_cast<int>(std::ranges::count_if(unit->huntMarks(), [](const auto& mark) {
+                    return !mark.huntsAs.valid();
+                }));
             } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
                 hp = building->getHp();
                 complete = building->isComplete();
@@ -86,7 +94,9 @@ namespace rts::core::manager {
             const auto id = (static_cast<std::uint64_t>(eid.index) << 32) | eid.generation;
             const auto action = gameElement->getAction();
             if (const auto it = m_snapshots.find(id); it != m_snapshots.end()) {
-                const auto& prev = it->second;
+                auto prev = it->second;
+                // The same unit as another kind: what it has now is neither lost nor healed.
+                if (kind != prev.kind) prev.hp = hp;
                 // The last hit counts too. A resource only loses what is gathered from it.
                 if (hp < prev.hp && !isResource) {
                     world::emitAttack(world, gameElement->getTeamId(), isBuilding, gameElement->getPosition());
@@ -95,7 +105,17 @@ namespace rts::core::manager {
                     world::emitSound(world, world::SoundCue::Hit,
                                      gameElement->getPosition(), 44.0f);
                     world::emitEffect(world, world::EffectType::HitSpark,
-                                      gameElement->getPosition(), 34.0f, 0.28f);
+                                      model::shownPosition(*gameElement), 34.0f, 0.28f);
+                }
+                // Two kinds have struck together: a bigger flash than a blow alone.
+                if (hunts > prev.hunts) {
+                    world::emitEffect(world, world::EffectType::HitSpark,
+                                      model::shownPosition(*gameElement), 76.0f, 0.45f);
+                }
+                // Buildings gain HP while they are built.
+                if (hp > prev.hp && !isBuilding && !isResource) {
+                    world::emitEffect(world, world::EffectType::Heal,
+                                      model::shownPosition(*gameElement), 72.0f, 0.7f);
                 }
                 if (prev.action != model::ActionType::Dead &&
                     action == model::ActionType::Dead) {
@@ -106,7 +126,8 @@ namespace rts::core::manager {
                     } else {
                         world::emitSound(world, world::SoundCue::Death, pos, 58.0f);
                         // Brief death puff only; no lingering blood/scorch decal at the spot.
-                        world::emitEffect(world, world::EffectType::DeathBurst, pos, 52.0f, 0.6f);
+                        world::emitEffect(world, world::EffectType::DeathBurst,
+                                          model::shownPosition(*gameElement), 52.0f, 0.6f);
                     }
                 }
                 if (!prev.complete && complete) {
@@ -122,6 +143,8 @@ namespace rts::core::manager {
                 next[id] = ElementSnapshot {
                     .hp = hp,
                     .complete = complete,
+                    .kind = kind,
+                    .hunts = hunts,
                     .action = action
                 };
             }

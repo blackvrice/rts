@@ -73,6 +73,11 @@ namespace rts::core::manager {
     }
 
     bool letsPass(const world::GameWorld& world, const Unit& walker, const Unit& other) {
+        if (walker.isFlying()) {
+            // Nobody waits in the air. Only those that hover, and friends on the same way, keep apart.
+            return walker.isTraveling() != other.isTraveling() ||
+                   (walker.isTraveling() && (!areFriends(world, walker, other) || areMeeting(world, walker, other)));
+        }
         if (!walker.isTraveling() || !areFriends(world, walker, other)) {
             return false;
         }
@@ -83,7 +88,7 @@ namespace rts::core::manager {
         : m_world(world)
         , m_collision(collision) {
         for (const auto& element : world.getElements()) {
-            if (const auto* unit = dynamic_cast<const Unit*>(element.get())) {
+            if (const auto* unit = dynamic_cast<const Unit*>(element.get()); unit && !unit->isFlying()) {
                 m_units.push_back(unit);
             }
         }

@@ -7,16 +7,21 @@ namespace rts::core::model {
 
     float Building::currentTrainTime() const {
         if (m_trainQueue.empty()) return 0.f;
-        return ::rts::core::data::DataRegistry::global()
-            .unit(m_trainQueue.front()).buildTimeSeconds;
+        const auto& registry = ::rts::core::data::DataRegistry::global();
+        const auto& unit = registry.unitOrDefault(m_trainQueue.front());
+        return unit.convertsFrom.valid() ? registry.unitOrDefault(unit.convertsFrom).buildTimeSeconds
+                                         : unit.buildTimeSeconds;
     }
 
-    Building::Building(BuildingType type, Vector2D pos, int teamId)
-        : m_type(type)
+    Building::Building(const type::TypeId typeId, Vector2D pos, int teamId)
+        : m_typeId(typeId)
         , m_position(pos)
-        , m_maxHp(::rts::core::data::DataRegistry::global().building(type).maxHp)
+        , m_maxHp(::rts::core::data::DataRegistry::global().buildingOrDefault(typeId).maxHp)
         , m_hp(m_maxHp)
         , m_teamId(teamId) {}
+
+    Building::Building(BuildingType type, Vector2D pos, int teamId)
+        : Building(::rts::core::data::DataRegistry::global().typeIdFor(type), pos, teamId) {}
 
     ActionType Building::getAction() const {
         if (m_hp <= 0.f) return ActionType::Dead;
@@ -25,39 +30,36 @@ namespace rts::core::model {
     }
 
     std::string Building::displayName() const {
-        return ::rts::core::data::DataRegistry::global().building(m_type).displayName;
+        return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).displayName;
     }
 
     bool Building::isDropOff() const noexcept {
-        return m_completed && ::rts::core::data::DataRegistry::global().building(m_type).isDropOff;
-    }
-
-    type::TypeId Building::typeId() const noexcept {
-        return ::rts::core::data::DataRegistry::global().building(m_type).typeId;
+        return m_completed && ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).isDropOff;
     }
 
     bool Building::isMainBuilding() const noexcept {
-        return ::rts::core::data::DataRegistry::global().building(m_type).isMainBuilding;
+        return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).isMainBuilding;
     }
 
     bool Building::producesArmy() const noexcept {
         const auto& registry = ::rts::core::data::DataRegistry::global();
-        const auto& produces = registry.building(m_type).produces;
-        return std::any_of(produces.begin(), produces.end(),
-                           [&registry](const UnitType ut) {
-                               return registry.unit(ut).countsAsArmy;
-                           });
+        return registry.producesArmy(registry.buildingOrDefault(m_typeId));
     }
 
     bool Building::producesGatherers() const noexcept {
         const auto& registry = ::rts::core::data::DataRegistry::global();
-        return std::ranges::any_of(registry.building(m_type).produces, [&registry](const UnitType ut) {
-            return registry.unit(ut).canGather;
+        return std::ranges::any_of(registry.buildingOrDefault(m_typeId).produces, [&registry](const type::TypeId unit) {
+            return registry.unitOrDefault(unit).canGather;
         });
     }
 
+    float Building::sufferBlow(const core::data::Blow& blow, int) {
+        const auto* kind = blow.special ? ::rts::core::data::DataRegistry::global().unit(blow.kind) : nullptr;
+        return kind ? kind->breach.bonus : 0.0f;
+    }
+
     core::data::ArmorType Building::armorType() const {
-        return ::rts::core::data::DataRegistry::global().building(m_type).armorType;
+        return ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).armorType;
     }
 
     void Building::beginConstruction(float buildTimeSeconds, float startHp) {
@@ -97,15 +99,15 @@ namespace rts::core::model {
         m_hp = std::max(0.f, m_hp - amount);
     }
 
-    bool Building::trainUnit(UnitType type) {
+    bool Building::trainUnit(const type::TypeId unit) {
         if (static_cast<int>(m_trainQueue.size()) >= kMaxTrainQueue) return false;
-        m_trainQueue.push_back(type);
+        m_trainQueue.push_back(unit);
         return true;
     }
 
-    std::optional<UnitType> Building::cancelLastTrain() {
+    std::optional<type::TypeId> Building::cancelLastTrain() {
         if (m_trainQueue.empty()) return std::nullopt;
-        const UnitType cancelled = m_trainQueue.back();
+        const type::TypeId cancelled = m_trainQueue.back();
         m_trainQueue.pop_back();
         // Resetting the timer when the in-progress item was cancelled keeps the next
         // queued unit from inheriting partial progress.
@@ -113,12 +115,17 @@ namespace rts::core::model {
         return cancelled;
     }
 
+    bool Building::hasFreeSlot() const noexcept {
+        const int slots = ::rts::core::data::DataRegistry::global().buildingOrDefault(m_typeId).trainSlots;
+        return m_trainees + (m_trainTimer > 0.f ? 1 : 0) < slots;
+    }
+
     void Building::setUnitSpawnFn(UnitSpawnFn fn) {
         m_spawnFn = std::move(fn);
     }
 
-    UnitType Building::trainQueueAt(int i) const noexcept {
-        if (i < 0 || i >= static_cast<int>(m_trainQueue.size())) return UnitType::Warrior;
+    type::TypeId Building::trainQueueAt(int i) const noexcept {
+        if (i < 0 || i >= static_cast<int>(m_trainQueue.size())) return {};
         return m_trainQueue[static_cast<std::size_t>(i)];
     }
 
@@ -128,22 +135,28 @@ namespace rts::core::model {
         return m_trainTimer / trainTime;
     }
 
+    float Building::trainTimeLeft() const noexcept {
+        return m_trainQueue.empty() ? 0.f : std::max(0.f, currentTrainTime() - m_trainTimer);
+    }
+
     Building::RuntimeState Building::runtimeState() const {
         return RuntimeState {
-            .trainQueue = std::vector<UnitType>(m_trainQueue.begin(), m_trainQueue.end()),
+            .trainQueue = std::vector<type::TypeId>(m_trainQueue.begin(), m_trainQueue.end()),
             .trainTimer = m_trainTimer,
             .rally = m_rally,
             .completed = m_completed,
             .buildTime = m_buildTime,
-            .buildProgress = m_buildProgress
+            .buildProgress = m_buildProgress,
+            .autoRepair = m_autoRepair
         };
     }
 
     void Building::restoreRuntimeState(const RuntimeState& state) {
-        m_trainQueue = std::deque<UnitType>(state.trainQueue.begin(), state.trainQueue.end());
+        m_trainQueue = std::deque<type::TypeId>(state.trainQueue.begin(), state.trainQueue.end());
         m_trainTimer = std::max(0.0f, state.trainTimer);
         m_rally = state.rally;
         m_completed = state.completed;
+        m_autoRepair = state.autoRepair;
         m_buildTime = std::max(0.0f, state.buildTime);
         m_buildProgress = std::max(0.0f, state.buildProgress);
         if (!m_completed && m_buildTime <= 0.0f) {
@@ -162,17 +175,15 @@ namespace rts::core::model {
         // Construction progress is driven by workers (advanceConstruction), not the
         // building's own tick. An incomplete building cannot train.
         if (m_hp <= 0.f || !m_completed || m_trainQueue.empty()) return;
+        if (m_trainTimer <= 0.f && !hasFreeSlot()) return;
 
         m_trainTimer += dt;
         if (m_trainTimer >= currentTrainTime()) {
             m_trainTimer = 0.f;
-            const UnitType spawned = m_trainQueue.front();
+            const type::TypeId spawned = m_trainQueue.front();
             m_trainQueue.pop_front();
             if (m_spawnFn) {
-                // Anchor just below the building; the spawn callback resolves a free
-                // tile and routes the unit to the rally point when one is set.
-                const Vector2D anchor{ m_position.x, m_position.y + 88.f };
-                m_spawnFn(spawned, anchor, m_rally, m_teamId);
+                m_spawnFn(spawned, *this);
             }
         }
     }

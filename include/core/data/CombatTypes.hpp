@@ -1,6 +1,22 @@
 #pragma once
 
+#include "core/type/TypeId.hpp"
+
 namespace rts::core::data {
+    // Who struck, for what a hit does besides its damage. A shot carries it along, since the one
+    // that sent it may be dead by the time it lands.
+    struct Blow {
+        ::rts::core::type::TypeId kind {};  // the kind of unit; invalid: nothing but damage
+        bool special { false };             // the skill that has to rest between two uses was ready
+    };
+
+    // What a unit is made of, one bit each. Skills ask for these instead of the armor type
+    // (ADR-0022): only machines are repaired, only the living leave remains, and so on.
+    enum class UnitTag : unsigned char {
+        Living = 1, Machine = 2, Undead = 4, Spirit = 8, Summoned = 16, Fairy = 32,
+        Construct = 64  // neither flesh nor machine: only the building that makes it mends it
+    };
+
     // Damage class of an attack.
     enum class WeaponType { Normal, Pierce, Siege, Magic };
     // Defensive class of a target (units and buildings).
@@ -16,8 +32,20 @@ namespace rts::core::data {
         float inner { 0.0f };
         float mid { 0.0f };
         float outer { 0.0f };
+        // Above 0 the shot hits its target in full, and the closest `maxOthers` (0: all) of the
+        // other enemies within `outer` of it take this share. The zones above do not count then.
+        float share { 0.0f };
+        int maxOthers { 0 };
+        float buildingShare { 1.0f };  // of that share, for buildings among the others
+        // Above 0 the others are not around the target but behind it: in a strip this wide that
+        // goes on for `outer` in the direction of the shot.
+        float width { 0.0f };
+        // Above 0 it is a bomb: it falls on the ground where the target stood and goes off this much
+        // later, so that whoever sees it can get away.
+        float fuseSeconds { 0.0f };
 
         bool any() const noexcept { return outer > 0.0f; }
+        bool sharesTheHit() const noexcept { return any() && share > 0.0f; }
     };
 
     // Damage fraction at a given distance from the splash center.
@@ -29,8 +57,9 @@ namespace rts::core::data {
     }
 
     // WeaponType x ArmorType effectiveness multiplier applied to attack damage.
-    // Warcraft-style: pierce shreds light, siege batters fortified (buildings),
-    // normal is weak into fortified, magic favors heavy.
+    // Warcraft-style: pierce shreds light, siege batters fortified (buildings and
+    // machines) and is weak against everybody else, normal is weak into fortified,
+    // magic favors heavy.
     constexpr float damageMultiplier(const WeaponType weapon, const ArmorType armor) noexcept {
         switch (weapon) {
             case WeaponType::Normal:
@@ -51,10 +80,10 @@ namespace rts::core::data {
                 break;
             case WeaponType::Siege:
                 switch (armor) {
-                    case ArmorType::Unarmored: return 1.00f;
-                    case ArmorType::Light:     return 1.00f;
-                    case ArmorType::Heavy:     return 1.00f;
-                    case ArmorType::Fortified: return 1.50f;  // strong vs buildings
+                    case ArmorType::Unarmored: return 0.70f;
+                    case ArmorType::Light:     return 0.70f;
+                    case ArmorType::Heavy:     return 0.70f;
+                    case ArmorType::Fortified: return 2.00f;  // strong vs buildings and machines
                 }
                 break;
             case WeaponType::Magic:

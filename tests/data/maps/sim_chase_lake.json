@@ -6,11 +6,11 @@
   "startResources": {
     "player": {
       "gold": 0,
-      "wood": 0
+      "mana": 0
     },
     "enemy": {
       "gold": 0,
-      "wood": 0
+      "mana": 0
     }
   },
   "buildings": [

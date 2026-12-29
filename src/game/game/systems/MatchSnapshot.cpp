@@ -1,4 +1,5 @@
 #include "game/game/systems/MatchSnapshot.hpp"
+#include "game/game/systems/EconomySystem.hpp"
 
 #include <memory>
 #include <optional>
@@ -87,6 +88,106 @@ namespace {
         };
     }
 
+    nlohmann::json conversionJson(const std::optional<rts::core::model::Unit::Conversion>& conversion) {
+        if (!conversion) {
+            return nullptr;
+        }
+        return nlohmann::json {
+            { "target", rts::core::data::typeIdJson(conversion->target) },
+            { "building", entityRef(conversion->building) },
+            { "progress", conversion->progress },
+            { "training", conversion->training }
+        };
+    }
+
+    nlohmann::json reshapingJson(const std::optional<rts::core::model::Unit::Reshaping>& reshaping) {
+        if (!reshaping) {
+            return nullptr;
+        }
+        nlohmann::json j { { "partner", entityRef(reshaping->partner) }, { "ticksLeft", reshaping->ticksLeft } };
+        if (reshaping->target.valid()) j["target"] = rts::core::data::typeIdJson(reshaping->target);
+        return j;
+    }
+
+    nlohmann::json skillsJson(const rts::core::model::Unit::SkillState& skills) {
+        // Raw 16.16 integers, as for the anchors below.
+        return nlohmann::json {
+            { "stillTicks", skills.stillTicks },
+            { "cooldownTicks", skills.cooldownTicks },
+            { "lastSpotRaw", { skills.lastSpot.x.raw(), skills.lastSpot.y.raw() } },
+            { "runFromRaw", { skills.runFrom.x.raw(), skills.runFrom.y.raw() } },
+            { "runRaw", skills.run.raw() },
+            { "facingRaw", { skills.facing.x.raw(), skills.facing.y.raw() } },
+            { "revealTicks", skills.revealTicks },
+            { "revealedTo", skills.revealedTo },
+            { "calmTicks", skills.calmTicks },
+            { "recoveryTicks", skills.recoveryTicks },
+            { "struckBuilding", entityRef(skills.struckBuilding) },
+            { "hits", skills.hits },
+            { "hasteTicks", skills.hasteTicks },
+            { "settling", skills.settling },
+            { "foldTicks", skills.foldTicks },
+            { "repairedHp", skills.repairedHp }
+        };
+    }
+
+    nlohmann::json afflictionsJson(const rts::core::model::Unit::Afflictions& suffers) {
+        nlohmann::json marks = nlohmann::json::array();
+        for (const auto& mark : suffers.marks) {
+            nlohmann::json entry { { "team", mark.team }, { "ticks", mark.ticks } };
+            if (mark.huntsAs.valid()) entry["huntsAs"] = rts::core::data::typeIdJson(mark.huntsAs);
+            marks.push_back(std::move(entry));
+        }
+        nlohmann::json lights = nlohmann::json::array();
+        for (const auto& light : suffers.lights) {
+            lights.push_back({ { "team", light.team }, { "ticks", light.ticks } });
+        }
+        return nlohmann::json {
+            { "marks", marks },
+            { "lights", lights },
+            { "cutTicks", suffers.cutTicks },
+            { "cutShare", suffers.cutShare },
+            { "poisonTicks", suffers.poisonTicks },
+            { "poisonBeat", suffers.poisonBeat },
+            { "poisonPerSecond", suffers.poisonPerSecond },
+            { "burnTicks", suffers.burnTicks },
+            { "burnBeat", suffers.burnBeat },
+            { "burnPerSecond", suffers.burnPerSecond },
+            { "slowTicks", suffers.slowTicks },
+            { "slowShare", suffers.slowShare },
+            { "stunTicks", suffers.stunTicks }
+        };
+    }
+
+    // A name of the data that belongs to no unit or building, such as what a hunter hunts as.
+    rts::core::type::TypeId nameFromJson(const nlohmann::json& j, const char* key) {
+        const auto name = j.value(key, std::string {});
+        return name.empty() ? rts::core::type::TypeId {} : rts::core::type::TypeId::intern(name);
+    }
+
+    rts::core::model::Unit::Afflictions afflictionsFromJson(const nlohmann::json& j) {
+        rts::core::model::Unit::Afflictions suffers;
+        for (const auto& mark : j.value("marks", nlohmann::json::array())) {
+            suffers.marks.push_back({ .team = mark.value("team", 0), .huntsAs = nameFromJson(mark, "huntsAs"),
+                                      .ticks = mark.value("ticks", 0) });
+        }
+        suffers.poisonTicks = j.value("poisonTicks", 0);
+        suffers.poisonBeat = j.value("poisonBeat", 0);
+        suffers.poisonPerSecond = j.value("poisonPerSecond", 0.0f);
+        suffers.burnTicks = j.value("burnTicks", 0);
+        suffers.burnBeat = j.value("burnBeat", 0);
+        suffers.burnPerSecond = j.value("burnPerSecond", 0.0f);
+        suffers.slowTicks = j.value("slowTicks", 0);
+        suffers.slowShare = j.value("slowShare", 0.0f);
+        suffers.stunTicks = j.value("stunTicks", 0);
+        for (const auto& light : j.value("lights", nlohmann::json::array())) {
+            suffers.lights.push_back({ .team = light.value("team", 0), .ticks = light.value("ticks", 0) });
+        }
+        suffers.cutTicks = j.value("cutTicks", 0);
+        suffers.cutShare = j.value("cutShare", 0.0f);
+        return suffers;
+    }
+
     nlohmann::json unitRuntimeJson(const rts::core::model::Unit::RuntimeState& state) {
         nlohmann::json queue = nlohmann::json::array();
         for (const auto& order : state.orderQueue) {
@@ -125,6 +226,11 @@ namespace {
             { "lingerAnchorRaw", { state.lingerAnchor.x.raw(), state.lingerAnchor.y.raw() } },
             { "lingerTicks", state.lingerTicks },
             { "aside", asideJson(state.aside) },
+            { "conversion", conversionJson(state.conversion) },
+            { "skills", skillsJson(state.skills) },
+            { "afflictions", afflictionsJson(state.afflictions) },
+            { "reshaping", reshapingJson(state.reshaping) },
+            { "reshapeRest", state.reshapeRest },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -181,6 +287,45 @@ namespace {
             readAnchor(*aside, "postRaw", state.aside.emplace().post);
             state.aside->ticks = aside->value("ticks", 0);
         }
+        if (const auto conversion = j.find("conversion"); conversion != j.end() && conversion->is_object()) {
+            state.conversion = rts::core::model::Unit::Conversion {
+                .target = rts::core::data::unitIdFromJson(conversion->value("target", nlohmann::json {})),
+                .building = remapEntityId(
+                    entityIdFromJson(conversion->value("building", nlohmann::json::object())), remap),
+                .progress = conversion->value("progress", 0.0f),
+                .training = conversion->value("training", false)
+            };
+        }
+        state.reshapeRest = j.value("reshapeRest", 0);
+        if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
+            state.reshaping = rts::core::model::Unit::Reshaping {
+                .target = nameFromJson(*reshaping, "target"),
+                .partner = remapEntityId(
+                    entityIdFromJson(reshaping->value("partner", nlohmann::json::object())), remap),
+                .ticksLeft = reshaping->value("ticksLeft", 0)
+            };
+        }
+        state.afflictions = afflictionsFromJson(j.value("afflictions", nlohmann::json::object()));
+        if (const auto skills = j.find("skills"); skills != j.end() && skills->is_object()) {
+            auto& to = state.skills;
+            to.stillTicks = skills->value("stillTicks", 0);
+            to.cooldownTicks = skills->value("cooldownTicks", 0);
+            readAnchor(*skills, "lastSpotRaw", to.lastSpot);
+            readAnchor(*skills, "runFromRaw", to.runFrom);
+            to.run = rts::core::sim::Fixed::fromRaw(skills->value("runRaw", 0));
+            readAnchor(*skills, "facingRaw", to.facing);
+            to.revealTicks = skills->value("revealTicks", 0);
+            to.revealedTo = skills->value("revealedTo", 0);
+            to.calmTicks = skills->value("calmTicks", 0);
+            to.recoveryTicks = skills->value("recoveryTicks", 0);
+            to.struckBuilding = remapEntityId(
+                entityIdFromJson(skills->value("struckBuilding", nlohmann::json::object())), remap);
+            to.hits = skills->value("hits", 0);
+            to.hasteTicks = skills->value("hasteTicks", 0);
+            to.settling = skills->value("settling", false);
+            to.foldTicks = skills->value("foldTicks", 0);
+            to.repairedHp = skills->value("repairedHp", 0);
+        }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
                 state.gridPath.push_back({ cell[0].get<int>(), cell[1].get<int>() });
@@ -200,7 +345,8 @@ namespace {
             { "hasRallyPoint", state.rally.has_value() },
             { "completed", state.completed },
             { "buildTime", state.buildTime },
-            { "buildProgress", state.buildProgress }
+            { "buildProgress", state.buildProgress },
+            { "autoRepair", state.autoRepair }
         };
         if (state.rally) {
             out["rallyPoint"] = vecJson(state.rally->point);
@@ -214,7 +360,9 @@ namespace {
     rts::core::model::Building::RuntimeState buildingRuntimeFromJson(const nlohmann::json& j) {
         rts::core::model::Building::RuntimeState state {};
         for (const auto& type : j.value("queue", nlohmann::json::array())) {
-            state.trainQueue.push_back(rts::core::data::unitTypeFromJson(type));
+            if (const auto unit = rts::core::data::unitIdFromJson(type); unit.valid()) {
+                state.trainQueue.push_back(unit);
+            }
         }
         state.trainTimer = j.value("trainTimer", 0.0f);
         if (j.value("hasRallyPoint", false)) {
@@ -224,6 +372,7 @@ namespace {
             }
         }
         state.completed = j.value("completed", true);
+        state.autoRepair = j.value("autoRepair", false);
         state.buildTime = j.value("buildTime", 0.0f);
         state.buildProgress = j.value("buildProgress", 0.0f);
         return state;
@@ -240,7 +389,7 @@ namespace rts::core::manager::snapshot {
         record.endTick = static_cast<sim::TickCount>(saved.value("endTick", endTick));
         for (const auto& p : saved.value("players", nlohmann::json::array())) {
             record.players[p.value("player", model::TeamId::Neutral)] = {
-                .goldGathered = p.value("gold", 0), .woodGathered = p.value("wood", 0),
+                .goldGathered = p.value("gold", 0), .manaGathered = p.value("mana", 0),
                 .unitsTrained = p.value("trained", 0), .unitsLost = p.value("lost", 0)
             };
         }
@@ -266,6 +415,7 @@ namespace rts::core::manager::snapshot {
                 { "alliance", slot.alliance },
                 { "controller", static_cast<int>(slot.controller) },
                 { "color", static_cast<int>(slot.color) },
+                { "race", data::typeIdJson(data::DataRegistry::global().raceOrDefault(slot.race).typeId) },
                 { "eliminated", slot.eliminated }
             });
         }
@@ -282,7 +432,7 @@ namespace rts::core::manager::snapshot {
             const int team = slot.id;
             const auto& r = world.playerResources(team);
             players.push_back({
-                { "team", team }, { "gold", r.gold }, { "wood", r.wood },
+                { "team", team }, { "gold", r.gold }, { "mana", r.mana },
                 { "foodUsed", r.foodUsed }, { "foodCapacity", r.foodCapacity }, { "army", r.army }
             });
         }
@@ -291,7 +441,7 @@ namespace rts::core::manager::snapshot {
         json recorded = json::array();
         for (const auto& [player, r] : world.record().players) {
             recorded.push_back({
-                { "player", player }, { "gold", r.goldGathered }, { "wood", r.woodGathered },
+                { "player", player }, { "gold", r.goldGathered }, { "mana", r.manaGathered },
                 { "trained", r.unitsTrained }, { "lost", r.unitsLost }
             });
         }
@@ -323,12 +473,12 @@ namespace rts::core::manager::snapshot {
             };
             if (auto u = std::dynamic_pointer_cast<model::Unit>(el)) {
                 entity["kind"] = "unit";
-                entity["type"] = data::typeIdJson(u->unitType());
+                entity["type"] = data::typeIdJson(u->typeId());
                 entity["hp"] = u->getHp();
                 entity["runtime"] = unitRuntimeJson(u->runtimeState());
             } else if (auto b = std::dynamic_pointer_cast<model::Building>(el)) {
                 entity["kind"] = "building";
-                entity["type"] = data::typeIdJson(b->buildingType());
+                entity["type"] = data::typeIdJson(b->typeId());
                 entity["hp"] = b->getHp();
                 entity["runtime"] = buildingRuntimeJson(b->runtimeState());
             } else if (auto rn = std::dynamic_pointer_cast<model::ResourceNode>(el)) {
@@ -339,6 +489,7 @@ namespace rts::core::manager::snapshot {
                 entity["gatherAmount"] = rn->gatherAmountPerTrip();
                 entity["gatherDurationSeconds"] = rn->gatherDurationSeconds();
                 entity["maxGatherers"] = rn->maxGatherers();
+                entity["depletedGatherAmount"] = rn->depletedGatherAmount();
             } else {
                 continue;
             }
@@ -368,6 +519,7 @@ namespace rts::core::manager::snapshot {
                                           ? projectile->target()->entityId()
                                           : ecs::InvalidEntityId) },
                 { "lastKnownTarget", vecJson(projectile->lastKnownTargetPosition()) },
+                { "inAir", projectile->targetLayer() == data::MovementDomain::Air },
                 { "angle", projectile->angleDeg() },
                 { "damage", projectile->damage() },
                 { "owner", projectile->ownerTeamId() },
@@ -376,8 +528,17 @@ namespace rts::core::manager::snapshot {
                 { "weapon", static_cast<int>(projectile->weaponType()) },
                 { "splash", { { "inner", projectile->splash().inner },
                               { "mid", projectile->splash().mid },
-                              { "outer", projectile->splash().outer } } },
-                { "texture", projectile->texturePath() }
+                              { "outer", projectile->splash().outer },
+                              { "share", projectile->splash().share },
+                              { "maxOthers", projectile->splash().maxOthers },
+                              { "buildingShare", projectile->splash().buildingShare },
+                              { "width", projectile->splash().width },
+                              { "fuseSeconds", projectile->splash().fuseSeconds } } },
+                { "fuseLeft", projectile->fuseLeft() },
+                { "origin", vecJson(projectile->origin()) },
+                { "kind", data::typeIdJson(projectile->blow().kind) },
+                { "special", projectile->blow().special },
+                { "sprite", projectile->spriteKey() }
             });
         }
         doc["projectiles"] = projectiles;
@@ -399,6 +560,7 @@ namespace rts::core::manager::snapshot {
                 slot.color = static_cast<model::PlayerColor>(
                     s.value("color", static_cast<int>(model::defaultPlayerColor(slot.id))));
                 slot.eliminated = s.value("eliminated", false);
+                slot.race = data::raceIdFromJson(s.value("race", json {}));
                 slots.push_back(slot);
             }
             world.setPlayers(std::move(slots), doc.value("localPlayer", model::TeamId::Player));
@@ -415,7 +577,7 @@ namespace rts::core::manager::snapshot {
         for (const auto& p : doc.value("players", json::array())) {
             model::PlayerResourceState r {};
             r.gold = p.value("gold", r.gold);
-            r.wood = p.value("wood", r.wood);
+            r.mana = p.value("mana", r.mana);
             r.foodUsed = p.value("foodUsed", 0);
             r.foodCapacity = p.value("foodCapacity", 0);
             r.army = p.value("army", 0);
@@ -447,15 +609,17 @@ namespace rts::core::manager::snapshot {
 
                 std::shared_ptr<model::IGameElement> created;
                 if (kind == "building") {
-                    const auto type = data::buildingTypeFromJson(e.value("type", json(0)));
+                    const auto type = data::buildingIdFromJson(e.value("type", json(0)));
+                    if (!type.valid()) continue;
                     auto building = std::make_shared<model::Building>(type, pos, team);
                     onBuilding(*building);
                     building->setHp(e.value("hp", building->getMaxHp()));
                     created = building;
                     pendingBuildingRuntime.emplace_back(building, e.value("runtime", json::object()));
                 } else if (kind == "unit") {
-                    auto unit = std::make_shared<model::Unit>(
-                        data::unitTypeFromJson(e.value("type", json(0))));
+                    const auto unitId = data::unitIdFromJson(e.value("type", json(0)));
+                    if (!unitId.valid()) continue;
+                    auto unit = std::make_shared<model::Unit>(unitId);
                     unit->setPosition(pos);
                     unit->setTeamId(team);
                     unit->setHp(e.value("hp", unit->getMaxHp()));
@@ -470,7 +634,9 @@ namespace rts::core::manager::snapshot {
                         e.value("totalAmount", data.initialAmount),
                         e.value("gatherAmount", data.gatherAmountPerTrip),
                         e.value("gatherDurationSeconds", data.gatherDurationSeconds),
-                        e.value("maxGatherers", data.maxGatherers));
+                        e.value("maxGatherers", data.maxGatherers),
+                        e.value("depletedGatherAmount", data.gatherAmountWhenDepleted),
+                        data.needsExtractor);
                     node->setRemaining(e.value("remaining", data.initialAmount));
                     created = node;
                 }
@@ -493,6 +659,8 @@ namespace rts::core::manager::snapshot {
             for (const auto& [building, runtime] : pendingBuildingRuntime) {
                 building->restoreRuntimeState(buildingRuntimeFromJson(runtime));
             }
+            // Workers take their places at the veins again, which only a finished mine opens.
+            EconomySystem {}.refreshExtractors(world);
             for (const auto& [unit, runtime] : pendingUnitRuntime) {
                 unit->restoreRuntimeState(unitRuntimeFromJson(runtime, entityRemap));
             }
@@ -510,6 +678,7 @@ namespace rts::core::manager::snapshot {
                     vecFromJson(p.value("position", json::object())),
                     target,
                     vecFromJson(p.value("lastKnownTarget", json::object())),
+                    p.value("inAir", false) ? data::MovementDomain::Air : data::MovementDomain::Ground,
                     p.value("angle", 0.0f),
                     p.value("damage", 0.0f),
                     p.value("owner", model::TeamId::Neutral),
@@ -518,33 +687,45 @@ namespace rts::core::manager::snapshot {
                     static_cast<data::WeaponType>(p.value("weapon", 0)),
                     data::SplashRadii { splash.value("inner", 0.0f),
                                         splash.value("mid", 0.0f),
-                                        splash.value("outer", 0.0f) },
-                    p.value("texture", std::string {}));
+                                        splash.value("outer", 0.0f),
+                                        splash.value("share", 0.0f),
+                                        splash.value("maxOthers", 0),
+                                        splash.value("buildingShare", 1.0f),
+                                        splash.value("width", 0.0f),
+                                        splash.value("fuseSeconds", 0.0f) },
+                    p.value("sprite", std::string {}),
+                    vecFromJson(p.value("origin", json::object())),
+                    { .kind = nameFromJson(p, "kind"), .special = p.value("special", false) },
+                    p.value("fuseLeft", 0.0f));
             }
             return;
         }
 
         // Pre-v2 saves: flat lists with visible state only.
         for (const auto& b : doc.value("buildings", json::array())) {
-            const auto type = static_cast<model::BuildingType>(b.value("type", 0));
+            const auto type = data::buildingIdFromJson(b.value("type", json(0)));
+            if (!type.valid()) continue;
             const model::Vector2D pos { b.value("x", 0.0f), b.value("y", 0.0f) };
             const int team = b.value("team", model::TeamId::Neutral);
             auto building = std::make_shared<model::Building>(type, pos, team);
             onBuilding(*building);
             building->setHp(b.value("hp", building->getMaxHp()));
             if (!b.value("completed", true)) {
-                const auto data = core::data::buildingStaticDataFor(type);
+                const auto& data = data::DataRegistry::global().buildingOrDefault(type);
                 building->beginConstruction(data.buildTimeSeconds, building->getHp());
             }
             world.addElement(building);
             for (const auto& q : b.value("queue", json::array())) {
-                building->trainUnit(static_cast<::rts::UnitType>(q.get<int>()));
+                if (const auto unit = data::unitIdFromJson(q); unit.valid()) {
+                    building->trainUnit(unit);
+                }
             }
         }
 
         for (const auto& u : doc.value("units", json::array())) {
-            auto unit = std::make_shared<model::Unit>(
-                static_cast<::rts::UnitType>(u.value("type", 0)));
+            const auto unitId = data::unitIdFromJson(u.value("type", json(0)));
+            if (!unitId.valid()) continue;
+            auto unit = std::make_shared<model::Unit>(unitId);
             unit->setPosition({ u.value("x", 0.0f), u.value("y", 0.0f) });
             unit->setTeamId(u.value("team", model::TeamId::Neutral));
             unit->setHp(u.value("hp", unit->getMaxHp()));
@@ -557,7 +738,8 @@ namespace rts::core::manager::snapshot {
             const model::Vector2D pos { r.value("x", 0.0f), r.value("y", 0.0f) };
             auto node = std::make_shared<model::ResourceNode>(
                 pos, data.resourceType, data.initialAmount,
-                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers);
+                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers,
+                data.gatherAmountWhenDepleted, data.needsExtractor);
             node->setRemaining(r.value("remaining", data.initialAmount));
             world.addElement(node);
         }

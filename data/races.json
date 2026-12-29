@@ -1,0 +1,110 @@
+{
+  "_comment": "What each people can build. What it trains is in the 'produces' of its buildings (buildings.json). Maps give the main building and the workers by start_role. Whatever else stands on them is named by the units and buildings of the humans of before, and standIns says what takes their places for each race.",
+
+  "races": [
+    {
+      "id": "human",
+      "displayName": "Human",
+      "buildings": ["human_capital", "human_quarters", "human_muster", "human_refinery", "human_drill_yard", "human_armory", "human_post", "human_smithy", "human_academy", "human_spire"],
+      "standIns": {
+        "town_hall": "human_capital",
+        "house": "human_quarters",
+        "barracks": "human_muster",
+        "archery": "human_drill_yard",
+        "monastery": "human_academy",
+        "workshop": "human_armory",
+        "aviary": "human_post",
+        "refinery": "human_refinery",
+        "worker": "human_citizen",
+        "warrior": "human_recruit",
+        "archer": "human_javelineer",
+        "knight": "human_knight",
+        "mage": "human_mage",
+        "priest": "human_alchemist",
+        "pikeman": "human_pike",
+        "cavalry": "human_courier",
+        "ballista": "human_arbalest",
+        "catapult": "human_trebuchet",
+        "pegasus": "human_skyguard"
+      }
+    },
+    {
+      "id": "monster",
+      "displayName": "Monster",
+      "buildings": ["monster_den", "monster_larder", "monster_hunting_ground", "monster_crystal_pit", "monster_beast_lair", "monster_mire", "monster_rock_nest", "monster_wind_cliff", "monster_evolution_nest", "monster_dragon_altar"],
+      "standIns": {
+        "town_hall": "monster_den",
+        "house": "monster_larder",
+        "barracks": "monster_hunting_ground",
+        "archery": "monster_beast_lair",
+        "monastery": "monster_mire",
+        "workshop": "monster_rock_nest",
+        "aviary": "monster_wind_cliff",
+        "refinery": "monster_crystal_pit",
+        "worker": "monster_burrower",
+        "warrior": "monster_herder",
+        "archer": "monster_netter",
+        "knight": "monster_boar",
+        "mage": "monster_spider",
+        "priest": "monster_venom",
+        "pikeman": "monster_herder",
+        "cavalry": "monster_wolf",
+        "ballista": "monster_venom",
+        "catapult": "monster_ogre",
+        "pegasus": "monster_harpy"
+      }
+    },
+    {
+      "id": "fae",
+      "displayName": "Fairy Folk",
+      "buildings": ["fae_world_tree", "fae_resonance_stone", "fae_element_well", "fae_mana_spring", "fae_moon_post", "fae_lantern_garden", "fae_binding_ring", "fae_cycle_altar", "fae_life_tree", "fae_spirit_shrine"],
+      "standIns": {
+        "town_hall": "fae_world_tree",
+        "house": "fae_resonance_stone",
+        "barracks": "fae_element_well",
+        "archery": "fae_moon_post",
+        "monastery": "fae_lantern_garden",
+        "workshop": "fae_binding_ring",
+        "aviary": "fae_lantern_garden",
+        "refinery": "fae_mana_spring",
+        "worker": "fae_keeper",
+        "warrior": "fae_earth",
+        "archer": "fae_longbow",
+        "knight": "fae_stag",
+        "mage": "fae_fire",
+        "priest": "fae_pollen",
+        "pikeman": "fae_earth",
+        "cavalry": "fae_wind",
+        "ballista": "fae_longbow",
+        "catapult": "fae_stag",
+        "pegasus": "fae_wind"
+      }
+    },
+    {
+      "id": "dwarf",
+      "displayName": "Dwarf",
+      "buildings": ["dwarf_mountain_gate", "dwarf_miner_lodge", "dwarf_gate_guard", "dwarf_steam_drill", "dwarf_foundry", "dwarf_refit_bay", "dwarf_rune_forge", "dwarf_boiler_house", "dwarf_engineering_lab", "dwarf_airship_dock"],
+      "standIns": {
+        "town_hall": "dwarf_mountain_gate",
+        "house": "dwarf_miner_lodge",
+        "barracks": "dwarf_gate_guard",
+        "archery": "dwarf_foundry",
+        "monastery": "dwarf_rune_forge",
+        "workshop": "dwarf_refit_bay",
+        "aviary": "dwarf_airship_dock",
+        "refinery": "dwarf_steam_drill",
+        "worker": "dwarf_miner",
+        "warrior": "dwarf_bulwark",
+        "archer": "dwarf_musketeer",
+        "knight": "dwarf_rune_golem",
+        "mage": "dwarf_flamer",
+        "priest": "dwarf_fitter",
+        "pikeman": "dwarf_bulwark",
+        "cavalry": "dwarf_chassis",
+        "ballista": "dwarf_flak",
+        "catapult": "dwarf_howitzer",
+        "pegasus": "dwarf_clockhawk"
+      }
+    }
+  ]
+}

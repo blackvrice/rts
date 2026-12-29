@@ -133,6 +133,7 @@ add_executable(RTS
         include/core/data/CombatTypes.hpp
         include/core/data/UnitStaticData.hpp
         include/core/data/BuildingStaticData.hpp
+        include/core/data/RaceStaticData.hpp
         include/core/data/ResourceStaticData.hpp
         include/core/data/SpriteData.hpp
         include/core/data/DataRegistry.hpp
@@ -181,6 +182,16 @@ add_executable(RTS
         src/game/game/systems/ProductionSystem.cpp
         include/game/game/systems/ConstructionSystem.hpp
         src/game/game/systems/ConstructionSystem.cpp
+        include/game/game/systems/AuraSystem.hpp
+        include/game/game/systems/ConversionSystem.hpp
+        include/game/game/systems/FusionSystem.hpp
+        include/game/game/systems/SkillSystem.hpp
+        include/game/game/systems/RepairSystem.hpp
+        src/game/game/systems/AuraSystem.cpp
+        src/game/game/systems/ConversionSystem.cpp
+        src/game/game/systems/FusionSystem.cpp
+        src/game/game/systems/SkillSystem.cpp
+        src/game/game/systems/RepairSystem.cpp
         include/game/game/systems/CombatSystem.hpp
         src/game/game/systems/CombatSystem.cpp
         include/game/game/systems/UnitOrderSystem.hpp
@@ -254,6 +265,7 @@ add_executable(RTS
         include/core/model/IElement.hpp
         include/core/model/IGameElement.hpp
         include/core/model/IUIElement.hpp
+        include/core/model/AttackSwing.hpp
         include/core/model/Unit.hpp
         include/core/model/components/BuildComponent.hpp
         include/core/model/components/GatherComponent.hpp
@@ -394,6 +406,11 @@ if(BUILD_TESTING)
                 src/game/game/systems/EconomySystem.cpp
                 src/game/game/systems/ProductionSystem.cpp
                 src/game/game/systems/ConstructionSystem.cpp
+                src/game/game/systems/AuraSystem.cpp
+                src/game/game/systems/ConversionSystem.cpp
+                src/game/game/systems/FusionSystem.cpp
+                src/game/game/systems/SkillSystem.cpp
+                src/game/game/systems/RepairSystem.cpp
                 src/game/game/systems/CombatSystem.cpp
                 src/game/game/systems/UnitOrderSystem.cpp
                 src/game/game/systems/AiController.cpp
@@ -432,6 +449,82 @@ if(BUILD_TESTING)
         target_link_libraries(rts_sim_scenarios PRIVATE rts_sim)
         add_test(NAME rts_sim_scenarios COMMAND rts_sim_scenarios)
 
+        # Units that only the data knows, from the map to the screen.
+        add_executable(rts_data_units tests/rts_data_units.cpp)
+        target_include_directories(rts_data_units PRIVATE tests)
+        target_link_libraries(rts_data_units PRIVATE rts_sim)
+        add_test(NAME rts_data_units COMMAND rts_data_units)
+
+        # The same for buildings.
+        add_executable(rts_data_buildings tests/rts_data_buildings.cpp)
+        target_include_directories(rts_data_buildings PRIVATE tests)
+        target_link_libraries(rts_data_buildings PRIVATE rts_sim)
+        add_test(NAME rts_data_buildings COMMAND rts_data_buildings)
+
+        # Humans and orcs of the shipped data: what each builds, and that a match keeps its races.
+        add_executable(rts_races tests/rts_races.cpp)
+        target_include_directories(rts_races PRIVATE tests)
+        target_link_libraries(rts_races PRIVATE rts_sim)
+        add_test(NAME rts_races COMMAND rts_races)
+
+        # Healing and auras of the shipped data, alone, in a fight, and through saves and replays.
+        add_executable(rts_abilities tests/rts_abilities.cpp)
+        target_include_directories(rts_abilities PRIVATE tests)
+        target_link_libraries(rts_abilities PRIVATE rts_sim)
+        add_test(NAME rts_abilities COMMAND rts_abilities)
+
+        # Units that fly: movement, who can hit them, saves and replays, and the computer's answer.
+        add_executable(rts_air tests/rts_air.cpp)
+        target_include_directories(rts_air PRIVATE tests)
+        target_link_libraries(rts_air PRIVATE rts_sim)
+        add_test(NAME rts_air COMMAND rts_air)
+
+        # Attacking someone who walks away: who is hit, how often, and who gets away.
+        add_executable(rts_chase tests/rts_chase.cpp)
+        target_include_directories(rts_chase PRIVATE tests)
+        target_link_libraries(rts_chase PRIVATE rts_sim)
+        add_test(NAME rts_chase COMMAND rts_chase)
+
+        # No starting place is better than another: bases, exits and rally spots turn with the map.
+        add_executable(rts_seats tests/rts_seats.cpp)
+        target_include_directories(rts_seats PRIVATE tests)
+        target_link_libraries(rts_seats PRIVATE rts_sim)
+        add_test(NAME rts_seats COMMAND rts_seats)
+
+        # Mana veins and the mines on them, through saves, and the computer that builds them.
+        add_executable(rts_mana tests/rts_mana.cpp)
+        target_include_directories(rts_mana PRIVATE tests)
+        target_link_libraries(rts_mana PRIVATE rts_sim)
+        add_test(NAME rts_mana COMMAND rts_mana)
+
+        # The new humans: recruits that become other soldiers, and their skills
+        add_executable(rts_humans tests/rts_humans.cpp)
+        target_include_directories(rts_humans PRIVATE tests)
+        target_link_libraries(rts_humans PRIVATE rts_sim)
+        add_test(NAME rts_humans COMMAND rts_humans)
+
+        # The monsters: hunting together, two of one order, poison, slowness and stuns
+        add_executable(rts_monsters tests/rts_monsters.cpp)
+        target_include_directories(rts_monsters PRIVATE tests)
+        target_link_libraries(rts_monsters PRIVATE rts_sim)
+        add_test(NAME rts_monsters COMMAND rts_monsters)
+
+        # The dwarves: other equipment, repairs, and what machines do once they stand
+        add_executable(rts_dwarves tests/rts_dwarves.cpp)
+        target_include_directories(rts_dwarves PRIVATE tests)
+        target_link_libraries(rts_dwarves PRIVATE rts_sim)
+        add_test(NAME rts_dwarves COMMAND rts_dwarves)
+        # The fairies: spirits that fuse and part, light, healing, and what spirits do around them
+        add_executable(rts_fairies tests/rts_fairies.cpp)
+        target_include_directories(rts_fairies PRIVATE tests)
+        target_link_libraries(rts_fairies PRIVATE rts_sim)
+        add_test(NAME rts_fairies COMMAND rts_fairies)
+
+        # Soldiers of the AI carry out the order they got instead of being called back.
+        add_executable(rts_ai tests/rts_ai.cpp)
+        target_include_directories(rts_ai PRIVATE tests)
+        target_link_libraries(rts_ai PRIVATE rts_sim)
+        add_test(NAME rts_ai COMMAND rts_ai)
         # Repairs, sites that their builder left, and what buildings show.
         add_executable(rts_buildings tests/rts_buildings.cpp)
         target_include_directories(rts_buildings PRIVATE tests)
@@ -531,7 +624,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

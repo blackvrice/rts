@@ -13,6 +13,7 @@
 data/
   units.json        유닛 스탯
   buildings.json    건물 스탯
+  races.json        종족마다 지을 수 있는 건물
   resources.json    자원 노드 스탯
   animations.json   스프라이트 클립 + 유닛→스프라이트셋 매핑
   strings/ko.json   화면 문구
@@ -23,7 +24,7 @@ data/
 [목표]
 data/
   rulesets/core/    엔진 기본 룰셋 (위 4개가 여기로 이동)
-    units.json  buildings.json  resources.json  tech.json  animations.json
+    units.json  buildings.json  races.json  resources.json  tech.json  animations.json
   ai/               AI 프로필
     standard.json  easy.json  hard.json
   maps/             내장 .rtsmap 맵
@@ -81,7 +82,7 @@ data/
       "countsAsArmy": true,
 
       "goldCost": 75,
-      "woodCost": 0,
+      "manaCost": 0,
       "foodCost": 1
     }
   ]
@@ -93,11 +94,11 @@ data/
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
 | `id` | string | — | 필수. 소문자 + 언더스코어. 전역 고유. |
-| `displayName` | string | `"Unit"` | HUD 표시명. `@` 접두사로 locale 참조 가능(목표). |
+| `displayName` | string | 유닛의 `id` | HUD 표시명. `@` 접두사로 locale 참조 가능(목표). |
 | `portrait` | string | `""` | 비면 제네릭 폴백 |
 | `maxHp` | number | 100 | |
 | `attackDamage` | number | 10 | |
-| `attackRange` | number | 64 | 대상 몸의 가장자리까지. 건물 벽에는 `collisionRadius` + 16까지만 다가갈 수 있으므로, 건물을 공격하려면 `collisionRadius` + 18 이상이어야 한다 |
+| `attackRange` | number | 80 | 대상 몸의 가장자리까지. 건물 벽에는 `collisionRadius` + 16까지만 다가갈 수 있으므로, 건물을 공격하려면 `collisionRadius` + 18 이상이어야 한다 |
 | `attackCooldown` | number | 0.8 | 초 |
 | `moveSpeed` | number | 120 | |
 | `armor` | number | 0 | 데미지에서 차감 |
@@ -111,7 +112,66 @@ data/
 | `autoAcquiresTargets` | bool | `true` | idle 상태에서 스스로 적을 찾아 교전한다. 끄면 명령받은 전투만 한다 |
 | `countsAsArmy` | bool | `true` | 병력 수 집계와 AI 전투 판단에 포함된다 |
 | `armorType` | enum str | `light` | |
-| `goldCost` / `woodCost` / `foodCost` | int | 0 | |
+| `domain` | enum str | `ground` | `ground` 또는 `air`. `air`는 물 · 벽 · 건물 · 땅의 유닛 위를 곧게 날고, 그림이 56px 위에 그려진다([ADR-0017](adr/0017-flying-units.md)) |
+| `attacksGround` / `attacksAir` | bool | `true` | 그 층의 유닛을 공격할 수 있다. 건물은 땅이다. **새 근접 유닛과 공성 유닛은 `attacksAir: false`를 꼭 적는다** |
+| `goldCost` / `manaCost` / `foodCost` | int | 0 | |
+| `splash` | object | 없음 | `{ "inner": 19.2, "mid": 33.6, "outer": 48 }`. 맞은 유닛의 중심에서 잰 거리(월드 단위). `inner`까지 피해 전부, `mid`까지 절반, `outer`까지 4분의 1. `0 ≤ inner ≤ mid ≤ outer`가 아니면 로그를 남기고 폭발 없이 읽는다. 유닛의 지름이 52~56이므로 `outer`가 그보다 작으면 옆의 유닛에 닿지 않는다 |
+| `splash.share` / `maxOthers` / `buildingShare` | number / int / number | 없음 / 제한 없음 / 1 | `share`가 있으면 거리에 따라 줄지 않고 `outer` 안의 가까운 적 `maxOthers`기에게 피해의 그만큼을 준다. 건물에는 `buildingShare`를 더 곱한다 |
+| `splash.width` | number | 없음 | `share`와 함께. 원이 아니라 표적 **뒤로** `outer`만큼 뻗는 이 너비의 띠다 |
+| `tags` | string[] | `[]` | `living`, `machine`, `undead`, `spirit`, `summoned`, `fairy`(페어리끼리는 치유하지 못한다), `construct`(룬 골렘. 생물도 기계도 아니라 치유도 수리도 안 된다). 안 적으면 생물이다. 치유는 생물에게만 듣는다. 모르는 태그가 있으면 로그를 남기고 그 유닛을 읽지 않는다 |
+| `convertsFrom` | string | 없음 | 이 유닛은 그 유닛이 전직한 것이다. 값과 시간은 **추가분**만 적는다. 한 번만 된다(그 유닛이 또 전직한 것이면 거절). 이 유닛을 `produces`에 적은 건물이 훈련 시설이고, 바탕 유닛을 뽑는 건물의 메뉴에도 저절로 나온다 |
+| `settleSeconds` | number | 0 | 멈추고 이만큼 지나야 공격한다 |
+| `minRange` | number | 0 | 이보다 가까운 적은 치지 못한다(월드 단위). 사거리보다 작아야 한다 |
+| `bonusVsAir` / `prefersAir` | number / bool | 0 / false | 나는 적에게 더하는 피해 / 나는 적을 먼저 고른다 |
+| `charge` | object | 없음 | `{ "distance": 150, "bonus": 14, "reuseSeconds": 10 }`. 이만큼 곧게 달린 뒤의 첫 근접 타격에 더한다. `stunSeconds`가 있으면 맞은 유닛이 그동안 기절한다(기계와 건물은 아니다) |
+| `stopsCharges` | bool | false | 서 있을 때 돌진해 오는 땅의 적을 먼저 찌르면 돌진이 끝난다 |
+| `shieldWall` | object | 없음 | `{ "radius": 100, "stillSeconds": 0.8, "reduction": 0.25 }`. 같은 유닛 둘이 `radius` 안에 이만큼 서 있으면 정면 120도의 관통 피해가 준다. `radius`가 0이면 혼자서도 된다 |
+| `reveal` | object | 없음 | `{ "seconds": 4, "reuseSeconds": 12 }`. 처음 친 적이 이 동안 안개 속에서도 보인다. `onlyMarked`이면 내 사냥 표식이 있는 적만 |
+| `huntsAs` | string | 없음 | 협공할 때의 종. 다른 종끼리만 협공한다. 없으면 표식을 남기지도 쓰지도 않는다([ADR-0025](adr/0025-monsters-and-afflictions.md)) |
+| `poison` | object | 없음 | `{ "perSecond": 3, "seconds": 4 }`. 직접 맞은 생물에게 1초마다. 다시 맞으면 시간만 새로 센다 |
+| `slow` | object | 없음 | `{ "share": 0.35, "seconds": 2, "reuseSeconds": 7, "onlyAir": true }`. 맞은 유닛의 이동 속도를 줄인다. `onlyMarked`이면 표식이 있는 적만. 센 것 하나만 듣는다 |
+| `pursuit` | object | 없음 | `{ "hpShare": 0.35, "speed": 0.15 }`. 체력이 이 비율 아래인 적을 쫓을 때 빨라진다 |
+| `recovery` | object | 없음 | `{ "amount": 6, "everySeconds": 1, "afterSeconds": 6 }`. 이만큼 맞지 않고 때리지 않으면 스스로 낫는다 |
+| `wreckingHaste` | number | 0 | 건물을 이어서 칠 때 줄어드는 공격 주기의 비율 |
+| `unitsPerOrder` | int | 1 | 주문 하나에 나오는 수. 금, 마정석, 시간은 주문 하나의 값이고 **`foodCost`는 한 기의 값**이다 |
+| `fusedFrom` | string[2] | 없음 | 이 유닛은 서로 다른 두 유닛이 융합한 것이다. 값과 시간은 **추가분**만 적는다. `maxHp`와 `foodCost`는 두 재료의 합으로 적는다. 어느 건물의 `produces`에도 적지 않는다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
+| `light` | object | 없음 | `{ "radius": 240, "seconds": 4, "everySeconds": 6 }`. 이 안의 적 하나를 저절로 비춘다 |
+| `rangeVsLit` | number | 0 | 내 빛이 있는 적에게 늘어나는 사거리 |
+| `haste` | object | 없음 | `{ "seconds": 1, "speed": 0.15 }`. 쏜 뒤 이 동안 빨라진다 |
+| `splash.fuseSeconds` | number | 0 | 0보다 크면 폭탄이다. 쏜 때 표적이 서 있던 땅에 떨어지고 이만큼 뒤에 터진다. 그동안 빨간 원이 보인다 |
+| `brace` | object | 없음 | `{ "stillSeconds": 2, "armor": 1, "steady": true }`. 이만큼 서 있으면 방어가 는다. `steady`이면 기절하지도 밀리지도 않는다 |
+| `farSight` | object | 없음 | `{ "stillSeconds": 2, "sightRange": 13 }`. 이만큼 서 있으면 시야가 이 값이 된다(타일 수) |
+| `repair` | object | 없음 | `{ "amount": 8, "flyers": true }`. `attackCooldown`마다 `attackRange` 안의 기계 하나를 고친다. `flyers`이면 부두(`dockRadius`) 옆의 나는 기계도 고친다. 값은 `repairRule`이다 |
+| `burn` | object | 없음 | `{ "perSecond": 3, "seconds": 3 }`. 맞은 유닛과 둘레 피해를 받은 유닛이 탄다. 독과 달리 기계도 탄다. 타는 동안 스스로 낫지 못한다 |
+| `isRefit` | bool | false | `convertsFrom`과 함께. 전직이 아니라 장비다. 같은 바탕의 다른 장비를 단 유닛도 이것으로 바꿀 수 있고, 체력과 상태가 그대로다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
+| `foldSeconds` | number | 0 | `settleSeconds`와 함께. 0보다 크면 펴는 도중에 그만둘 수 없고, 다시 움직이려면 이만큼 접어야 한다 |
+| `burst` | object | 없음 | `{ "radius": 100, "seconds": 3, "everySeconds": 6, "rangeCut": 0.2 }`. 공격하는 동안 표적 둘레의 적에게. `slowShare`는 이동 속도, `rangeCut`은 쏘는 적의 사거리(공성 제외) |
+| `breach` | object | 없음 | `{ "everyHits": 3, "bonus": 30 }`. 건물을 때리는 이 번째마다 배율과 방어 없이 더한다 |
+| `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
+| `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
+
+`slow.everyHits`는 이 번째 타격마다만 느리게 하고, `heal.spirits`는 정령에게 채우는 체력, `aura.pierceCut`은 둘레의 아군이 받는 관통 피해를 줄이는 비율, `aura.stillSeconds`는 오라가 서기까지 서 있어야 하는 시간입니다.
+`attackDamage`가 0이면 무기가 없는 유닛입니다. 적의 유닛을 쫓을 수는 있지만 때리지 않습니다.
+
+파일 맨 위의 `"fusionRule": { "reach": 96, "splitSeconds": 2, "restSeconds": 10 }`은 융합과 분리의 숫자입니다.
+파일 맨 위의 `"repairRule": { "hpPerGold": 5, "hpPerMana": 10, "maxHelpers": 2 }`는 수리의 값과 한 기계에 붙는 수입니다.
+
+파일 맨 위의 `"huntRule": { "markSeconds": 3, "bonus": 8, "immuneSeconds": 5 }`는 협공의 숫자입니다. 덮어쓰는 파일에 없으면 앞의 값이 남습니다.
+
+이미 있는 유닛의 항목은 부분만 적어도 됩니다. **새 id의 유닛이 안 적은 필드는 위 표의 기본값입니다.**
+
+### 새 유닛 넣기
+
+코드를 고치지 않고 데이터만으로 됩니다.
+
+1. `units.json`에 새 `id`로 항목을 넣는다.
+2. 맵의 `units`(`"type"`, Tiled 맵은 `kind`)나 `buildings.json`의 `produces`에 그 id를 적는다. `produces`의 첫 유닛이 T 키로 뽑는 유닛이다. AI는 `produces`에서 가장 적은 유닛을 뽑는다.
+3. `animations.json`에 그림을 넣는다. 다른 유닛의 그림을 빌리려면 `unitSpriteSets`에 `"새 id": "그림 셋"` 한 줄이면 된다.
+   버튼 그림은 `command.train.<id>`이고, 없으면 기본 아이콘이 나온다.
+
+그림이 없는 유닛은 팀 색의 원판으로 그려지고, `data_validate` 테스트가 실패합니다.
+맵, `produces`, 세이브, 리플레이에 있는 **모르는 유닛 id는 로그를 남기고 건너뜁니다.** 다른 유닛으로 바뀌지 않습니다.
+사거리가 120 이상인 유닛은 투사체를 쏩니다. 그 그림은 `animations.json`의 `unit.<그림 셋>.<팀 색>.projectile`이고, 없으면 노란 점입니다(7장).
 
 ### 목표 스키마 `[목표]`
 
@@ -125,7 +185,7 @@ data/
       "moveSpeed": 110,
       "sightRange": 8,
       "collisionRadius": 26,
-      "cost": { "gold": 50, "wood": 0, "food": 1 },
+      "cost": { "gold": 50, "mana": 0, "food": 1 },
       "buildTimeTicks": 360,                        // 초 대신 틱
       "gather": { "carryCapacity": 10 },
       "build":  { "speedMultiplier": 100 }          // 백분율 정수
@@ -156,7 +216,7 @@ data/
 4. 시간은 초가 아니라 틱.
      0.75초는 22.5틱이다. 반올림 지점이 애매해진다. 틱으로 쓰면 애매함이 없다.
 5. 거리는 전부 타일.
-     현재 archer의 range 286(월드)은 타일로 몇인지 데이터만 봐서는 모른다.
+     현재 archer의 range 230(월드)은 타일로 몇인지 데이터만 봐서는 모른다.
      -> 타일 기준으로 통일하고 엔진이 logicTilePixels를 곱한다.
 6. 부동소수를 없앤다.
      백분율·밀리 단위 정수로 표현한다. 결정론 규약과 맞춘다.
@@ -179,7 +239,7 @@ data/
       "sightRange": 10.0,
       "buildTimeSeconds": 30.0,
       "goldCost": 400,
-      "woodCost": 0,
+      "manaCost": 0,
       "produces": ["worker"],           // 생산 가능한 유닛 id 목록
       "providesSupply": 20,             // 인구 상한 기여
       "isDropOff": true,
@@ -192,18 +252,85 @@ data/
 
 | 필드 | 타입 | 기본 | 비고 |
 |---|---|---|---|
+| `id` | string | — | 필수. 소문자 + 언더스코어. 전역 고유 |
+| `displayName` | string | 건물의 `id` | HUD 표시명 |
 | `portrait` | string | `""` | 선택 패널의 그림. 패널은 주인의 색에 맞는 게임 속 그림(`building.<id>.<blue\|red>`)을 먼저 쓰고, 그 클립이 없을 때만 이것을 씁니다. 비면 `--validate-data`가 실패합니다 |
+| `maxHp` | number | 800 | |
 | `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
-| `produces` | string[] | `[]` | 유닛 id. 비면 생산 건물이 아님 |
-| `providesSupply` | int | 0 | |
+| `sightRange` | number | 없음 | 64px 기준 타일 수. 0보다 커야 한다. 안 적으면 `footprint`의 큰 쪽 + 3칸인데, 이때는 맵의 타일 크기로 센다 |
+| `buildTimeSeconds` | number | 20 | |
+| `goldCost` / `manaCost` | int | 0 | |
+| `produces` | string[] | `[]` | 유닛 id. 데이터에만 있는 유닛도 된다. 비면 생산 건물이 아님 |
+| `providesSupply` | int | 0 | 합이 160을 넘어도 상한은 160이다(`kMaxFoodCapacity`) |
 | `isDropOff` | bool | false | 자원 반납 지점 |
-| `requirements` | string[] | `[]` | 완성된 선행 건물 |
+| `isMainBuilding` | bool | false | 이걸 모두 잃으면 패배한다 |
+| `extracts` | string | 없음 | 자원 id. 이 건물은 그 자원 위에만 서고, 서 있는 동안 그 자원을 캘 수 있게 한다. `footprint`가 자원과 같아야 한다. 다르면 로그를 남긴다 |
+| `rest` | object | 없음 | `{ "huntsAs": "beast", "radius": 260, "amount": 8, "everySeconds": 2, "afterSeconds": 3 }`. 싸움에서 벗어난 그 종의 유닛이 둘레에서 낫는다. 여럿이 겹쳐도 하나만 듣는다 |
+| `requirements` | (string 또는 string[])[] | `[]` | 완성된 선행 건물의 id. 모두 있어야 한다. 안쪽 목록은 "또는"이다: `["a", ["b", "c"]]`는 a와, b나 c 가운데 하나. 파일에서 뒤에 나오는 건물도 된다. 유닛의 `requirements`도 같다 |
+| `trainSlots` | int | 1 | 전직하는 유닛을 한 번에 몇이나 훈련하는지. 직접 뽑는 유닛과 자리를 나눠 쓴다 |
+| `attunes` | object | 없음 | `{ "kinds": [...], "manaCost": 25, "seconds": 7 }`. 이 유닛들을 서로 바꾼다. 가까운 유닛 하나가 걸어온다 |
+| `quickSplitRadius` | number | 0 | 이 안에서는 분리가 절반의 시간에 끝난다 |
+| `restores` | object | 없음 | `{ "kinds": [...], "perSecond": 10, "hpPerGold": 5 }`. 이 유닛들을 하나씩 들여 고친다. 생산과 자리를 나눠 쓴다 |
+| `dockRadius` | number | 0 | 벽에서 이 안에 있는 나는 기계를 고칠 수 있다 |
+| `autoRepairRadius` | number | 0 | 0보다 크면 명령 칸에 `Auto` 단추가 생긴다. 켜면 이 안의 다친 기계에 둘레의 일꾼을 보낸다 |
+| `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
+
+이미 있는 건물의 항목은 부분만 적어도 됩니다. **새 id의 건물이 안 적은 필드는 위 표의 기본값입니다.**
+
+### 새 건물 넣기
+
+유닛과 같이 데이터만으로 됩니다.
+
+1. `buildings.json`에 새 `id`로 항목을 넣고, `races.json`에서 그 건물을 지을 종족의 `buildings`에 적는다. 그 종족의 건설 메뉴에 나온다.
+2. `animations.json`에 `building.<id>.blue`와 `building.<id>.red`를 넣는다. 버튼 그림은 `command.build.<id>`이고, 없으면 기본 아이콘이 나온다.
+3. `strings/ko.json`에 `building.<id>`로 이름을 넣는다("병영부터 지어야 합니다"에 쓴다). 없으면 `displayName`이 나온다.
+4. 처음부터 서 있게 하려면 맵의 `buildings`(`"type"`, Tiled 맵은 `kind`)에 그 id를 적는다.
+
+- **건설 메뉴의 차례**는 종족의 `buildings`에 적은 차례입니다. 버튼 칸이 9개이고 하나는 취소이므로 8개까지만 자리에 맞습니다. `isResearch`인 건물은 두 번째 메뉴에 따로 나옵니다.
+- **AI**는 이 차례에서 병력을 뽑는 건물과, 그 건물과 유닛이 요구하는 건물을 하나씩 짓습니다. 첫 병력 건물은 금이 남으면 둘까지 짓습니다. 인구가 모자라면 `providesSupply`가 있고 본진이 아닌 첫 건물을 짓습니다. `extracts`가 있는 건물은 자기 쪽 지맥에 하나씩 짓습니다. 그 밖의 건물은 짓지 않습니다.
+- 그림이 없는 건물은 차지하는 땅만큼 팀 색의 사각형으로 그려집니다. 그림이나 `ko.json`의 이름이 없으면 `data_validate` 테스트가 실패합니다.
+- 맵, `requirements`, 세이브, 리플레이에 있는 **모르는 건물 id는 로그를 남기고 건너뜁니다.**
 
 **`isDropOff`가 좋은 선례입니다.** "타운홀인가"가 아니라 "반납 지점인가"를 묻습니다.
 Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-ROADMAP.md)).
 
-### 목표 추가 필드 `[목표]`
+### 4.5 `races.json`
+
+```jsonc
+{
+  "races": [
+    {
+      "id": "human",                      // 필수. 첫 종족은 맵이 쓰는 id의 주인이다
+      "displayName": "Human",             // 로비의 버튼
+      "buildings": ["human_capital", "human_quarters", "human_muster", "..."],
+      "standIns": { "barracks": "human_muster", "warrior": "human_recruit" }   // 옛 맵의 id
+    },
+    {
+      "id": "monster",
+      "displayName": "Monster",
+      "buildings": ["monster_den", "monster_larder", "monster_hunting_ground", "monster_crystal_pit", "..."],
+      "standIns": { "barracks": "monster_hunting_ground", "warrior": "monster_herder" }
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 기본 | 비고 |
+|---|---|---|---|
+| `id` | string | — | 필수. 세이브와 리플레이에 이 이름으로 적힌다 |
+| `displayName` | string | 종족의 `id` | 로비가 영어라서 영어로 적는다 |
+| `buildings` | string[] | — | 일꾼이 지을 수 있는 건물. 메뉴와 AI가 이 차례를 따른다. 하나도 없는 종족은 건너뛴다 |
+| `standIns` | object | `{}` | 맵의 id → 이 종족의 id. 유닛은 유닛으로, 건물은 건물로만 바꾼다 |
+
+- 뽑을 수 있는 유닛은 적지 않습니다. 종족의 건물이 `produces`로 정합니다.
+- 맵의 본진과 일꾼은 역할로 적으므로 `standIns`에 넣지 않아도 됩니다. 역할은 종족의 본진(`isMainBuilding`)과, 그 건물이 뽑는 일꾼(`canGather`)입니다.
+- **첫 종족의 자리를 바꾸지 않습니다.** 종족이 없던 때의 세이브와 리플레이가 모두 첫 종족으로 읽힙니다([ADR-0014](adr/0014-races.md)).
+- 목록에 없는 건물을 지으라는 명령은 로그를 남기고 무시합니다. 값도 치르지 않습니다.
+- `data_validate`가 종족마다 본진이 일꾼을 뽑는지, 병력을 뽑는 건물이 있는지, 첫 종족의 건물과 유닛이 모두 `standIns`에 있는지 확인합니다.
+- 세이브의 모르는 종족은 첫 종족으로 읽습니다. 이미 서 있는 유닛과 건물은 그대로입니다.
+
+### 건물의 목표 추가 필드 `[목표]`
 
 ```jsonc
 "tags": ["main_building"],          // 승패 프리셋·트리거가 참조
@@ -221,9 +348,20 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
     {
       "id": "gold",
       "displayName": "Gold Mine",
-      "initialAmount": 5000,
-      "gatherAmountPerTrip": 10,
+      "initialAmount": 1500,
+      "gatherAmountPerTrip": 8,
       "gatherDurationSeconds": 1.5,
+      "maxGatherers": 2,
+      "footprintWidth": 2,
+      "footprintHeight": 2
+    },
+    {
+      "id": "mana",
+      "displayName": "Mana Vein",
+      "initialAmount": 2500,
+      "gatherAmountPerTrip": 8,
+      "gatherAmountWhenDepleted": 2,      // 바닥난 뒤에도 한 번에 이만큼. 기본 0이면 사라진다
+      "needsExtractor": true,             // `extracts`가 이 자원인 건물이 서야 캘 수 있다. 기본 false
       "maxGatherers": 3,
       "footprintWidth": 2,
       "footprintHeight": 2
@@ -231,6 +369,8 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
   ]
 }
 ```
+
+자원의 종류는 아직 코드의 enum(`Gold`, `Mana`)이라 새 자원은 데이터만으로 넣을 수 없습니다.
 
 `initialAmount`는 **룰셋 기본값**이고, 맵의 `entities.json`이 `amount`로 인스턴스별 재정의합니다.
 
@@ -246,7 +386,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
   "upgrades": {
     "sharp_blades": {
       "displayName": "@tech.sharp_blades",
-      "cost": { "gold": 100, "wood": 50 },
+      "cost": { "gold": 100, "mana": 50 },
       "researchTimeTicks": 900,
       "researchedAt": ["barracks"],
       "requirements": { "buildings": ["barracks"], "upgrades": [] },
@@ -286,6 +426,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 
 ```text
 unit.<set>.<team색>.<action>      예: unit.warrior.blue.move
+unit.<set>.<team색>.projectile    그 유닛이 쏘거나 던지는 것. 예: unit.pegasus.blue.projectile
 building.<id>.<team색>            예: building.barracks.red
 resource.<id>.<단계>              예: resource.gold.3
 effect.fire.<1~3>                 손상된 건물의 불. 작은 것부터 큰 것까지. anchor 는 불이 시작되는 바닥
@@ -293,8 +434,29 @@ world.tileset                     잔디 타일셋. 왼쪽 위 3x3 타일(64px)�
 world.water                       막힌 칸(blockedTiles)을 채우는 그림. 원래 크기로 반복된다
 ```
 
-`Unit::spriteActionKey()`가 `move.wood` 같은 접미 키를 만들고,
+`Unit::spriteActionKey()`가 `move.mana` 같은 접미 키를 만들고,
 `UnitViewModel`이 `unit.<set>.<team>.` 접두사를 붙여 조회합니다.
+
+그림 경로(`texture`)는 Tiny Swords 폴더가 기준입니다. 직접 만든 그림은 `../../art/...`로 적습니다.
+`trim: true`는 프레임마다 투명한 여백을 잘라 `displayW/H`에 맞춥니다. 프레임마다 배율이 달라지므로,
+도트 그림은 `trim: false`에 `displayW/H`를 `sourceW/H`의 정수배로 둡니다.
+
+**`shadowW`는 게임이 발밑에 그리는 그림자의 폭입니다.** 높이는 폭의 0.4배이고, 유닛의 위치가 가운데입니다.
+없으면 그리지 않습니다. Tiny Swords 시트에는 그림자가 이미 들어 있습니다. 직접 만든 유닛은 모든 동작에 같은 값을 적습니다.
+다르면 동작이 바뀔 때 그림자가 커졌다 작아집니다.
+
+**`projectile` 클립은 날아가는 화살이나 창입니다.** 오른쪽을 보게 그리면 게임이 날아가는 쪽으로 돌립니다.
+그림의 가운데가 길을 따라가므로 `anchorX/Y`는 쓰지 않습니다. 클립이 있으면 쏠 때의 불꽃을 그리지 않습니다.
+`launchHeight`는 손을 떠나는 높이입니다(발에서부터, 화면 px). 없으면 가슴 높이인 44입니다. 맞는 높이는 늘 44이고,
+화면에만 쓰입니다. 규칙에서는 발에서 발로 납니다.
+
+**`hitFrame`은 공격 클립에서 무기가 닿는 프레임입니다**(0부터 셉니다. 화살은 시위를 놓는 프레임).
+이 값이 있으면 게임은 `fps`를 쓰지 않고 유닛의 실제 공격에 맞춥니다. 그 앞의 프레임은 준비 시간에,
+그 프레임부터는 회복 시간에 고르게 나눕니다. 그래서 공격 속도를 바꿔도 피해가 들어갈 때 무기가 닿습니다.
+`0`이면 닿는 모습으로 시작하는 시트이므로 준비하는 동안 마지막 프레임을 보여 줍니다.
+기계처럼 그림이 한 장뿐이면 공격 클립도 한 프레임으로 두고 `0`을 적습니다.
+없으면 다른 동작처럼 화면 시계로 돕니다. 유닛의 공격 클립에는 꼭 적습니다(일꾼은 `attack.knife`).
+`rts_sim_scenarios`가 모든 유닛을 확인합니다.
 
 **`animations.json`은 시드를 대체합니다** (오버레이가 아님).
 파일이 있으면 그것이 전부이고, 없으면 코드 시드를 씁니다.

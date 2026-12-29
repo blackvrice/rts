@@ -9,6 +9,7 @@
 #include "core/model/Event.hpp"
 #include "core/model/Key.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::manager {
     class ILogicManager;
@@ -164,7 +165,9 @@ namespace rts::core::command {
         Gather,
         ReturnResource,
         Repair,
-        UseAbility
+        UseAbility,
+        Split,
+        AutoRepair
     };
 
     class GameplayInputCommand final : public UICommand {
@@ -200,28 +203,31 @@ namespace rts::core::command {
     class SelectIdleWorkerCommand final : public UICommand {
     };
 
-    // The Build button of a worker opens its submenu, Cancel closes it.
+    // The Build button of a worker opens its submenu, Research the second page of it, and Cancel
+    // closes it.
     class ShowBuildMenuCommand final : public UICommand {
     public:
-        explicit ShowBuildMenuCommand(bool open)
-            : m_open(open) {}
+        explicit ShowBuildMenuCommand(bool open, bool research = false)
+            : m_open(open), m_research(research) {}
 
         bool open() const noexcept { return m_open; }
+        bool research() const noexcept { return m_research; }
 
     private:
         bool m_open;
+        bool m_research;
     };
 
     // Chosen from a worker's build submenu: arm placement of this building type.
     class BuildMenuSelectCommand final : public UICommand {
     public:
-        explicit BuildMenuSelectCommand(int buildingTypeId)
-            : m_buildingTypeId(buildingTypeId) {}
+        explicit BuildMenuSelectCommand(core::type::TypeId building)
+            : m_building(building) {}
 
-        int buildingTypeId() const noexcept { return m_buildingTypeId; }
+        core::type::TypeId building() const noexcept { return m_building; }
 
     private:
-        int m_buildingTypeId;
+        core::type::TypeId m_building;
     };
 
     // Clicking a portrait in the multi-selection list selects that single entity.
@@ -241,13 +247,25 @@ namespace rts::core::command {
     // Chosen from a production building's command card: train this unit type.
     class TrainMenuSelectCommand final : public UICommand {
     public:
-        explicit TrainMenuSelectCommand(int unitTypeId)
-            : m_unitTypeId(unitTypeId) {}
+        explicit TrainMenuSelectCommand(core::type::TypeId unit)
+            : m_unit(unit) {}
 
-        int unitTypeId() const noexcept { return m_unitTypeId; }
+        core::type::TypeId unit() const noexcept { return m_unit; }
 
     private:
-        int m_unitTypeId;
+        core::type::TypeId m_unit;
+    };
+
+    // Chosen from the commands of selected spirits: join in pairs and become this kind.
+    class FuseMenuSelectCommand final : public UICommand {
+    public:
+        explicit FuseMenuSelectCommand(core::type::TypeId kind)
+            : m_kind(kind) {}
+
+        core::type::TypeId kind() const noexcept { return m_kind; }
+
+    private:
+        core::type::TypeId m_kind;
     };
 
     class ChangeUILogicSourceCommand final : public UICommand {

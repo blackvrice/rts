@@ -1,13 +1,13 @@
 # 16. 그림 시험: 오크 도끼 전사 (도트)
 
-> **상태: 준비됨, 아직 생성하지 않음.** [15장](15-RACE-DESIGN.md) 9장의 A단계입니다. 코드와 데이터는 바꾸지 않습니다.
+> **상태: 세 동작을 만들어 게임에 넣었다(7장). 오크 종족의 `orc_warrior`가 쓴다.** 팀 색을 뺀 모든 기준을 통과했다. [15장](15-RACE-DESIGN.md) 9장의 A단계입니다.
 
 작성: 2026-12-26 · 같은 날 카툰풍에서 **도트**로 바꿈
 
-**알아낼 것은 하나입니다: 생성 AI가 같은 캐릭터를 세 동작에서 똑같이 그려 주는가.** 되면 나머지 77개 동작도 같은 방법으로 만들고,
+**알아낼 것은 하나입니다: 생성 AI가 같은 캐릭터를 세 동작에서 똑같이 그려 주는가.** 답은 **된다**입니다(5장의 결과). 되면 나머지 74개 동작도 같은 방법으로 만들고,
 안 되면 돈을 쓰기 전에 방법을 바꿉니다.
 
-도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 메뉴 이름과 한도는 2026-12-26에 PixelLab 문서에서 확인한 것이고, 직접 써 보지는 않았습니다.
+도구는 도트 전용인 [PixelLab](https://www.pixellab.ai/)입니다. 기준 그림과 세 동작 모두 PixelLab MCP로 직접 뽑았습니다.
 
 ---
 
@@ -24,7 +24,7 @@
 | 방향 | 오른쪽을 보는 옆모습. 몸통만 살짝 앞으로 돌린다 |
 | 비율 | SD 2.5등신. 머리가 18도트쯤 |
 | 외곽선 | 짙은 갈색 1도트 |
-| 빛 | 왼쪽 위. 재료마다 2~3단계. 바닥 그림자 없음 |
+| 빛 | 왼쪽 위. 재료마다 2~3단계. 바닥 그림자 없음(게임이 그린다) |
 | 화면 크기 | 192×192, **정확히 2배** (키 92px. 지금 전사와 비슷하다) |
 
 **크기를 바꾸거나 돌리지 않습니다.** 1.5배로 늘리거나 조금만 돌려도 도트의 크기가 들쭉날쭉해집니다. 크기가 안 맞으면 다시 뽑습니다.
@@ -40,7 +40,7 @@
 | 털 장화 | `#4A3024` | | |
 | 도끼 자루 | `#8A5A2B` | | |
 | 도끼날 | `#56544F` | `#878580` | `#C4C1BA` |
-| **팀 색**: 무릎까지 오는 허리천, 볼의 칠 | `#2A5685` | `#3F7FBF` | `#7FB2E0` |
+| **팀 색**: 무릎까지 오는 허리천, 팔 보호대, 볼의 칠 | `#2A5685` | `#3F7FBF` | `#7FB2E0` |
 | 눈, 반짝임 | | | `#FFF8E7` |
 
 팔레트 입력란에 붙여 넣을 목록입니다.
@@ -73,8 +73,10 @@ FFF8E7
 | 이동 | `orc_warrior_move.png` | 8 | 12 fps | 0.67초 | 짧고 무거운 달리기 |
 | 공격 | `orc_warrior_attack.png` | 8 | 10 fps | 0.8초 | 앞 아래로 한 번 휘두르기 |
 
-- **세 동작 모두 끊김 없이 반복되어야 합니다.** 게임은 화면 시계로 프레임을 고르고 공격이 시작되는 순간에 맞추지 않습니다.
-- 공격 0.8초는 15장의 오크 전열 공격 주기입니다.
+- **세 동작 모두 끊김 없이 반복되어야 합니다.** 대기와 이동은 화면 시계로 계속 돕니다.
+- **공격은 유닛의 실제 공격에 맞춰 늘거나 줄어듭니다.** 도끼가 닿는 여섯째 프레임을 `animations.json`에 `"hitFrame": 5`로 적습니다.
+  앞의 다섯 장이 준비 시간(주기의 35%), 뒤의 세 장이 회복 시간(65%)에 나뉩니다. 10 fps는 시트를 따로 볼 때의 속도입니다.
+- 공격 0.8초는 15장의 오크 전사 공격 주기입니다.
 
 ---
 
@@ -82,29 +84,29 @@ FFF8E7
 
 | 순서 | 할 일 | PixelLab 기능 | 드는 양 |
 |---|---|---|---|
-| 1 | 기준 그림을 4장쯤 뽑아 하나 고르기 | Create M-XL image (pixflux) | 4회쯤 |
-| 2 | 고른 그림을 96×96 캔버스에 놓기 | `sprite_sheet.py place` (6장) | 없음 |
-| 3 | 공격 | Animate with text (New) | 1~2회 |
-| 4 | 이동 | 같음 | 1~2회 |
-| 5 | 대기 | 같음 | 1~2회 |
+| 1 | ✅ 기준 그림을 뽑아 고르고 고치기 | Pixen 만들기 · 고치기 (`create_image_pixen`, `edit_image_pixen`) | 12회 썼다 |
+| 2 | ✅ 고른 그림을 96×96 캔버스에 놓기 | `sprite_sheet.py place` (6장) | 없음 |
+| 3 | ✅ 공격 | PixMiniMax (`animate_image_pixminimax`) | 5회 썼다 |
+| 4 | ✅ 이동 | 같음 | 4회 썼다 |
+| 5 | ✅ 대기 | 같음 | 2회 썼다 |
 
 - **가장 어려운 공격을 먼저** 만듭니다. 여기서 캐릭터가 무너지면 나머지는 만들지 않습니다.
-- 두 기능 모두 무료 계정에서 쓸 수 있다고 적혀 있습니다. 무료로 몇 번 만들 수 있는지는 공식 문서에서 확인하지 못했습니다.
+- 무료 체험은 40회이고, 세 동작까지 23회를 써서 17회가 남았습니다. 만들기와 고치기는 한 장에 1회, 동작은 PixMiniMax로 12프레임까지 1회입니다.
 - 2번은 그림의 크기를 바꾸지 않고 **투명한 여백만 더하는 것**입니다. 스크립트가 두 발의 가운데를 가로 48, 발바닥을 세로 88에 맞춥니다.
 
 **설정값.** 표에 없는 항목은 기본값 그대로 둡니다.
 
 | 단계 | 항목 | 고를 값 |
 |---|---|---|
-| 기준 그림 | 캔버스 | 56×56 (고를 수 없으면 64×64) |
+| 기준 그림 | 캔버스 | 56×48. 그림이 캔버스를 거의 채우므로 높이가 곧 키가 된다 |
 | | Camera view · Direction | side · east |
 | | Outline | Single-color outline |
-| | Shading | Basic shading |
 | | Details | Medium Detail |
-| | Target Palette | 1.2절의 15색 |
 | | Remove background | 켬 |
-| 동작 | Reference Image | 2번에서 만든 96×96 그림 |
-| | Frame Count | 8 (짝수만 된다) |
+| 동작 | Reference Image | `art/orc_warrior/orc_warrior_still_raw.png` (96×96) |
+| | Last frame | 대기와 공격: **첫 프레임과 같은 그림.** 끝이 처음으로 돌아와 반복이 끊기지 않는다. 이동: **비운다.** 넣으면 한 바퀴마다 멈춰 선 자세를 지난다 |
+| | Frame Count | 대기와 공격: 8. 기준 그림까지 9장이 나오고, 마지막 장은 첫 장과 겹치므로 뺀다 (`--drop-last 1`). 이동: 12. 그중 한 바퀴인 8장을 고른다 |
+| | View · Direction | side · east |
 | | Remove Background | 켬 |
 
 ---
@@ -115,17 +117,38 @@ FFF8E7
 
 ### 3.1 기준 그림
 
-**Description**
+**1) 만들기** (Pixen)
 
 ```text
-chibi orc warrior, very big head, short body, full body, in profile facing right, standing ready. Broad shoulders, short thick legs, heavy jaw with two tusks, clay-brown skin. Bare arms, bone chest guard, dark fur boots. Holding one large single-edged iron axe with both hands, diagonal across the body, blade below head height. Wide blue waist cloth down to the knees, blue war paint on the cheek.
+super-deformed chibi orc warrior, 2.5 heads tall, huge head on a short stocky body, full body, side view facing right, standing ready. Bald, pointed ears, heavy jaw with two tusks, clay-brown skin. Broad shoulders, short legs in thick dark brown fur boots. Bone chest guard. Both hands hold one large single-edged gray iron axe across the body, blade in front on the right, below head height. Wide blue waist cloth covering the hips down to the knees, blue war paint on the cheek. No ground shadow.
 ```
 
-**Negative description**
+**2) 허리천 넓히기** (Edit image, Pixen)
 
 ```text
-green skin, front view, facing camera, double-headed axe, second weapon, shield, helmet, spiked shoulder armor, blue armor, blue boots, ground shadow, background, text, cropped feet
+Replace the small blue loincloth with a very wide bright blue skirt-like waist cloth that wraps all the way around the hips and hangs down to the knees, covering both thighs. Only the fur boots show below it. Keep the face, axe, arms, chest and pose exactly the same. No ground shadow.
 ```
+
+**3) 팔 보호대를 파란 천으로** (Edit image, Pixen)
+
+```text
+Change both dark fur bracers on the forearms into bright blue cloth arm wraps, the same blue as the waist cloth. Keep everything else exactly the same: face, axe, handle, waist cloth, boots and pose. No ground shadow.
+```
+
+팔레트는 여기서 강제하지 않습니다. `sprite_sheet.py make`가 나중에 바꿉니다.
+
+**결과** (2026-12-26, 12회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| PixFlux 56×56, 팔레트 강제, 2장 | 탈락. 둘 다 왼쪽을 보고 SD가 아니며 그림이 뭉개진다 |
+| Pixen 56×56, 2장 | 또렷하지만 키가 52, 54도트로 크다. 바닥 그림자와 맨발이 나왔다 |
+| Pixen 56×48, 고친 프롬프트, 4장 | 모두 오른쪽을 보고 키 44~46도트. 털 장화가 나온 시드 23을 골랐다 |
+| 수정 4장 | 얼굴과 자세가 그대로 유지됐다. 허리천은 시드 31, 팔 보호대는 시드 41을 골랐다 |
+
+- 허리천이 도끼 자루를 가려서, 수정 전 그림의 자루 도트 47개를 되살렸습니다. 두 그림의 위치가 똑같아 그대로 옮길 수 있었습니다.
+- 고른 그림은 `art/orc_warrior/`에 있습니다. `orc_warrior_still_raw.png`가 PixelLab의 색 그대로이고, `orc_warrior_still.png`가 15색으로 바꾼 것입니다.
+- **팀 색은 16.8%로 기준 20%에 못 미칩니다.** 이 크기에서는 1도트 외곽선이 전체 도트의 28%라서, 외곽선을 빼면 23.4%입니다. 기준을 바꿀지는 정하지 않았습니다.
 
 고르는 기준입니다. **하나라도 어기면 다시 뽑습니다.** 이 그림이 세 동작의 첫 프레임이 되므로, 결점이 모두에 따라갑니다.
 
@@ -134,7 +157,7 @@ green skin, front view, facing camera, double-headed axe, second weapon, shield,
 [ ] 두 손이 도끼 자루를 쥐고 있고, 도끼날이 하나다
 [ ] 두 발이 모두 보이고 바닥에 닿아 있다
 [ ] 키가 42~50도트다
-[ ] 피부가 갈색이고, 파랑이 허리천과 볼에만 있다
+[ ] 피부가 갈색이고, 파랑이 허리천과 팔 보호대, 볼에만 있다
 [ ] 확대하지 않고 봐도 도끼와 엄니가 보인다
 ```
 
@@ -144,9 +167,50 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 
 | 동작 | 먼저 넣을 문장 | 짧은 말 |
 |---|---|---|
-| 공격 | `swings the axe down in front with both hands, then returns to the ready stance, feet planted` | `attack with axe` |
-| 이동 | `runs in place facing right with short heavy steps, holding the axe across the body` | `run` |
-| 대기 | `stands still and breathes slowly, feet planted, holding the axe` | `idle` |
+| 공격 ✅ | `raises the axe back over the shoulder with both hands, then chops it down hard in front, then returns to the ready stance, feet planted` | `attack with axe` |
+| 이동 ✅ | `runs in place facing right, the left and right legs alternate, two full steps, each boot lifts and swings forward, heavy bounce on every step, holding the axe across the body` | `run` |
+| 대기 ✅ | `breathes heavily, the chest swells and the shoulders and head rise, then sink back down, the axe bobs up and down with the breath, feet planted` | `idle` |
+
+**공격의 결과** (2026-12-26, 5회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| PixMiniMax, 시드 51 | **골랐다.** 얼굴이 계속 보이고, 도끼를 어깨 뒤로 넘겼다가 내리찍는다 |
+| `animate_image`, 시드 51 (2회) | 탈락. 든 팔이 다섯 프레임 동안 얼굴을 가린다 |
+| PixMiniMax, 외날 도끼 설명 추가, 시드 52 · 53 | 탈락. 도끼 모양은 나아지지 않았고 든 팔이 얼굴을 가린다 |
+
+- **같은 캐릭터가 유지됩니다.** 얼굴, 엄니, 볼의 칠, 허리천, 도끼의 모양이 8프레임 모두 같습니다. 뼈 가슴받이는 팔에 가려 두 프레임에서 거의 안 보입니다.
+- 발바닥은 8프레임 모두 세로 88입니다. 가장자리에 닿은 프레임도, 반투명한 도트도 없습니다.
+- 휘두르기 궤적이 적갈색으로 나와 쇠 색(`#C4C1BA`)으로 바꿨습니다. 몸과 떨어진 도트 141개뿐이라 몸은 바뀌지 않았습니다.
+- 팀 색은 18.1%로 기준 20%에 못 미칩니다. 외곽선을 빼면 25.8%입니다.
+- 도끼가 맞는 것은 여섯째 프레임입니다. 게임은 공격 순간에 맞춰 재생하지 않으므로 실제 피해와는 어긋납니다(1.3절).
+
+**이동의 결과** (2026-12-26, 4회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| 처음 문장, 8프레임, 끝에 기준 그림, 시드 51 | 탈락. 걸음이 작고 한 바퀴마다 멈춰 선 자세를 지난다 |
+| 처음 문장, 12프레임, 끝을 비움, 시드 52 | 탈락. 걸음은 크지만 한 바퀴에 한 걸음뿐이라 같은 다리만 나간다 |
+| 고친 문장, 8프레임, 끝에 기준 그림, 시드 53 | 탈락. 한 걸음만 뛰고 멈춰 선다 |
+| 고친 문장, 12프레임, 끝을 비움, 시드 54 | **골랐다.** 두 다리가 번갈아 나가는 두 걸음이다 |
+
+- 12프레임 중 `12, 4, 5, 6, 7, 8, 9, 11`번을 이 순서로 썼습니다. 한 바퀴가 9장이라, 빼도 앞뒤가 매끄럽게 이어지는 10번을 뺐습니다. 3번은 12번과 거의 같은 자세입니다.
+- 첫 장이 걸음 중간이라 발로는 자리를 맞출 수 없습니다. `make`의 `--still`로 기준 그림의 머리에 맞췄습니다(6장).
+- 머리는 가로로 0.7도트 안에서만 움직이고, 위아래로 2도트 들썩입니다. 가장 낮은 발은 세로 88입니다.
+- 첫 장의 얼굴 테두리가 뭉개져 다섯째 장의 머리에서 도트 22개를 옮겼습니다.
+- 달릴 때 허리천이 말려 올라가 **팀 색이 12.7%까지 줄어듭니다.** 외곽선을 빼도 18.1%입니다.
+
+**대기의 결과** (2026-12-26, 2회 사용)
+
+| 시도 | 결과 |
+|---|---|
+| `stands still and breathes slowly, …`, 시드 51 | 탈락. 거의 움직이지 않는다. 프레임 사이에 바뀐 도트가 6개 이하 |
+| 고친 문장, 시드 52 | **골랐다.** 가슴이 부풀고 머리가 4도트 올라갔다 내려온다 |
+
+- `stands still`은 정지 화면을 만듭니다. **무엇이 어떻게 움직이는지** 적어야 합니다.
+- 발바닥은 8프레임 모두 세로 88입니다.
+- 넷째 장의 얼굴과 여덟째 장의 이마 테두리를 옆 프레임의 머리로 고쳤습니다(도트 64개, 6개). 머리는 모든 프레임에서 같은 모양이라 자리만 맞추면 됩니다.
+- 팀 색은 15.2%입니다. 외곽선을 빼면 21.5%입니다.
 
 ---
 
@@ -155,8 +219,9 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 | 증상 | 고치는 법 |
 |---|---|
 | 정면을 본다 | 가장 흔한 문제다. PixelLab도 방향 설정이 약하다고 적었다. 오른쪽을 보는 막대 인형을 대충 그려 Init image로 넣는다 |
-| 피부가 초록이다 | Target Palette가 켜졌는지 본다. 팔레트에는 초록이 없다 |
-| 키가 50도트를 넘는다 | 줄이지 말고 캔버스를 48×48로 낮춰 다시 뽑는다 |
+| 피부가 초록이다 | 프롬프트의 `clay-brown skin`을 앞쪽으로 옮긴다. 팔레트는 강제하지 않는다. 그림이 뭉개진다 |
+| 키가 50도트를 넘는다 | 줄이지 말고 캔버스의 높이를 낮춰 다시 뽑는다 (4의 배수) |
+| 한 군데만 마음에 안 든다 | 다시 뽑지 말고 고치기(1회)로 그 부분만 바꾼다. 나머지는 거의 그대로 남는다 |
 | 얼굴이 뭉개진다 | Details를 Low Detail로 낮춘다. 이 크기에서는 단순할수록 잘 읽힌다 |
 | 도끼날의 모양이 프레임마다 바뀐다 | 짧은 말로 다시 만든다. 그래도 같으면 Frame Count를 4로 줄여 본다 |
 | 이동하면서 앞으로 나간다 | 받은 뒤 프레임마다 옆으로 옮겨 맞출 수 있다. 다시 뽑지 않아도 된다 |
@@ -181,6 +246,21 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
 | 8 | 팀 색 | 불투명한 도트의 20% 이상 | 자동 |
 | 9 | 첫 프레임과 마지막 프레임 | 이어 볼 때 튀지 않는다 | 눈 |
 
+**결과** (2026-12-26)
+
+| | 대기 | 이동 | 공격 |
+|---|---|---|---|
+| 1 같은 캐릭터 (눈) | 통과 | 통과 | 통과 |
+| 2 검게 칠한 그림 (눈) | 통과 | 통과 | 통과 |
+| 3 발바닥 높이 | 모두 88 | 해당 없음 | 모두 88 |
+| 4 몸통 중심 | 해당 없음 | 0.7도트 | 해당 없음 |
+| 5~7 투명도, 가장자리, 색 | 통과 | 통과 | 통과 |
+| **8 팀 색** (외곽선을 빼면) | **15.2%** (21.5%) | **12.7%** (18.1%) | **18.1%** (25.8%) |
+| 9 반복 (눈) | 통과 | 통과 | 통과 |
+
+1, 2, 9번은 만든 AI가 프레임을 늘어놓고 본 판단입니다. 움직이는 모습은 사람이 한 번 더 봐야 합니다.
+**8번만 세 동작 모두 실패입니다.** 외곽선을 빼고 재도 이동은 모자랍니다. 기준을 바꿀지, 그림에 파랑을 더할지는 정하지 않았습니다.
+
 | 결과 | 다음 |
 |---|---|
 | 모두 통과 | 게임에서 전사 대신 움직여 본다 |
@@ -201,19 +281,57 @@ PixelLab은 짧게 쓰기를 권합니다. **먼저 긴 문장을 넣고, 이상
   ```powershell
   py scripts/sprite_sheet.py place still.png orc_warrior_still.png
   py scripts/sprite_sheet.py make attack attack.png orc_warrior_attack.png
+  py scripts/sprite_sheet.py make move move.png orc_warrior_move.png --still orc_warrior_still.png
   py scripts/sprite_sheet.py check orc_warrior_idle.png orc_warrior_move.png orc_warrior_attack.png
+  py scripts/sprite_sheet.py team red orc_warrior_idle.png orc_warrior_idle_red.png
   ```
 
   | 명령 | 하는 일 |
   |---|---|
-  | `place` | 기준 그림을 96×96 캔버스에 놓고 발 위치를 맞춘다. 키를 잰다 |
+  | `place` | 기준 그림을 96×96 캔버스에 놓고 발 위치를 맞춘다. 키를 잰다. 비행 유닛은 `--hooves X`로 발 모두의 가운데를 알려 주면 128×128에 놓는다 |
   | `make` | 프레임을 한 줄로 잇고, 색을 팔레트로 바꾸고, 반투명을 없앤 뒤 잰다. `animations.json`에 넣을 값도 보여 준다 |
   | `check` | 완성된 시트를 다시 잰다. 실패가 있으면 종료 코드가 1이다 |
+  | `team` | 완성된 시트의 파란 세 색만 다른 팀의 색으로 바꾼다. 지금은 `red`(`#8E2436` `#D23C48` `#F28A86`)뿐이다 |
 
   - 정확히 2~8배로 확대된 그림은 1배로 되돌립니다. 그 밖의 크기 조절은 하지 않습니다.
   - 이동은 프레임마다 옆으로 옮겨 제자리에서 뛰게 맞춥니다. 머리의 가운데를 기준으로 합니다.
+  - 첫 프레임이 두 발로 선 자세가 아니면 이동에 `--still 기준그림`을 붙입니다. 없으면 뒤로 뻗은 발을 몸의 가운데로 알고 그림을 옆으로 밉니다.
   - `make`의 옵션: 끝 프레임 빼기 `--drop-last 1`, 첫 프레임을 끝에 넣기 `--repeat-first`, 프레임이 96×96이 아닐 때 `--frame 64x64`.
   - 팔레트는 `scripts/sprite_palettes/`에 유닛마다 하나씩 둡니다. 다른 유닛은 `--palette`로 고릅니다.
+    한 줄에 색을 더 적으면 받은 그림의 그 색이 맨 앞의 색으로 바뀝니다. 가장 가까운 색이 다른 부위의 색일 때 씁니다.
+  - 비행은 `make fly`입니다. 날개가 발과 머리를 가리므로 `--still`의 기준 그림과 겹쳐 몸의 자리를 찾습니다. `--bob N`은 오르내림을 N도트로 줄입니다. 128×128입니다([18장](18-ART-TEST-PEGASUS.md)).
+    비행 유닛의 공격은 `make attack`에 128×128 기준 그림을 `--still`로 줍니다. 날개와 기수가 크게 움직이므로 그림의 앞쪽 절반(말의 머리와 앞다리)만 겹쳐 봅니다.
 - **게임 데이터:** 그때 `animations.json`에 넣을 값은 `sourceW/H` 96, `displayW/H` 192, `anchorX` 96, `anchorY` 176, `trim` false입니다.
+  그림자의 폭 `shadowW`는 60입니다. 두 발의 폭(46)보다 조금 넓습니다.
 - **출처 기록:** 저장소에 넣을 때 `assets/LICENSES.md`에 도구, 요금제, 만든 날짜, 프롬프트 위치를 적습니다.
   [PixelLab 약관](https://www.pixellab.ai/termsofservice)은 결과물의 소유와 상업 이용을 허용합니다. 결과물로 다른 AI를 학습시키는 것은 금지합니다.
+
+---
+
+## 7. 게임에 넣은 결과 (2026-12-26)
+
+처음에는 전사(`warrior`)의 그림을 오크로 바꿔 확인했습니다. 같은 날 종족을 나누면서 **오크는 `orc_warrior`라는 자기 유닛이 되었고, 휴먼의 전사는 예전 기사 그림으로 돌아갔습니다.**
+아래는 전사 자리에 있을 때 본 것이고, 그림과 크기는 그대로입니다.
+전사에게는 버티기 동작이 따로 있어서, 오크의 버티기는 대기를 같이 씁니다.
+
+게임을 켜서 대기, 이동, 전투를 찍어 확인했습니다.
+
+| 본 것 | 결과 |
+|---|---|
+| 크기 | 다른 유닛과 어울린다. 도트가 정확히 2배로 또렷하다 |
+| 발 위치, 좌우 뒤집기 | 선택 원의 가운데에 선다. 왼쪽으로 갈 때도 바르다 |
+| 팀 구분 | 파랑과 빨강이 붙어 싸워도 바로 구분된다. 팀 색이 가장 적은 이동도 그렇다 |
+| 동작 바뀜 | 대기, 이동, 공격이 튀지 않고 이어진다 |
+| 선택했을 때의 초상화 | 시트의 여백까지 들어가 아주 작게 나왔다. 동작이 차지하는 범위로 잘라 고쳤다 (`SceneRenderer::currentFigure`) |
+
+그래서 **5장 8번의 20%는 이 크기에서는 너무 높은 기준으로 보입니다.** 기준은 아직 바꾸지 않았습니다.
+
+처음에는 도끼를 들고 있을 때 맞은 표시가 나왔고, 제자리에서 쏘는 궁수가 표적을 등졌고, 화살이 찌그러졌습니다. 셋 다 고쳤습니다.
+이제 도끼가 닿는 프레임에서 피해가 들어가고, 싸우는 유닛은 표적을 봅니다. 마지막 한 방도 끝까지 휘두릅니다.
+발밑 그림자는 게임이 예전 유닛과 같은 색과 비율로 그립니다. 화살은 활 높이에서 나가 가슴에 맞고, 불꽃도 그 높이에 나옵니다.
+같은 순간에 싸움을 시작한 유닛은 지금도 같이 휘두릅니다. 규칙의 공격 시점이 같기 때문입니다.
+
+남은 문제입니다.
+
+- **무기가 가려진다.** 유닛은 64쯤 떨어져 서는데 도끼까지 폭이 약 98이라, 나란히 서면 옆 유닛 뒤로 도끼가 숨는다.
+- **작은 아이콘은 아직 사람 기사다.** 여러 유닛을 골랐을 때의 칸과 병영의 훈련 단추. 이름도 `Warrior`다.

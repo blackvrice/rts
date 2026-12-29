@@ -13,6 +13,7 @@
 #include "core/font/FontTypes.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/Rect.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::render {
 
@@ -50,6 +51,7 @@ namespace rts::core::render {
         int sourceH { 0 };
         int frameCount { 1 };
         float framesPerSecond { 0.0f };
+        int frame { -1 };  // frame to show; -1 = the one the animation clock is at
         float clockOffset { 0.0f };  // seconds this picture is ahead of the animation clock
         bool trimTransparent { false };
         bool centered { false };  // trimmed art sits in the middle of the box, not at its bottom
@@ -65,6 +67,12 @@ namespace rts::core::render {
         float radius;
         uint32_t border_color;  // 0xAARRGGBB, unlike the other commands
         uint32_t color;         // 0xAARRGGBB
+    };
+
+    // Shade on the ground under a unit whose sheet has none, centered on its feet.
+    struct DrawShadow {
+        model::Vector2D feet;
+        float width;
     };
 
     struct DrawDashedLine {
@@ -142,7 +150,7 @@ namespace rts::core::render {
     struct HudPortrait {
         HudSelectionKind kind { HudSelectionKind::None };
         float hp01 { 1.0f };  // current/max health, 0..1 (drives the portrait HP tint/bar)
-        int unitTypeId { -1 };      // unit avatar (units only; -1 otherwise)
+        type::TypeId unit {};       // unit avatar (units only; invalid otherwise)
         int team { 0 };             // owning team (selects the building art's colour)
         std::string iconPath {};    // data-driven portrait path (from JSON); preferred when set
         // EntityId of the represented element, so clicking the portrait re-selects it.
@@ -165,7 +173,8 @@ namespace rts::core::render {
 
     // One constructible building shown in a worker's build submenu.
     struct HudBuildOption {
-        int buildingTypeId { -1 };
+        type::TypeId building {};
+        bool research { false };  // on the second page
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
@@ -174,7 +183,8 @@ namespace rts::core::render {
 
     // One trainable unit shown in a production building's command card.
     struct HudTrainOption {
-        int unitTypeId { -1 };
+        type::TypeId unit {};
+        bool finishedElsewhere { false };  // made here only in part: it goes on to another building
         std::string label;
         bool locked { false };  // an order for it would be refused now
         std::string iconKey {};  // data/animations.json sprite key for the command HUD
@@ -183,10 +193,9 @@ namespace rts::core::render {
 
     // One unit currently queued inside a selected production building.
     struct HudProductionQueueItem {
-        int unitTypeId { -1 };
         std::string label;
         std::string iconKey {};
-        float progress01 { 0.0f };  // front item uses train progress; queued items stay 0
+        float progress01 { 0.0f };  // stays 0 for those that wait
     };
 
     struct UpdateHudSelection {
@@ -201,9 +210,12 @@ namespace rts::core::render {
         float hp {};
         float maxHp {};
         bool hasCombatStats {};
+        bool armed {};  // without a weapon there is no damage to show
         float attackDamage {};
+        float attackBonus {};  // on top of it, from auras
         float armor {};
         float attackRange {};
+        bool groundOnly {};  // cannot hit flyers
         HudSelectionKind kind { HudSelectionKind::None };
         bool takesOrders { false };  // the player's own: only then are there command buttons
         bool producesUnits { false };  // building type can train units (even if not yet ready)
@@ -218,8 +230,16 @@ namespace rts::core::render {
         // Constructible buildings for a worker's build submenu.
         std::vector<HudBuildOption> buildOptions {};
         bool buildMenuOpen { false };  // the submenu takes the place of the worker's commands
+        bool buildMenuResearch { false };  // its second page is the one that is open
         // Trainable units for a selected production building.
         std::vector<HudTrainOption> trainOptions {};
+        // What the selected spirits can become together, and whether one of them can part.
+        std::vector<HudTrainOption> fuseOptions {};
+        bool showsSplit { false };
+        bool splitLocked { false };
+        bool canRepair { false };
+        bool showsAutoRepair { false };  // a building that can send workers to damaged machines
+        bool autoRepairs { false };      // and does
         // Actual in-progress/queued units for a selected production building.
         std::vector<HudProductionQueueItem> trainQueue {};
     };
@@ -316,6 +336,7 @@ namespace rts::core::render {
         DrawText,
         DrawSprite,
         DrawCircle,
+        DrawShadow,
         DrawDashedLine,
         DrawFlag,
         DrawTerrain,

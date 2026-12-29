@@ -1,12 +1,17 @@
 #include "game/game/systems/GameplayQueries.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <limits>
+#include <tuple>
 #include <optional>
+#include <utility>
 
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/Flight.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
@@ -25,7 +30,7 @@ namespace rts::core::manager::queries {
         constexpr PictureCore kResourcePicture { 2.0f, -18.0f, 0.0f };
         constexpr float kPictureMargin = 30.0f;
         // No picture reaches farther from its position (a unit's: 60 up and the margin).
-        constexpr float kFarthestPicture = 96.0f;
+        constexpr float kFarthestPicture = 96.0f + model::kFlyingAltitude;
 
         PictureCore pictureOf(const model::IGameElement& element) {
             if (dynamic_cast<const model::Unit*>(&element)) return kUnitPicture;
@@ -39,7 +44,7 @@ namespace rts::core::manager::queries {
     }
 
     ClickHit clickHit(const model::IGameElement& element, const model::Vector2D& point) {
-        const auto center = element.getPosition();
+        const auto center = model::shownPosition(element);
         const auto picture = pictureOf(element);
         const model::Vector2D nearest {
             std::clamp(point.x, center.x - picture.halfWidth, center.x + picture.halfWidth),
@@ -48,13 +53,43 @@ namespace rts::core::manager::queries {
         return { nearest.distanceTo(point), distanceSq(center, point) };
     }
 
+    bool isBuiltOver(const model::IGameElement& element) {
+        const auto* node = dynamic_cast<const model::ResourceNode*>(&element);
+        return node && node->isBuiltOver();
+    }
+
+    std::shared_ptr<model::ResourceNode> resourceUnder(
+        const world::GameWorld& world, const model::IGameElement& element) {
+        const auto* building = dynamic_cast<const model::Building*>(&element);
+        if (!building) return nullptr;
+        const auto extracts = data::DataRegistry::global().buildingOrDefault(building->typeId()).extracts;
+        if (!extracts) return nullptr;
+        const auto cell = world.gridTransform().worldToGrid(building->getPosition());
+        for (const auto& other : world.getElements()) {
+            auto node = std::dynamic_pointer_cast<model::ResourceNode>(other);
+            if (node && node->type() == *extracts &&
+                world.gridTransform().worldToGrid(node->getPosition()) == cell) {
+                return node;
+            }
+        }
+        return nullptr;
+    }
+
+    bool hasBuildingOn(const world::GameWorld& world, const model::ResourceNode& node) {
+        return std::ranges::any_of(world.getElements(), [&](const auto& element) {
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            return building && building->getAction() != model::ActionType::Dead &&
+                   resourceUnder(world, *building).get() == &node;
+        });
+    }
+
     std::shared_ptr<model::IGameElement> clickedElement(
         const world::GameWorld& world, const model::Vector2D& point) {
         std::shared_ptr<model::IGameElement> best;
         std::optional<ClickHit> bestHit;
         for (const auto& element : world.getElements()) {
             auto candidate = std::dynamic_pointer_cast<model::IGameElement>(element);
-            if (!candidate || candidate->getAction() == model::ActionType::Dead) {
+            if (!candidate || candidate->getAction() == model::ActionType::Dead || isBuiltOver(*candidate)) {
                 continue;
             }
             const auto hit = clickHit(*candidate, point);
@@ -86,7 +121,7 @@ namespace rts::core::manager::queries {
 
         for (auto candidate : world::queryRadius(world, target, kFarthestPicture)) {
             if (!candidate ||
-                candidate->getAction() == model::ActionType::Dead) {
+                candidate->getAction() == model::ActionType::Dead || isBuiltOver(*candidate)) {
                 continue;
             }
 
@@ -182,7 +217,8 @@ namespace rts::core::manager::queries {
             float bestDistSq = std::numeric_limits<float>::max();
             for (const auto& element : world.getElements()) {
                 auto node = std::dynamic_pointer_cast<model::ResourceNode>(element);
-                if (!node || node->isDepleted() || node->type() != type) {
+                if (!node || node->isDepleted() || node->type() != type ||
+                    !node->isOpenTo(requester.getTeamId())) {
                     continue;
                 }
                 if (slots == Slots::Free && !node->hasRoomFor(requester)) {
@@ -244,6 +280,11 @@ namespace rts::core::manager::queries {
         return route && route->target ? nodes[*route->target] : nullptr;
     }
 
+    const data::RaceStaticData& raceOf(const world::GameWorld& world, const int playerId) {
+        const auto* slot = world.player(playerId);
+        return data::DataRegistry::global().raceOrDefault(slot ? slot->race : type::TypeId {});
+    }
+
     std::shared_ptr<model::Building> findMainBuilding(
         const world::GameWorld& world, const int teamId) {
         for (const auto& element : world.getElements()) {
@@ -273,18 +314,41 @@ namespace rts::core::manager::queries {
         return nullptr;
     }
 
-    std::shared_ptr<model::Building> findFirstEnemyMainBuilding(
-        const world::GameWorld& world, const int playerId) {
+    std::shared_ptr<model::Building> findNearestEnemyMainBuilding(
+        const world::GameWorld& world, const int playerId, const model::Vector2D& from) {
+        const auto regionAt = [&world](const model::Vector2D& point) {
+            const auto cell = world.gridTransform().worldToGrid(point);
+            return world.terrainRegion(cell.x, cell.y);
+        };
+        const int ownRegion = regionAt(from);
+        const auto start = walk::toFixed(from);
+        const auto look = walk::toFixed(middleOfMap(world)) - start;
+
+        std::shared_ptr<model::Building> nearest;
+        std::pair<bool, std::array<std::int32_t, 3>> nearestRank;
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
-            if (building &&
-                building->isMainBuilding() &&
-                world.areEnemies(playerId, building->getTeamId()) &&
-                building->getAction() != model::ActionType::Dead) {
-                return building;
+            if (!building ||
+                !building->isMainBuilding() ||
+                !world.areEnemies(playerId, building->getTeamId()) ||
+                building->getAction() == model::ActionType::Dead) {
+                continue;
+            }
+            const auto position = building->getPosition();
+            const std::pair rank { regionAt(position) != ownRegion,
+                                   walk::nearnessRank(walk::toFixed(position), start, look) };
+            if (!nearest || rank < nearestRank) {
+                nearestRank = rank;
+                nearest = std::move(building);
             }
         }
-        return nullptr;
+        return nearest;
+    }
+
+    model::Vector2D middleOfMap(const world::GameWorld& world) {
+        const float tile = world.gridTransform().tileSize;
+        return { static_cast<float>(world.gridWidth()) * tile * 0.5f,
+                 static_cast<float>(world.gridHeight()) * tile * 0.5f };
     }
 
     int countMainBuildings(const world::GameWorld& world, const int teamId) {
@@ -308,7 +372,7 @@ namespace rts::core::manager::queries {
             if (building && building->getTeamId() == teamId &&
                 building->isComplete() &&
                 building->getAction() != model::ActionType::Dead) {
-                state.completedBuildings.insert(building->buildingType());
+                state.completedBuildings.insert(building->typeId());
             }
         }
         // researchedUpgrades stays empty: no upgrade/research content exists yet.
@@ -318,7 +382,7 @@ namespace rts::core::manager::queries {
     bool hasBuildingRequirements(
         const world::GameWorld& world, const int teamId, const data::BuildingStaticData& data) {
         return tech::TechTreeValidator::canBuild(
-            buildTechState(world, teamId), data.buildingType).ok;
+            buildTechState(world, teamId), data.typeId).ok;
     }
 
     namespace {
@@ -331,42 +395,156 @@ namespace rts::core::manager::queries {
         }
 
         world::OrderRefusal costRefusal(const model::PlayerResourceState& have, const model::Cost& cost) {
-            if (have.gold < cost.gold || have.wood < cost.wood) {
+            if (have.gold < cost.gold || have.mana < cost.mana) {
                 return { .reason = world::RefusalReason::NotEnoughResources,
                          .missingGold = std::max(0, cost.gold - have.gold),
-                         .missingWood = std::max(0, cost.wood - have.wood) };
+                         .missingMana = std::max(0, cost.mana - have.mana) };
             }
-            if (!have.hasSupplyFor(cost)) return { .reason = world::RefusalReason::SupplyFull };
+            if (!have.hasSupplyFor(cost)) {
+                return { .reason = have.foodCapacity >= model::kMaxFoodCapacity
+                                       ? world::RefusalReason::SupplyCapped
+                                       : world::RefusalReason::SupplyFull };
+            }
             return {};
         }
     }
 
     world::OrderRefusal trainRefusal(
-        const world::GameWorld& world, const model::Building& building, const ::rts::UnitType unitType) {
+        const world::GameWorld& world, const model::Building& building, const type::TypeId unit) {
         const auto& registry = data::DataRegistry::global();
         if (!building.isComplete()) return { .reason = world::RefusalReason::UnderConstruction };
-        const auto& produces = registry.building(building.buildingType()).produces;
-        if (std::find(produces.begin(), produces.end(), unitType) == produces.end()) {
+        const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
+        const auto* data = registry.unit(unit);
+        const bool attuned = std::ranges::contains(registry.buildingOrDefault(building.typeId()).attunes.kinds, unit);
+        const bool here = attuned || std::ranges::contains(produces, unit);
+        if (!data || (!here && !std::ranges::contains(registry.buildingOrDefault(building.typeId()).sendsOnTo, unit))) {
             return { .reason = world::RefusalReason::NotTrainedHere };
         }
         const int team = building.getTeamId();
         if (const auto tech = techRefusal(tech::TechTreeValidator::canProduce(
-                buildTechState(world, team), unitType)); tech.refused()) {
+                buildTechState(world, team), unit)); tech.refused()) {
             return tech;
         }
-        if (building.trainQueueSize() >= model::Building::kMaxTrainQueue) {
+        if (!here) {
+            // It leaves here unfinished, so there has to be a place that finishes it.
+            type::TypeId finisher {};
+            for (const auto id : raceOf(world, team).buildings) {
+                if (std::ranges::contains(registry.buildingOrDefault(id).produces, unit)) {
+                    finisher = id;
+                    break;
+                }
+            }
+            if (!buildTechState(world, team).hasBuilding(finisher)) {
+                return { .reason = world::RefusalReason::MissingBuilding, .missingBuilding = finisher };
+            }
+        }
+        const auto load = static_cast<std::size_t>(building.trainQueueSize()) + conversionsAt(world, building).size();
+        if (load >= static_cast<std::size_t>(model::Building::kMaxTrainQueue)) {
             return { .reason = world::RefusalReason::QueueFull };
         }
-        return costRefusal(world.playerResources(team), registry.unit(unitType).cost());
+        if (here && data->convertsFrom.valid() && !findConvertible(world, building, *data)) {
+            return { .reason = data->isRefit ? world::RefusalReason::NothingToRefit
+                                             : world::RefusalReason::NothingToConvert,
+                     .missingUnit = data->convertsFrom };
+        }
+        if (attuned && !findAttunable(world, building, unit)) {
+            return { .reason = world::RefusalReason::NothingToAttune };
+        }
+        return costRefusal(world.playerResources(team), trainCost(building, *data));
+    }
+
+    model::Cost trainCost(const model::Building& building, const data::UnitStaticData& unit) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& attunes = registry.buildingOrDefault(building.typeId()).attunes;
+        if (std::ranges::contains(attunes.kinds, unit.typeId)) return attunes.cost();
+        const bool here = std::ranges::contains(registry.buildingOrDefault(building.typeId()).produces, unit.typeId);
+        return here && unit.convertsFrom.valid() ? registry.conversionCost(unit) : registry.fullCost(unit);
+    }
+
+    std::vector<std::shared_ptr<model::Unit>> conversionsAt(
+        const world::GameWorld& world, const model::Building& building) {
+        std::vector<std::shared_ptr<model::Unit>> units;
+        for (const auto& element : world.getElements()) {
+            auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (unit && unit->isConverting() && unit->conversion()->building == building.entityId() &&
+                unit->getAction() != model::ActionType::Dead) {
+                units.push_back(std::move(unit));
+            }
+        }
+        std::ranges::sort(units, {}, [](const auto& unit) {
+            return std::pair { -unit->conversion()->progress, unit->entityId().index };
+        });
+        return units;
+    }
+
+    namespace {
+        // The nearest unit of its owner that is free and that `fits`, one without orders first.
+        template <typename Fits>
+        std::shared_ptr<model::Unit> findFreeUnit(
+            const world::GameWorld& world, const model::Building& building, const Fits& fits,
+            const type::TypeId preferred = {}) {
+            std::shared_ptr<model::Unit> best;
+            std::tuple<bool, bool, float> bestRank;
+            for (const auto& element : world.getElements()) {
+                auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                if (!unit || unit->getTeamId() != building.getTeamId() || !fits(unit->typeId()) ||
+                    unit->isConverting() || unit->isReshaping() || unit->isSettling() || unit->attackTarget() ||
+                    unit->getAction() == model::ActionType::Dead) {
+                    continue;
+                }
+                const std::tuple rank { preferred.valid() && unit->typeId() != preferred, !unit->isWaitingForOrders(),
+                                        distanceSq(unit->getPosition(), building.getPosition()) };
+                if (!best || rank < bestRank) {
+                    bestRank = rank;
+                    best = std::move(unit);
+                }
+            }
+            return best;
+        }
+    }
+
+    std::shared_ptr<model::Unit> findConvertible(
+        const world::GameWorld& world, const model::Building& building, const data::UnitStaticData& kind) {
+        const auto& registry = data::DataRegistry::global();
+        const auto base = kind.convertsFrom;
+        return findFreeUnit(world, building, [&](const type::TypeId one) {
+            if (one == base) return true;
+            const auto& other = registry.unitOrDefault(one);
+            return kind.isRefit && other.isRefit && other.convertsFrom == base && one != kind.typeId;
+        }, base);
+    }
+
+    int otherRepairers(const world::GameWorld& world, const model::Unit& machine, const model::Unit& except) {
+        int count = 0;
+        for (const auto& element : world.getElements()) {
+            const auto* unit = dynamic_cast<const model::Unit*>(element.get());
+            count += unit && unit != &except && unit->canRepair() && unit->attackTarget() == &machine &&
+                     unit->isHealing() ? 1 : 0;
+        }
+        return count;
+    }
+
+    std::shared_ptr<model::Unit> findAttunable(
+        const world::GameWorld& world, const model::Building& building, const type::TypeId target) {
+        const auto& kinds = data::DataRegistry::global().buildingOrDefault(building.typeId()).attunes.kinds;
+        return findFreeUnit(world, building, [&](const type::TypeId kind) {
+            return kind != target && std::ranges::contains(kinds, kind);
+        });
+    }
+
+    float conversionSeconds(const type::TypeId target) {
+        const auto& registry = data::DataRegistry::global();
+        const auto* attunes = registry.attunementTo(target);
+        return attunes ? attunes->seconds : registry.unitOrDefault(target).buildTimeSeconds;
     }
 
     world::OrderRefusal buildRefusal(
-        const world::GameWorld& world, const int teamId, const model::BuildingType type) {
+        const world::GameWorld& world, const int teamId, const type::TypeId building) {
         if (const auto tech = techRefusal(tech::TechTreeValidator::canBuild(
-                buildTechState(world, teamId), type)); tech.refused()) {
+                buildTechState(world, teamId), building)); tech.refused()) {
             return tech;
         }
-        return costRefusal(world.playerResources(teamId), data::DataRegistry::global().building(type).cost());
+        return costRefusal(world.playerResources(teamId), data::DataRegistry::global().buildingOrDefault(building).cost());
     }
 
     namespace {
@@ -383,7 +561,7 @@ namespace rts::core::manager::queries {
         for (const auto& element : world.getElements()) {
             auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (building && takesOrdersOf(*building, playerId) &&
-                (producers.empty() || building->buildingType() == producers.front()->buildingType())) {
+                (producers.empty() || building->typeId() == producers.front()->typeId())) {
                 producers.push_back(std::move(building));
             }
         }
@@ -421,12 +599,18 @@ namespace rts::core::manager::queries {
         return nullptr;
     }
 
+    bool selectionRepairs(const world::GameWorld& world, const int playerId) {
+        return std::ranges::any_of(world.getElements(), [&](const auto& element) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            return unit && (unit->canBuild() || unit->canRepair()) && takesOrdersOf(*unit, playerId);
+        });
+    }
+
     std::vector<std::shared_ptr<model::Unit>> idleWorkers(const world::GameWorld& world, const int teamId) {
         std::vector<std::shared_ptr<model::Unit>> idle;
         for (const auto& element : world.getElements()) {
             auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-            if (!unit || !unit->canGather() || unit->getTeamId() != teamId ||
-                unit->getAction() != model::ActionType::Idle || unit->pathRequest() != 0) {
+            if (!unit || !unit->canGather() || unit->getTeamId() != teamId || !unit->isWaitingForOrders()) {
                 continue;
             }
             idle.push_back(std::move(unit));

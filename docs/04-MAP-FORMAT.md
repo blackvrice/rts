@@ -105,11 +105,11 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
   },
 
   "players": [
-    { "slot": 0, "controller": "human", "team": 1, "faction": "kingdom", "color": "blue",
-      "startResources": { "gold": 500, "wood": 300 }, "supplyCap": 200,
+    { "slot": 0, "controller": "human", "team": 1, "race": "human", "color": "blue",
+      "startResources": { "gold": 500, "mana": 100 }, "supplyCap": 200,
       "startCameraTile": [16, 18], "aiProfile": null },
-    { "slot": 1, "controller": "ai", "team": 2, "faction": "kingdom", "color": "red",
-      "startResources": { "gold": 500, "wood": 300 }, "supplyCap": 200,
+    { "slot": 1, "controller": "ai", "team": 2, "race": "human", "color": "red",
+      "startResources": { "gold": 500, "mana": 100 }, "supplyCap": 200,
       "startCameraTile": [110, 108], "aiProfile": "ai/standard" }
   ],
   "alliances": [[1], [2]],          // 팀 번호 그룹. 같은 배열 = 동맹.
@@ -139,7 +139,8 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 | 규칙 | 내용 |
 |---|---|
 | **정수 전용** | `world`, `startResources`, 모든 타일 좌표는 정수. 실수 발견 시 로드 거부. |
-| **문자열 id** | `faction`, `aiProfile`, 타입 id는 전부 문자열. enum 인덱스를 파일에 쓰지 않는다. |
+| **문자열 id** | `race`, `aiProfile`, 타입 id는 전부 문자열. enum 인덱스를 파일에 쓰지 않는다. |
+| **종족** | 본진과 일꾼은 id 대신 `"start_role": "main_building"`, `"worker"`로 적는다. 참가자의 종족이 자기 것을 세운다([ADR-0024](adr/0024-recruits-become-other-soldiers.md)). 옛 맵의 `town_hall`과 `worker`도 같은 뜻으로 읽는다. 다른 id는 `races.json`의 `standIns`로 바꾼다. 지금의 JSON 맵은 `type` 자리에, Tiled 맵은 `kind` 자리에 `start_role`을 쓴다. `race`는 맵이 종족을 정해야 할 때만 적는 계획이고, 지금은 로비에서 고른다. |
 | **locale 참조** | 값이 `@`로 시작하면 `locale/<lang>.json`의 키로 해석. 없으면 `en` → 키 자체 순으로 폴백. |
 | **슬롯** | `slot`은 0부터 연속. `maxPlayers`는 배열 길이로 유도하므로 별도 필드 없음. |
 | **팀 번호** | 1부터. `0`은 중립(Neutral) 예약, `-1`은 적대적 중립 예약. |
@@ -148,7 +149,7 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 
 | 현행 | v1 포맷 |
 |---|---|
-| `MapData::playerGold/playerWood/enemyGold/enemyWood` | `players[].startResources` (인원 제한 없음) |
+| `MapData::playerGold/playerMana/enemyGold/enemyMana` | `players[].startResources` (인원 제한 없음) |
 | `MapData::tileSize` (float 64) | `world.logicTilePixels` + `world.visualTilePixels` (정수 분리) |
 | `MapData::blockedTiles` | `terrain.bin`의 `flags` 레이어 비트 0 |
 | 하드코딩 `checkVictoryDefeat()` | `victory.preset` 또는 `victory.script` |
@@ -174,8 +175,9 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 `mode: "replace"`면 기본 룰셋을 무시하고 맵이 전체 목록을 정의합니다.
 이 경우 맵은 스프라이트까지 제공해야 하므로 `assets/`와 애니메이션 정의가 필요합니다.
 
-> **전제 조건:** `UnitType`/`BuildingType`/`ResourceType`이 C++ enum인 한 `replace` 모드도,
-> 맵이 새 유닛을 추가하는 것도 불가능합니다. [12. 로드맵](12-ROADMAP.md) Phase 1이 선행되어야 합니다.
+> **전제 조건:** 유닛과 건물은 문자열 id로만 다루므로 새로 추가할 수 있습니다(2026-12-26).
+> `ResourceType`은 아직 C++ enum이라 새 자원, 그리고 `replace` 모드는 안 됩니다.
+> [12. 로드맵](12-ROADMAP.md) Phase 1의 나머지가 선행되어야 합니다.
 
 스키마 상세는 [06. 데이터 스키마](06-DATA-SCHEMA.md).
 
@@ -184,10 +186,10 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 ```jsonc
 {
   "entities": [
-    { "type": "town_hall", "owner": 0, "tile": [16, 18], "hpPercent": 100,
+    { "start_role": "main_building", "owner": 0, "tile": [16, 18], "hpPercent": 100,
       "tag": "player_main_base", "props": { "rallyTile": [18, 21] } },
 
-    { "type": "worker", "owner": 0, "tile": [18, 20],
+    { "start_role": "worker", "owner": 0, "tile": [18, 20],
       "count": 5, "facing": 4, "tag": "starting_workers" },
 
     { "type": "gold", "owner": -1, "tile": [24, 20], "amount": 1500 }
@@ -198,6 +200,7 @@ miniz(단일 헤더)만 `external/`에 추가하면 됩니다. `tmxlite`처럼 v
 | 필드 | 의미 |
 |---|---|
 | `type` | 룰셋에서 해석되는 문자열 id. 미해석 시 로드 거부. |
+| `start_role` | `type` 대신. `main_building` 또는 `worker`. 주인의 종족이 자기 본진이나 일꾼을 세운다. |
 | `owner` | 플레이어 슬롯. `-1` = 중립. |
 | `tile` | 타일 좌표(정수). 건물은 footprint 좌상단, 유닛은 타일 중심에 스폰. |
 | `subtile` | 선택. `[dx, dy]`, `logicTilePixels` 내의 정수 오프셋. 유닛 미세 배치용. |

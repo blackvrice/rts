@@ -5,14 +5,14 @@
 <map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="256" height="256" tilewidth="64" tileheight="64" infinite="0" nextlayerid="2" nextobjectid="12">
  <properties>
   <property name="playerGold" type="int" value="500"/>
-  <property name="playerWood" type="int" value="300"/>
+  <property name="playerMana" type="int" value="0"/>
   <property name="enemyGold" type="int" value="500"/>
-  <property name="enemyWood" type="int" value="300"/>
+  <property name="enemyMana" type="int" value="0"/>
  </properties>
  <objectgroup id="1" name="objects">
   <object id="1" class="building" x="220" y="220">
    <properties>
-    <property name="kind" value="town_hall"/>
+    <property name="start_role" value="main_building"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
@@ -26,7 +26,7 @@
   </object>
   <object id="3" class="building" x="1200" y="760">
    <properties>
-    <property name="kind" value="town_hall"/>
+    <property name="start_role" value="main_building"/>
     <property name="team" value="enemy"/>
    </properties>
    <point/>
@@ -40,7 +40,7 @@
   </object>
   <object id="5" class="unit" x="240" y="460">
    <properties>
-    <property name="kind" value="worker"/>
+    <property name="start_role" value="worker"/>
     <property name="team" value="player"/>
    </properties>
    <point/>
@@ -74,7 +74,7 @@
   </object>
   <object id="10" class="resource" x="120" y="760">
    <properties>
-    <property name="kind" value="wood"/>
+    <property name="kind" value="mana"/>
    </properties>
    <point/>
   </object>

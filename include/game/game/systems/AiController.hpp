@@ -4,9 +4,16 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/model/PlayerResourceState.hpp"
 #include "core/model/Vector2D.hpp"
 
+namespace rts::core::data {
+    struct BuildingStaticData;
+}
+
 namespace rts::core::model {
+    class Building;
+    class ResourceNode;
     class Unit;
 }
 
@@ -19,11 +26,11 @@ namespace rts::core::manager {
     class MovementSystem;
     class ProductionSystem;
 
-    // Scripted opponent for one AI player slot: keeps a barracks up, trains
-    // workers to a cap and soldiers for waves, sends idle workers to gather,
-    // answers enemy threats near its buildings, and launches attack waves at the
-    // first enemy Town Hall. One instance per AI slot (roadmap M3 replaces the
-    // script with real strategy/difficulty).
+    // Scripted opponent for one AI player slot: puts up the buildings of its race one after
+    // another and houses before the supply runs out, trains workers to a cap and a mix of
+    // soldiers for waves, sends idle workers to gather, answers enemy threats near its
+    // buildings, and launches attack waves at the nearest enemy Town Hall. One instance per AI
+    // slot (roadmap M3 replaces the script with real strategy/difficulty).
     class AiController {
     public:
         explicit AiController(int playerId) : m_playerId(playerId) {}
@@ -54,12 +61,20 @@ namespace rts::core::manager {
             Rebuild
         };
 
-        void updateBuildOrder(world::GameWorld& world, ProductionSystem& production);
-        // Economy: train workers (to a cap) and warriors, paying from this
-        // player's resource pool (no free units).
-        void updateProduction(world::GameWorld& world, float dt);
-        // Sends this player's idle workers to gather. They stay around their base for as long as
-        // there is gold.
+        void updateBuildOrder(world::GameWorld& world);
+        // Economy: puts up the next building, then trains workers (to a cap) and soldiers,
+        // paying from this player's resource pool (no free units).
+        void updateProduction(world::GameWorld& world, MovementSystem& movement,
+                              ProductionSystem& production, float dt);
+        // Trains from every idle building. `reserved` is what the next building costs.
+        // Joins spirits that stand about together, the kind there is least of first.
+        // Sends workers to damaged machines and damaged units to the building that mends them.
+        void mendUnits(world::GameWorld& world) const;
+        void fuseSpirits(world::GameWorld& world, const model::Cost& reserved) const;
+        void trainUnits(world::GameWorld& world, const model::Cost& reserved) const;
+        // Sends this player's idle workers to gather, two on gold for each one on mana, and moves
+        // some of them over when one of the two piles up and the other runs out.
+        // They stay around their base for as long as there is gold.
         void updateWorkers(world::GameWorld& world, const EconomySystem& economy, float dt);
         void updateDefense(world::GameWorld& world, MovementSystem& movement, float dt);
         // Launches an attack wave once enough idle soldiers have massed, or after a
@@ -67,13 +82,25 @@ namespace rts::core::manager {
         void updateWaves(world::GameWorld& world, MovementSystem& movement, float dt);
         void emitStateFeedback(world::GameWorld& world);
 
-        // Places a barracks near this player's town hall with an idle worker when
-        // affordable and none exists. Returns true when construction started.
-        bool tryStartBarracks(world::GameWorld& world, ProductionSystem& production) const;
-        // Staging point 35% of the way from our hall toward the first enemy hall.
+        // What to put up next: something that trains an army, then houses in time, then a
+        // mine, then the buildings of the higher units one by one. Null when nothing is needed now.
+        const data::BuildingStaticData* nextBuilding(const world::GameWorld& world) const;
+        // Where its next mine belongs: the nearest vein on its side of the map that is free and that
+        // no soldiers of the enemy hold. Null while it has a mine that is not used up.
+        std::shared_ptr<model::ResourceNode> nextVein(const world::GameWorld& world,
+                                                      const data::BuildingStaticData& mine) const;
+        void startBuilding(world::GameWorld& world, MovementSystem& movement,
+                           ProductionSystem& production, const data::BuildingStaticData& data) const;
+        // Sends a worker to every site whose builder died or was called away.
+        void resumeSites(world::GameWorld& world, MovementSystem& movement) const;
+        // The enemy hall nearest to ours: where the waves go and what our base faces.
+        std::shared_ptr<model::Building> targetHall(const world::GameWorld& world) const;
+        // Staging point 35% of the way from our hall toward that one.
         model::Vector2D rallyPoint(const world::GameWorld& world) const;
-        static std::shared_ptr<model::Unit> findIdleWorker(const world::GameWorld& world, int teamId);
-        static int countCombatUnits(const world::GameWorld& world, int teamId, bool idleOnly);
+        // A worker that can be spared for building: an idle one first, one with cargo last.
+        static std::shared_ptr<model::Unit> findBuilder(const world::GameWorld& world, int teamId);
+        // What the soldiers of a player cost together, in gold and mana.
+        static int armyValue(const world::GameWorld& world, int teamId, bool idleOnly);
 
         int m_playerId;
         BuildOrderState m_state { BuildOrderState::Opening };

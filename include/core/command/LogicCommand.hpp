@@ -10,6 +10,7 @@
 #include "core/ecs/EntityId.hpp"
 #include "core/model/Rect.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 
 namespace rts::core::manager {
     class ILogicManager;
@@ -251,29 +252,30 @@ namespace rts::core::command {
     // =========================================================
     class TrainUnitCommand final : public LogicCommand {
     public:
-        TrainUnitCommand(int buildingId, int unitTypeId)
-            : m_buildingId(buildingId), m_unitTypeId(unitTypeId) {
+        // An invalid unit stands for the building's default unit.
+        explicit TrainUnitCommand(int buildingId, core::type::TypeId unit = {})
+            : m_buildingId(buildingId), m_unit(unit) {
         }
 
         int buildingId() const noexcept { return m_buildingId; }
-        int unitTypeId() const noexcept { return m_unitTypeId; }
+        core::type::TypeId unit() const noexcept { return m_unit; }
 
     private:
         int m_buildingId;
-        int m_unitTypeId;
+        core::type::TypeId m_unit;
     };
 
     class BuildCommand final : public LogicCommand {
     public:
-        BuildCommand(int buildingTypeId, core::model::Vector2D position)
-            : m_buildingTypeId(buildingTypeId), m_position(position) {
+        BuildCommand(core::type::TypeId building, core::model::Vector2D position)
+            : m_building(building), m_position(position) {
         }
 
-        int buildingTypeId() const noexcept { return m_buildingTypeId; }
+        core::type::TypeId building() const noexcept { return m_building; }
         core::model::Vector2D position() const noexcept { return m_position; }
 
     private:
-        int m_buildingTypeId;
+        core::type::TypeId m_building;
         core::model::Vector2D m_position;
     };
 
@@ -308,6 +310,22 @@ namespace rts::core::command {
 
     private:
         uint16_t m_groupId;
+    };
+
+    // The selected spirits join in pairs and become units of this kind.
+    class FuseCommand final : public LogicCommand {
+    public:
+        explicit FuseCommand(core::type::TypeId kind) : m_kind(kind) {
+        }
+
+        core::type::TypeId kind() const noexcept { return m_kind; }
+
+    private:
+        core::type::TypeId m_kind;
+    };
+
+    // The selected fused spirits part again.
+    class SplitCommand final : public LogicCommand {
     };
 
     class CancelProductionCommand final : public LogicCommand {
@@ -371,6 +389,17 @@ namespace rts::core::command {
     private:
         core::model::Vector2D m_target;
         bool m_append;
+    };
+
+    // Whether the selected buildings send workers to damaged machines by themselves.
+    class AutoRepairCommand final : public LogicCommand {
+    public:
+        explicit AutoRepairCommand(const bool on) : m_on(on) {}
+
+        bool on() const noexcept { return m_on; }
+
+    private:
+        bool m_on;
     };
 
     // =========================================================

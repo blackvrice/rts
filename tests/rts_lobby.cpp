@@ -428,13 +428,13 @@ namespace {
         const auto count = [](const Lobby::Frame& frame, const std::uint32_t color) {
             return std::ranges::count(frame.rects, color, &render::DrawRect::color);
         };
-        constexpr std::uint32_t kBlocked = 0x3C7F93FFu, kGold = 0xFFD54AFFu, kWood = 0x24491FFFu, kBlue = 0x5AB4FFFFu, kRed = 0xFF6B5EFFu;
+        constexpr std::uint32_t kBlocked = 0x3C7F93FFu, kGold = 0xFFD54AFFu, kMana = 0xA66BE8FFu, kBlue = 0x5AB4FFFFu, kRed = 0xFF6B5EFFu;
         expect(count(canyon, kBlocked) > 20 && count(field, kBlocked) == 0, "only the canyon has walls");
         const auto map = rts::core::map::loadMap(kData + "/maps/skirmish.json");
         const auto gold = std::ranges::count(map.resources, rts::core::model::ResourceNode::ResourceType::Gold,
                                              &rts::core::map::MapData::ResourceSpawn::type);
-        expect(count(field, kGold) == gold && count(field, kWood) == static_cast<std::ptrdiff_t>(map.resources.size()) - gold,
-               "gold and wood");
+        expect(count(field, kGold) == gold && count(field, kMana) == static_cast<std::ptrdiff_t>(map.resources.size()) - gold,
+               "gold and mana");
         expect(count(field, kBlue) == 2 && count(field, kRed) == 2, "the buildings of both players");
 
         // The player's hall is at 320, 440 of 4096.

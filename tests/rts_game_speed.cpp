@@ -30,6 +30,7 @@
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/GameUIManager.hpp"
+#include "sim/SimHarness.hpp"
 
 namespace {
     namespace command = rts::core::command;
@@ -295,6 +296,7 @@ int main() {
         std::cerr << "[rts_game_speed] FAIL: the game data does not load\n";
         return 1;
     }
+    rts::test::loadOldRaces();
     testTheSteps();
     testThePace();
     testTheKeysAndTheSign();

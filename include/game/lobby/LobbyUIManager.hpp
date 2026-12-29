@@ -12,6 +12,7 @@
 
 #include "core/model/Rect.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/type/TypeId.hpp"
 #include "game/lobby/MapChooser.hpp"
 
 namespace rts::core::manager {
@@ -20,8 +21,9 @@ namespace rts::core::manager {
     // Main-menu / lobby screen: a title and clickable buttons rendered straight to
     // the RenderQueue. A button click pushes a SceneChangeCommand on the logic bus,
     // which the SceneManager applies on the main thread. Before a match the player
-    // chooses its map (MapChooser). Another view lists the
+    // chooses its map and the races (MapChooser). Another view lists the
     // replays saved under AppData; clicking one hands it to the next Game scene.
+    // The races chosen here go into SessionContext's match config, which outlives the scene.
     class LobbyUIManager : public IUIManager {
     public:
         LobbyUIManager(command::UICommandRouter&, command::LogicCommandBus&,
@@ -36,12 +38,15 @@ namespace rts::core::manager {
 
     private:
         enum class View { Menu, Maps, Replays, Settings };
+        // Whose race a button changes. The computer's goes for all computer players of the map.
+        enum class Side { Player, Computer };
 
         struct MenuButton {
             core::model::Rect rect;
             std::string label;
             std::string scene;       // SceneChangeCommand target ("game"), empty = none
             std::string replayPath;  // full path when this row plays a replay
+            int textSize { 34 };
         };
 
         core::model::Rect menuRect(std::size_t row) const;  // laid out from the current viewport size
@@ -52,6 +57,10 @@ namespace rts::core::manager {
         std::vector<MenuButton> replayListButtons() const;
         // Rescans the AppData replay folder into m_replayFiles.
         void refreshReplayList();
+
+        static core::type::TypeId& chosenRace(Side side);
+        static void takeNextRace(Side side);
+        static std::string raceLabel(Side side);
 
         void openMenu();
         void choose(Choice choice);

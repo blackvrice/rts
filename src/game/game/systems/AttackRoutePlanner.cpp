@@ -104,7 +104,7 @@ namespace rts::core::manager {
             Crowd crowd;
             for (const auto& element : world.getElements()) {
                 const auto other = std::dynamic_pointer_cast<model::Unit>(element);
-                if (!other || other.get() == &unit || other.get() == &target) {
+                if (!other || other.get() == &unit || other.get() == &target || other->isFlying()) {
                     continue;
                 }
                 switch (other->getAction()) {
@@ -293,6 +293,9 @@ namespace rts::core::manager {
 
     bool chaseCrossesTerrain(
         const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target) {
+        if (unit.isFlying()) {
+            return false;
+        }
         const auto& transform = world.gridTransform();
         const auto isTerrain = [&world](const path::GridPos cell) {
             return world.isTileBlocked(cell.x, cell.y);
@@ -306,8 +309,9 @@ namespace rts::core::manager {
 
     bool isChaseObstructed(
         const world::GameWorld& world, const model::Unit& unit, const model::IGameElement& target) {
-        return chaseCrossesTerrain(world, unit, target) ||
-               structureOnLine(world, unit, target, toFixed(unit.getPosition()), chaseEnd(unit, target));
+        return !unit.isFlying() &&
+               (chaseCrossesTerrain(world, unit, target) ||
+                structureOnLine(world, unit, target, toFixed(unit.getPosition()), chaseEnd(unit, target)));
     }
 
     bool isChaseClear(

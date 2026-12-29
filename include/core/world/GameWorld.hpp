@@ -72,10 +72,12 @@ namespace rts::core::world {
         void restoreElement(const std::shared_ptr<model::IElement>& element, ecs::EntityId id);
         // Re-creates an in-flight projectile without the firing sound/effect.
         void restoreProjectile(model::Vector2D position, model::IGameElement* target,
-                               model::Vector2D lastKnownTargetPosition, float angleDeg,
+                               model::Vector2D lastKnownTargetPosition,
+                               data::MovementDomain targetLayer, float angleDeg,
                                float damage, int ownerTeam, ecs::EntityId shooter, float speed,
                                data::WeaponType weapon, data::SplashRadii splash,
-                               const std::string& texturePath);
+                               const std::string& spriteKey, model::Vector2D origin, const data::Blow& blow = {},
+                               float fuseLeft = 0.0f);
         // Clears all dynamic state (elements, entity handles, tick, result) so the
         // caller can repopulate a fresh match. Keeps the tile map. Caller holds the
         // write lock.
@@ -95,7 +97,8 @@ namespace rts::core::world {
         void spawnProjectile(model::Vector2D origin, model::IGameElement* target,
                              float damage, data::WeaponType weapon, int ownerTeam,
                              ecs::EntityId shooter,
-                             data::SplashRadii splash, const std::string& texturePath = {});
+                             data::SplashRadii splash, const std::string& spriteKey = {},
+                             const data::Blow& blow = {});
         const std::vector<std::shared_ptr<model::Projectile>>& projectiles() const;
         void updateProjectiles(float dt);
 
@@ -159,7 +162,7 @@ namespace rts::core::world {
         // and these calls then change nothing. Lost units are counted by pruneDeadEntities.
         const MatchRecord& record() const noexcept { return m_record; }
         void setRecord(MatchRecord record) { m_record = std::move(record); }
-        void recordGathered(int playerId, int gold, int wood);
+        void recordGathered(int playerId, int gold, int mana);
         void recordTrained(int playerId);
         // Call it every tick once the army sizes are up to date; it keeps one in kArmySampleTicks.
         void recordArmies();
@@ -206,16 +209,23 @@ namespace rts::core::world {
         void attachGameElement(const std::shared_ptr<model::IGameElement>& gameElement);
 
         // Area-of-effect damage around a splash impact; opposing team only, with
-        // distance falloff and weapon/armor scaling. Used by splashing projectiles.
+        // distance falloff and weapon/armor scaling. Used by splashing projectiles. A blast on
+        // the ground does not reach flyers, nor one in the air those below.
         void applySplashDamage(const model::Vector2D& center, float damage,
                                data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
-                               const data::SplashRadii& splash);
+                               const data::SplashRadii& splash, data::MovementDomain layer,
+                               const model::IGameElement* struck, const model::Vector2D& origin,
+                               const data::Blow& blow);
+        // The same for a shot that hit `struck` and passes a share on (SplashRadii::sharesTheHit).
+        void shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
+                      ecs::EntityId shooter, const data::SplashRadii& splash, data::MovementDomain layer,
+                      const model::IGameElement* struck, const model::Vector2D& origin, const data::Blow& blow);
 
         // Rebuilds the cached structure-occupancy grid (building/resource footprints)
         // so multi-tile walkability is an O(1) lookup instead of a per-query scan.
         void rebuildStructureOccupancy();
         // Rebuilds the cached unit-occupancy grid. A* asks about dynamic blocking
-        // for many cells, so this must be O(1) at query time.
+        // for many cells, so this must be O(1) at query time. Flyers take up no ground.
         void rebuildUnitOccupancy();
         // Call after every change to the blocked tiles: renumbers the regions and moves
         // terrainRevision.

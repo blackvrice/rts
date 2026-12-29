@@ -68,9 +68,9 @@ namespace rts::platform::interforyta {
             if (TextureAsset* icon = textures.load(portrait.iconPath)) {
                 return icon;
             }
-            if (portrait.unitTypeId >= 0) {
+            if (portrait.unit.valid()) {
                 // One of the 25 Human Avatars, picked deterministically per unit type.
-                const int index = (portrait.unitTypeId % 25) + 1;
+                const int index = static_cast<int>(portrait.unit.stableHash() % 25) + 1;
                 return textures.load("UI Elements/UI Elements/Human Avatars/Avatars_" +
                                      std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
             }
@@ -106,7 +106,8 @@ namespace rts::platform::interforyta {
         void drawLivePortrait(UiCanvas& canvas, const Box& portrait, const TextureRegion& sprite) {
             const Box inner{{portrait.min.x + 14.0f, portrait.min.y + 12.0f},
                             {portrait.max.x - 14.0f, portrait.max.y - 10.0f}};
-            canvas.fill(inner.min, inner.max, {5, 10, 15, 230});
+            // Opaque: the still portrait below would show through beside a wing that moves.
+            canvas.fill(inner.min, inner.max, {5, 10, 15, 255});
             drawStanding(canvas, inner, sprite);
         }
     }
@@ -222,7 +223,7 @@ namespace rts::platform::interforyta {
         sword.sourceW = 96;
         sword.sourceH = 128;
         pill(text("hud.gold"), formatNumber(resources.gold), kMineral, registry.sprite("resource.gold.6"));
-        pill(text("hud.wood"), formatNumber(resources.wood), kGas, registry.sprite("resource.wood"));
+        pill(text("hud.mana"), formatNumber(resources.mana), kGas, registry.sprite("resource.mana"));
         pill(text("hud.supply"), std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
              registry.sprite("resource.meat"), supplyCapped ? kDanger : kTextMain);
         pill(text("hud.army"), formatNumber(resources.army), kPanelHigh, &sword);
@@ -359,12 +360,19 @@ namespace rts::platform::interforyta {
                                     {{"{hp}", formatRounded(selection.hp)}, {"{max}", formatRounded(selection.maxHp)}}));
         if (selection.hasCombatStats) {
             const float statsY = info.y + 86.0f;
-            drawStatIcon(canvas, {info.x, statsY}, textures.load(kAttackIcon), kWarning);
-            canvas.hudText({info.x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage));
-            drawStatIcon(canvas, {info.x + 78.0f, statsY}, textures.load(kArmorIcon), kMineral);
-            canvas.hudText({info.x + 102.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
-            canvas.hudText({info.x + 156.0f, statsY + 2.0f}, kTextDim,
-                           text("hud.range", {{"{range}", formatRounded(selection.attackRange)}}));
+            float x = info.x;
+            if (selection.armed) {
+                drawStatIcon(canvas, {x, statsY}, textures.load(kAttackIcon), kWarning);
+                canvas.hudText({x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.attackDamage) +
+                               (selection.attackBonus > 0.0f ? " +" + formatRounded(selection.attackBonus) : ""));
+                x += 78.0f;
+            }
+            drawStatIcon(canvas, {x, statsY}, textures.load(kArmorIcon), kMineral);
+            canvas.hudText({x + 24.0f, statsY + 2.0f}, kTextMain, formatRounded(selection.armor));
+            // Without a weapon it is how far the unit helps others.
+            canvas.hudText({x + 78.0f, statsY + 2.0f}, kTextDim,
+                           text("hud.range", {{"{range}", formatRounded(selection.attackRange)}}) +
+                           (selection.groundOnly ? text("hud.ground_only") : ""));
         }
 
         // HUD ADJUST: under the numbers that this kind of selection has.
@@ -374,8 +382,14 @@ namespace rts::platform::interforyta {
             : text("hud.strong", {{"{units}", selection.strongAgainst}});
         const std::string weak = selection.weakAgainst.empty() ? std::string{}
             : text("hud.weak", {{"{units}", selection.weakAgainst}});
-        line(aboutY + 24.0f, kGas, strong);
-        canvas.hudText({info.x + (strong.empty() ? 0.0f : 200.0f), info.y + aboutY + 24.0f}, kWarning, weak);
+        // HUD ADJUST: a race has a dozen kinds, so the two lists get a column of their own. On a narrow
+        // screen it is the corner over the numbers, with two lines for each.
+        const float right = status.max.x - 24.0f;
+        const bool wide = right - info.x > 700.0f;
+        const float left = info.x + (wide ? 420.0f : 130.0f);
+        const float half = wide ? 72.0f : 40.0f;
+        canvas.hudParagraph({left, info.y}, {right, info.y + half}, kGas, strong);
+        canvas.hudParagraph({left, info.y + half + 2.0f}, {right, info.y + 2.0f * half + 2.0f}, kWarning, weak);
 
         if (selection.kind == HudSelectionKind::Building) {
             drawProduction(canvas, status, info, selection);
@@ -408,7 +422,10 @@ namespace rts::platform::interforyta {
         if (selection.producesUnits && selection.takesOrders) {
             const float producesY = info.y + 17.0f;
             canvas.hudText({listX, producesY - 17.0f}, kTextDim, text("hud.produces"));
-            const int options = std::min(static_cast<int>(selection.trainOptions.size()), kMaxCells);
+            // What it only begins is in the command card and would not fit here.
+            const auto here = std::ranges::count(selection.trainOptions, false,
+                                                 &core::render::HudTrainOption::finishedElsewhere);
+            const int options = std::min(static_cast<int>(here), kMaxCells);
             for (int i = 0; i < options; ++i) {
                 const auto& option = selection.trainOptions[static_cast<std::size_t>(i)];
                 const Box box = cellAt(i, producesY);
@@ -445,9 +462,10 @@ namespace rts::platform::interforyta {
         }
     }
 
-    HudOverlay::CommandButton HudOverlay::trainButton(const core::render::HudTrainOption& option) {
-        return {option.label, option.iconKey, option.tooltip.hotkey, CommandButton::Kind::SelectTrain, {},
-                option.unitTypeId, option.locked, &option.tooltip};
+    HudOverlay::CommandButton HudOverlay::trainButton(const core::render::HudTrainOption& option,
+                                                      const CommandButton::Kind kind) {
+        return {option.label, option.iconKey, option.tooltip.hotkey, kind, {},
+                option.unit, option.locked, &option.tooltip};
     }
 
     core::render::HudTooltip HudOverlay::tooltipOf(const CommandButton& command) {
@@ -487,13 +505,18 @@ namespace rts::platform::interforyta {
                         commands.push_back(trainButton(option));
                     }
                 }
+                if (selection.showsAutoRepair) {
+                    commands.push_back({text(selection.autoRepairs ? "command.auto_repair_on" : "command.auto_repair_off"),
+                                        "command.auto_repair", "", Kind::Action, Action::AutoRepair});
+                }
                 commands.push_back({text("command.cancel"), "command.cancel", "C", Kind::Action, Action::CancelProduction});
                 break;
             case HudSelectionKind::Worker:
                 if (selection.buildMenuOpen) {
                     for (const auto& option : selection.buildOptions) {
+                        if (option.research != selection.buildMenuResearch) continue;
                         commands.push_back({option.label, option.iconKey, option.tooltip.hotkey, Kind::SelectBuild,
-                                            {}, option.buildingTypeId, option.locked, &option.tooltip});
+                                            {}, option.building, option.locked, &option.tooltip});
                     }
                     commands.push_back({text("command.cancel"), "command.cancel", "Esc", Kind::CloseBuildMenu});
                 } else {
@@ -502,11 +525,30 @@ namespace rts::platform::interforyta {
                                 {text("command.build"), "command.build", "B", Kind::OpenBuildMenu, Action::Build},
                                 {text("command.repair"), "command.repair", "R", Kind::Action, Action::Repair},
                                 attackMove};
+                    // A race with more buildings than one page has room for keeps some apart.
+                    if (std::ranges::contains(selection.buildOptions, true, &core::render::HudBuildOption::research)) {
+                        commands.push_back({text("command.research_menu"), "command.research_menu", "", Kind::OpenResearchMenu});
+                    }
                 }
                 break;
             case HudSelectionKind::CombatUnit:
                 commands = {move, stop, hold, attackMove,
                             {text("command.patrol"), "command.patrol", "P", Kind::Action, Action::Patrol}};
+                if (selection.canRepair) {
+                    commands.push_back({text("command.repair"), "command.repair", "R", Kind::Action, Action::Repair});
+                }
+                // The card has nine places. What spirits can do together comes before what a right
+                // click and the P key do as well.
+                if (selection.fuseOptions.size() + (selection.showsSplit ? 1 : 0) > 4) {
+                    commands = {stop, hold, attackMove};
+                }
+                for (const auto& option : selection.fuseOptions) {
+                    commands.push_back(trainButton(option, Kind::SelectFusion));
+                }
+                if (selection.showsSplit && commands.size() < 9) {
+                    commands.push_back({text("command.split"), "command.split", "", Kind::Action, Action::Split, {},
+                                        selection.splitLocked});
+                }
                 break;
             case HudSelectionKind::Resource:
             case HudSelectionKind::None:
@@ -567,15 +609,20 @@ namespace rts::platform::interforyta {
                 m_uiBus.push(std::make_unique<core::command::GameplayInputCommand>(command.action));
                 break;
             case CommandButton::Kind::OpenBuildMenu:
+            case CommandButton::Kind::OpenResearchMenu:
             case CommandButton::Kind::CloseBuildMenu:
                 m_uiBus.push(std::make_unique<core::command::ShowBuildMenuCommand>(
-                    command.kind == CommandButton::Kind::OpenBuildMenu));
+                    command.kind != CommandButton::Kind::CloseBuildMenu,
+                    command.kind == CommandButton::Kind::OpenResearchMenu));
                 break;
             case CommandButton::Kind::SelectBuild:
-                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.payloadId));
+                m_uiBus.push(std::make_unique<core::command::BuildMenuSelectCommand>(command.target));
+                break;
+            case CommandButton::Kind::SelectFusion:
+                m_uiBus.push(std::make_unique<core::command::FuseMenuSelectCommand>(command.target));
                 break;
             case CommandButton::Kind::SelectTrain:
-                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.payloadId));
+                m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.target));
                 break;
         }
     }

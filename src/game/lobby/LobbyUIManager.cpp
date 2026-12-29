@@ -61,6 +61,12 @@ namespace rts::core::manager {
     LobbyUIManager::LobbyUIManager(command::UICommandRouter& router, command::LogicCommandBus& logicBus,
                                    core::render::RenderQueue& renderQueue, CameraManager& camera)
         : IUIManager(router, logicBus, renderQueue), m_camera(camera) {
+        // The first time there is a choice to show: the first race against the next one.
+        const auto& races = core::data::DataRegistry::global().races();
+        if (auto& own = chosenRace(Side::Player); !own.valid()) own = races.front().typeId;
+        if (auto& other = chosenRace(Side::Computer); !other.valid()) {
+            other = races[races.size() > 1 ? 1 : 0].typeId;
+        }
 
         router.on<command::MouseMoveCommand>(
             [this](const command::MouseMoveCommand& cmd) { m_mouse = cmd.position(); });
@@ -90,6 +96,12 @@ namespace rts::core::manager {
                         case MapChooser::Click::Back:
                             openMenu();
                             break;
+                        case MapChooser::Click::PlayerRace:
+                            takeNextRace(Side::Player);
+                            break;
+                        case MapChooser::Click::ComputerRace:
+                            takeNextRace(Side::Computer);
+                            break;
                         case MapChooser::Click::Start: {
                             auto& session = core::app::SessionContext::instance();
                             auto settings = session.settings();
@@ -117,6 +129,28 @@ namespace rts::core::manager {
                 }
             });
         openMenu();
+    }
+
+    core::type::TypeId& LobbyUIManager::chosenRace(const Side side) {
+        auto& config = core::app::SessionContext::instance().matchConfig();
+        return side == Side::Player ? config.races[config.localPlayerId] : config.aiRace;
+    }
+
+    void LobbyUIManager::takeNextRace(const Side side) {
+        const auto& races = core::data::DataRegistry::global().races();
+        auto& chosen = chosenRace(side);
+        const auto at = std::ranges::find(races, chosen, &core::data::RaceStaticData::typeId);
+        chosen = at == races.end() || at + 1 == races.end() ? races.front().typeId : (at + 1)->typeId;
+    }
+
+    std::string LobbyUIManager::raceLabel(const Side side) {
+        const auto& registry = core::data::DataRegistry::global();
+        const auto& race = registry.raceOrDefault(chosenRace(side));
+        const std::string key = "race." + std::string(race.typeId.str());
+        const std::string name = registry.text(key);
+        std::string label = text(side == Side::Player ? "lobby.your_race" : "lobby.computer_race");
+        core::data::fillIn(label, "{race}", name == key ? race.displayName : name);
+        return label;
     }
 
     void LobbyUIManager::openMenu() {
@@ -251,7 +285,10 @@ namespace rts::core::manager {
         renderBackground();
         switch (m_view) {
             case View::Menu:     renderMenu(); break;
-            case View::Maps:     m_maps.render(m_renderQueue, m_camera.viewportSize(), m_mouse); break;
+            case View::Maps:
+                m_maps.render(m_renderQueue, m_camera.viewportSize(), m_mouse,
+                              { .player = raceLabel(Side::Player), .computer = raceLabel(Side::Computer) });
+                break;
             case View::Replays:  renderReplays(); break;
             case View::Settings: renderSettings(); break;
         }

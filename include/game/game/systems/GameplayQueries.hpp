@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/data/UnitStaticData.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
@@ -29,6 +30,7 @@ namespace rts::core::world {
 
 namespace rts::core::data {
     struct BuildingStaticData;
+    struct RaceStaticData;
 }
 
 namespace rts::core::manager::queries {
@@ -58,6 +60,16 @@ namespace rts::core::manager::queries {
         auto operator<=>(const ClickHit&) const = default;
     };
     ClickHit clickHit(const model::IGameElement& element, const model::Vector2D& point);
+
+    // A resource with a building on it: clicks, selection and orders go to the building.
+    bool isBuiltOver(const model::IGameElement& element);
+
+    // The resource that a building stands on to extract it, or null.
+    std::shared_ptr<model::ResourceNode> resourceUnder(
+        const world::GameWorld& world, const model::IGameElement& element);
+
+    // Asks the world itself, so it also knows of a site that was ordered this very tick.
+    bool hasBuildingOn(const world::GameWorld& world, const model::ResourceNode& node);
 
     // Live element of any kind that a click at `point` means, or null.
     std::shared_ptr<model::IGameElement> clickedElement(
@@ -110,8 +122,11 @@ namespace rts::core::manager::queries {
         const model::Vector2D& point,
         const model::Unit& requester);
 
+    // The race of a player, or the first one for the neutral side.
+    const data::RaceStaticData& raceOf(const world::GameWorld& world, int playerId);
+
     // Buildings are looked up by role (isMainBuilding / producesArmy, both derived
-    // from data) rather than by BuildingType, so new buildings need no code here.
+    // from data) rather than by their id, so new buildings need no code here.
 
     // First live main building of the team. Unfinished ones count: a hall under
     // construction still keeps its owner in the match.
@@ -121,10 +136,14 @@ namespace rts::core::manager::queries {
     std::shared_ptr<model::Building> findArmyProducer(
         const world::GameWorld& world, int teamId, bool requireComplete = false);
 
-    // First live main building owned by any enemy of playerId, in world element
-    // order (the AI's default attack/rally target).
-    std::shared_ptr<model::Building> findFirstEnemyMainBuilding(
-        const world::GameWorld& world, int playerId);
+    // The live main building of an enemy of playerId that is nearest to `from`, one that can be
+    // walked to before any other (the AI's attack/rally target). Of equally near ones the one
+    // on the left hand of whoever looks at the middle of the map: with a base in each corner
+    // everybody then attacks somebody else.
+    std::shared_ptr<model::Building> findNearestEnemyMainBuilding(
+        const world::GameWorld& world, int playerId, const model::Vector2D& from);
+
+    model::Vector2D middleOfMap(const world::GameWorld& world);
 
     int countMainBuildings(const world::GameWorld& world, int teamId);
 
@@ -138,13 +157,33 @@ namespace rts::core::manager::queries {
     // Why the building's owner cannot train the unit there now, if anything stops them.
     // The HUD locks its buttons by the same answer the order gets.
     world::OrderRefusal trainRefusal(const world::GameWorld& world, const model::Building& building,
-                                     ::rts::UnitType unitType);
+                                     type::TypeId unit);
+    // What the building's owner pays for that order: the whole unit, or what comes on top of the
+    // recruit it is made of there.
+    model::Cost trainCost(const model::Building& building, const data::UnitStaticData& unit);
+    // The units that go to the building, wait there or are trained there to become another kind.
+    // How long a unit is trained for to become this kind.
+    float conversionSeconds(type::TypeId target);
+    // Those that will become another kind at the building, or null when there is nobody.
+    std::shared_ptr<model::Unit> findAttunable(const world::GameWorld& world, const model::Building& building,
+                                               type::TypeId target);
+    std::vector<std::shared_ptr<model::Unit>> conversionsAt(const world::GameWorld& world,
+                                                            const model::Building& building);
+    // The unit the building would turn into `kind` next: one of the kind it is made of, and for
+    // other equipment then also one that has some already. Those that have nothing to do come first,
+    // then the nearest. None that fights, sets itself up or is being converted already.
+    std::shared_ptr<model::Unit> findConvertible(const world::GameWorld& world, const model::Building& building,
+                                                 const data::UnitStaticData& kind);
+    // How many others repair this machine or are on their way to it.
+    int otherRepairers(const world::GameWorld& world, const model::Unit& machine, const model::Unit& except);
     // The same for putting up a building, before a site is chosen.
-    world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, model::BuildingType type);
+    world::OrderRefusal buildRefusal(const world::GameWorld& world, int teamId, type::TypeId building);
 
     // Of several selected, the one that puts up a building. It is the first in the world and not the
     // first the player picked: the HUD, which sees only the world, colours the site for the same one.
     std::shared_ptr<model::Unit> selectedBuilder(const world::GameWorld& world, int playerId);
+    // Whether anybody selected can repair: builders buildings, others machines.
+    bool selectionRepairs(const world::GameWorld& world, int playerId);
 
     // The first selected building of the world, whose buttons the HUD shows, and every other selected
     // one of its type. They train as one: a unit goes to the shortest queue, and cancelling takes the

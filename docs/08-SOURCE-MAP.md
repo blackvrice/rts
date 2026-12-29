@@ -16,6 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. -> 16-ART-TEST-ORC-WARRIOR, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -43,6 +44,19 @@ CMakeLists.txt       빌드 정의
 | `src/core/di/GameApp.cpp` | 부트스트랩, DI 등록, 스레드 기동 |
 | `tests/rts_headless_smoke.cpp` | 그래픽 없는 런타임 계약 검사 |
 | `tests/rts_sim_scenarios.cpp` | 게임플레이 시나리오 검사 |
+| `tests/rts_data_units.cpp` | 데이터에만 있는 유닛의 검사 |
+| `tests/rts_data_buildings.cpp` | 데이터에만 있는 건물의 검사 |
+| `tests/rts_races.cpp` | 인간과 몬스터의 검사(기획의 싸움 값, AI가 상위 유닛까지 가는지 포함) |
+| `tests/rts_abilities.cpp` | 치유와 오라의 검사 |
+| `tests/rts_air.cpp` | 비행 유닛의 검사 |
+| `tests/rts_chase.cpp` | 달아나는 적을 쫓는 유닛의 검사 |
+| `tests/rts_seats.cpp` | 어느 자리에서 시작해도 같게 노는지, AI 가 가까운 적부터 치는지의 검사 |
+| `tests/rts_mana.cpp` | 지맥과 채취소의 검사 |
+| `tests/rts_humans.cpp` | 인간의 검사(전직, 돌진, 방패벽, 전개, "또는" 조건) |
+| `tests/rts_monsters.cpp` | 몬스터의 검사(협공, 한 번에 2기, 독, 감속, 기절, 스스로 낫기) |
+| `tests/rts_fairies.cpp` | 요정족의 검사(융합 열두 순서, 거절과 환불, 분리, 빛과 치유, 정령의 능력, 순환 제단) |
+| `tests/rts_dwarves.cpp` | 드워프의 검사(장비 교체, 수리의 값과 두 명까지, 부두, 골렘의 수복, 자동 수리, 이동포, 화상, 폭탄) |
+| `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
 | `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이, 맞은 것이 하얘지는지, 건물이 어떻게 무너지는지 검사 |
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지, 화면의 이름과 문구가 한국어로 나오는지 검사 |
@@ -59,16 +73,16 @@ CMakeLists.txt       빌드 정의
 
 | 폴더 | 내용 | 비고 |
 |---|---|---|
-| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 적 AI 수동 여부, 저장 폴더) |
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
-| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
+| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `RaceStaticData`(종족이 짓는 건물, 맵의 id를 바꾸는 표), `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
 | `ecs/` | `EntityId`(index+generation), `EntityManager` | 죽은 스텁은 Phase 1.1에서 제거됨 |
 | `factory/` | `UnitFactory`, `BuildingFactory` | |
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
 | `map/` | `MapData`, `MapLoader`, `MapList`(로비에 나오는 맵, `data/maps.json`), `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
-| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`, `WorkArea`(일꾼이 일할 수 있는 거리) | [02](02-ARCHITECTURE.md) 5.3 |
+| `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`. 건물의 `BuildingType`도 같다), `WorkArea`(일꾼이 일할 수 있는 거리), `Flight`(비행 유닛의 높이와 화면에 보이는 자리. 클릭과 드래그도 이것을 쓴다), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
 | `render/` | `RenderCommand`(variant), `RenderQueue`, `RenderContext`, `IRenderManager` | |
@@ -112,20 +126,25 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `GameplayQueries` | 공용 읽기 전용 조회: 커서 아래 대상, 가까운 반납소 · 자원, 역할별 건물, 고른 것 중 명령을 받는 건물과 일꾼, 훈련 · 건설이 거절될 이유 |
 | `UnitOrderSystem` | 선택한 유닛의 명령(이동 · 우클릭 · 공격 이동 · 순찰 · 채집 · 수리 · 정지 · 홀드), Shift 예약, 선택한 건물의 집결지 |
-| `CombatSystem` | 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
-| `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계 |
-| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼와 나올 자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
-| `ConstructionSystem` | 배치 검사, AI 의 건설 위치 탐색, 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
-| `AiController` | AI 플레이어 한 명의 빌드오더 · 생산 · 방어 · 공격 |
+| `AuraSystem` | 오라가 닿는 유닛의 공격 보너스, 방패벽, 쉬는 곳(`rest`)에서 낫는 유닛. 틱이 시작할 때 모두 새로 정하므로 저장하지 않는다 |
+| `CombatSystem` | 치유(싸움보다 먼저)와 자동 교전: 처치 후 재타겟, 공격 이동, 순찰, 홀드, 유휴 |
+| `EconomySystem` | 채집 지시 · 재지정(자리가 찬 자원은 `gatherAt`), 반납, 매 틱 인구 집계, 지맥이 누구의 채취소 아래인지(`refreshExtractors`) |
+| `ProductionSystem` | 훈련 · 취소, 스폰 버퍼, 나올 쪽(`exitPoint`)과 빈자리 찾기. 집결지 자리 배정은 `MovementSystem::issueRally`, 자원에 찍은 집결지는 `EconomySystem::gatherNear` |
+| `ConversionSystem` | 전직과 장비 교체: 자리 배정, 훈련, 취소와 환불, 가까운 훈련 시설로 보내기(`sendOn`), 주조소에서 골렘을 고치기(`restore`). 상태는 `Unit::conversion()`에 있고, 건물마다의 수는 매 틱 다시 센다 |
+| `FusionSystem` | 융합과 분리: 거절하는 이유, 값과 환불, 짝짓기, 설 자리, 한 틱. 상태는 `Unit::reshaping()`에 있다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
+| `RepairSystem` | 기계 수리: 휘두를 때마다 체력을 주고 값을 받는다. 한 기계에 두 명까지. 광부 숙소가 일꾼을 보낸다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
+| `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
+| `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
+| `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
-| `FeedbackSystem` | 피격 · 사망 · 완공 연출 이벤트 |
-| `MatchSnapshot` | 세이브 JSON 형식 (v10). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
+| `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
+| `MatchSnapshot` | 세이브 JSON 형식 (v13). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 · 건물과 서 있는 유닛 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형이나 건물 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |
 | `StandingCrowd` | 서 있는 유닛의 몸과 겹치는 칸 표시(`crowdedCells`). `MovementSystem` 과 `AttackRoutePlanner` 가 함께 쓴다 |
 | `GiveWay` | 아군끼리 길 비켜 주기. 쉬는 유닛은 비켰다가 돌아오고 마주 오는 둘은 오른쪽으로 비킨다. `MovementSystem` 이 틱마다 부르고 `CollisionSystem` 이 `letsPass` 로 막지 않을 상대를 묻는다 |
 | `WayOut` | 건물이나 자원에 붙어 선 유닛이 먼저 걸어 나갈 칸(`findWayOut`). `MovementSystem` 과 `AttackRoutePlanner` 의 경로가 거기서 시작하고, `CollisionSystem` 이 나가는 걸음을 막지 않는다(`needsWayOut`) |
-| `WalkGeometry` | 두 RoutePlanner, `WayOut`, `MovementSystem`, `CollisionSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교 (헤더) |
+| `WalkGeometry` | 두 RoutePlanner, `WayOut`, `MovementSystem`, `CollisionSystem` 이 함께 쓰는 여유 거리, 직선 검사, 거리 비교. 같은 거리를 정하는 `nearnessRank` 는 생산과 건설도 쓴다 (헤더) |
 | `MovementSystem` · `CollisionSystem` · `SelectionSystem` · `ControlGroupSystem` | 이동 · 충돌 · 선택 · 부대 |
 
 큰 파일: `GameUIManager.cpp` 55 KB(⚠️ 입력 해석 + 카메라 + 선택 + HUD 번역), `MovementSystem.cpp` 61 KB,
@@ -147,7 +166,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
 | `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
 | `interforyta/GpuContext` | D3D12 장치 · 스왑체인 · Interforyta 렌더러 소유 (Graphoryta) |
-| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다 |
+| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다 |
 | `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
 | `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
 | `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 상태와 입력 없음 |
@@ -189,7 +208,69 @@ tests/rts_sim_check.cpp
 
 tests/rts_sim_scenarios.cpp
     게임 규칙 시나리오: 채집 · 생산 · 건설 · 공격 이동으로 승리 · 전투 중 세이브/로드 ·
-    리플레이 재생 · 4인 개인전 · 2대2 동맹. 근접 유닛의 건물 공격 버그는 보고만 한다.
+    리플레이 재생 · 4인 개인전 · 2대2 동맹 · 표의 속도로 걷는지. 근접 유닛의 건물 공격 버그는 보고만 한다.
+
+tests/rts_data_units.cpp
+    units.json 에만 있는 유닛: 맵 배치 · 생산과 취소 · 세이브/로드 · 리플레이 · 더블클릭 선택 ·
+    AI · 생산 버튼 · 그림 없는 유닛의 표시. 레지스트리는 한 번 읽은 유닛을 잊지 않으므로 실행 파일이 따로다.
+
+tests/rts_data_buildings.cpp
+    buildings.json 에만 있는 건물: 맵 배치와 차지하는 땅 · 건설 · 선행 조건 · 자원 반납 · 세이브/로드 ·
+    리플레이 · 다른 본진을 쓰는 AI · 건설 메뉴 · 그림 없는 건물의 표시. 같은 까닭으로 실행 파일이 따로다.
+
+tests/rts_races.cpp
+    실제 데이터의 인간과 몬스터: 겹치지 않는 목록 · 맵의 유닛과 건물이 종족의 것으로 바뀌는지 · 남의 건물 명령 ·
+    종족마다의 AI · 세이브/로드, 다시 하기, 리플레이 · 건설 메뉴와 B 키 · 로비의 종족 버튼 ·
+    전사가 몇 대에 죽는지 · 후반 군대의 비김 · 공성 무기와 건물 · AI가 일꾼을 옮기는지.
+
+tests/rts_abilities.cpp
+    성직자와 깃발지기: 누구를 먼저, 얼마나 치유하는지 · 치유하지 못하는 것 · 명령을 이어 가는지 · 홀드 ·
+    오라의 거리와 겹침, 공격에 더해지는 값 · 싸우는 도중의 세이브/로드와 리플레이 · 잘못된 데이터.
+
+tests/rts_air.cpp
+    천마 기사와 독수리 기수: 물 · 건물 · 유닛 위로 곧게 나는지 · 서로 떨어져 뜨는지 · 누가 칠 수 있는지 ·
+    우클릭한 근접 유닛 · 층마다의 폭발 · 그림을 따르는 클릭 · 땅을 차지하지 않는지 · 세이브/로드와 리플레이 ·
+    컴퓨터의 대공 생산과 방어 · 그림의 순서와 화살의 각도 · 천마 기사가 떨어져서 창을 던지는지, 창의 그림과 높이 ·
+    날갯짓이 유닛마다 어긋나는지.
+
+tests/rts_chase.cpp
+    달아나는 적을 쫓는 유닛: 빠른 유닛이 따라잡아 때리는지 · 서 있는 적보다 자주 때리지 않는지 · 더 빠른 유닛은 달아나는지 ·
+    빠르지 않은 유닛은 따라잡지 못하는지 ·
+    시작한 공격이 64px까지 맞는지(홀드 포함) · 맞는 순간이 화면에 보이는지 · 쫓는 도중의 세이브/로드.
+
+tests/rts_seats.cpp
+    시작 자리: 대칭 맵의 두 AI 가 48초 동안 똑같이 하는지 · 유닛이 집결지 쪽(없으면 맵 가운데 쪽)으로 나오는지 ·
+    강 건너로 나오지 않는지 · AI 의 건물과 집결 자리가 방향을 돌리면 그대로 돌아가는지 ·
+    네 명 경기에서 누가 어디에 앉아도 저마다 가까운 적을 치는지(동맹, 섬, 탈락한 적은 빼고).
+
+tests/rts_mana.cpp
+    지맥과 채취소: 맨 지맥은 캘 수 없는지 · 채취소가 지맥 위에만, 하나만 서는지 · 지은 일꾼이 이어서 캐는지 ·
+    무너지면 매장량이 남고 일꾼이 풀려나는지 · 바닥난 지맥의 2씩 · 세이브/로드 · AI 가 짓고, 다시 짓고, 옮겨 가는지.
+
+tests/rts_humans.cpp
+    인간: 주문 하나로 신병에서 장창병까지 · 가는 길과 훈련 중의 죽음 · 시설이 무너질 때의 환불 · 연속 예약과 취소 ·
+    직접 뽑는 유닛과 자리 나누기 · 선행 조건과 "또는" · 태그 · 전개와 최소 사거리 · 돌진과 장창의 차단 · 방패벽 ·
+    나누어 맞는 피해 · 전령의 노출 · 맵의 start_role · 세이브/로드.
+
+tests/rts_monsters.cpp
+tests/rts_fairies.cpp
+    몬스터: 다른 종끼리만 협공하는지, 5초 면역, 플레이어마다의 표식 · 둘레 피해는 표식을 남기지 않는지 · 늑대 한 쌍의 값과 인구 ·
+    독 · 그물과 거미줄 · 멧돼지의 기절과 다시 걸리지 않는 2초 · 늑대의 추격 · 지룡의 방어 · 트롤과 저장굴의 회복 ·
+    오우거의 빨라지는 공격 · 하피의 노출 · 싸움 도중 열한 시점의 세이브/로드.
+
+tests/rts_dwarves.cpp
+    드워프: 장비 교체의 값과 시간, 교환대가 무너질 때 · 개조 중에는 수리하지 않는지 · 촘촘한 기지에서 다시 나오는지 ·
+    수리의 값과 두 명까지 · 부두 옆의 비행선 · 주조소의 골렘 · 광부 숙소의 자동 수리 · 이동포의 전개와 접기 · 밀리지 않는 방벽병 ·
+    측량사의 시야 · 화상 · 별쫓이 포차 · 폭탄 · 도중의 세이브/로드.
+
+tests/old_races/
+    2단계 전의 휴먼과 4단계 전의 오크, 그때의 금광. 규칙 테스트가 `rts::test::loadOldRaces()`로 읽어, 진영의 수치를 바꿔도
+    흔들리지 않게 한다. 옛 휴먼의 유닛과 건물은 맵이 이름을 쓰므로 `data/`에 남아 있다.
+
+tests/rts_ai.cpp
+    AI 의 병력: 공격할 때 한 기도 빠지지 않고 떠나는지 · 도중에 건물을 부순 뒤에도 이어서 가는지 ·
+    공격하기에 모자란 병력은 집결지에 모이는지 · 병영이 비지 않고 하나만 미리 예약하는지 ·
+    마정석이 남으면 궁수를 조금 더 뽑는지.
 
 tests/rts_buildings.cpp
     건물 수리(값 · 속도 · 자원 부족 · 거절 · 예약 · 동맹 · 저장과 리플레이), 짓다 만 건물 이어 짓기,
@@ -229,12 +310,15 @@ scripts/gen_portfolio_map.py
     엔티티/footprint 배치를 blocked 타일과 대조해 검증한 뒤 쓴다.
     -> 이 검증 로직은 C++ 검증기로 옮길 예정 (04-MAP-FORMAT 6장)
 
+scripts/draw_mana_art.py
+    지맥과 채취소의 도트 그림을 코드로 그려 art/mana/ 에 쓴다. 표준 라이브러리만 쓴다.
+
 scripts/sprite_sheet.py
-    받은 도트 그림을 게임이 읽는 가로 한 줄 시트로 바꾸고 합격 기준을 잰다 (place · make · check).
+    받은 도트 그림을 게임이 읽는 가로 한 줄 시트로 바꾸고 합격 기준을 잰다 (place · make · check · team).
     파이썬 표준 라이브러리만 쓴다. 빌드와 게임은 이 파일을 쓰지 않는다. -> 16-ART-TEST-ORC-WARRIOR 6장
 
 scripts/sprite_palettes/*.hex
-    유닛별 팔레트. 한 줄에 RRGGBB 하나, 16색 이하. 팀 색 세 개를 꼭 넣는다.
+    유닛별 팔레트. 한 줄에 RRGGBB 하나, 16색 이하. 뒤에 더 적은 색은 받은 그림에서 그 색으로 바꿀 색이다. 팀 색 세 개를 꼭 넣는다.
 
 scripts/test_sprite_sheet.py
     위 도구의 테스트. py scripts/test_sprite_sheet.py. CTest에는 연결하지 않았다.
@@ -266,6 +350,12 @@ external/json/       nlohmann/json 단일 헤더
 | A* 경로 탐색 | `core/manager/PathManager.hpp`. 이동 명령의 목적지를 고르는 곳은 `systems/MovementSystem.cpp::resolvePathPlan` |
 | 사거리 판정 | `core/model/Unit.cpp::isInWeaponRange` (대상 몸의 모양은 `attackHitRadius` / `bodyHalfExtents`) |
 | 데미지 계산 | `core/data/CombatTypes.hpp::damageMultiplier` + `Unit::updateAttack` |
+| 공격 동작이 피해와 맞는 곳 | `Unit::swing` → `UnitViewModel::followSwing` + `animations.json`의 `hitFrame`. 표적 쪽을 보는 것도 여기서 정한다 |
+| 화살과 창의 그림 | `animations.json`의 `unit.<그림 셋>.<팀 색>.projectile` → `Unit::projectileSpriteKey` → `ProjectileViewModel`. 없으면 노란 점 |
+| 날갯짓을 유닛마다 어긋나게 | `UnitViewModel.cpp`의 `turnsAhead` → `DrawSprite::clockOffset`. 비행 유닛만 |
+| 화살과 불꽃의 높이 | `ProjectileViewModel::kFlightHeight`. 화면에서만 올린다. 규칙에서는 발에서 발로 난다. 비행 유닛이 끼면 `heightAt`이 가는 동안 올리거나 내린다 |
+| 비행 유닛이 땅과 갈라지는 곳 | `Unit::isFlying`을 부르는 곳: `CollisionSystem`(막지 않음), `GiveWay::letsPass`(하늘끼리), `MovementSystem::resolvePathPlan`(직선), `GameWorld::applySplashDamage`(폭발의 층) |
+| 무엇이 무엇 위에 그려지는지 | 명령의 `zOrder` → `RenderQueue::sort`. 번호는 [02](02-ARCHITECTURE.md) 7장 |
 | 채집 루프 | `core/model/Unit.cpp::updateGather` + `systems/EconomySystem.cpp` 배달 처리 |
 | 일꾼이 돌아가는 곳 | `systems/MovementSystem.cpp::steerWorker` → `systems/WorkRoutePlanner.cpp`, 걷기는 `Unit::walkToWork` |
 | 건설 진행 | `core/model/Building.cpp` + `Unit::updateBuild` |

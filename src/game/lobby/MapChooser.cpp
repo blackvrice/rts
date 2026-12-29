@@ -33,7 +33,7 @@ namespace {
 
     // The map from above: land, what is blocked, resources and buildings.
     void drawMap(render::RenderQueue& out, const map::MapData& land, const Rect& picture) {
-        constexpr std::uint32_t kLand = 0x5E7F3CFFu, kBlocked = 0x3C7F93FFu, kGold = 0xFFD54AFFu, kWood = 0x24491FFFu;
+        constexpr std::uint32_t kLand = 0x5E7F3CFFu, kBlocked = 0x3C7F93FFu, kGold = 0xFFD54AFFu, kMana = 0xA66BE8FFu;
         box(out, picture, kLand, kBorder);
         if (land.width <= 0 || land.height <= 0 || land.tileSize <= 0.0f) return;
 
@@ -62,10 +62,10 @@ namespace {
             box(out, { { x - half, y - half }, { x + half, y + half } }, color, border, -88);
         };
         for (const auto& resource : land.resources) {
-            dot(resource.position, 2.0f, resource.type == model::ResourceNode::ResourceType::Gold ? kGold : kWood, 0u);
+            dot(resource.position, 2.0f, resource.type == model::ResourceNode::ResourceType::Gold ? kGold : kMana, 0u);
         }
         for (const auto& building : land.buildings) {
-            const bool main = data::DataRegistry::global().building(building.type).isMainBuilding;
+            const bool main = data::DataRegistry::global().buildingOrDefault(building.type).isMainBuilding;
             dot(building.position, main ? 6.0f : 3.0f,
                 manager::playerColorOnDark(model::defaultPlayerColor(building.teamId)), 0x000000FFu);
         }
@@ -97,6 +97,9 @@ namespace rts::core::manager {
         const float middle = screen.x * 0.5f, buttons = std::round(screen.y * 0.86f) - 30.0f;
         result.back = { { middle - 230.0f, buttons }, { middle - 30.0f, buttons + 60.0f } };
         result.start = { { middle - 10.0f, buttons }, { middle + 230.0f, buttons + 60.0f } };
+        const float races = buttons - 56.0f;
+        result.playerRace = { { middle - 310.0f, races }, { middle - 10.0f, races + 44.0f } };
+        result.computerRace = { { middle + 10.0f, races }, { middle + 310.0f, races + 44.0f } };
         return result;
     }
 
@@ -104,13 +107,16 @@ namespace rts::core::manager {
         const auto places = layout(screen);
         if (places.back.contains(point)) return Click::Back;
         if (places.start.contains(point)) return Click::Start;
+        if (places.playerRace.contains(point)) return Click::PlayerRace;
+        if (places.computerRace.contains(point)) return Click::ComputerRace;
         for (std::size_t i = 0; i < places.maps.size(); ++i) {
             if (places.maps[i].contains(point)) m_chosen = i;
         }
         return Click::Nothing;
     }
 
-    void MapChooser::render(render::RenderQueue& out, const model::Vector2D& screen, const model::Vector2D& mouse) const {
+    void MapChooser::render(render::RenderQueue& out, const model::Vector2D& screen, const model::Vector2D& mouse,
+                            const RaceLabels& races) const {
         const auto& texts = data::DataRegistry::global();
         const auto places = layout(screen);
         write(out, screen.x * 0.5f, screen.y * 0.08f, kText, 48, texts.text("lobby.choose_map"));
@@ -128,11 +134,14 @@ namespace rts::core::manager {
             write(out, screen.x * 0.5f, places.picture.bottom() + 24.0f, kDim, 20,
                   texts.text("map." + chosen().id + ".about"));
         }
-        const auto button = [&](const model::Rect& rect, const char* key) {
+        const auto button = [&](const model::Rect& rect, const std::string& label, const int size) {
             box(out, rect, rect.contains(mouse) ? kHover : kFill, kBorder);
-            write(out, (rect.left() + rect.right()) * 0.5f, rect.top() + 15.0f, kText, 28, texts.text(key));
+            write(out, (rect.left() + rect.right()) * 0.5f,
+                  rect.top() + (rect.height() - static_cast<float>(size)) * 0.5f, kText, size, label);
         };
-        button(places.back, "lobby.back");
-        button(places.start, "lobby.play");
+        button(places.playerRace, races.player, 22);
+        button(places.computerRace, races.computer, 22);
+        button(places.back, texts.text("lobby.back"), 28);
+        button(places.start, texts.text("lobby.play"), 28);
     }
 }

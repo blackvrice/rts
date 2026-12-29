@@ -23,8 +23,9 @@ namespace rts::core::manager {
         };
 
         // Terrain blocks a unit by its center, like the tiles of its paths. A unit that
-        // is already inside (placed there by the map) may walk on to get out.
+        // is already inside (placed there by the map) may walk on to get out. Never blocks a flyer.
         static bool entersBlockedTerrain(const world::GameWorld& world,
+                                         const model::Unit& unit,
                                          const model::Vector2D& from,
                                          const model::Vector2D& to);
 
@@ -32,6 +33,7 @@ namespace rts::core::manager {
                            const model::Unit& unit,
                            const model::Vector2D& pos) const;
 
+        // Only the map edge stops a flyer.
         // For a step that began at `from`: a unit that is already too close to a structure may take
         // any that does not lead into one. Otherwise it could never leave.
         std::optional<CollisionHit> findMoveBlocker(const world::GameWorld& world,

@@ -6,7 +6,7 @@
 
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
-#include "core/model/UnitType.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/model/Vector2D.hpp"
 #include "core/path/GridTypes.hpp"
 
@@ -22,7 +22,7 @@ namespace rts::core::map {
         // Ids missing here start with the defaults below.
         struct StartResources {
             int gold { 500 };
-            int wood { 300 };
+            int mana { 0 };
         };
         std::map<int, StartResources> startResources;
         StartResources startResourcesFor(int playerId) const;
@@ -30,15 +30,19 @@ namespace rts::core::map {
         // 1v1 slots), plus any owner of a placed building/unit or startResources key.
         std::vector<int> playerIds() const;
 
+        // `role` marks what every player begins with: the main building and the workers. Those are
+        // the ones of the player's race; `type` is only for a race that has none.
         struct BuildingSpawn {
-            ::rts::core::model::BuildingType type;
+            ::rts::core::type::TypeId type;
             int teamId;  // owner player id (0 = neutral)
             model::Vector2D position;
+            bool role { false };
         };
         struct UnitSpawn {
-            ::rts::UnitType type;
+            ::rts::core::type::TypeId type;
             int teamId;  // owner player id (0 = neutral)
             model::Vector2D position;
+            bool role { false };
         };
         struct ResourceSpawn {
             ::rts::core::model::ResourceNode::ResourceType type;

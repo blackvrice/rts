@@ -30,7 +30,7 @@ namespace {
 
     constexpr std::pair<const char*, int PlayerRecord::*> kRows[] {
         { "result.gold", &PlayerRecord::goldGathered },
-        { "result.wood", &PlayerRecord::woodGathered },
+        { "result.mana", &PlayerRecord::manaGathered },
         { "result.trained", &PlayerRecord::unitsTrained },
         { "result.lost", &PlayerRecord::unitsLost },
     };

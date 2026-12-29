@@ -4,14 +4,17 @@
 
 #pragma once
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "core/app/MatchConfig.hpp"
 #include "core/manager/ILogicManager.hpp"
 #include "core/replay/ReplayLog.hpp"
+#include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/AiController.hpp"
 #include "game/game/systems/CollisionSystem.hpp"
+#include "game/game/systems/AuraSystem.hpp"
 #include "game/game/systems/CombatSystem.hpp"
 #include "game/game/systems/ControlGroupSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
@@ -79,12 +82,14 @@ namespace rts::core::manager {
         // Player slots for a new match: MatchConfig::players when given, plus every
         // player id the map uses (local = Human, others = AI, FFA alliances).
         std::vector<model::PlayerSlot> buildPlayerSlots(const map::MapData& map) const;
+        // The race every player of the match has, for a replay or a restart to start with.
+        std::map<int, type::TypeId> matchRaces() const;
         // One AiController per AI-controlled slot, in slot-id order.
         void createAiControllers();
         // Save / load the live match to a JSON snapshot (tick, economy, every
-        // unit/building/resource's major state). Returns false on I/O/parse failure.
+        // unit/building/resource's major state). Saving returns false on I/O failure, loading says how it went.
         bool saveGame(const std::string& path);
-        bool loadGame(const std::string& path);
+        world::SaveNotice loadGame(const std::string& path);
         // Loads the quick-save slot and tells the player how it went.
         bool loadQuickSave();
         // Quick-save slot and F6/F7 replay slot inside MatchConfig::saveDirectory
@@ -128,6 +133,7 @@ namespace rts::core::manager {
         MovementSystem m_movement;
         EconomySystem m_economy;
         ProductionSystem m_production;
+        AuraSystem m_auras;
         CombatSystem m_combat;
         UnitOrderSystem m_orders { m_movement, m_economy };
         std::vector<AiController> m_ais;  // one per AI slot, slot-id order

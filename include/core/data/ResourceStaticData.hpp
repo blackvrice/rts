@@ -17,6 +17,10 @@ namespace rts::core::data {
         int gatherAmountPerTrip { 10 };
         float gatherDurationSeconds { 1.5f };
         int maxGatherers { 3 };
+        // What a trip still brings once the node is empty. 0: the node is gone then.
+        int gatherAmountWhenDepleted { 0 };
+        // Workers need a building of their team on it (BuildingStaticData::extracts).
+        bool needsExtractor { false };
         // Footprint in grid tiles; pathfinding blocks this whole region so units
         // route around the node instead of through it.
         int footprintWidth { 1 };
@@ -40,14 +44,16 @@ namespace rts::core::data {
         };
     }
 
-    inline ResourceStaticData woodResourceStaticData() {
+    inline ResourceStaticData manaResourceStaticData() {
         return ResourceStaticData {
-            .resourceType = ResourceType::Wood,
-            .displayName = "Forest",
-            .initialAmount = 2000,
-            .gatherAmountPerTrip = 10,
+            .resourceType = ResourceType::Mana,
+            .displayName = "Mana Vein",
+            .initialAmount = 2500,
+            .gatherAmountPerTrip = 8,
             .gatherDurationSeconds = 1.5f,
             .maxGatherers = 3,
+            .gatherAmountWhenDepleted = 2,
+            .needsExtractor = true,
             .footprintWidth = 2,
             .footprintHeight = 2
         };
@@ -59,8 +65,8 @@ namespace rts::core::data {
         switch (type) {
             case ResourceType::Gold:
                 return goldResourceStaticData();
-            case ResourceType::Wood:
-                return woodResourceStaticData();
+            case ResourceType::Mana:
+                return manaResourceStaticData();
         }
         return goldResourceStaticData();
     }

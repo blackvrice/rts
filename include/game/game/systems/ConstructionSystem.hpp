@@ -4,6 +4,7 @@
 
 #include "core/model/Vector2D.hpp"
 #include "core/model/WorkArea.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 
 namespace rts::core::model {
@@ -30,6 +31,17 @@ namespace rts::core::manager {
         // Checks the whole w x h footprint (top-left origin in tiles) is walkable and free.
         static bool canPlaceBuilding(const world::GameWorld& world, int originX, int originY, int w, int h);
 
+        // Where a building ordered at `position` goes up, and what is in the way there. One that
+        // extracts a resource snaps to the node next to the position. The builder's way is
+        // not looked at (canReachSite).
+        struct Placement {
+            model::Vector2D center {};
+            world::RefusalReason problem { world::RefusalReason::None };
+        };
+        static Placement placementAt(const world::GameWorld& world,
+                                     const data::BuildingStaticData& data,
+                                     const model::Vector2D& position);
+
         // World position of a footprint placed at the tile origin: the footprint's
         // center, so the building's occupied cells and sprite match the validated area.
         static model::Vector2D footprintCenter(const world::GameWorld& world,
@@ -42,12 +54,14 @@ namespace rts::core::manager {
                                  const model::Vector2D& site,
                                  const data::BuildingStaticData& data);
 
-        // Searches rings 5..14 tiles around center for the first placeable footprint the
-        // worker can walk to (used by the AI to site buildings near its town hall).
-        // Prefers one with no terrain between it and the center.
+        // Searches rings 5..14 tiles around center for a placeable footprint the worker can
+        // walk to (used by the AI to site buildings near its town hall). In each ring the ones
+        // nearest to `front` come first: looking from the same corner everywhere would give each
+        // starting place a different base. Prefers one with no terrain between it and the center.
         static std::optional<model::Vector2D> findBuildSiteNear(
             const world::GameWorld& world,
             const model::Vector2D& center,
+            const model::Vector2D& front,
             const data::BuildingStaticData& data,
             const model::Unit& worker);
 
@@ -58,7 +72,7 @@ namespace rts::core::manager {
                                        ProductionSystem& production,
                                        MovementSystem& movement,
                                        model::Unit& worker,
-                                       int buildingTypeId,
+                                       type::TypeId building,
                                        const model::Vector2D& position);
 
         // Sends the worker to finish a building of its player, or to repair it. Returns why

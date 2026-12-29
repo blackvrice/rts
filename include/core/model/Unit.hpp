@@ -10,16 +10,19 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "IGameElement.hpp"
 #include "ResourceNode.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/model/AttackSwing.hpp"
 #include "core/model/WorkArea.hpp"
 #include "core/model/components/BuildComponent.hpp"
 #include "core/model/components/GatherComponent.hpp"
 #include "core/path/GridTypes.hpp"
 #include "core/sim/Fixed.hpp"
+#include "core/sim/SimClock.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::world {
@@ -44,6 +47,8 @@ namespace rts::core::model {
         ecs::EntityId targetEntityId { ecs::InvalidEntityId };
         Vector2D targetPosition {};
         int abilityId { -1 };
+        // Nothing sets this: a build order names its site by targetEntityId. It is part of
+        // worldHash and of saved games, so it goes only when those change anyway.
         int buildingTypeId { -1 };
     };
 
@@ -76,6 +81,73 @@ namespace rts::core::model {
         struct SteppedAside {
             sim::FixedVec2 post;
             int ticks { 0 };  // to stay away; negative on the way back
+        };
+
+        // On its way to become another kind of unit, or in training for it.
+        struct Conversion {
+            type::TypeId target {};
+            ecs::EntityId building { ecs::InvalidEntityId };
+            float progress { 0.0f };  // seconds of training
+            bool training { false };  // has a place in the building; before that it walks or waits
+        };
+
+        // Two of them become one, or one of them parts in two (FusionSystem). Both stand still for it.
+        struct Reshaping {
+            type::TypeId target {};  // invalid: it parts
+            ecs::EntityId partner { ecs::InvalidEntityId };
+            int ticksLeft { 0 };
+        };
+
+        // What the skills of a unit remember from tick to tick (see trackSkills).
+        struct SkillState {
+            int stillTicks { 0 };       // since it last walked, up to a limit
+            int cooldownTicks { 0 };    // until it can charge or reveal again
+            sim::FixedVec2 lastSpot {};
+            sim::FixedVec2 runFrom {};  // where the present straight run (or turn) began
+            sim::Fixed run {};          // way walked since then
+            sim::FixedVec2 facing {};   // length 1, or 0 before it ever turned anywhere
+            int revealTicks { 0 };      // how long `revealedTo` still sees it
+            int revealedTo { TeamId::Neutral };
+            int calmTicks { 0 };        // since it was hurt last, up to a limit
+            int recoveryTicks { 0 };    // since it last got HP back by itself
+            // The building its last blow fell on; invalid after a blow on anything else.
+            ecs::EntityId struckBuilding { ecs::InvalidEntityId };
+            int hits { 0 };        // since the last one that did something special
+            int hasteTicks { 0 };  // how long it still runs faster after a shot
+            bool settling { false };  // sets itself up and stays for it (UnitStaticData::foldSeconds)
+            int foldTicks { 0 };      // still packs up
+            int repairedHp { 0 };  // paid for only in part so far (RepairSystem)
+        };
+
+        // The trace a player's hunters left on it: their mark, or once they have used it up the
+        // time in which they cannot leave another one.
+        struct HuntMark {
+            int team { TeamId::Neutral };
+            type::TypeId huntsAs {};  // who left it; invalid while it is immune
+            int ticks { 0 };
+        };
+
+        // The light that a fairy of this player put on it.
+        struct Light {
+            int team { TeamId::Neutral };
+            int ticks { 0 };
+        };
+
+        // What enemies did to it that goes on for a while. Becoming another kind does not end it.
+        struct Afflictions {
+            std::vector<HuntMark> marks;  // at most one of each player, in the order they came
+            int poisonTicks { 0 };
+            int poisonBeat { 0 };         // since it last took damage from it
+            float poisonPerSecond { 0.0f };
+            int slowTicks { 0 };
+            float slowShare { 0.0f };
+            int stunTicks { 0 };          // counts the time after it too, in which nothing stuns it
+            std::vector<Light> lights;    // at most one of each player, in the order they came
+            int cutTicks { 0 };
+            float cutShare { 0.0f };      // of its range
+            int burnTicks { 0 };
+            int burnBeat { 0 };
+            float burnPerSecond { 0.0f };
         };
 
         struct RuntimeState {
@@ -113,11 +185,18 @@ namespace rts::core::model {
             // Remaining path waypoints (next first). Saves before v4 lack them;
             // such units resume without a path, as they used to.
             std::vector<path::GridPos> gridPath;
+            std::optional<Conversion> conversion;
+            SkillState skills;
+            Afflictions afflictions;
+            std::optional<Reshaping> reshaping;
+            int reshapeRest { 0 };
         };
 
         ActionType getAction() const override;
         ActionType getAnimationAction() const;
-        // Data-driven render key such as "move.wood" or "gather.pickaxe";
+        // The blow this unit is striking; empty while it does not fight. Only the view reads it.
+        std::optional<AttackSwing> swing() const;
+        // Data-driven render key such as "move.mana" or "gather.pickaxe";
         // UnitViewModel prefixes this with unit.<set>.<team>. before lookup.
         std::string spriteActionKey() const;
 
@@ -197,8 +276,8 @@ namespace rts::core::model {
         // on its way to any of these.
         std::optional<WorkArea> workAhead() const;
         bool isReturningCargo() const noexcept;
-        // A builder that is not at its site yet.
-        bool isWalkingToBuild() const;
+        // A builder that is not at its site yet, or a unit on its way to the building that converts it.
+        bool isWalkingToSite() const;
         bool hasWorkRoute() const noexcept;
         path::GridPos nextWorkRouteCell() const { return m_gridPath.front(); }
         // Walk `cells` first, then straight on to the job.
@@ -210,6 +289,9 @@ namespace rts::core::model {
         sim::Fixed distanceToBody(const IGameElement& target) const;
         // Weapon range is measured to the edge of the target's body.
         bool isInWeaponRange(const IGameElement& target) const;
+        // Strikes from where it stands instead of walking up to the target: it is in weapon range,
+        // or left it during the wind-up and will still be hit.
+        bool fightsInPlace(const IGameElement& target) const;
         // How close to that edge a chase walks before it stops to attack.
         sim::Fixed chaseStopDistance(const IGameElement& target) const;
 
@@ -217,6 +299,136 @@ namespace rts::core::model {
         // on, or no unit could ever retreat. One that gets nowhere fights first and moves on
         // afterwards.
         void takeDamage(float amount, IGameElement *attacker) override;
+
+        // Healing is an attack on a wounded friend that gives HP back: it chases, swings and
+        // recovers in the same way, so the target is the attack target too.
+        bool canHeal() const noexcept { return m_healAmount > 0.f || canRepair(); }
+        // Those who repair do it for machines only, and all others for anything but machines.
+        bool canRepair() const noexcept { return m_repair.any(); }
+        const core::data::RepairData& repair() const noexcept { return m_repair; }
+        // Whether its work landed on a machine in this tick. RepairSystem takes it in the same tick
+        // and gives the HP, since somebody has to pay for them.
+        bool takeRepairStroke() noexcept { return std::exchange(m_repairStroke, false); }
+        // HP that were given back so far and not yet paid for in full.
+        int repairedHp() const noexcept { return m_skills.repairedHp; }
+        void setRepairedHp(const int hp) noexcept { m_skills.repairedHp = hp; }
+        // Near a building that flying machines are repaired at. AuraSystem sets it anew in every tick.
+        void setAtDock(const bool value) noexcept { m_atDock = value; }
+        bool isAtDock() const noexcept { return m_atDock; }
+        // A friend that lost HP and that it can do something for. Nobody heals itself.
+        bool canHealTarget(const IGameElement* target) const;
+        // The attack target is a friend.
+        bool isHealing() const;
+        // May turn to someone else now: not in the middle of a swing, nor while it recovers.
+        bool isBetweenSwings() const noexcept { return m_attackPhase == AttackPhase::Ready; }
+        // Turns to a wounded friend. An attack-move, a patrol or the attack it leaves goes on afterwards.
+        void healEngage(IGameElement* target);
+        // Own and allied units.
+        bool isFriend(const Unit& other) const;
+
+        // ===== Becoming another kind of unit (ConversionSystem) =====
+        // It stays on the map as what it is and takes no other orders until it is done.
+        bool isConverting() const noexcept { return m_conversion.has_value(); }
+        // It stays what it is, and the building gives it HP back.
+        bool isRestoring() const noexcept { return m_conversion && m_conversion->target == m_typeId; }
+        const std::optional<Conversion>& conversion() const noexcept { return m_conversion; }
+        void beginConversion(type::TypeId target, const Building& building);
+        // Stands at the building and waits for a place.
+        bool isAtConversion() const noexcept { return m_conversion && m_animationAction == ActionType::Idle; }
+        void startTraining() { m_conversion->training = true; }
+        // Returns the seconds it has been trained for.
+        float advanceTraining(const float dt) { return m_conversion->progress += dt; }
+        void startTrainingAgain() { m_conversion->progress = 0.0f; }
+        // Drops it and stands idle, as it was before.
+        void endConversion();
+        // There is no way to the building. Read and answered in the same tick.
+        void loseWayToConversion() noexcept { m_wayLost = true; }
+        bool hasLostWay() const noexcept { return m_wayLost; }
+        // Turns into another kind: the same unit with the same share of its HP.
+        void becomeKind(const core::data::UnitStaticData& kind);
+
+        // ===== Becoming one with another unit, and parting again (FusionSystem) =====
+        bool isReshaping() const noexcept { return m_reshaping.has_value(); }
+        const std::optional<Reshaping>& reshaping() const noexcept { return m_reshaping; }
+        // Free to begin, and long enough after the last time.
+        // It has begun to set itself up and can do nothing else before that is done.
+        bool isSettling() const noexcept { return m_skills.settling; }
+        // Stands so firmly that nobody pushes it aside or stuns it.
+        bool isSteady() const noexcept { return m_brace.steady && hasStoodFor(m_brace.stillSeconds); }
+        bool canReshape() const noexcept { return takesOrders() && !isStunned() && m_reshapeRest == 0; }
+        void beginReshaping(const Reshaping& change);
+        // Returns the ticks that are left.
+        int advanceReshaping() { return --m_reshaping->ticksLeft; }
+        // Drops it and stands idle, as it was before.
+        void endReshaping();
+        // Takes in the other one, with its HP and whatever enemies did to it. The other one is gone,
+        // but it did not die.
+        void fuseWith(Unit& other, const core::data::UnitStaticData& kind, int restTicks);
+        // Becomes the first of the two kinds it is made of with `hp` of its HP. The second one has the
+        // rest; it still has to be put into the world.
+        std::shared_ptr<Unit> split(float hp, int restTicks);
+        bool isAbsorbed() const noexcept { return m_absorbed; }
+
+        // ===== Skills =====
+        // Long enough on one spot; walking starts it over, being pushed does not.
+        bool hasStoodFor(float seconds) const noexcept;
+        // Nearer to its body than the weapon can hit.
+        bool isTooClose(const IGameElement& target) const;
+        bool prefersAir() const noexcept { return m_prefersAir; }
+        // It ran straight ahead far enough for a harder blow.
+        bool isCharging() const;
+        void loseCharge();
+        // The skill that has to rest between two uses.
+        bool isSkillReady() const noexcept { return m_skills.cooldownTicks == 0; }
+        void restSkill(float seconds);
+        const core::data::LightData& light() const noexcept { return m_light; }
+        const core::data::BurstData& burst() const noexcept { return m_burst; }
+        const core::data::ShieldWallData& shieldWall() const noexcept { return m_shieldWall; }
+        // Set anew in every tick by AuraSystem, like the attack bonus.
+        void setInShieldWall(const bool value) noexcept { m_inShieldWall = value; }
+        bool isInShieldWall() const noexcept { return m_inShieldWall; }
+        float shieldedDamage(float amount, core::data::WeaponType weapon, const Vector2D& from) const override;
+        void reveal(int toTeam, float seconds);
+        // Whose player sees it even in the fog; neutral when nobody does.
+        int revealedTo() const noexcept { return m_skills.revealTicks > 0 ? m_skills.revealedTo : TeamId::Neutral; }
+        bool has(const core::data::UnitTag tag) const noexcept {
+            return (m_tags & static_cast<unsigned char>(tag)) != 0;
+        }
+
+        // ===== What enemies did to it =====
+        // The hunters of this player have marked it and may use that.
+        bool isMarkedBy(int team) const noexcept;
+        // They have used it, so for a while they cannot mark it again.
+        bool wasHuntedBy(int team) const noexcept;
+        bool isPoisoned() const noexcept { return m_afflictions.poisonTicks > 0; }
+        bool isBurning() const noexcept { return m_afflictions.burnTicks > 0; }
+        void burn(const core::data::PoisonData& fire);
+        bool isSlowed() const noexcept { return m_afflictions.slowTicks > 0; }
+        // Neither walks nor strikes.
+        bool isStunned() const noexcept { return m_afflictions.stunTicks > kStunGuardTicks; }
+        // The light of this player's fairies is on it.
+        bool isLitBy(int team) const noexcept;
+        void beLit(int team, float seconds);
+        const std::vector<Light>& lights() const noexcept { return m_afflictions.lights; }
+        // Its range is shorter. Only shooters suffer from that, siege weapons aside.
+        bool isCutShort() const noexcept { return m_afflictions.cutTicks > 0; }
+        bool canBeCutShort() const noexcept { return isRanged() && m_weaponType != core::data::WeaponType::Siege; }
+        void beCutShort(float share, float seconds);
+        void beSlowed(float share, float seconds);
+        const std::vector<HuntMark>& huntMarks() const noexcept { return m_afflictions.marks; }
+        type::TypeId huntsAs() const noexcept { return m_huntsAs; }
+        // What the place it is at gives back to it. AuraSystem sets it anew in every tick.
+        void setRest(const core::data::RecoveryData& rest) noexcept { m_rest = rest; }
+
+        const core::data::AuraData& aura() const noexcept { return m_aura; }
+        // What the auras around it add to each hit. AuraSystem sets it anew in every tick, so it
+        // is no part of a save or of the WorldHash.
+        void setAttackBonus(const float bonus) noexcept { m_attackBonus = bonus; }
+        float attackBonus() const noexcept { return m_attackBonus; }
+        // The part of pierce damage they keep off, set in the same way.
+        void setPierceCut(const float cut) noexcept { m_pierceCut = cut; }
+        float pierceCut() const noexcept { return m_pierceCut; }
+        bool isUnarmed() const noexcept { return attackDamage <= 0.f; }
         // Who shot this unit in the current tick. CombatSystem reads it and forgets it in the
         // same tick, so it is never part of a save or the WorldHash.
         void noticeShot(const ecs::EntityId shooter) override { m_shotBy = shooter; }
@@ -231,6 +443,7 @@ namespace rts::core::model {
         float getAttackDamage() const;
         float getAttackRange() const;
         float getAttackCooldown() const;
+        // With everything that makes it faster or slower at the moment.
         float getMoveSpeed() const;
         float getArmor() const;
         float getSightRange() const noexcept;
@@ -242,13 +455,17 @@ namespace rts::core::model {
         core::data::ArmorType getArmorType() const noexcept;
         core::data::ArmorType armorType() const override { return m_armorType; }
         core::data::MovementDomain movementDomain() const override { return m_domain; }
+        // Flyers pass over water, walls, buildings and everything that walks (docs/17 chapter 2.2).
+        bool isFlying() const noexcept { return m_domain == core::data::MovementDomain::Air; }
+        bool attacksAir() const noexcept { return m_attacksAir; }
+        // Some only help others and hurt nobody.
+        bool isArmed() const noexcept { return m_attacksGround || m_attacksAir; }
         float attackHitRadius() const noexcept override { return m_collisionRadius; }
         // 공격 가능 대상 판정: 살아있는 적(다른 팀, 중립 자원 제외)이며
         // 이 유닛의 지상/공중 공격 능력이 대상 레이어를 커버할 때만 true.
         bool canAttackTarget(const IGameElement* target) const;
-        ::rts::UnitType unitType() const noexcept;
-        // 이 유닛의 타입 id. 해시·저장·전송에 쓸 수 있는 유일한 타입 표현이다
-        // (docs/03-DETERMINISM.md H2). enum 은 1.6d 에서 사라진다.
+        // 이 유닛의 타입 id. 유닛의 종류를 말하는 유일한 값이며, 해시·저장·전송에 그대로
+        // 쓴다 (docs/03-DETERMINISM.md H2). 데이터에만 있는 유닛에는 enum 값이 없다.
         type::TypeId typeId() const noexcept { return m_typeId; }
         // 능력 질의 — 타입이 아니라 데이터가 정한다. docs/13-ROLE-SURVEY.md
         // 채집 능력은 이제 플래그가 아니라 컴포넌트의 존재 여부다.
@@ -277,6 +494,8 @@ namespace rts::core::model {
         const Vector2D& patrolDestination() const noexcept;
         ResourceNode::ResourceType targetGatherType() const noexcept;
         ecs::EntityId targetResourceId() const noexcept;
+        // The site it works on or walks to while its action is Build.
+        ecs::EntityId buildSiteId() const noexcept { return buildState().targetSiteId; }
         // Where a worker with cargo goes after it has brought that home.
         void setNextResource(const ResourceNode& resource);
         // Brings the cargo to another building, on the way as well as when the old one is gone.
@@ -331,12 +550,17 @@ namespace rts::core::model {
         // few get theirs per tick, so a unit with a new order may stand idle for a moment.
         std::uint64_t pathRequest() const noexcept { return m_pathRequest; }
         void setPathRequest(const std::uint64_t id) noexcept { m_pathRequest = id; }
+        // Idle, and not only because the way for its new order is still to be found.
+        bool isWaitingForOrders() const noexcept { return m_action == ActionType::Idle && m_pathRequest == 0; }
         void enqueueOrder(const UnitOrder& order);
         void clearOrderQueue();
         bool hasQueuedOrders() const noexcept;
         std::optional<UnitOrder> popNextOrder();
         RuntimeState runtimeState() const;
         void restoreRuntimeState(const RuntimeState& state);
+
+    protected:
+        float sufferBlow(const core::data::Blow& blow, int team) override;
 
     private:
         // 읽기 — 컴포넌트가 없으면 "빈 기본값"을 돌려준다.
@@ -376,9 +600,44 @@ namespace rts::core::model {
         }
 
         void applyStaticData(const core::data::UnitStaticData& staticData);
+        // Neither dead nor busy becoming something else.
+        bool takesOrders() const noexcept { return m_action != ActionType::Dead && !m_conversion && !m_reshaping; }
+        void walkToConversion(float dt, const world::GridTransform* tf);
+        void trackSkills();
+        // Damage of the blow or the shot it lands on `target` now.
+        float strikeDamage(const IGameElement& target) const;
+        // What the blow sets off besides its damage.
+        void applySkillsOf(IGameElement& target);
+        // What it carries to the target, where sufferBlow makes something of it.
+        core::data::Blow blowAt(const IGameElement& target);
+        // From one blow to the next on what it attacks now.
+        float swingSeconds() const;
+        // Takes the HP, whatever its armor. False when that killed it.
+        bool loseHp(float amount);
+        void trackAfflictions();
+        void recover();
+        // It neither walks nor turns to anything else now.
+        bool isHeldInPlace() const noexcept { return isStunned() || isSettling() || m_skills.foldTicks > 0 || isSetUp(); }
+        // Has to pack up before it can move (trackSkills begins that as soon as it wants to).
+        bool isSetUp() const noexcept { return m_foldSeconds > 0.f && hasStoodFor(m_settleSeconds); }
+        // Damage a second kind of hunter adds; leaves or uses up the mark of their player.
+        float beHunted(int team, type::TypeId huntsAs);
+        void beStunned(float seconds);
+        // Carries on what enemies did to someone that is a part of this one now.
+        void shareAfflictions(const Unit& other);
+        // Gone from the map, dead or not.
+        void leaveTheMap();
+        // Whether this blow is one of the few that do something special.
+        bool countsUp(int everyHits);
         void updateHold(float dt);
-        // One tick of the attack cycle on a target in weapon range.
+        // An enemy to attack or a friend to heal.
+        bool canEngage(const IGameElement* target) const {
+            return canAttackTarget(target) || canHealTarget(target);
+        }
+        // One tick of the attack cycle, for a unit that fights in place.
         void swingAt(IGameElement& target, float dt);
+        // One tick without anyone in reach.
+        void breakOffSwing(float dt);
         void recoverFromSwing(float dt);
         // Without a grid transform the unit cannot follow a route and walks straight.
         void updateGather(float dt, const world::GridTransform* tf);
@@ -394,7 +653,11 @@ namespace rts::core::model {
         void clearPatrolOrder();
         // Ends the current Move/Patrol leg where the unit stands.
         void finishMove();
-        // One tick of walking straight at a point; true once it is reached.
+        // One tick of walking along m_gridPath. Returns what is left of the step past its end.
+        sim::Fixed walkRoute(float dt, const world::GridTransform& tf);
+        // Walks straight at a point and takes the distance off `rest`; true once it is reached.
+        bool walkStraight(const Vector2D& target, sim::Fixed& rest);
+        // One tick of walking to a spot nearby; true in the tick after it got there.
         bool walkToward(const Vector2D& target, float dt);
         sim::Fixed weaponReach(const IGameElement& target) const;
         void resetMoveProgress();
@@ -406,8 +669,8 @@ namespace rts::core::model {
         Building* resolveBuilding(ecs::EntityId id) const;
         // Ranged attackers fire a projectile at the fire point; melee hit instantly.
         bool isRanged() const noexcept;
-        // Optional Tiny Swords projectile art for this unit's ranged attack.
-        std::string projectileTexturePath() const;
+        // Clip of what this unit shoots or throws; empty when the data has no picture of it.
+        std::string projectileSpriteKey() const;
 
         std::deque<path::GridPos> m_gridPath; // 다음 노드부터 pop_front
         std::deque<UnitOrder> m_orderQueue;
@@ -445,8 +708,16 @@ namespace rts::core::model {
         sim::FixedVec2 m_lingerAnchor{};    // the same over a wider area and a longer time
         int m_lingerTicks { 0 };
         std::optional<SteppedAside> m_aside;
+        std::optional<Conversion> m_conversion;
+        bool m_wayLost { false };
+        std::optional<Reshaping> m_reshaping;
+        int m_reshapeRest { 0 };
+        bool m_absorbed { false };  // only told apart from the dead in the tick it happens
+        SkillState m_skills;
+        Afflictions m_afflictions;
+        // Two seconds in which nothing stuns it again (docs/19 chapter 4.5).
+        static constexpr int kStunGuardTicks = 2 * sim::kLogicTickHz;
 
-        ::rts::UnitType m_unitType { ::rts::UnitType::Warrior };
         type::TypeId m_typeId {};
         // 채집할 수 있는 유닛만 이 묶음을 들고 다닌다. applyStaticData 가
         // units.json 의 canGather 를 보고 만들거나 버린다.
@@ -458,7 +729,8 @@ namespace rts::core::model {
 
         // Attack swing phases (Epic 4.3): Ready -> PreCast (wind-up) -> [FirePoint:
         // damage lands] -> Cooldown (recovery) -> Ready. A move/stop during PreCast
-        // cancels the swing; after the fire point the hit is already committed.
+        // cancels the swing; after the fire point the hit is already committed. A target that
+        // walks away cancels it only when it gets far enough (see fightsInPlace).
         float attackRange = 64.f;
         float attackCooldown = 0.8f;
         float attackTimer = 0.f;        // counts down the current attack phase
@@ -475,6 +747,38 @@ namespace rts::core::model {
         core::data::MovementDomain m_domain = core::data::MovementDomain::Ground;
         bool m_attacksGround = true;
         bool m_attacksAir = true;
+        float m_healAmount = 0.f;
+        float m_healSpirits = -1.f;
+        core::data::RepairData m_repair {};
+        bool m_repairStroke = false;
+        bool m_atDock = false;
+        core::data::AuraData m_aura {};
+        float m_attackBonus = 0.f;
+        float m_pierceCut = 0.f;
+        unsigned char m_tags = static_cast<unsigned char>(core::data::UnitTag::Living);
+        float m_settleSeconds = 0.f;
+        float m_foldSeconds = 0.f;
+        float m_minRange = 0.f;
+        float m_bonusVsAir = 0.f;
+        bool m_prefersAir = false;
+        core::data::ChargeData m_charge {};
+        bool m_stopsCharges = false;
+        core::data::ShieldWallData m_shieldWall {};
+        bool m_inShieldWall = false;
+        core::data::RevealData m_reveal {};
+        type::TypeId m_huntsAs {};
+        core::data::SlowData m_slow {};
+        core::data::PursuitData m_pursuit {};
+        core::data::RecoveryData m_recovery {};
+        core::data::RecoveryData m_rest {};
+        core::data::LightData m_light {};
+        float m_rangeVsLit = 0.f;
+        core::data::HasteData m_haste {};
+        core::data::BraceData m_brace {};
+        core::data::FarSightData m_farSight {};
+        core::data::BurstData m_burst {};
+        core::data::BreachData m_breach {};
+        float m_wreckingHaste = 0.f;
         bool m_autoAcquiresTargets = true;
         bool m_countsAsArmy = true;
 

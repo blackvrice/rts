@@ -9,22 +9,43 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/app/MatchConfig.hpp"
 #include "core/command/CommandRouterBase.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/command/LogicCommandBus.hpp"
+#include "core/data/DataPaths.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/SimClock.hpp"
+#include "core/type/TypeId.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/GameLogicManager.hpp"
 
 namespace rts::test {
+    // The id of a unit in data/units.json, as orders and building queues carry it.
+    inline core::type::TypeId unitId(const std::string_view id) {
+        return core::type::TypeId::intern(id);
+    }
+    // The same for a building in data/buildings.json.
+    inline core::type::TypeId buildingId(const std::string_view id) {
+        return core::type::TypeId::intern(id);
+    }
+
+    // Brings back the humans and the orcs the tests of the rules were written for. The orcs come
+    // with their units and buildings, the old humans' are still in data/. The real humans can no
+    // longer be chosen then. Call it after the real data is loaded.
+    inline void loadOldRaces() {
+        core::data::DataRegistry::global().loadFromDirectory(
+            std::string { core::data::DataRoot } + "/../tests/old_races");
+    }
+
     class SimHarness {
     public:
         // Passive enemy AI by default so scenarios only measure what the test
@@ -109,17 +130,25 @@ namespace rts::test {
         }
 
         std::vector<std::shared_ptr<core::model::Unit>> units(
-            const int team, const ::rts::UnitType type) const {
+            const int team, const core::type::TypeId type) const {
             return all<core::model::Unit>([&](const core::model::Unit& unit) {
-                return unit.getTeamId() == team && unit.unitType() == type;
+                return unit.getTeamId() == team && unit.typeId() == type;
             });
+        }
+        std::vector<std::shared_ptr<core::model::Unit>> units(
+            const int team, const ::rts::UnitType type) const {
+            return units(team, core::data::DataRegistry::global().typeIdFor(type));
         }
 
         std::vector<std::shared_ptr<core::model::Building>> buildings(
-            const int team, const core::model::BuildingType type) const {
+            const int team, const core::type::TypeId type) const {
             return all<core::model::Building>([&](const core::model::Building& building) {
-                return building.getTeamId() == team && building.buildingType() == type;
+                return building.getTeamId() == team && building.typeId() == type;
             });
+        }
+        std::vector<std::shared_ptr<core::model::Building>> buildings(
+            const int team, const core::model::BuildingType type) const {
+            return buildings(team, core::data::DataRegistry::global().typeIdFor(type));
         }
 
         std::vector<std::shared_ptr<core::model::ResourceNode>> resources(

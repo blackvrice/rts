@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include <axiontela/io/FileIo.hpp>
@@ -15,6 +16,7 @@
 #include "core/app/SessionContext.hpp"
 #include "core/command/LogicCommand.hpp"
 #include "core/data/DataPaths.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/map/MapData.hpp"
 #include "core/model/Building.hpp"
@@ -25,7 +27,11 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/ConversionSystem.hpp"
+#include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/RepairSystem.hpp"
+#include "game/game/systems/SkillSystem.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/MatchSnapshot.hpp"
 
@@ -85,7 +91,14 @@ namespace rts::core::manager {
             auto lock = m_world.acquireWriteLock();
             if (inputLocked()) return;
             // Enemies and allies can be selected too, to look at them.
-            const auto own = m_selection.ownedBy(m_world.localPlayerId());
+            auto own = m_selection.ownedBy(m_world.localPlayerId());
+            if constexpr (!std::is_same_v<Command, command::StopCommand>) {
+                // Those that are becoming another kind of unit only listen to a stop.
+                std::erase_if(own, [](const auto& weak) {
+                    const auto unit = std::dynamic_pointer_cast<core::model::Unit>(weak.lock());
+                    return unit && (unit->isConverting() || unit->isReshaping());
+                });
+            }
             if (own.empty()) return;
             handler(own, cmd);
         });
@@ -198,16 +211,32 @@ namespace rts::core::manager {
             m_orders.patrol(m_world, own, cmd);
         });
         onOrder<command::StopCommand>([this](const auto& own, const auto&) {
-            m_orders.stop(own);
+            m_orders.stop(m_world, own);
         });
         onOrder<command::HoldPositionCommand>([this](const auto& own, const auto&) {
             m_orders.hold(own);
         });
 
+        onOrder<command::FuseCommand>([this](const auto& own, const auto& cmd) {
+            FusionSystem::fuse(m_world, own, cmd.kind());
+        });
+        onOrder<command::SplitCommand>([this](const auto& own, const auto&) {
+            FusionSystem::split(m_world, own);
+        });
+
+        onOrder<command::AutoRepairCommand>([](const auto& own, const auto& cmd) {
+            for (const auto& weak : own) {
+                const auto building = std::dynamic_pointer_cast<core::model::Building>(weak.lock());
+                if (building && core::data::DataRegistry::global().buildingOrDefault(building->typeId()).autoRepairRadius > 0.0f) {
+                    building->setAutoRepair(cmd.on());
+                }
+            }
+        });
+
         // Each order for production or construction goes to one building or worker of the selection.
         onOrder<command::TrainUnitCommand>([this](const auto&, const auto& cmd) {
             if (auto building = queries::nextToTrain(m_world, m_world.localPlayerId())) {
-                m_production.train(m_world, *building, cmd.unitTypeId());
+                m_production.train(m_world, *building, cmd.unit());
             }
         });
         onOrder<command::CancelProductionCommand>([this](const auto&, const auto&) {
@@ -219,7 +248,7 @@ namespace rts::core::manager {
             if (auto worker = queries::selectedBuilder(m_world, m_world.localPlayerId())) {
                 ConstructionSystem::orderWorkerToBuild(
                     m_world, m_production, m_movement, *worker,
-                    cmd.buildingTypeId(), cmd.position());
+                    cmd.building(), cmd.position());
             }
         });
 
@@ -261,14 +290,26 @@ namespace rts::core::manager {
         // hashes), so treat any reordering as a gameplay change.
         m_world.advanceTick();
         world::updateRuntimeServices(m_world, dt);
+        m_economy.refreshExtractors(m_world);
+        ConversionSystem::refresh(m_world);
+        m_auras.update(m_world);
+        SkillSystem::update(m_world);
         m_movement.update(m_world, dt, m_collision);
         ConstructionSystem::repairBuildings(m_world, dt);
+        RepairSystem::update(m_world);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
         m_combat.update(m_world, m_movement, m_collision, m_config.enemyAiPassive);
+        // Again after the fights and the building work, for the workers that start at a new one.
+        m_economy.refreshExtractors(m_world);
         m_orders.handleQueuedOrders(m_world);
         m_economy.applyReadyResourceDeliveries(m_world);
         m_economy.handleGatherRedirects(m_world);
+        ConversionSystem::update(m_world, m_movement, dt);
+        for (const auto& [first, second] : FusionSystem::update(m_world)) {
+            // Both parts of a selected unit stay selected.
+            if (first->state().selected) m_selection.addSelectedElement(*second);
+        }
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
         m_world.recordArmies();
@@ -307,10 +348,10 @@ namespace rts::core::manager {
         m_world.setPlayers(buildPlayerSlots(map), m_config.localPlayerId);
         createAiControllers();
 
-        const auto makeResources = [](int gold, int wood) {
+        const auto makeResources = [](int gold, int mana) {
             core::model::PlayerResourceState r {};
             r.gold = gold;
-            r.wood = wood;
+            r.mana = mana;
             r.foodUsed = 0;
             r.foodCapacity = 20;
             r.army = 0;
@@ -318,17 +359,25 @@ namespace rts::core::manager {
         };
         for (const auto& slot : m_world.players()) {
             const auto start = map.startResourcesFor(slot.id);
-            m_world.setPlayerResources(slot.id, makeResources(start.gold, start.wood));
+            m_world.setPlayerResources(slot.id, makeResources(start.gold, start.mana));
         }
 
+        // Every race brings its own main building and workers. Everything else on a map is named
+        // in one vocabulary, and the races say what stands in for it.
+        const auto& registry = core::data::DataRegistry::global();
         for (const auto& b : map.buildings) {
-            auto building = std::make_shared<core::model::Building>(b.type, b.position, b.teamId);
-            m_production.registerBuildingSpawn(*building);
+            const auto& race = queries::raceOf(m_world, b.teamId);
+            const auto main = b.role ? registry.mainBuildingOf(race) : core::type::TypeId {};
+            const auto type = main.valid() ? main : race.standInFor(b.type);
+            auto building = std::make_shared<core::model::Building>(type, b.position, b.teamId);
+            m_production.registerBuildingSpawn(m_world, *building);
             m_world.addElement(building);
         }
 
         for (const auto& u : map.units) {
-            auto unit = std::make_shared<core::model::Unit>(u.type);
+            const auto& race = queries::raceOf(m_world, u.teamId);
+            const auto worker = u.role ? registry.workerOf(race) : core::type::TypeId {};
+            auto unit = std::make_shared<core::model::Unit>(worker.valid() ? worker : race.standInFor(u.type));
             unit->setPosition(u.position);
             unit->setTeamId(u.teamId);
             m_world.addElement(unit);
@@ -338,7 +387,8 @@ namespace rts::core::manager {
             const auto data = core::data::resourceStaticDataFor(r.type);
             auto node = std::make_shared<core::model::ResourceNode>(
                 r.position, data.resourceType, data.initialAmount,
-                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers);
+                data.gatherAmountPerTrip, data.gatherDurationSeconds, data.maxGatherers,
+                data.gatherAmountWhenDepleted, data.needsExtractor);
             m_world.addElement(node);
         }
     }
@@ -370,7 +420,23 @@ namespace rts::core::manager {
                 false
             });
         }
+        for (auto& slot : slots) {
+            if (const auto chosen = m_config.races.find(slot.id); chosen != m_config.races.end()) {
+                slot.race = chosen->second;
+            } else if (!slot.race.valid() && slot.controller == core::model::PlayerController::Ai) {
+                slot.race = m_config.aiRace;
+            }
+            slot.race = core::data::DataRegistry::global().raceOrDefault(slot.race).typeId;
+        }
         return slots;
+    }
+
+    std::map<int, core::type::TypeId> GameLogicManager::matchRaces() const {
+        std::map<int, core::type::TypeId> races;
+        for (const auto& slot : m_world.players()) {
+            races[slot.id] = slot.race;
+        }
+        return races;
     }
 
     void GameLogicManager::createAiControllers() {
@@ -419,7 +485,7 @@ namespace rts::core::manager {
     }
 
     bool GameLogicManager::loadMatchFrom(const std::string& path) {
-        return loadGame(path);
+        return loadGame(path) == world::SaveNotice::Loaded;
     }
 
     void GameLogicManager::playReplay(const std::string& path) {
@@ -466,19 +532,25 @@ namespace rts::core::manager {
         return true;
     }
 
-    bool GameLogicManager::loadGame(const std::string& path) {
+    world::SaveNotice GameLogicManager::loadGame(const std::string& path) {
         using json = nlohmann::json;
         std::ifstream in { std::filesystem::path(path) };
         if (!in) {
             std::cerr << "[LoadGame] cannot open " << path << "\n";
-            return false;
+            return world::SaveNotice::NotLoaded;
         }
         json doc;
         try {
             in >> doc;
         } catch (const std::exception& e) {
             std::cerr << "[LoadGame] parse error: " << e.what() << "\n";
-            return false;
+            return world::SaveNotice::NotLoaded;
+        }
+        if (const int version = doc.value("version", 0);
+            version < snapshot::kOldestSaveVersion || version > snapshot::kSaveVersion) {
+            std::cerr << "[LoadGame] " << path << " is a save of version " << version << ", not of "
+                      << snapshot::kSaveVersion << "\n";
+            return world::SaveNotice::OtherVersion;
         }
 
         auto lock = m_world.acquireWriteLock();
@@ -493,9 +565,11 @@ namespace rts::core::manager {
         applyMapTerrain(m_world, map);
 
         snapshot::restore(m_world, doc, [this](core::model::Building& building) {
-            m_production.registerBuildingSpawn(building);
+            m_production.registerBuildingSpawn(m_world, building);
         });
 
+        // A restart after this plays the loaded match again, not the one before it.
+        m_config.races = matchRaces();
         // Slots come from the snapshot, so the AI set is rebuilt from them.
         createAiControllers();
         const auto restoreAi = [this](const int playerId, const json& state) {
@@ -549,7 +623,7 @@ namespace rts::core::manager {
         }
 
         std::cout << "[LoadGame] loaded from " << path << "\n";
-        return true;
+        return world::SaveNotice::Loaded;
     }
 
     bool GameLogicManager::loadQuickSave() {
@@ -557,7 +631,7 @@ namespace rts::core::manager {
         std::error_code ec;
         auto notice = world::SaveNotice::NothingToLoad;
         if (std::filesystem::exists(path, ec)) {
-            notice = loadGame(path) ? world::SaveNotice::Loaded : world::SaveNotice::NotLoaded;
+            notice = loadGame(path);
         }
         if (notice == world::SaveNotice::Loaded && m_replayMode == ReplayMode::Record) {
             // A replay starts at tick 0 of its map. It cannot show a match that went on from a save.
@@ -595,6 +669,7 @@ namespace rts::core::manager {
         m_replay.clear();
         m_replay.setMapPath(m_currentMapPath.empty() ? defaultMapPath() : m_currentMapPath);
         m_replay.setEnemyAiPassive(m_config.enemyAiPassive);
+        m_replay.setRaces(matchRaces());
         m_replay.setMetadata("in_progress", 0);
         m_replayMode = ReplayMode::Record;
         m_replaySaved = false;
@@ -606,6 +681,10 @@ namespace rts::core::manager {
         m_currentMapPath = m_replay.mapPath().empty() ? defaultMapPath() : m_replay.mapPath();
         // Playback must run the AI rules the replay was recorded under.
         m_config.enemyAiPassive = m_replay.enemyAiPassive();
+        // One from before there were races names none: the choice made for the live match must
+        // not get into it.
+        m_config.races = m_replay.races();
+        m_config.aiRace = {};
         restartMatch();  // replay files own their map path; rewind to their start
         m_replayMode = ReplayMode::Play;
         m_replaySaved = true;  // a replayed match is never re-saved

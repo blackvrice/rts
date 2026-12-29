@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/data/BuildingStaticData.hpp"
+#include "core/data/RaceStaticData.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/data/SpriteData.hpp"
 #include "core/data/UnitStaticData.hpp"
@@ -23,8 +24,8 @@ namespace rts::core::data {
         // it is safe to query before any JSON has been loaded.
         static DataRegistry& global();
 
-        // Loads units.json / buildings.json / resources.json / animations.json and
-        // strings/ko.json from dir. Missing
+        // Loads units.json / buildings.json / races.json / resources.json / animations.json
+        // and strings/ko.json from dir. Missing
         // or malformed files are logged and skipped (seeded defaults stay in
         // place); unknown string ids and out-of-range values are logged and the
         // offending entry is skipped. Returns true only if every file parsed
@@ -41,7 +42,12 @@ namespace rts::core::data {
         // 만들 수 있으므로 "모르는 타입"이 정상적인 결과이고, 폴백으로 뭉개면
         // 맵의 오타가 워리어로 조용히 둔갑한다.
         const UnitStaticData* unit(type::TypeId id) const;
+        // 이미 게임에 있는 유닛이나 생산 대기열처럼 등록된 id 만 들어오는 자리에서 쓴다.
+        // 그래도 모르는 id 면 워리어의 데이터다. 밖에서 온 id 는 unit() 으로 확인하십시오.
+        const UnitStaticData& unitOrDefault(type::TypeId id) const;
         const BuildingStaticData* building(type::TypeId id) const;
+        // unitOrDefault 와 같다. 모르는 id 면 병영의 데이터다.
+        const BuildingStaticData& buildingOrDefault(type::TypeId id) const;
         const ResourceStaticData* resource(type::TypeId id) const;
 
         // enum <-> TypeId 다리. enum 이 사라질 때까지만 존재한다 (Phase 1.6d).
@@ -49,13 +55,38 @@ namespace rts::core::data {
         type::TypeId typeIdFor(::rts::core::model::BuildingType type) const;
         type::TypeId typeIdFor(ResourceType type) const;
         std::optional<::rts::UnitType> unitEnumFor(type::TypeId id) const;
-        std::optional<::rts::core::model::BuildingType> buildingEnumFor(type::TypeId id) const;
         std::optional<ResourceType> resourceEnumFor(type::TypeId id) const;
 
         // String id -> typed data; nullptr when the id is unknown.
         const UnitStaticData* unitById(const std::string& id) const;
         const BuildingStaticData* buildingById(const std::string& id) const;
         const ResourceStaticData* resourceById(const std::string& id) const;
+
+        // How soldiers of different kinds help each other bring down one enemy.
+        const HuntRule& huntRule() const noexcept { return m_huntRule; }
+        const FusionRule& fusionRule() const noexcept { return m_fusionRule; }
+        // What comes of two units of these kinds, in either order; null when nothing does.
+        const UnitStaticData* fusionOf(type::TypeId a, type::TypeId b) const;
+        // The kinds that fusions make, in the order of their names.
+        const std::vector<type::TypeId>& fusions() const noexcept { return m_fusions; }
+        const RepairRule& repairRule() const noexcept { return m_repairRule; }
+        // How a building turns a unit into this kind (see AttuneData); null when none does.
+        const AttuneData* attunementTo(type::TypeId kind) const;
+
+        // The races as races.json lists them; there is always one. The first is the one that
+        // maps are written for and that a player without a choice gets.
+        const std::vector<RaceStaticData>& races() const noexcept { return m_races; }
+        const RaceStaticData* race(type::TypeId id) const;
+        const RaceStaticData& raceOrDefault(type::TypeId id) const;
+        // Whether a building of this kind trains a unit that counts as army.
+        bool producesArmy(const BuildingStaticData& building) const;
+        // What a unit of this kind costs from nothing: one that is made of another includes it.
+        model::Cost fullCost(const UnitStaticData& unit) const;
+        // What it costs to make it of the unit it is made of, food included.
+        model::Cost conversionCost(const UnitStaticData& unit) const;
+        // What a player of the race begins with. Invalid when the race has none.
+        type::TypeId mainBuildingOf(const RaceStaticData& race) const;
+        type::TypeId workerOf(const RaceStaticData& race) const;
 
         // ── 열거 (검증 도구용) ──────────────────────────────────────────
         // 등록된 모든 타입을 **id 문자열 오름차순**으로 돌려준다.
@@ -80,23 +111,28 @@ namespace rts::core::data {
         DataRegistry();
         void seedDefaults();
         void seedSprites();
+        // Fills BuildingStaticData::sendsOnTo of the buildings of every race.
+        void linkConversions();
 
         // 정적 데이터는 전부 **TypeId::index() 로** 저장한다. enum 에 없는 id 도
         // 담을 수 있어야 맵/룰셋이 새 타입을 정의할 수 있다 (요구사항 1).
         std::unordered_map<std::uint32_t, UnitStaticData> m_units;
         std::unordered_map<std::uint32_t, BuildingStaticData> m_buildings;
         std::unordered_map<std::uint32_t, ResourceStaticData> m_resources;
+        std::vector<RaceStaticData> m_races;
+        HuntRule m_huntRule {};
+        FusionRule m_fusionRule {};
+        RepairRule m_repairRule {};
+        std::vector<type::TypeId> m_fusions;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;
-        std::unordered_map<std::uint32_t, ::rts::core::model::BuildingType> m_buildingByTypeId;
         std::unordered_map<std::uint32_t, ResourceType> m_resourceByTypeId;
         std::unordered_map<::rts::UnitType, type::TypeId> m_unitTypeIds;
         std::unordered_map<::rts::core::model::BuildingType, type::TypeId> m_buildingTypeIds;
         std::unordered_map<ResourceType, type::TypeId> m_resourceTypeIds;
 
         std::unordered_map<std::string, ::rts::UnitType> m_unitIds;
-        std::unordered_map<std::string, ::rts::core::model::BuildingType> m_buildingIds;
         std::unordered_map<std::string, ResourceType> m_resourceIds;
 
         std::unordered_map<std::string, SpriteClip> m_sprites;

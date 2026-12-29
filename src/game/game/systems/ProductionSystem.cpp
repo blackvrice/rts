@@ -1,9 +1,10 @@
 #include "game/game/systems/ProductionSystem.hpp"
 
 #include <algorithm>
-#include <cstdlib>
-#include <limits>
+#include <array>
+#include <cstdint>
 #include <memory>
+#include <utility>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/data/TypeIdJson.hpp"
@@ -13,72 +14,107 @@
 #include "core/path/IGridQuery.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
+#include "game/game/systems/WalkGeometry.hpp"
 
 namespace rts::core::manager {
-    ::rts::UnitType ProductionSystem::defaultUnitFor(const model::BuildingType type) {
-        // The first entry of the building's produces list is its default unit.
-        const auto& produces = data::DataRegistry::global().building(type).produces;
-        return produces.empty() ? ::rts::UnitType::Warrior : produces.front();
+    namespace {
+        // From a wall to where units come out: a little more than the clearance they keep from it.
+        constexpr int kExitDistance = 52;
+
+        bool isBehindTerrain(const world::GameWorld& world, const sim::FixedVec2& from, const sim::FixedVec2& to) {
+            return walk::anyTileOnPath(from, to, sim::Fixed {}, sim::Fixed::fromFloat(world.gridTransform().tileSize),
+                                       [&world](const path::GridPos cell) {
+                                           return world.isTileBlocked(cell.x, cell.y);
+                                       });
+        }
     }
 
-    void ProductionSystem::registerBuildingSpawn(model::Building& building) {
+    type::TypeId ProductionSystem::defaultUnitFor(const type::TypeId building) {
+        const auto& produces = data::DataRegistry::global().buildingOrDefault(building).produces;
+        return produces.empty() ? type::TypeId {} : produces.front();
+    }
+
+    void ProductionSystem::registerBuildingSpawn(const world::GameWorld& world, model::Building& building) {
         // Buffer the spawn request; the actual element insertion happens in
         // flushPendingSpawns() after the per-tick element sweep completes.
-        building.setUnitSpawnFn(
-            [this](::rts::UnitType type, const model::Vector2D& anchor,
-                   const std::optional<model::Building::Rally>& rally, int team) {
-                m_pendingSpawns.push_back(PendingSpawn{ type, anchor, rally, team });
-            });
+        building.setUnitSpawnFn([this, &world](const type::TypeId unit, const model::Building& from) {
+            const int units = data::DataRegistry::global().unitOrDefault(unit).unitsPerOrder;
+            for (int i = 0; i < units; ++i) {
+                m_pendingSpawns.push_back(PendingSpawn{ unit, exitPoint(world, from), from.rally(), from.getTeamId() });
+            }
+        });
+    }
+
+    model::Vector2D ProductionSystem::exitPoint(const world::GameWorld& world, const model::Building& building) {
+        const auto center = walk::toFixed(building.getPosition());
+        const auto way = walk::toFixed(building.rally() ? building.rally()->point : queries::middleOfMap(world)) - center;
+
+        // A straight line from the center leaves the walls, widened by the exit distance, on the
+        // side where it uses up the smaller part of the way.
+        const auto limit = building.bodyHalfExtents() +
+                           sim::FixedVec2 { sim::Fixed::fromInt(kExitDistance), sim::Fixed::fromInt(kExitDistance) };
+        const std::int64_t wayX = way.x.abs().raw();
+        const std::int64_t wayY = way.y.abs().raw();
+        if (wayX == 0 && wayY == 0) {
+            return walk::toWorld({ center.x, center.y + limit.y });
+        }
+        const bool sideways = wayX * limit.y.raw() > wayY * limit.x.raw();
+        const std::int64_t part = sideways ? limit.x.raw() : limit.y.raw();
+        const std::int64_t whole = sideways ? wayX : wayY;
+        const auto shortened = [part, whole](const sim::Fixed along) {
+            return sim::Fixed::fromRaw(static_cast<std::int32_t>(std::int64_t { along.raw() } * part / whole));
+        };
+        const sim::FixedVec2 exit { center.x + shortened(way.x), center.y + shortened(way.y) };
+        // Nobody may come out on the far side of a river because it is narrow.
+        constexpr int kSteps = 8;
+        for (int step = kSteps; step > 0; --step) {
+            const auto share = sim::Fixed::fromInt(step) / sim::Fixed::fromInt(kSteps);
+            const auto reached = center + (exit - center) * share;
+            if (!isBehindTerrain(world, center, reached)) {
+                return walk::toWorld(reached);
+            }
+        }
+        return walk::toWorld(center);
     }
 
     std::optional<model::Vector2D> ProductionSystem::findFreeSpawnPosition(
-        const world::GameWorld& world,
-        const model::Vector2D& anchor,
-        const std::optional<model::Vector2D>& prefer) {
+        const world::GameWorld& world, const model::Vector2D& anchor, const bool flying) {
         const auto& tf = world.gridTransform();
+        const auto exit = walk::toFixed(anchor);
+        const auto look = walk::toFixed(queries::middleOfMap(world)) - exit;
         const auto origin = tf.worldToGrid(anchor);
 
-        // Expand ring by ring around the anchor. Within a ring, pick the free tile
-        // nearest the preferred point (rally) so units fan out toward their rally;
-        // without a preference, the first free tile wins. nullopt = fully boxed in.
         constexpr int kMaxRadius = 6;
-        for (int radius = 0; radius <= kMaxRadius; ++radius) {
-            std::optional<model::Vector2D> best;
-            float bestDistSq = std::numeric_limits<float>::max();
-            for (int dy = -radius; dy <= radius; ++dy) {
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    // Only inspect the perimeter of the current ring.
-                    if (std::max(std::abs(dx), std::abs(dy)) != radius) {
-                        continue;
-                    }
-                    const int gx = origin.x + dx;
-                    const int gy = origin.y + dy;
-                    // isBlockedStatic includes the clearance units must keep from
-                    // structures. A tile inside it would trap the unit: collision
-                    // rejects every step it takes from there.
-                    if (world.gridQuery().isBlockedStatic(path::GridPos{ gx, gy }) ||
-                        world.isCellOccupied(gx, gy)) {
-                        continue;
-                    }
-                    const auto candidate = tf.gridToWorldCenter(path::GridPos{ gx, gy });
-                    if (!prefer) {
-                        return candidate;  // no preference: first free tile is fine
-                    }
-                    const float dSq = queries::distanceSq(candidate, *prefer);
-                    if (dSq < bestDistSq) {
-                        bestDistSq = dSq;
-                        best = candidate;
-                    }
+        std::optional<model::Vector2D> best;
+        std::pair<bool, std::array<std::int32_t, 3>> bestRank;
+        for (int dy = -kMaxRadius; dy <= kMaxRadius; ++dy) {
+            for (int dx = -kMaxRadius; dx <= kMaxRadius; ++dx) {
+                const path::GridPos cell { origin.x + dx, origin.y + dy };
+                // isBlockedStatic includes the clearance units must keep from
+                // structures. A tile inside it would trap the unit: collision
+                // rejects every step it takes from there.
+                // A flyer needs no ground: it comes out above whatever is there.
+                const bool free = flying ? world.gridQuery().inBounds(cell)
+                                         : !world.gridQuery().isBlockedStatic(cell) &&
+                                               !world.isCellOccupied(cell.x, cell.y);
+                if (!free) {
+                    continue;
+                }
+                const auto candidate = tf.gridToWorldCenter(cell);
+                const auto spot = walk::toFixed(candidate);
+                const std::pair rank { !flying && isBehindTerrain(world, exit, spot),
+                                       walk::nearnessRank(spot, exit, look) };
+                if (!best || rank < bestRank) {
+                    bestRank = rank;
+                    best = candidate;
                 }
             }
-            if (best) {
-                return best;  // closest-to-rally free tile in the nearest occupied ring
-            }
         }
-        return std::nullopt;
+        return best;
     }
 
     bool ProductionSystem::isEnemyNear(
@@ -107,16 +143,19 @@ namespace rts::core::manager {
         spawns.swap(m_pendingSpawns);
 
         for (const auto& spawn : spawns) {
-            const std::optional<model::Vector2D> prefer =
-                spawn.rally ? std::optional{ spawn.rally->point } : std::nullopt;
-            const auto position = findFreeSpawnPosition(world, spawn.anchor, prefer);
+            // What is made of another kind comes out as that one and goes on to be converted.
+            const auto& registry = data::DataRegistry::global();
+            const auto base = registry.unitOrDefault(spawn.unit).convertsFrom;
+            const auto kind = base.valid() ? base : spawn.unit;
+            const bool flying = registry.unitOrDefault(kind).domain == data::MovementDomain::Air;
+            const auto position = findFreeSpawnPosition(world, spawn.anchor, flying);
             if (!position) {
                 // No room around the building yet — hold the unit and retry next tick.
                 m_pendingSpawns.push_back(spawn);
                 continue;
             }
 
-            auto unit = std::make_shared<model::Unit>(spawn.type);
+            auto unit = std::make_shared<model::Unit>(kind);
             unit->setPosition(*position);
             unit->setTeamId(spawn.team);
             world.addElement(unit);
@@ -126,7 +165,7 @@ namespace rts::core::manager {
             world::emitEffect(world, world::EffectType::ConstructionDust,
                               *position, 42.0f, 0.45f);
 
-            if (!spawn.rally) {
+            if ((base.valid() && ConversionSystem::sendOn(world, *unit, spawn.unit)) || !spawn.rally) {
                 continue;
             }
             const auto& [point, gather] = *spawn.rally;
@@ -142,7 +181,7 @@ namespace rts::core::manager {
         nlohmann::json spawns = nlohmann::json::array();
         for (const auto& spawn : m_pendingSpawns) {
             nlohmann::json entry {
-                { "type", data::typeIdJson(spawn.type) },
+                { "type", data::typeIdJson(spawn.unit) },
                 { "anchor", { { "x", spawn.anchor.x }, { "y", spawn.anchor.y } } },
                 { "hasRally", spawn.rally.has_value() },
                 { "team", spawn.team }
@@ -165,6 +204,8 @@ namespace rts::core::manager {
             return model::Vector2D { j.value("x", 0.0f), j.value("y", 0.0f) };
         };
         for (const auto& s : state) {
+            const auto unit = data::unitIdFromJson(s.value("type", nlohmann::json(0)));
+            if (!unit.valid()) continue;
             std::optional<model::Building::Rally> rally;
             if (s.value("hasRally", false)) {
                 rally.emplace().point = vecFrom(s.value("rally", nlohmann::json::object()));
@@ -173,7 +214,7 @@ namespace rts::core::manager {
                 }
             }
             m_pendingSpawns.push_back(PendingSpawn {
-                data::unitTypeFromJson(s.value("type", nlohmann::json(0))),
+                unit,
                 vecFrom(s.value("anchor", nlohmann::json::object())),
                 rally,
                 s.value("team", 0)
@@ -182,32 +223,43 @@ namespace rts::core::manager {
     }
 
     void ProductionSystem::train(
-        world::GameWorld& world, model::Building& building, const int unitTypeId) const {
-        const ::rts::UnitType unitType = unitTypeId < 0
-            ? defaultUnitFor(building.buildingType())
-            : static_cast<::rts::UnitType>(unitTypeId);
+        world::GameWorld& world, model::Building& building, const type::TypeId ordered) const {
+        const auto unit = ordered.valid() ? ordered : defaultUnitFor(building.typeId());
 
-        if (const auto refusal = queries::trainRefusal(world, building, unitType); refusal.refused()) {
+        if (const auto refusal = queries::trainRefusal(world, building, unit); refusal.refused()) {
             world::emitRefusal(world, building.getTeamId(), refusal);
             return;
         }
+        start(world, building, unit);
+    }
 
-        building.trainUnit(unitType);
+    void ProductionSystem::start(world::GameWorld& world, model::Building& building, const type::TypeId unit) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& data = registry.unitOrDefault(unit);
+        const auto& produces = registry.buildingOrDefault(building.typeId()).produces;
+        if (data.convertsFrom.valid() && std::ranges::contains(produces, unit)) {
+            queries::findConvertible(world, building, data)->beginConversion(unit, building);
+        } else if (std::ranges::contains(registry.buildingOrDefault(building.typeId()).attunes.kinds, unit)) {
+            queries::findAttunable(world, building, unit)->beginConversion(unit, building);
+        } else {
+            building.trainUnit(unit);
+        }
         auto resources = world.playerResources(building.getTeamId());
-        resources.pay(data::unitStaticDataFor(unitType).cost());
+        resources.pay(queries::trainCost(building, data));
         world.setPlayerResources(building.getTeamId(), resources);
     }
 
     void ProductionSystem::cancelLast(world::GameWorld& world, model::Building& building) const {
         const auto cancelled = building.cancelLastTrain();
         if (!cancelled) {
+            ConversionSystem::cancelLast(world, building);
             return;
         }
 
         // Refund the cancelled unit's cost to the owning player.
-        const auto staticData = data::unitStaticDataFor(*cancelled);
         auto resources = world.playerResources(building.getTeamId());
-        resources.refund(staticData.cost());
+        const auto& registry = data::DataRegistry::global();
+        resources.refund(registry.fullCost(registry.unitOrDefault(*cancelled)));
         world.setPlayerResources(building.getTeamId(), resources);
     }
 }

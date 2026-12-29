@@ -1,18 +1,43 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "core/data/CombatTypes.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
+#include "core/data/UnitStaticData.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/PlayerResourceState.hpp"
-#include "core/model/UnitType.hpp"
 
 namespace rts::core::data {
+    // Soldiers of one kind of hunter get HP back near the building while they do not fight.
+    struct RestData {
+        ::rts::core::type::TypeId huntsAs {};
+        float radius { 0.0f };  // world units, from center to center
+        RecoveryData recovery {};
+
+        constexpr bool any() const noexcept { return recovery.any(); }
+    };
+
+    // Turns a unit of one of these kinds into another one of them. The unit walks there for it.
+    struct AttuneData {
+        std::vector<::rts::core::type::TypeId> kinds {};
+        int manaCost { 0 };
+        float seconds { 0.0f };
+
+        ::rts::core::model::Cost cost() const { return { 0, manaCost, 0 }; }
+    };
+
+    // Mends units of these kinds, one at a time. It takes the place of one in training.
+    struct RestoreData {
+        std::vector<::rts::core::type::TypeId> kinds {};
+        float perSecond { 0.0f };
+        int hpPerGold { 1 };
+    };
+
     struct BuildingStaticData {
-        ::rts::core::model::BuildingType buildingType { ::rts::core::model::BuildingType::Barracks };
         std::string displayName { "Building" };
         // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
         std::string portrait {};
@@ -25,36 +50,53 @@ namespace rts::core::data {
         float sightRange { 0.0f };
         float buildTimeSeconds { 20.0f };
         int goldCost { 0 };
-        int woodCost { 0 };
+        int manaCost { 0 };
         // Unit types this building can train; produces.front() is the default.
-        std::vector<::rts::UnitType> produces {};
+        std::vector<::rts::core::type::TypeId> produces {};
+        // Kinds other buildings of its race make out of what this one trains. It takes orders for
+        // them and sends the new unit there. Worked out from the data, not written in it.
+        std::vector<::rts::core::type::TypeId> sendsOnTo {};
+        // How many units it can work on at the same time: the one in training and those it converts.
+        int trainSlots { 1 };
+        // In the worker's second page of buildings, for research and the like.
+        bool isResearch { false };
         // Population capacity contributed while completed.
         int providesSupply { 0 };
         // Whether workers can return gathered resources here.
         bool isDropOff { false };
+        // Goes up only on a node of this resource, and lets the workers of its team work it.
+        std::optional<::rts::core::model::ResourceNode::ResourceType> extracts {};
         // 본진 건물인가 — 이걸 모두 잃으면 패배하고, 경기 시작 시 카메라가 여기를
         // 비추고, AI 의 집결·공격 기준점이 된다. "타운홀인가"를 대신한다.
         // docs/13-ROLE-SURVEY.md
         bool isMainBuilding { false };
-        // Building types that must exist (completed) before this can be built.
-        std::vector<::rts::core::model::BuildingType> requirements {};
+        RestData rest {};
+        AttuneData attunes {};
+        // A fused spirit within this distance (from center to center) parts in half the time.
+        float quickSplitRadius { 0.0f };
+        RestoreData restores {};
+        // Flying machines this near to its walls can be repaired.
+        float dockRadius { 0.0f };
+        // When its player wants it to, it sends workers to damaged machines this near to it.
+        float autoRepairRadius { 0.0f };
+        // Building types that must exist (completed) before this can be built: one of each group.
+        std::vector<AnyBuilding> requirements {};
         // Upgrades that must be researched before this can be built (none yet).
         std::vector<UpgradeType> requiredUpgrades {};
         // Defensive class for weapon/armor effectiveness (buildings are fortified).
         ArmorType armorType { ArmorType::Fortified };
 
         // 이 데이터의 문자열 id 핸들. DataRegistry 가 시드·로드 시에 채운다.
-        // 모델이 enum 대신 이것을 들게 되는 것이 Phase 1.6c 다.
+        // 건물의 종류를 말하는 유일한 값이다 — 데이터에만 있는 건물도 여기로 구별된다.
         ::rts::core::type::TypeId typeId {};
 
         ::rts::core::model::Cost cost() const {
-            return { goldCost, woodCost, 0 };
+            return { goldCost, manaCost, 0 };
         }
     };
 
     inline BuildingStaticData townHallStaticData() {
         return BuildingStaticData {
-            .buildingType = ::rts::core::model::BuildingType::TownHall,
             .displayName = "Town Hall",
             .portrait = "Buildings/Blue Buildings/Castle.png",
             .maxHp = 1500.0f,
@@ -62,8 +104,8 @@ namespace rts::core::data {
             .footprintHeight = 4,
             .buildTimeSeconds = 30.0f,
             .goldCost = 400,
-            .woodCost = 0,
-            .produces = { ::rts::UnitType::Worker },
+            .manaCost = 0,
+            .produces = { ::rts::core::type::TypeId::intern("worker") },
             .providesSupply = 20,
             .isDropOff = true,
             .isMainBuilding = true,
@@ -73,7 +115,6 @@ namespace rts::core::data {
 
     inline BuildingStaticData barracksStaticData() {
         return BuildingStaticData {
-            .buildingType = ::rts::core::model::BuildingType::Barracks,
             .displayName = "Barracks",
             .portrait = "Buildings/Blue Buildings/Barracks.png",
             .maxHp = 800.0f,
@@ -81,11 +122,13 @@ namespace rts::core::data {
             .footprintHeight = 3,
             .buildTimeSeconds = 20.0f,
             .goldCost = 150,
-            .woodCost = 0,
-            .produces = { ::rts::UnitType::Warrior, ::rts::UnitType::Archer, ::rts::UnitType::Marine },
+            .manaCost = 0,
+            .produces = { ::rts::core::type::TypeId::intern("warrior"),
+                          ::rts::core::type::TypeId::intern("archer"),
+                          ::rts::core::type::TypeId::intern("marine") },
             .providesSupply = 0,
             .isDropOff = false,
-            .requirements = { ::rts::core::model::BuildingType::TownHall }
+            .requirements = { { ::rts::core::type::TypeId::intern("town_hall") } }
         };
     }
 

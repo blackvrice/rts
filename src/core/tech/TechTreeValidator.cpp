@@ -1,5 +1,7 @@
 #include "core/tech/TechTreeValidator.hpp"
 
+#include <algorithm>
+
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/data/UnitStaticData.hpp"
@@ -7,9 +9,12 @@
 namespace rts::core::tech {
     TechResult TechTreeValidator::checkRequirement(
         const TechState& state, const ::rts::core::data::Requirement& req) {
-        for (const auto building : req.requiredBuildings) {
-            if (!state.hasBuilding(building)) {
-                return { false, LockReason::MissingBuilding, building };
+        for (const auto& group : req.requiredBuildings) {
+            const bool met = std::ranges::any_of(group, [&state](const auto building) {
+                return state.hasBuilding(building);
+            });
+            if (!met && !group.empty()) {
+                return { false, LockReason::MissingBuilding, group.front() };
             }
         }
         for (const auto upgrade : req.requiredUpgrades) {
@@ -21,20 +26,22 @@ namespace rts::core::tech {
     }
 
     TechResult TechTreeValidator::canBuild(
-        const TechState& state, const ::rts::core::model::BuildingType type) {
-        const auto& data = ::rts::core::data::DataRegistry::global().building(type);
+        const TechState& state, const ::rts::core::type::TypeId building) {
+        const auto* data = ::rts::core::data::DataRegistry::global().building(building);
+        if (!data) return { false, LockReason::UnknownBuilding, {} };
         // BuildingStaticData stores building prereqs and upgrade prereqs separately;
         // fold them into a Requirement for the shared check.
         ::rts::core::data::Requirement req;
-        req.requiredBuildings = data.requirements;
-        req.requiredUpgrades = data.requiredUpgrades;
+        req.requiredBuildings = data->requirements;
+        req.requiredUpgrades = data->requiredUpgrades;
         return checkRequirement(state, req);
     }
 
     TechResult TechTreeValidator::canProduce(
-        const TechState& state, const ::rts::UnitType type) {
-        const auto& data = ::rts::core::data::DataRegistry::global().unit(type);
-        return checkRequirement(state, data.requirement);
+        const TechState& state, const ::rts::core::type::TypeId unit) {
+        const auto* data = ::rts::core::data::DataRegistry::global().unit(unit);
+        if (!data) return { false, LockReason::CannotProduceHere, {} };
+        return checkRequirement(state, data->requirement);
     }
 
     TechResult TechTreeValidator::canResearch(

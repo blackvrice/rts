@@ -16,24 +16,29 @@ namespace rts::core::model {
         int totalAmount,
         int gatherAmount,
         float gatherDurationSeconds,
-        int maxGatherers)
+        int maxGatherers,
+        int depletedGatherAmount,
+        bool needsExtractor)
         : m_position(pos)
         , m_type(type)
         , m_totalAmount(totalAmount)
         , m_remaining(totalAmount)
         , m_gatherAmount(gatherAmount)
         , m_gatherDurationSeconds(gatherDurationSeconds)
-        , m_maxGatherers(maxGatherers) {}
+        , m_maxGatherers(maxGatherers)
+        , m_depletedGatherAmount(depletedGatherAmount)
+        , m_needsExtractor(needsExtractor) {}
 
     bool ResourceNode::tryGather(int& amountOut) {
-        if (m_remaining <= 0) {
+        if (isDepleted()) {
             m_reservedGatherers.clear();
             amountOut = 0;
             return false;
         }
-        amountOut = std::min(m_remaining, m_gatherAmount);
-        m_remaining -= amountOut;
-        if (m_remaining <= 0) {
+        // The last full load may be smaller than what an empty node goes on yielding.
+        amountOut = std::max(std::min(m_remaining, m_gatherAmount), m_depletedGatherAmount);
+        m_remaining = std::max(0, m_remaining - amountOut);
+        if (isDepleted()) {
             m_reservedGatherers.clear();
         }
         return true;
@@ -44,7 +49,7 @@ namespace rts::core::model {
     }
 
     bool ResourceNode::hasRoomFor(const IGameElement& worker) const {
-        return !isDepleted() &&
+        return !isDepleted() && isOpenTo(worker.getTeamId()) &&
                (reservedGathererCount() < m_maxGatherers || hasGatherReservation(worker));
     }
 
@@ -76,6 +81,6 @@ namespace rts::core::model {
     }
 
     std::string ResourceNode::displayName() const {
-        return m_type == ResourceType::Gold ? "Gold Mine" : "Wood";
+        return m_type == ResourceType::Gold ? "Gold Mine" : "Mana Vein";
     }
 }

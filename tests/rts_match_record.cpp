@@ -51,9 +51,9 @@ namespace {
         }
     }
 
-    // "120 gold, 0 wood, 1 trained, 0 lost"
+    // "120 gold, 0 mana, 1 trained, 0 lost"
     std::string shown(const PlayerRecord& r) {
-        return std::to_string(r.goldGathered) + " gold, " + std::to_string(r.woodGathered) + " wood, " +
+        return std::to_string(r.goldGathered) + " gold, " + std::to_string(r.manaGathered) + " mana, " +
                std::to_string(r.unitsTrained) + " trained, " + std::to_string(r.unitsLost) + " lost";
     }
 
@@ -129,15 +129,21 @@ namespace {
         expect(gold > 0, "the worker brings gold");
         expectRecord(match.of(TeamId::Player), { .goldGathered = gold }, "gold only");
 
-        match.gather(Resource::Wood);
+        {
+            const auto lock = match.sim.world().acquireWriteLock();
+            match.sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                rts::test::buildingId("refinery"), match.sim.resources(Resource::Mana).front()->getPosition(), TeamId::Player));
+        }
+        match.sim.tick();
+        match.gather(Resource::Mana);
         match.sim.tick(SimHarness::secondsToTicks(30.0f));
         const int allGold = match.gold() - start;  // the gold it still had when it was sent away
-        const int wood = [&] {
+        const int mana = [&] {
             const auto lock = match.sim.world().acquireReadLock();
-            return match.sim.world().playerResources(TeamId::Player).wood - 300;
+            return match.sim.world().playerResources(TeamId::Player).mana - 300;
         }();
-        expect(wood > 0, "the worker brings wood");
-        expectRecord(match.of(TeamId::Player), { .goldGathered = allGold, .woodGathered = wood }, "gold and wood");
+        expect(mana > 0, "the worker brings mana");
+        expectRecord(match.of(TeamId::Player), { .goldGathered = allGold, .manaGathered = mana }, "gold and mana");
 
         rts::core::ecs::EntityId hall;
         {
@@ -145,8 +151,8 @@ namespace {
             hall = match.sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
         }
         match.sim.select(hall);
-        match.sim.send(command::TrainUnitCommand(-1, -1));
-        match.sim.send(command::TrainUnitCommand(-1, -1));
+        match.sim.send(command::TrainUnitCommand(-1));
+        match.sim.send(command::TrainUnitCommand(-1));
         match.sim.send(command::CancelProductionCommand(-1));
         const auto before = match.of(TeamId::Player);
         expect(before.unitsTrained == 0, "a unit in the queue is not trained yet");
@@ -292,7 +298,7 @@ namespace {
         match.gather(Resource::Gold);
         {
             const auto lock = match.sim.world().acquireReadLock();
-            match.sim.buildings(TeamId::Player, BuildingType::TownHall).front()->trainUnit(rts::UnitType::Worker);
+            match.sim.buildings(TeamId::Player, BuildingType::TownHall).front()->trainUnit(rts::test::unitId("worker"));
         }
         const int start = match.gold();
         match.decide(GameResult::Defeat);
@@ -327,7 +333,7 @@ namespace {
         expect(match.record() == reference, "a loaded match ends with the record of one that never stopped");
 
         // Every number has its own place in the file.
-        const PlayerRecord all { .goldGathered = 1, .woodGathered = 2, .unitsTrained = 3, .unitsLost = 4 };
+        const PlayerRecord all { .goldGathered = 1, .manaGathered = 2, .unitsTrained = 3, .unitsLost = 4 };
         {
             const auto lock = match.sim.world().acquireWriteLock();
             match.sim.world().setRecord({ .players = { { 1, all }, { 2, { .unitsLost = 5 } } },
@@ -587,7 +593,7 @@ namespace {
             expect(screen.has("승리") && screen.has("경기 시간 1:05"), "the result and the time");
             expect(screen.row("나") == Row { "나", "상대", "시간에 따른 병력" }, "one column for each side, and the graph");
             expect(screen.row("모은 금") == Row { "모은 금", "1200", "900" }, "gold");
-            expect(screen.row("모은 목재") == Row { "모은 목재", "340", "80" }, "wood");
+            expect(screen.row("모은 마정석") == Row { "모은 마정석", "340", "80" }, "mana");
             expect(screen.row("훈련한 유닛") == Row { "훈련한 유닛", "12", "7" }, "trained");
             expect(screen.row("잃은 유닛") == Row { "잃은 유닛", "3", "9" }, "lost");
             expectFits(screen, large, "two players");
@@ -635,6 +641,7 @@ int main() {
         std::cerr << "[rts_match_record] FAIL: the game data does not load\n";
         return 1;
     }
+    rts::test::loadOldRaces();
     testGatheringAndTraining();
     testABattle();
     testTheEndWithAnAlly();

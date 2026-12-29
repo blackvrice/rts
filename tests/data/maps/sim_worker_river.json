@@ -1,11 +1,11 @@
 {
-  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): workers and water. A river (x 896-960) runs from top to bottom, with one bridge a single tile wide at y 1504-1536. The player's base is west of it. North: a gold mine right across the river. Middle: wood behind a barracks. South-west: a gold mine on an island inside a moat (x 256-544, y 1280-1568), out of reach. Positions are world pixels; tiles are 32px.",
+  "_comment": "Headless simulation scenario (tests/rts_sim_scenarios.cpp): workers and water. A river (x 896-960) runs from top to bottom, with one bridge a single tile wide at y 1504-1536. The player's base is west of it. North: a gold mine right across the river. Middle: mana behind a barracks. South-west: a gold mine on an island inside a moat (x 256-544, y 1280-1568), out of reach. Positions are world pixels; tiles are 32px.",
   "width": 64,
   "height": 64,
   "tileSize": 32,
   "startResources": {
-    "player": { "gold": 500, "wood": 300 },
-    "enemy": { "gold": 0, "wood": 0 }
+    "player": { "gold": 500, "mana": 300 },
+    "enemy": { "gold": 0, "mana": 0 }
   },
   "buildings": [
     { "type": "town_hall", "team": "player", "x": 640, "y": 1216 },
@@ -20,7 +20,7 @@
   ],
   "resources": [
     { "type": "gold", "x": 1088, "y": 1216 },
-    { "type": "wood", "x": 640, "y": 704 },
+    { "type": "mana", "x": 640, "y": 704 },
     { "type": "gold", "x": 400, "y": 1424 }
   ],
   "blockedTiles": [

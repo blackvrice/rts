@@ -5,15 +5,19 @@
 // orders go to the one that the card and the colour of a new site are about.
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <regex>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -90,13 +94,13 @@ namespace {
             sim.world().addElement(barracks);
         }
 
-        void have(const int gold, const int wood, const int freeSupply = 5) {
+        void have(const int gold, const int mana, const int freeSupply = 5) {
             const auto lock = sim.world().acquireWriteLock();
             auto resources = sim.world().playerResources(TeamId::Player);
             resources.gold = gold;
-            resources.wood = wood;
-            resources.foodCapacity = 20;
-            resources.foodUsed = 20 - freeSupply;
+            resources.mana = mana;
+            resources.foodCapacity = std::max(20, freeSupply);
+            resources.foodUsed = resources.foodCapacity - freeSupply;
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
 
@@ -121,6 +125,33 @@ namespace {
             checkThatRedMeansLocked(selection);
             return selection;
         }
+        // A frame as GameScene draws it, under its lock, while the next tick already waits for the
+        // world. A second read lock inside the frame would never return.
+        void drawWhileATickWaits(const std::string& what) {
+            std::mutex mutex;
+            std::condition_variable done;
+            bool drawn = false;
+            std::jthread watchdog([&] {
+                std::unique_lock lock(mutex);
+                if (!done.wait_for(lock, std::chrono::seconds(10), [&] { return drawn; })) {
+                    std::cerr << "[rts_command_card] FAIL: the game freezes with " << what << " selected\n";
+                    std::_Exit(1);
+                }
+            });
+            std::jthread tick;
+            {
+                const auto lock = sim.world().acquireReadLock();
+                tick = std::jthread([this] { const auto write = sim.world().acquireWriteLock(); });
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                m_ui.syncWithWorld();
+                m_ui.update();
+                m_ui.render();
+            }
+            const std::lock_guard lock(mutex);
+            drawn = true;
+            done.notify_one();
+        }
+
         render::HudTrainOption train(const std::size_t index) { return selected(*barracks).trainOptions.at(index); }
         render::HudBuildOption build(const std::size_t index) { return selected(*worker).buildOptions.at(index); }
 
@@ -147,13 +178,13 @@ namespace {
             for (const auto& item : m_queue.commands()) {
                 const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
                 if (!sprite || !sprite->showInHud) continue;
-                found += sprite->texturePath.contains("/Gold/") ? "gold" : sprite->texturePath.contains("/Wood/") ? "wood" : sprite->texturePath;
+                found += sprite->texturePath.contains("/Gold/") ? "gold" : sprite->texturePath.contains("mana_vein") ? "mana" : sprite->texturePath;
             }
             return found;
         }
 
-        void choose(const BuildingType type) {
-            m_router.dispatch(command::BuildMenuSelectCommand(static_cast<int>(type)));
+        void choose(const char* building) {
+            m_router.dispatch(command::BuildMenuSelectCommand(rts::test::buildingId(building)));
         }
         // Whether the site under the mouse is shown as free. Needs a building that was chosen.
         bool showsFreeSite(const Vector2D& at) {
@@ -196,49 +227,49 @@ namespace {
 
     // Runs before the game data is loaded, while there are no texts yet.
     void testTypesWithoutAName() {
-        expect(rts::core::manager::unitAbout(rts::UnitType::Worker).empty(), "a type without a description says nothing");
+        expect(rts::core::manager::unitAbout(rts::test::unitId("worker")).empty(), "a type without a description says nothing");
         const rts::core::world::GameWorld world;
         const Building barracks(BuildingType::Barracks, {}, TeamId::Player);
-        expectShown(rts::core::manager::trainTooltip(world, barracks, rts::UnitType::Warrior, {}).title, "Warrior",
+        expectShown(rts::core::manager::trainTooltip(world, barracks, rts::test::unitId("warrior"), {}).title, "Warrior",
                     "a unit without a name in the texts");
-        expectShown(rts::core::manager::buildTooltip(world, TeamId::Player, BuildingType::TownHall, {}).title,
+        expectShown(rts::core::manager::buildTooltip(world, TeamId::Player, rts::test::buildingId("town_hall"), {}).title,
                     "Town Hall", "a building without a name in the texts");
     }
 
     void testTraining() {
         Card card;
-        card.have(75, 35, 1);
-        const auto warrior = card.train(0).tooltip, archer = card.train(1).tooltip, marine = card.train(2).tooltip;
-        expectShown(warrior.title + ", " + archer.title + ", " + marine.title, "전사, 궁수, 해병", "the names");
-        expectShown(shown(warrior.costs), "75 | 1 | 8초", "a warrior for exactly what the player has");
-        expectShown(shown(archer.costs), "60 | 35 | 1 | 9초", "an archer for exactly what the player has");
-        expect(warrior.lines.empty() && archer.lines.empty(), "nothing else to say about a unit that can be trained");
-        expectShown(warrior.hotkey + "," + archer.hotkey + "," + marine.hotkey, "T,,", "the key trains the first unit");
-        const auto& icons = archer.costs;
-        expect(icons.size() == 4 && icons[0].iconKey == "resource.gold.6" && icons[1].iconKey == "resource.wood" &&
+        card.have(55, 15, 2);
+        const auto warrior = card.train(0).tooltip, pikeman = card.train(1).tooltip;
+        expectShown(warrior.title + ", " + pikeman.title, "전사, 창병", "the names");
+        expectShown(shown(warrior.costs), "55 | 2 | 9초", "a warrior for exactly what the player has");
+        expectShown(shown(pikeman.costs), "40 | 15 | 2 | 9초", "a pikeman for exactly what the player has");
+        expect(warrior.lines.empty() && pikeman.lines.empty(), "nothing else to say about a unit that can be trained");
+        expectShown(warrior.hotkey + "," + pikeman.hotkey, "T,", "the key trains the first unit");
+        const auto& icons = pikeman.costs;
+        expect(icons.size() == 4 && icons[0].iconKey == "resource.gold.6" && icons[1].iconKey == "resource.mana" &&
                    icons[2].iconKey == "resource.meat" && icons[3].iconKey.empty(),
                "every price has the picture of its resource");
 
-        card.have(74, 34, 1);
-        expectShown(shown(card.train(0).tooltip.costs), "75! | 1 | 8초", "too little gold");
+        card.have(54, 14, 2);
+        expectShown(shown(card.train(0).tooltip.costs), "55! | 2 | 9초", "too little gold");
         expectShown(shown(card.train(0).tooltip.lines), "금이 1 부족합니다!", "too little gold");
-        expectShown(shown(card.train(1).tooltip.costs), "60 | 35! | 1 | 9초", "too little wood");
-        expectShown(shown(card.train(1).tooltip.lines), "목재가 1 부족합니다!", "too little wood");
+        expectShown(shown(card.train(1).tooltip.costs), "40 | 15! | 2 | 9초", "too little mana");
+        expectShown(shown(card.train(1).tooltip.lines), "마정석이 1 부족합니다!", "too little mana");
 
-        card.have(500, 500, 0);
-        expectShown(shown(card.train(0).tooltip.costs), "75 | 1! | 8초", "no room for more units");
-        expectShown(shown(card.train(0).tooltip.lines), "인구가 가득 찼습니다. 본진이 더 필요합니다!", "no room for more units");
+        card.have(500, 500, 1);
+        expectShown(shown(card.train(0).tooltip.costs), "55 | 2! | 9초", "no room for more units");
+        expectShown(shown(card.train(0).tooltip.lines), "인구가 가득 찼습니다. 집을 더 지어야 합니다!", "no room for more units");
         card.have(0, 0, 0);
-        expectShown(shown(card.train(1).tooltip.costs), "60! | 35! | 1! | 9초", "all of it missing");
+        expectShown(shown(card.train(1).tooltip.costs), "40! | 15! | 2! | 9초", "all of it missing");
     }
 
     // What the price does not show.
     void testBuildingsThatCannotTrain() {
         Card card;
         card.have(5000, 5000);
-        for (int i = 0; i < Building::kMaxTrainQueue; ++i) card.barracks->trainUnit(rts::UnitType::Warrior);
+        for (int i = 0; i < Building::kMaxTrainQueue; ++i) card.barracks->trainUnit(rts::test::unitId("warrior"));
         const auto queued = card.train(0);
-        expectShown(shown(queued.tooltip.costs), "75 | 1 | 8초", "a full queue");
+        expectShown(shown(queued.tooltip.costs), "55 | 2 | 9초", "a full queue");
         expectShown(shown(queued.tooltip.lines), "생산 대기열이 가득 찼습니다!", "a full queue");
 
         Card site;
@@ -250,25 +281,25 @@ namespace {
     void testBuildings() {
         Card card;
         card.have(150, 0, 0);
-        const auto hall = card.build(0).tooltip, barracks = card.build(1).tooltip;
+        const auto hall = card.build(0).tooltip, barracks = card.build(2).tooltip;
         expectShown(hall.title + ", " + barracks.title, "본진, 병영", "the names");
         expectShown(shown(hall.costs), "400! | 30초", "a hall that is too expensive");
         expectShown(shown(hall.lines), "금이 250 부족합니다!", "a hall that is too expensive");
-        expectShown(shown(barracks.costs), "150 | 20초", "a barracks for exactly what the player has");
+        expectShown(shown(barracks.costs), "150 | 25초", "a barracks for exactly what the player has");
         expectShown(shown(barracks.lines), "필요 건물: 본진", "a barracks next to its hall");
 
         // The key arms the building that was chosen last.
         expectShown(hall.hotkey + "," + barracks.hotkey, ",B", "the key before anything was chosen");
         card.have(5000, 0);
-        card.choose(BuildingType::TownHall);
-        expectShown(card.build(0).tooltip.hotkey + "," + card.build(1).tooltip.hotkey, "B,", "the key after a hall");
+        card.choose("town_hall");
+        expectShown(card.build(0).tooltip.hotkey + "," + card.build(2).tooltip.hotkey, "B,", "the key after a hall");
 
         // An unfinished hall does not count. It is said once, and the price still shows.
         card.have(100, 0);
         card.hall->beginConstruction(30.0f, 150.0f);
-        const auto locked = card.build(1).tooltip;
+        const auto locked = card.build(2).tooltip;
         expectShown(shown(locked.lines), "필요 건물: 본진!", "a barracks without a hall");
-        expectShown(shown(locked.costs), "150! | 20초", "a barracks without a hall");
+        expectShown(shown(locked.costs), "150! | 25초", "a barracks without a hall");
     }
 
     // Trains the first unit on the card, once by its button and once by the key, and takes one back.
@@ -280,14 +311,15 @@ namespace {
                    !before.trainOptions[0].locked, what + ": the card offers the unit \"" + unit + "\"");
         if (before.trainOptions.empty()) return;
 
-        const int type = before.trainOptions[0].unitTypeId;
+        const auto type = before.trainOptions[0].unit;
+        const auto& picture = before.trainOptions[0].iconKey;
         card.sim.send(command::TrainUnitCommand(-1, type));
         const auto byButton = card.hud();
-        expect(byButton.trainQueueCount == 1 && byButton.trainQueue[0].unitTypeId == type,
+        expect(byButton.trainQueueCount == 1 && byButton.trainQueue[0].iconKey == picture,
                what + ": the button trains what it says");
-        card.sim.send(command::TrainUnitCommand(-1, -1));
+        card.sim.send(command::TrainUnitCommand(-1));
         const auto byKey = card.hud();
-        expect(byKey.trainQueueCount == 2 && byKey.trainQueue[1].unitTypeId == type, what + ": and so does the key");
+        expect(byKey.trainQueueCount == 2 && byKey.trainQueue[1].iconKey == picture, what + ": and so does the key");
         card.sim.send(command::CancelProductionCommand(-1));
         expect(card.hud().trainQueueCount == 1, what + ": cancelling takes the last one back");
         expect(other.trainQueueSize() == 0, what + ": the other building trains nothing");
@@ -315,14 +347,14 @@ namespace {
             card.have(5000, 5000);
             card.selectBoth(*card.hall, *card.barracks);
             card.hall->takeDamage(card.hall->getMaxHp() * 2.0f, nullptr);
-            card.sim.send(command::TrainUnitCommand(-1, -1));
+            card.sim.send(command::TrainUnitCommand(-1));
             expect(card.barracks->trainQueueSize() == 1, "a fallen hall leaves the order to the barracks");
         }
         {
             Card card;
             card.have(5000, 5000);
             card.selected(*card.barracks);
-            card.sim.send(command::TrainUnitCommand(-1, -1));
+            card.sim.send(command::TrainUnitCommand(-1));
             expect(card.barracks->trainQueueSize() == 1 && card.hall->trainQueueSize() == 0,
                    "a building that is not selected takes no orders");
         }
@@ -332,7 +364,12 @@ namespace {
     void testBarracksThatTrainTogether() {
         using rts::core::world::RefusalReason;
         Card card;
-        card.have(9000, 9000);
+        card.have(9000, 9000, 40);
+        {
+            // Room for all of them, also once the supply is counted.
+            const auto lock = card.sim.world().acquireWriteLock();
+            card.sim.world().addElement(std::make_shared<Building>(BuildingType::TownHall, Vector2D { 1700.0f, 1700.0f }, TeamId::Player));
+        }
         const auto put = [&](const Vector2D& at, const int team) {
             auto building = std::make_shared<Building>(BuildingType::Barracks, at, team);
             const auto lock = card.sim.world().acquireWriteLock();
@@ -357,7 +394,7 @@ namespace {
             return text;
         };
         const auto train = [&](const int times) {
-            for (int i = 0; i < times; ++i) card.sim.send(command::TrainUnitCommand(-1, -1));
+            for (int i = 0; i < times; ++i) card.sim.send(command::TrainUnitCommand(-1));
         };
         const auto cancel = [&] { card.sim.send(command::CancelProductionCommand(-1)); };
 
@@ -454,8 +491,8 @@ namespace {
         check(*card.hall, "본진", "대기 중");
         check(*card.sim.resources(rts::core::model::ResourceNode::ResourceType::Gold).front(), "금광", "");
         card.selected(*card.barracks);
-        for (const auto type : { rts::UnitType::Warrior, rts::UnitType::Archer, rts::UnitType::Marine }) {
-            card.sim.send(command::TrainUnitCommand(-1, static_cast<int>(type)));
+        for (const auto type : { "warrior", "pikeman" }) {
+            card.sim.send(command::TrainUnitCommand(-1, rts::test::unitId(type)));
         }
         check(*card.barracks, "병영", "훈련 중");
         card.barracks->beginConstruction(20.0f, 80.0f);
@@ -477,9 +514,9 @@ namespace {
     }
 
     // The unit that the first one hits until one of them is dead. They start in reach of the archer.
-    bool wins(const rts::UnitType first, const rts::UnitType second) {
+    bool wins(const char* first, const char* second) {
         Card card;
-        const auto one = std::make_shared<Unit>(first), other = std::make_shared<Unit>(second);
+        const auto one = std::make_shared<Unit>(rts::test::unitId(first)), other = std::make_shared<Unit>(rts::test::unitId(second));
         {
             const auto lock = card.sim.world().acquireWriteLock();
             one->setPosition({ 1200.0f, 600.0f });
@@ -499,11 +536,12 @@ namespace {
     void testTheRoleOfAUnit() {
         Card card;
         const auto& registry = rts::core::data::DataRegistry::global();
-        const auto role = [&](const rts::UnitType type) {
-            const auto unit = std::make_shared<Unit>(type);
+        float y = 600.0f;
+        const auto role = [&](const char* id) {
+            const auto unit = std::make_shared<Unit>(rts::test::unitId(id));
             {
                 const auto lock = card.sim.world().acquireWriteLock();
-                unit->setPosition({ 1200.0f, 600.0f + 100.0f * static_cast<float>(type) });
+                unit->setPosition({ 1200.0f, y += 100.0f });
                 unit->setTeamId(TeamId::Player);
                 card.sim.world().addElement(unit);
             }
@@ -511,24 +549,22 @@ namespace {
             expect(!panel.about.empty() && !hasLatinLetters(panel.about), panel.primaryName + " says what it is for");
             return "+" + panel.strongAgainst + " -" + panel.weakAgainst;
         };
-        expectShown(role(rts::UnitType::Warrior), "+궁수, 해병 -", "the warrior");
-        expectShown(role(rts::UnitType::Archer), "+ -전사", "the archer");
-        expectShown(role(rts::UnitType::Marine), "+ -전사", "the marine");
+        expectShown(role("warrior"), "+궁수, 창병 -노포, 마법사, 천마, 사제", "the warrior");
+        expectShown(role("archer"), "+경기병, 마법사 -노포, 투석기, 기사, 사제, 전사", "the archer");
+        // Those on the ground that cannot reach it are beaten as well.
+        expectShown(role("pegasus"), "+투석기, 경기병, 기사, 마법사, 창병, 전사 -노포, 사제", "the pegasus");
         // Beaten by everyone, which its description says.
-        expectShown(role(rts::UnitType::Worker), "+ -", "the worker");
-        for (const auto type : { rts::UnitType::Archer, rts::UnitType::Marine }) {
-            expect(wins(rts::UnitType::Warrior, type) && !wins(type, rts::UnitType::Warrior),
-                   "the warrior beats the " + registry.unit(type).displayName);
-        }
+        expectShown(role("worker"), "+ -", "the worker");
+        expect(wins("warrior", "archer") && !wins("archer", "warrior"), "the warrior beats the archer");
 
         const auto hall = card.selected(*card.hall), barracks = card.selected(*card.barracks);
         expect(!hall.about.empty() && !barracks.about.empty() && hall.about != barracks.about, "a building says what it is for");
         expect(hall.strongAgainst.empty() && hall.weakAgainst.empty(), "a building has no matchups");
         const auto& mine = *card.sim.resources(rts::core::model::ResourceNode::ResourceType::Gold).front();
         expectShown(card.selected(mine).about, registry.text("resource.gold.about"), "the gold mine");
-        const auto& tree = *card.sim.resources(rts::core::model::ResourceNode::ResourceType::Wood).front();
-        expectShown(card.selected(tree).about, registry.text("resource.wood.about"), "the wood");
-        expect(card.pictureInTheHud() == "wood", "the panel shows the picture of the wood");
+        const auto& tree = *card.sim.resources(rts::core::model::ResourceNode::ResourceType::Mana).front();
+        expectShown(card.selected(tree).about, registry.text("resource.mana.about"), "the mana");
+        expect(card.pictureInTheHud() == "mana", "the panel shows the picture of the mana");
         card.selected(mine);
         expect(card.pictureInTheHud() == "gold", "the panel shows the picture of the gold mine");
     }
@@ -620,6 +656,19 @@ namespace {
                "the keys of the code were found");
     }
 
+    void testAFrameNeverWaitsForItself() {
+        Card card;
+        card.drawWhileATickWaits("nothing");
+        card.sim.select(card.worker->entityId());
+        card.drawWhileATickWaits("a worker");
+        card.choose("barracks");
+        card.drawWhileATickWaits("a worker and a site");
+        card.sim.select(card.barracks->entityId());
+        card.drawWhileATickWaits("a barracks");
+        card.selectBoth(*card.worker, *card.barracks);
+        card.drawWhileATickWaits("a worker and a barracks");
+    }
+
     // Two workers, one of them on an island. The site is free for the one that would go there, so
     // its colour and the answer to the order are the same, whoever was picked first.
     void testSeveralWorkers() {
@@ -629,7 +678,7 @@ namespace {
                                          (olderFirst ? "older" : "younger") + " one picked first";
                 Card card;
                 card.have(5000, 5000);
-                const auto younger = std::make_shared<Unit>(rts::UnitType::Worker);
+                const auto younger = std::make_shared<Unit>(rts::test::unitId("worker"));
                 {
                     const auto lock = card.sim.world().acquireWriteLock();
                     const Vector2D island { 1200.0f, 1200.0f }, shore { 1200.0f, 600.0f };
@@ -651,9 +700,9 @@ namespace {
                 expect(card.hud().selectedCount == 2, what + ": two are selected");
 
                 const Vector2D site { 640.0f, 640.0f };
-                card.choose(BuildingType::Barracks);
+                card.choose("barracks");
                 expect(card.showsFreeSite(site) == !olderIsStuck, what + ": the site has the wrong colour");
-                card.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), site));
+                card.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), site));
                 const auto& refusals = rts::core::world::refusalEvents(card.sim.world());
                 const auto wasSent = [](const Unit& unit) { return isValid(unit.buildTargetId()); };
                 expect(wasSent(*card.worker) == !olderIsStuck && !wasSent(*younger),
@@ -665,8 +714,8 @@ namespace {
             // Older than the worker that stands next to it.
             Card card;
             card.have(5000, 5000);
-            const auto builder = std::make_shared<Unit>(rts::UnitType::Worker);
-            const auto warrior = std::make_shared<Unit>(rts::UnitType::Warrior);
+            const auto builder = std::make_shared<Unit>(rts::test::unitId("worker"));
+            const auto warrior = std::make_shared<Unit>(rts::test::unitId("warrior"));
             {
                 const auto lock = card.sim.world().acquireWriteLock();
                 warrior->setPosition({ 1200.0f, 600.0f });
@@ -677,7 +726,7 @@ namespace {
                 }
             }
             card.selectBoth(*warrior, *builder);
-            card.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), Vector2D { 640.0f, 640.0f }));
+            card.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), Vector2D { 640.0f, 640.0f }));
             expect(isValid(builder->buildTargetId()) && !isValid(card.worker->buildTargetId()),
                    "a warrior leaves the building to the worker picked with it");
         }
@@ -690,12 +739,14 @@ int main() {
         std::cerr << "[rts_command_card] FAIL: the game data does not load\n";
         return 1;
     }
+    rts::test::loadOldRaces();
     testTraining();
     testBuildingsThatCannotTrain();
     testBuildings();
     testSeveralBuildings();
     testBarracksThatTrainTogether();
     testSeveralWorkers();
+    testAFrameNeverWaitsForItself();
     testThePanelIsTranslated();
     testTheRoleOfAUnit();
     testThePictures();

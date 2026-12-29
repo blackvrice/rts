@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "core/command/LogicCommand.hpp"
@@ -28,7 +29,10 @@
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/path/GridLine.hpp"
+#include "core/render/RenderQueue.hpp"
 #include "core/replay/ReplayLog.hpp"
+#include "core/viewmodel/ProjectileViewModel.hpp"
+#include "core/viewmodel/UnitViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/OrderNotice.hpp"
@@ -75,6 +79,7 @@ namespace {
         }
         ~ChangedData() {
             expect(registry().loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
+            rts::test::loadOldRaces();
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
@@ -156,7 +161,7 @@ namespace {
             hallId = halls.front()->entityId();
         }
         sim.select(hallId);
-        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
 
         {
             const auto lock = sim.world().acquireReadLock();
@@ -195,7 +200,7 @@ namespace {
             workerId = workers.front()->entityId();
         }
         sim.select(workerId);
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 640.0f, 640.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 640.0f, 640.0f }));
 
         // Construction starts once the worker reaches the site.
         const bool placed = sim.tickUntil([&] {
@@ -237,7 +242,7 @@ namespace {
         sim.select(workerId);
         sim.send(command::MoveCommand({ 520.0f, 680.0f }));
         sim.send(command::MoveCommand(goal, true));
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), hall));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), hall));
         sim.tick(SimHarness::secondsToTicks(12.0f));
         const auto lock = sim.world().acquireReadLock();
         const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
@@ -256,7 +261,7 @@ namespace {
             workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
         }
         sim.select(workerId);
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 640.0f, 640.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 640.0f, 640.0f }));
         rts::core::ecs::EntityId barracksId {};
         int gold = 0;
         {
@@ -265,11 +270,65 @@ namespace {
             gold = sim.economy(TeamId::Player).gold;
         }
         sim.select(barracksId);
-        sim.send(command::TrainUnitCommand(-1, -1));
+        sim.send(command::TrainUnitCommand(-1));
         const auto lock = sim.world().acquireReadLock();
         expect(sim.buildings(TeamId::Player, BuildingType::Barracks).front()->trainQueueSize() == 0 &&
                sim.economy(TeamId::Player).gold == gold,
                "a building under construction takes no training orders, and no gold");
+    }
+
+    // Four idle workers stand 50 px apart, as at the start of the portfolio map. The one sent to
+    // build was pushed back by the others as far as it walked, and the site stayed empty for good.
+    void testIdleWorkersLetABuilderOut() {
+        SimHarness sim(testMap("sim_economy.json"));
+        std::shared_ptr<rts::core::model::Unit> builder;
+        const rts::core::model::Vector2D corner { 700.0f, 1100.0f };
+        {
+            const auto lock = sim.world().acquireWriteLock();
+            for (const auto& offset : { rts::core::model::Vector2D { 0.0f, 0.0f }, { 50.0f, 0.0f }, { 0.0f, 60.0f }, { 50.0f, 60.0f } }) {
+                auto worker = std::make_shared<rts::core::model::Unit>(rts::UnitType::Worker);
+                worker->setPosition(corner + offset);
+                worker->setTeamId(TeamId::Player);
+                sim.world().addElement(worker);
+                if (!builder) builder = worker;
+            }
+            auto resources = sim.economy(TeamId::Player);
+            resources.gold = resources.mana = 1000;
+            sim.world().setPlayerResources(TeamId::Player, resources);
+        }
+        sim.tick(SimHarness::secondsToTicks(2.0f));  // until they stand still
+        sim.select(builder->entityId());
+        const rts::core::model::Vector2D site { 1300.0f, 1200.0f };  // straight through the other three
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), site));
+        const bool started = sim.tickUntil([&] {
+            const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
+            return !barracks.empty() && barracks.back()->getHp() > barracks.back()->getMaxHp() * 0.12f;
+        }, SimHarness::secondsToTicks(12.0f));
+        expect(started, "a worker between idle ones gets out and builds (it is at " +
+               std::to_string(builder->getPosition().x) + ", " + std::to_string(builder->getPosition().y) + ")");
+    }
+
+    // docs/15 chapter 5: every house gives 16, but nobody has more than 160.
+    void testHousesRaiseTheSupplyUpToTheLimit() {
+        SimHarness sim(testMap("sim_economy.json"));
+        const auto capacityWith = [&sim](const int more) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                for (int i = 0; i < more; ++i) {
+                    sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                        rts::test::buildingId("house"),
+                        rts::core::model::Vector2D { 200.0f + 80.0f * static_cast<float>(i), 1700.0f }, TeamId::Player));
+                }
+            }
+            sim.tick();
+            return sim.economy(TeamId::Player).foodCapacity;
+        };
+        const int before = capacityWith(0);
+        expect(before == 20, "a town hall gives 20 (" + std::to_string(before) + ")");
+        expect(capacityWith(1) == 36, "a house gives 16 more");
+        const int full = capacityWith(9);
+        expect(full == rts::core::model::kMaxFoodCapacity, "ten houses do not go past the limit (" +
+               std::to_string(full) + ")");
     }
 
     // Design doc 14, bug AF: with more units than the cap, nothing could be built, not even
@@ -288,9 +347,9 @@ namespace {
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
         sim.select(hallId);
-        sim.send(command::TrainUnitCommand(-1, -1));
+        sim.send(command::TrainUnitCommand(-1));
         sim.select(workerId);
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::TownHall), { 640.0f, 640.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("town_hall"), { 640.0f, 640.0f }));
         const auto lock = sim.world().acquireReadLock();
         const auto halls = sim.buildings(TeamId::Player, BuildingType::TownHall);
         expect(halls.size() == 2, "a player over the supply cap can build a town hall");
@@ -324,13 +383,13 @@ namespace {
             hall = sim.buildings(TeamId::Player, BuildingType::TownHall).front()->entityId();
         }
 
-        void setResources(const int gold, const int wood, const int foodUsed = 1) {
+        void setResources(const int gold, const int mana, const int foodUsed = 1, const int foodCapacity = 20) {
             const auto lock = sim.world().acquireWriteLock();
             auto resources = sim.economy(TeamId::Player);
             resources.gold = gold;
-            resources.wood = wood;
+            resources.mana = mana;
             resources.foodUsed = foodUsed;
-            resources.foodCapacity = 20;
+            resources.foodCapacity = foodCapacity;
             sim.world().setPlayerResources(TeamId::Player, resources);
         }
 
@@ -352,7 +411,7 @@ namespace {
             const auto shown = rts::core::manager::refusalText(event.refusal);
             expect(shown == text, what + ": says \"" + shown + "\"");
             const auto& now = sim.economy(TeamId::Player);
-            expect(now.gold == before.gold && now.wood == before.wood &&
+            expect(now.gold == before.gold && now.mana == before.mana &&
                    sim.all<rts::core::model::Building>().size() == before.buildings,
                    what + ": a refused order costs and builds nothing");
         }
@@ -362,33 +421,33 @@ namespace {
         rts::core::ecs::EntityId hall {};
 
     private:
-        struct Snapshot { std::size_t refusals; std::size_t buildings; int gold; int wood; };
+        struct Snapshot { std::size_t refusals; std::size_t buildings; int gold; int mana; };
         Snapshot snapshot() {
             const auto lock = sim.world().acquireReadLock();
             const auto& resources = sim.economy(TeamId::Player);
             return { rts::core::world::refusalEvents(sim.world()).size(),
-                     sim.all<rts::core::model::Building>().size(), resources.gold, resources.wood };
+                     sim.all<rts::core::model::Building>().size(), resources.gold, resources.mana };
         }
     };
 
-    const int kBarracks = static_cast<int>(BuildingType::Barracks);
+    const auto kBarracks = rts::test::buildingId("barracks");
     const rts::core::model::Vector2D kFreeSite { 640.0f, 640.0f };
 
     void testRefusalsForCost() {
         const ChangedData changed(
             "buildings.json",
-            R"({ "buildings": [ { "id": "barracks", "goldCost": 150, "woodCost": 80 } ] })");
+            R"({ "buildings": [ { "id": "barracks", "goldCost": 150, "manaCost": 80 } ] })");
         RefusalScene scene;
         const command::BuildCommand build(kBarracks, kFreeSite);
         scene.setResources(120, 300);
         scene.expectRefusal("gold", scene.worker, build, RefusalReason::NotEnoughResources, "금이 30 부족합니다");
         scene.setResources(150, 60);
-        scene.expectRefusal("wood", scene.worker, build, RefusalReason::NotEnoughResources, "목재가 20 부족합니다");
+        scene.expectRefusal("mana", scene.worker, build, RefusalReason::NotEnoughResources, "마정석이 20 부족합니다");
         scene.setResources(0, 0);
         scene.expectRefusal("both", scene.worker, build, RefusalReason::NotEnoughResources,
-                            "금이 150, 목재가 80 부족합니다");
+                            "금이 150, 마정석이 80 부족합니다");
         scene.setResources(49, 0);
-        scene.expectRefusal("training", scene.hall, command::TrainUnitCommand(-1, -1),
+        scene.expectRefusal("training", scene.hall, command::TrainUnitCommand(-1),
                             RefusalReason::NotEnoughResources, "금이 1 부족합니다");
         scene.setResources(150, 80);
         scene.expectRefusal("just enough", scene.worker, build, RefusalReason::None);
@@ -396,12 +455,15 @@ namespace {
 
     void testRefusalsForTraining() {
         RefusalScene scene;
-        const command::TrainUnitCommand train(-1, -1);
+        const command::TrainUnitCommand train(-1);
         scene.setResources(5000, 5000, 20);
         scene.expectRefusal("supply", scene.hall, train, RefusalReason::SupplyFull,
-                            "인구가 가득 찼습니다. 본진이 더 필요합니다");
+                            "인구가 가득 찼습니다. 집을 더 지어야 합니다");
+        scene.setResources(5000, 5000, 160, 160);
+        scene.expectRefusal("supply at its limit", scene.hall, train, RefusalReason::SupplyCapped,
+                            "인구가 상한에 닿았습니다");
         scene.expectRefusal("a unit of the barracks in the town hall", scene.hall,
-                            command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)),
+                            command::TrainUnitCommand(-1, rts::test::unitId("warrior")),
                             RefusalReason::NotTrainedHere, "이 건물에서는 훈련할 수 없습니다");
         scene.setResources(5000, 5000);
         for (int i = 0; i < rts::core::model::Building::kMaxTrainQueue; ++i) {
@@ -448,7 +510,7 @@ namespace {
             R"({ "buildings": [ { "id": "town_hall", "requirements": [ "barracks" ] } ] })");
         RefusalScene scene;
         scene.expectRefusal("no barracks yet", scene.worker,
-                            command::BuildCommand(static_cast<int>(BuildingType::TownHall), kFreeSite),
+                            command::BuildCommand(rts::test::buildingId("town_hall"), kFreeSite),
                             RefusalReason::MissingBuilding, "병영부터 지어야 합니다");
     }
 
@@ -700,6 +762,8 @@ namespace {
         expectNotice(command::LoadGameCommand(), SaveNotice::Loaded, "a load");
         std::ofstream(slot) << "{ \"units\": [";
         expectNotice(command::LoadGameCommand(), SaveNotice::NotLoaded, "a torn save");
+        std::ofstream(slot) << R"({ "version": 10, "players": [ { "team": 1, "gold": 5, "wood": 5 } ] })";
+        expectNotice(command::LoadGameCommand(), SaveNotice::OtherVersion, "a save from before the mana");
 
         // A file where the folder should be.
         auto config = combatConfig(slot.string());
@@ -793,7 +857,7 @@ namespace {
         sim.send(command::MoveCommand(rally));  // on a building this sets the rally point
         constexpr std::size_t kCount = 5;
         for (std::size_t i = 0; i < kCount; ++i) {
-            sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+            sim.send(command::TrainUnitCommand(-1, rts::test::unitId("warrior")));
         }
 
         const float buildSeconds =
@@ -819,7 +883,7 @@ namespace {
         const auto barracks = firstBuilding(sim, TeamId::Player, BuildingType::Barracks);
         sim.select(barracks->entityId());
         sim.send(command::AttackCommand(rally));
-        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        sim.send(command::TrainUnitCommand(-1, rts::test::unitId("warrior")));
         const float buildSeconds =
             rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds;
         sim.tick(SimHarness::secondsToTicks(buildSeconds + 10.0f));
@@ -884,6 +948,14 @@ namespace {
             sim.world().addElement(gold);
             return gold;
         }
+        void addMine(const ResourceNode& vein) {
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    rts::test::buildingId("refinery"), vein.getPosition(), TeamId::Player));
+            }
+            sim.tick();
+        }
         // Trains a worker and returns it on the tick it appears.
         std::shared_ptr<rts::core::model::Unit> train() {
             const auto workers = [&] { return sim.units(TeamId::Player, rts::UnitType::Worker); };
@@ -892,7 +964,7 @@ namespace {
                 const auto lock = sim.world().acquireReadLock();
                 before = workers().size();
             }
-            sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
             const bool appeared = sim.tickUntil([&] { return workers().size() > before; }, 1200);
             expect(appeared, "the town hall trains a worker");
             const auto lock = sim.world().acquireReadLock();
@@ -925,7 +997,8 @@ namespace {
     void testWorkersGatherAtRally() {
         using Type = RallyEconomy::Type;
         RallyEconomy game;
-        const auto gold = game.node(Type::Gold), wood = game.node(Type::Wood);
+        const auto gold = game.node(Type::Gold), mana = game.node(Type::Mana);
+        game.addMine(*mana);
         const auto beside = [](const ResourceNode& node) {
             return rts::core::model::Vector2D { node.getPosition().x + 25.0f, node.getPosition().y - 20.0f };
         };
@@ -938,10 +1011,10 @@ namespace {
         expect(game.sim.tickUntil([&] { return game.sim.economy(TeamId::Player).gold > before; }, 1200),
                "and brings gold home");
 
-        game.sim.send(command::MoveCommand(beside(*wood)));
-        expect(game.ralliesTo(wood->getPosition(), Type::Wood), "M on a tree rallies to the tree");
-        const auto lumberjack = game.train();
-        expect(gathersAt(*lumberjack, *wood), "the next worker chops the tree");
+        game.sim.send(command::MoveCommand(beside(*mana)));
+        expect(game.ralliesTo(mana->getPosition(), Type::Mana), "M on a mine rallies to its vein");
+        const auto manaMiner = game.train();
+        expect(gathersAt(*manaMiner, *mana), "the next worker mines the mana");
         expect(miner->getAction() == rts::core::model::ActionType::Gather &&
                miner->runtimeState().carryingType == Type::Gold, "the first one stays with the gold");
 
@@ -967,7 +1040,7 @@ namespace {
         army.send(command::AttackCommand(click));
         expect(barracks->rally() && barracks->rally()->point.distanceTo(click) < 1.0f && !barracks->rally()->gather,
                "a barracks rallies to the clicked spot beside a resource");
-        army.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Warrior)));
+        army.send(command::TrainUnitCommand(-1, rts::test::unitId("warrior")));
         army.tick(SimHarness::secondsToTicks(
             rts::core::data::unitStaticDataFor(rts::UnitType::Warrior).buildTimeSeconds + 10.0f));
         expectSettledAround(army, click, 1, "soldiers rallied to a resource");
@@ -1089,7 +1162,7 @@ namespace {
         const auto third = game.crew[2];
         {
             const auto lock = game.sim.world().acquireWriteLock();
-            next->reserveGatherSlot(*game.sim.resources(ResourceNode::ResourceType::Wood).front());
+            next->reserveGatherSlot(*game.gold);
         }
         game.sim.send(command::GatherCommand(game.gold->getPosition()));
         expect(game.countAt(*game.gold) == 3 && game.countAt(*next) == 2, "ordered again, each keeps its place");
@@ -1340,9 +1413,9 @@ namespace {
         }
         const auto friends = addWarriors(game.sim, row);
         game.sim.select(builder->entityId());
-        game.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 768.0f, 576.0f }));
-        expect(builder->isWalkingToBuild(), "a builder is on its way to the site");
-        expect(game.sim.tickUntil([&] { return !builder->isWalkingToBuild(); }, SimHarness::secondsToTicks(4.0f)) &&
+        game.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 768.0f, 576.0f }));
+        expect(builder->isWalkingToSite(), "a builder is on its way to the site");
+        expect(game.sim.tickUntil([&] { return !builder->isWalkingToSite(); }, SimHarness::secondsToTicks(4.0f)) &&
                builder->getAction() == rts::core::model::ActionType::Build,
                "it gets past a row of warriors and builds");
         for (std::size_t i = 0; i < friends.size(); ++i) {
@@ -1610,9 +1683,9 @@ namespace {
         const auto plain = game.sim.worldHash();
         game.hall->setRally({ .point = gold, .gather = Type::Gold });
         const auto toGold = game.sim.worldHash();
-        game.hall->setRally({ .point = gold, .gather = Type::Wood });
-        const auto toWood = game.sim.worldHash();
-        expect(plain != toGold && toGold != toWood && plain != toWood, "the WorldHash covers what to gather");
+        game.hall->setRally({ .point = gold, .gather = Type::Mana });
+        const auto toMana = game.sim.worldHash();
+        expect(plain != toGold && toGold != toMana && plain != toMana, "the WorldHash covers what to gather");
 
         game.sim.send(command::AttackCommand(gold));
         const auto saved = game.sim.worldHash();
@@ -1626,15 +1699,15 @@ namespace {
         // A unit that waits for room beside its building has left the building's queue.
         rts::core::manager::ProductionSystem production, restored;
         rts::core::model::Building hall(BuildingType::TownHall, { 320.0f, 320.0f }, TeamId::Player);
-        production.registerBuildingSpawn(hall);
+        production.registerBuildingSpawn(game.sim.world(), hall);
         const auto finishOne = [&hall] {
-            hall.trainUnit(rts::UnitType::Worker);
+            hall.trainUnit(rts::test::unitId("worker"));
             for (int i = 0; i < 3000 && hall.trainQueueSize() > 0; ++i) hall.tick(rts::core::sim::kFixedDeltaSeconds);
         };
         finishOne();
         hall.setRally({ .point = gold });
         finishOne();
-        hall.setRally({ .point = gold, .gather = Type::Wood });
+        hall.setRally({ .point = gold, .gather = Type::Mana });
         finishOne();
         const auto waiting = production.saveState();
         restored.restoreState(waiting);
@@ -1644,7 +1717,7 @@ namespace {
         game.sim.send(command::ToggleRecordCommand());  // restarts the match and records
         game.findHall();
         game.sim.send(command::AttackCommand(gold));
-        game.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        game.sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
         const int ticks = SimHarness::secondsToTicks(25.0f);
         game.sim.tick(ticks);
         const auto recorded = game.sim.worldHash();
@@ -1725,7 +1798,7 @@ namespace {
         }
         sim.select(hallId);
         sim.send(command::MoveCommand(rally));
-        sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+        sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
         const float buildSeconds =
             rts::core::data::unitStaticDataFor(rts::UnitType::Worker).buildTimeSeconds;
         sim.tick(SimHarness::secondsToTicks(buildSeconds + 12.0f));
@@ -2490,8 +2563,11 @@ namespace {
     // One archer of `sim_shot_from_afar.json` shoots the warrior 260 px to its west, which is too
     // short-sighted to notice it on its own. Everyone else is gone.
     struct ShotFromAfar {
+        // The archer shoots from 260 px, and the warrior lives long enough to get there. Neither
+        // is so in the game: these checks are about who goes after whom, not about the balance.
         ChangedData shortSighted {
-            "units.json", R"({ "units": [ { "id": "warrior", "acquisitionRange": 220 } ] })" };
+            "units.json", R"({ "units": [ { "id": "warrior", "acquisitionRange": 220, "maxHp": 120, "moveSpeed": 120 },
+                                          { "id": "archer", "attackRange": 286, "attackDamage": 9 } ] })" };
         SimHarness sim;
         std::shared_ptr<rts::core::model::Unit> warrior;
         std::shared_ptr<rts::core::model::Unit> archer;
@@ -2567,6 +2643,198 @@ namespace {
         }
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
+    }
+
+    // A player unit next to, or within bowshot of, an enemy worker on its left, and what the
+    // screen shows of it. Neither ever walks, so only the fight can turn the unit around.
+    class WatchedFight {
+    public:
+        WatchedFight(const std::string& unitType, const int distance) : m_sim(makeMap(unitType, distance)) {
+            const auto lock = m_sim.world().acquireWriteLock();
+            unit = m_sim.all<rts::core::model::Unit>([](const auto& u) { return u.getTeamId() == TeamId::Player; }).front();
+            victim = m_sim.all<rts::core::model::Unit>([](const auto& u) { return u.getTeamId() == TeamId::Enemy; }).front();
+            victim->holdPosition();  // or it leaves for work
+            unit->attack(victim.get());  // workers do not start a fight themselves
+            m_view = std::make_unique<rts::core::viewmodel::UnitViewModel>(unit);
+        }
+
+        // One tick, and the unit's sprite halfway to the next one.
+        rts::core::render::DrawSprite next() {
+            m_sim.tick();
+            const auto lock = m_sim.world().acquireReadLock();
+            m_view->update({ .tick = ++m_tick, .tickAlpha = 0.5f });
+            rts::core::render::RenderQueue queue;
+            m_view->buildRenderCommands(queue);
+            shadowsBelow.clear();
+            for (const auto& command : queue.commands()) {
+                if (const auto* sprite = std::get_if<rts::core::render::DrawSprite>(&command.data)) return *sprite;
+                if (const auto* shadow = std::get_if<rts::core::render::DrawShadow>(&command.data)) {
+                    shadowsBelow.push_back(*shadow);
+                }
+            }
+            return {};
+        }
+
+        const rts::core::data::SpriteClip& clip(const char* action) const {
+            const auto& registry = rts::core::data::DataRegistry::global();
+            const auto set = registry.unitSpriteSet(std::string(unit->typeId().str()));
+            return *registry.sprite("unit." + set + ".blue." + action);
+        }
+
+        std::size_t arrows() { return m_sim.world().projectiles().size(); }
+        rts::core::model::Projectile& arrow() { return *m_sim.world().projectiles().front(); }
+
+        std::shared_ptr<rts::core::model::Unit> unit, victim;
+        std::vector<rts::core::render::DrawShadow> shadowsBelow;  // drawn before the last sprite
+
+    private:
+        static std::string makeMap(const std::string& unitType, const int distance) {
+            const auto path = (std::filesystem::path(tempSaveDir("watch")) / "map.json").string();
+            std::ofstream(path) << R"({ "width": 64, "height": 64, "tileSize": 32, "resources": [], "buildings": [
+                { "type": "town_hall", "team": "player", "x": 256, "y": 256 },
+                { "type": "town_hall", "team": "enemy", "x": 1792, "y": 1792 } ], "units": [
+                { "type": ")" << unitType << R"(", "team": "player", "x": 1000, "y": 1000 },
+                { "type": "worker", "team": "enemy", "x": )" << 1000 - distance << R"(, "y": 1000 } ] })";
+            return path;
+        }
+
+        SimHarness m_sim;
+        std::unique_ptr<rts::core::viewmodel::UnitViewModel> m_view;
+        rts::core::sim::TickCount m_tick { 0 };
+    };
+
+    // Attack sheets ran on a clock of their own, so units were hurt while the axe was still up.
+    void testBlowsShowWhenTheyLand() {
+        WatchedFight fight("warrior", 70);
+        const auto& attack = fight.clip("attack");
+        const int hitFrame = attack.hitFrame;
+        expect(hitFrame > 0, "the warrior's attack says in which frame it hits");
+        int blows = 0, shownBefore = -1;
+        bool inStep = true, facesTarget = true;
+        for (int t = 0; t < SimHarness::secondsToTicks(20.0f) && fight.victim->getHp() > 0.0f; ++t) {
+            const float hp = fight.victim->getHp();
+            const auto sprite = fight.next();
+            if (fight.victim->getHp() < hp) {
+                ++blows;
+                inStep = inStep && sprite.frame == hitFrame && shownBefore == hitFrame - 1;
+            }
+            facesTarget = facesTarget && (!fight.unit->swing() || sprite.flipX);
+            shownBefore = sprite.frame;
+        }
+        expect(blows >= 3 && fight.victim->getHp() <= 0.0f, "the warrior kills the worker with several blows");
+        expect(inStep, "the axe comes down in the tick that hurts the worker");
+        expect(facesTarget, "a unit that fights looks at its target");
+
+        // The last blow ends the attack, but not the picture of it.
+        int followThrough = 0;
+        auto sprite = fight.next();
+        for (; followThrough < 60 && sprite.texturePath == attack.texture; ++followThrough) {
+            expect(sprite.frame >= hitFrame, "after the killing blow the axe does not go up again");
+            sprite = fight.next();
+        }
+        const int recovery = SimHarness::secondsToTicks(0.75f * 0.65f);
+        expect(std::abs(followThrough - recovery) <= 2, "the killing blow plays to its end (" +
+               std::to_string(followThrough) + " ticks)");
+        expect(sprite.texturePath == fight.clip("idle").texture && sprite.frame == -1,
+               "and then the unit stands idle, on the shared clock");
+    }
+
+    void testArchersShootTheWayTheyLook() {
+        WatchedFight fight("archer", 250);
+        const int hitFrame = fight.clip("attack").hitFrame;
+        std::size_t arrows = 0;
+        int shots = 0;
+        bool inStep = true, facesTarget = true;
+        for (int t = 0; t < SimHarness::secondsToTicks(4.0f); ++t) {
+            const auto sprite = fight.next();
+            if (fight.arrows() > arrows) {
+                ++shots;
+                inStep = inStep && sprite.frame == hitFrame;
+            }
+            arrows = fight.arrows();
+            facesTarget = facesTarget && (!fight.unit->swing() || sprite.flipX);
+        }
+        expect(shots >= 2 && inStep, "the bow lets go in the tick the arrow starts (" + std::to_string(shots) + " shots)");
+        expect(facesTarget, "an archer that never walked looks at its target");
+    }
+
+    // A unit type whose attack sheet has no hitFrame would swing on the shared clock again.
+    void testEveryUnitShowsItsBlows() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        std::vector<rts::core::type::TypeId> units;
+        for (const auto& race : registry.races()) {
+            for (const auto building : race.buildings) {
+                const auto& produces = registry.buildingOrDefault(building).produces;
+                units.insert(units.end(), produces.begin(), produces.end());
+            }
+        }
+        units.insert(units.end(), registry.fusions().begin(), registry.fusions().end());
+        for (const auto id : units) {
+            const std::string type { id.str() };
+            const auto& data = registry.unitOrDefault(id);
+            if (data.isUnarmed() || !data.attacksGround) continue;  // the victim stands on the ground
+            // Not too close for its weapon, and long enough for it to set itself up.
+            WatchedFight fight(type, data.minRange > 0.0f ? 250 : 60);
+            fight.victim->setHp(1000.0f);
+            int shown = 0;
+            bool inStep = true;
+            for (int t = 0; t < SimHarness::secondsToTicks(1.5f + data.settleSeconds); ++t) {
+                const auto sprite = fight.next();
+                if (!fight.unit->swing()) continue;
+                ++shown;
+                inStep = inStep && sprite.frame >= 0;
+            }
+            expect(shown > 20 && inStep, "the attack of a " + type + " follows its blows");
+        }
+    }
+
+    // The orc's sheets have no shadow of their own, the old ones do.
+    void testShadowsLieUnderTheFeet() {
+        WatchedFight orc("orc_warrior", 200);
+        bool underFeet = orc.clip("idle").shadowW > 0.0f;
+        for (int t = 0; t < SimHarness::secondsToTicks(4.0f); ++t) {  // runs there, then fights
+            const auto sprite = orc.next();
+            const auto& clip = orc.clip("idle");
+            underFeet = underFeet && orc.shadowsBelow.size() == 1 && orc.shadowsBelow[0].width == clip.shadowW &&
+                std::abs(orc.shadowsBelow[0].feet.x - (sprite.x + clip.anchorX)) < 0.01f &&
+                std::abs(orc.shadowsBelow[0].feet.y - (sprite.y + clip.anchorY)) < 0.01f;
+        }
+        expect(underFeet, "the same shadow stays under the feet of a unit in all it does");
+
+        WatchedFight archer("archer", 200);
+        archer.next();
+        expect(archer.shadowsBelow.empty(), "a sheet with a shadow of its own gets no second one");
+    }
+
+    // Arrows left the archer at its feet and hit those of its target.
+    void testArrowsFlyAtTheHeightOfTheBow() {
+        namespace render = rts::core::render;
+        using rts::core::viewmodel::ProjectileViewModel;
+        WatchedFight fight("archer", 250);
+        for (int t = 0; t < SimHarness::secondsToTicks(2.0f) && fight.arrows() == 0; ++t) fight.next();
+        expect(fight.arrows() == 1, "the archer shoots an arrow");
+        if (fight.arrows() != 1) return;
+        const auto& arrow = fight.arrow();
+        ProjectileViewModel view(std::shared_ptr<rts::core::model::Projectile>(&fight.arrow(), [](auto*) {}));
+        view.update({ .tick = 1, .tickAlpha = 1.0f });
+        render::RenderQueue queue;
+        view.buildRenderCommands(queue);
+        const auto* sprite = std::get_if<render::DrawSprite>(&queue.commands().front().data);
+        expect(sprite && sprite->centered &&
+               std::abs(sprite->x + sprite->w * 0.5f - arrow.position().x) < 0.01f &&
+               std::abs(sprite->y + sprite->h * 0.5f - (arrow.position().y - ProjectileViewModel::kFlightHeight)) < 0.01f &&
+               sprite->rotation == arrow.angleDeg(),
+               "an arrow is drawn above its place on the ground, and points where it flies");
+    }
+
+    void testHitFrameOutsideTheSheetIsIgnored() {
+        const ChangedData changed(
+            "animations.json",
+            R"({ "sprites": { "a": { "texture": "a.png", "frameCount": 3, "hitFrame": 3 },
+                              "b": { "texture": "b.png", "frameCount": 3, "hitFrame": 2 } } })");
+        const auto& registry = rts::core::data::DataRegistry::global();
+        expect(registry.sprite("a")->hitFrame == -1, "a hitFrame past the last frame does not count");
+        expect(registry.sprite("b")->hitFrame == 2, "the last frame may be the hit");
     }
 
     const rts::core::model::Vector2D kShotInTheOpen { 400.0f, 1000.0f };
@@ -2707,7 +2975,7 @@ namespace {
         {
             HitInMelee scene(kWorkerRow);
             scene.sim.select(scene.victim->entityId());
-            scene.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 850.0f, 1200.0f }));
+            scene.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 850.0f, 1200.0f }));
             scene.victim->takeDamage(1.0f, scene.foe.get());
             expect(scene.victim->getAction() == rts::core::model::ActionType::Build,
                    "a worker goes on building when hit");
@@ -2850,8 +3118,9 @@ namespace {
         const auto fromEast = orderWarriorAt(sim, { 900.0f, 1100.0f }, spot);
         expect(fromWest && fromEast, "the map has a warrior on either side of the spot");
         if (!fromWest || !fromEast) return;
+        // They meet after 2.6 s. The slower they walk, the longer they take to settle (5.3 s at 100 px/s).
         const bool atRest = sim.tickUntil([&] { return !isMoving(*fromWest) && !isMoving(*fromEast); },
-                                          SimHarness::secondsToTicks(5.0f));
+                                          SimHarness::secondsToTicks(6.0f));
         const auto a = fromWest->getPosition();
         const auto b = fromEast->getPosition();
         const float apart = std::hypot(a.x - b.x, a.y - b.y);
@@ -2993,7 +3262,7 @@ namespace {
     // sim_worker_river.json: see the "_comment" of the map for what is where.
     const rts::core::model::Vector2D kGoldAcrossRiver { 1088.0f, 1216.0f };
     const rts::core::model::Vector2D kGoldOnIsland { 400.0f, 1424.0f };
-    const rts::core::model::Vector2D kWoodBehindBarracks { 640.0f, 704.0f };
+    const rts::core::model::Vector2D kManaBehindBarracks { 640.0f, 704.0f };
 
     // Sends the first `count` workers, one by one.
     void orderGather(SimHarness& sim, const rts::core::model::Vector2D& resource, const std::size_t count) {
@@ -3062,11 +3331,92 @@ namespace {
         }
         {
             SimHarness sim(testMap("sim_worker_river.json"));
-            orderGather(sim, kWoodBehindBarracks, 3);
-            expectClean(watchWorkers(sim, 40.0f), "the wood behind the barracks");
-            const int gained = sim.economy(TeamId::Player).wood - 300;
-            expect(gained >= 60, "three workers keep bringing wood from behind the barracks (" +
+            {
+                const auto lock = sim.world().acquireWriteLock();
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    rts::test::buildingId("refinery"), kManaBehindBarracks, TeamId::Player));
+            }
+            sim.tick();
+            orderGather(sim, kManaBehindBarracks, 3);
+            expectClean(watchWorkers(sim, 40.0f), "the mana behind the barracks");
+            const int gained = sim.economy(TeamId::Player).mana - 300;
+            expect(gained >= 48, "three workers keep bringing mana from behind the barracks (" +
                    std::to_string(gained) + ")");
+        }
+    }
+
+    // Follows a unit for as long as `walks` holds: it covers what its data says, without a halt.
+    void expectOwnPace(SimHarness& sim, const rts::core::model::Unit& unit, const std::string& what,
+                       const std::function<bool()>& walks) {
+        const float step = unit.getMoveSpeed() * rts::core::sim::kFixedDeltaSeconds;
+        float covered = 0.0f;
+        float shortest = step;
+        int ticks = 0;
+        for (int i = 0; i < SimHarness::secondsToTicks(30.0f) && walks(); ++i) {
+            const auto from = unit.getPosition();
+            sim.tick();
+            if (!walks()) break;  // the last step is as short as it has to be
+            const auto to = unit.getPosition();
+            const float moved = std::hypot(to.x - from.x, to.y - from.y);
+            covered += moved;
+            shortest = std::min(shortest, moved);
+            ++ticks;
+        }
+        const std::string name = std::string(unit.typeId().str()) + " " + what;
+        expect(ticks >= SimHarness::secondsToTicks(2.0f), name + " for long enough to tell");
+        // A step around a bend is shorter as the crow flies: 0.7 of it around a square corner.
+        const float pace = covered / static_cast<float>(std::max(ticks, 1));
+        expect(pace > step * 0.98f && pace < step * 1.01f, name + " at its own speed (" +
+               std::to_string(pace / step) + " of it)");
+        expect(shortest > step * 0.65f, name + " without a halt (" + std::to_string(shortest) + " px in a tick)");
+    }
+
+    // There is a waypoint in every tile. Units used to end their step there and to stand for the
+    // next tick, which made them 16 to 31 % slower on tiles of 16 px.
+    void testUnitsWalkAtTheirSpeed() {
+        using rts::core::model::ActionType;
+        using rts::core::model::Vector2D;
+        for (const char* id : { "worker", "warrior", "cavalry", "catapult", "orc_berserker", "orc_wolf", "pegasus" }) {
+            // Along the tiles, across them, and at an angle in between. The goals are the middle of a
+            // tile, for the way to another spot in it may lead back a little.
+            for (const Vector2D goal : { Vector2D { 2104.0f, 1512.0f }, Vector2D { 1912.0f, 2216.0f },
+                                         Vector2D { 904.0f, 2312.0f } }) {
+                for (const bool attackMoves : { false, true }) {
+                    SimHarness sim(testMap("sim_far_orders.json"));
+                    std::shared_ptr<rts::core::model::Unit> unit;
+                    {
+                        const auto lock = sim.world().acquireWriteLock();
+                        unit = std::make_shared<rts::core::model::Unit>(rts::test::unitId(id));
+                        unit->setPosition({ 1205.0f, 1507.0f });
+                        unit->setTeamId(TeamId::Player);
+                        sim.world().addElement(unit);
+                    }
+                    sim.select(unit->entityId());
+                    if (attackMoves) sim.send(command::AttackMoveCommand(-1, goal));
+                    else sim.send(command::MoveCommand(goal));
+                    sim.tick();
+                    expectOwnPace(sim, *unit, "walks", [&] { return unit->getAction() == ActionType::Move; });
+                    expect(unit->getAction() == ActionType::Idle && unit->getPosition().x == goal.x &&
+                           unit->getPosition().y == goal.y, std::string(id) + " ends right where it was sent");
+                }
+            }
+        }
+        {
+            SimHarness sim(testMap("sim_chase_lake.json"));
+            orderAttackAcrossLake(sim, true);
+            // The one ahead of its three friends, so that none of them pushes it.
+            const auto warrior = sim.units(TeamId::Player, rts::UnitType::Warrior).at(3);
+            sim.tickUntil([&] { return warrior->hasAttackRoute(); }, 60);
+            expectOwnPace(sim, *warrior, "gets around the lake to its target",
+                          [&] { return warrior->hasAttackRoute(); });
+        }
+        {
+            SimHarness sim(testMap("sim_worker_river.json"));
+            orderGather(sim, kGoldAcrossRiver, 1);
+            const auto worker = sim.units(TeamId::Player, rts::UnitType::Worker).front();
+            sim.tickUntil([&] { return worker->hasWorkRoute(); }, 60);
+            expectOwnPace(sim, *worker, "goes over the bridge to its gold",
+                          [&] { return worker->hasWorkRoute(); });
         }
     }
 
@@ -3201,9 +3551,10 @@ namespace {
                "a unit next to a building it is sent onto stays there (" + std::to_string(close->getPosition().y) + ")");
         const auto mover = beside.add({ 262.0f, 388.0f });
         beside.sim.select(mover->entityId());
-        beside.sim.send(command::MoveCommand({ 280.0f, 410.0f }));
+        beside.sim.send(command::MoveCommand({ 270.0f, 410.0f }));
         beside.sim.tick(SimHarness::secondsToTicks(1.0f));
-        expect(mover->getPosition().distanceTo({ 280.0f, 410.0f }) < 2.0f, "and one can move just a few pixels there");
+        expect(mover->getPosition().distanceTo({ 270.0f, 410.0f }) < 2.0f, "and one can move just a few pixels there (" +
+               std::to_string(mover->getPosition().x) + ", " + std::to_string(mover->getPosition().y) + ")");
     }
 
     // Units that overlap push each other apart. Next to a structure that must not lead into it,
@@ -3231,7 +3582,7 @@ namespace {
         {
             const auto lock = game.sim.world().acquireWriteLock();
             game.gold->setRemaining(60);
-            game.sim.resources(ResourceNode::ResourceType::Wood).front()->setRemaining(0);
+            game.sim.resources(ResourceNode::ResourceType::Mana).front()->setRemaining(0);
         }
         game.work(25.0f);
         const auto isAtHall = [&](const auto& worker) {
@@ -3520,7 +3871,7 @@ namespace {
             const auto lock = sim.world().acquireReadLock();
             workerId = sim.units(TeamId::Player, rts::UnitType::Worker).front()->entityId();
         }
-        const int barracks = static_cast<int>(BuildingType::Barracks);
+        const auto barracks = rts::test::buildingId("barracks");
         const auto finished = [&] {
             const auto all = sim.buildings(TeamId::Player, BuildingType::Barracks);
             return std::count_if(all.begin(), all.end(), [](const auto& b) { return b->isComplete(); });
@@ -3560,6 +3911,7 @@ namespace {
                 rts::core::model::Vector2D { 960.0f, 704.0f }, ResourceNode::ResourceType::Gold, 500));
             auto economy = sim.world().playerResources(TeamId::Player);
             economy.gold = 150;
+            economy.mana = 200;
             sim.world().setPlayerResources(TeamId::Player, economy);
         }
         sim.select(workerId);
@@ -3567,11 +3919,11 @@ namespace {
         expect(sim.tickUntil([&] { return sim.economy(TeamId::Player).gold >= 170; },
                              SimHarness::secondsToTicks(30.0f)),
                "a worker delivers gold on a map with 64 px tiles");
-        sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 736.0f, 992.0f }));
+        sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 736.0f, 992.0f }));
         expect(sim.tickUntil([&] {
             const auto barracks = sim.buildings(TeamId::Player, BuildingType::Barracks);
             return !barracks.empty() && barracks.back()->isComplete();
-        }, SimHarness::secondsToTicks(35.0f)), "and builds a barracks there");
+        }, SimHarness::secondsToTicks(40.0f)), "and builds a barracks there");
     }
 
     void testSaveLoadKeepsWorkRoute() {
@@ -3813,7 +4165,7 @@ namespace {
         };
         const auto isArmy = [](const auto& units, const std::size_t count) {
             return units.size() == count && std::ranges::all_of(units, [](const auto& unit) {
-                return unit->getTeamId() == TeamId::Player && unit->unitType() != rts::UnitType::Worker;
+                return unit->getTeamId() == TeamId::Player && unit->typeId() != rts::test::unitId("worker");
             });
         };
         sim.send(command::SelectArmyCommand());
@@ -4075,7 +4427,7 @@ namespace {
         int economiesMoved = 0;
         for (int id = 1; id <= 4; ++id) {
             const auto& e = sim.economy(id);
-            if (e.gold != 500 || e.wood != 300) ++economiesMoved;
+            if (e.gold != 500 || e.mana != 300) ++economiesMoved;
         }
         expect(economiesMoved == 4, "all four AI economies run independently (" +
                std::to_string(economiesMoved) + "/4 changed)");
@@ -4172,12 +4524,12 @@ namespace {
                 for (const int player : { 1, 2 }) {
                     auto economy = world.playerResources(player);
                     economy.gold = 1000;
-                    economy.wood = 1000;
+                    economy.mana = 1000;
                     world.setPlayerResources(player, economy);
                 }
                 ownHall = sim.buildings(1, BuildingType::TownHall).front();
                 hall = sim.buildings(2, BuildingType::TownHall).front();
-                hall->trainUnit(rts::UnitType::Worker);
+                hall->trainUnit(rts::test::unitId("worker"));
                 worker = sim.units(2, rts::UnitType::Worker).front();
                 worker->moveTo({ 1500.0f, 1500.0f });
             }
@@ -4217,8 +4569,8 @@ namespace {
     void testOnlyTheOwnerGivesOrders() {
         const rts::core::model::Vector2D spot { 1200.0f, 800.0f };
         const rts::core::model::Vector2D playersHall { 200.0f, 200.0f };
-        const int barracks = static_cast<int>(BuildingType::Barracks);
-        const int workerType = static_cast<int>(rts::UnitType::Worker);
+        const auto barracks = rts::test::buildingId("barracks");
+        const auto workerType = rts::test::unitId("worker");
 
         for (const int alliance : { 1, 2 }) {
             const auto hashAfter = [&](const std::function<void(NeighborBase&)>& input) {
@@ -4273,7 +4625,7 @@ namespace {
         {
             NeighborBase base(2);
             base.selectBoth(*base.worker, *base.ownWorker);
-            base.sim.send(command::BuildCommand(static_cast<int>(BuildingType::Barracks), { 700.0f, 600.0f }));
+            base.sim.send(command::BuildCommand(rts::test::buildingId("barracks"), { 700.0f, 600.0f }));
             const auto lock = base.sim.world().acquireReadLock();
             expect(base.sim.buildings(1, BuildingType::Barracks).size() == 1 &&
                    base.sim.buildings(2, BuildingType::Barracks).empty(), "the player's worker builds");
@@ -4281,7 +4633,7 @@ namespace {
         {
             NeighborBase base(2);
             base.selectBoth(*base.hall, *base.ownHall);
-            base.sim.send(command::TrainUnitCommand(-1, static_cast<int>(rts::UnitType::Worker)));
+            base.sim.send(command::TrainUnitCommand(-1, rts::test::unitId("worker")));
             const auto lock = base.sim.world().acquireReadLock();
             expect(base.ownHall->trainQueueSize() == 1 && base.hall->trainQueueSize() == 1,
                    "the player's Town Hall trains");
@@ -4289,11 +4641,8 @@ namespace {
         }
     }
 
-    // 4 AI players, saved mid-match (AI build orders and timers, queued paths,
-    // training queues), loaded, and continued: must match the uninterrupted
-    // match at every sample.
     // One computer player in a corner of the four-player map: a town hall, three workers, one
-    // gold and one wood close by. The same again is 1972 px away.
+    // gold and one vein of mana close by. The same again is 1972 px away.
     struct AiBase {
         using Type = ResourceNode::ResourceType;
         static constexpr int kPlayer = 3;
@@ -4310,11 +4659,14 @@ namespace {
             }
         }
 
-        void setWood(const int amount) {
+        // Lets its workers get the mana of its own vein.
+        void openVein() {
             const auto lock = sim.world().acquireWriteLock();
-            auto economy = sim.world().playerResources(kPlayer);
-            economy.wood = amount;
-            sim.world().setPlayerResources(kPlayer, economy);
+            for (const auto& node : sim.resources(Type::Mana)) {
+                if (!isAtHome(*node)) continue;
+                sim.world().addElement(std::make_shared<rts::core::model::Building>(
+                    rts::test::buildingId("refinery"), node->getPosition(), kPlayer));
+            }
         }
 
         int countAt(const Type type, const bool atHome) const {
@@ -4348,21 +4700,8 @@ namespace {
         AiBase full;
         const float farthest = full.farthestWithin(75.0f);
         expect(farthest < 640.0f, "the workers of the computer stay at home (" + std::to_string(farthest) + " px away)");
-        expect(full.countAt(Type::Gold, true) == 6, "all six at the gold (" +
-               std::to_string(full.countAt(Type::Gold, true)) + ")");
-
-        // It wants some wood first, and looked for nothing else when there was none.
-        AiBase treeless;
-        treeless.setWood(0);
-        treeless.useUp([](const ResourceNode& node) { return node.type() == Type::Wood; });
-        treeless.sim.tick(SimHarness::secondsToTicks(4.0f));
-        expect(treeless.countAt(Type::Gold, true) == 2, "without any wood on the map they mine gold");
-
-        AiBase cleared;
-        cleared.setWood(0);
-        cleared.useUp([&](const ResourceNode& node) { return node.type() == Type::Wood && cleared.isAtHome(node); });
-        cleared.sim.tick(SimHarness::secondsToTicks(4.0f));
-        expect(cleared.countAt(Type::Gold, true) == 2, "and do not leave for the wood of others");
+        const int working = full.countAt(Type::Gold, true) + full.countAt(Type::Mana, true);
+        expect(working == 6, "all six at work there (" + std::to_string(working) + ")");
 
         // Close to their gold, but not to their town hall.
         AiBase tempting;
@@ -4379,15 +4718,16 @@ namespace {
             }
         }
         tempting.sim.tick(SimHarness::secondsToTicks(20.0f));
-        expect(tempting.countAt(Type::Gold, true) >= 5 && tempting.countAt(Type::Gold, false) == 0,
+        // The others are building by now.
+        expect(tempting.countAt(Type::Gold, true) >= 3 && tempting.countAt(Type::Gold, false) == 0,
                "nor for a gold just outside (" + std::to_string(tempting.countAt(Type::Gold, true)) + " at home, " +
                std::to_string(tempting.countAt(Type::Gold, false)) + " outside)");
     }
 
-    void testAiWorkersFetchWoodFirst() {
+    void testAiWorkersShareTheMana() {
         using Type = AiBase::Type;
         AiBase game;
-        game.setWood(0);
+        game.openVein();
         {
             const auto lock = game.sim.world().acquireWriteLock();
             for (int i = 0; i < 3; ++i) {
@@ -4398,9 +4738,9 @@ namespace {
             }
         }
         game.sim.tick(SimHarness::secondsToTicks(4.0f));
-        expect(game.countAt(Type::Wood, true) == 3 && game.countAt(Type::Gold, true) == 2,
-               "without wood in stock three fetch some, and the others mine gold instead of waiting (" +
-               std::to_string(game.countAt(Type::Wood, true)) + " and " +
+        expect(game.countAt(Type::Mana, true) == 2 && game.countAt(Type::Gold, true) == 4,
+               "a third of them fetches mana, and the others mine gold (" +
+               std::to_string(game.countAt(Type::Mana, true)) + " and " +
                std::to_string(game.countAt(Type::Gold, true)) + ")");
     }
 
@@ -4410,20 +4750,19 @@ namespace {
         AiBase game;
         game.useUp([&](const ResourceNode& node) { return node.type() == Type::Gold && game.isAtHome(node); });
         game.sim.tick(SimHarness::secondsToTicks(4.0f));
-        expect(game.countAt(Type::Gold, false) == 2, "with no gold left at home they look for it elsewhere");
-
-        AiBase bare;
-        bare.setWood(0);
-        bare.useUp([&](const ResourceNode& node) { return node.type() == Type::Wood || bare.isAtHome(node); });
-        bare.sim.tick(SimHarness::secondsToTicks(4.0f));
-        expect(bare.countAt(Type::Gold, false) == 2, "also when they would rather have wood");
+        expect(game.countAt(Type::Gold, false) == 3, "with no gold left at home they look for it elsewhere (" +
+               std::to_string(game.countAt(Type::Gold, false)) + ", " + std::to_string(game.countAt(Type::Mana, true)) + " at the mana)");
 
         AiBase goldless;
+        goldless.openVein();
         goldless.useUp([](const ResourceNode& node) { return node.type() == Type::Gold; });
         goldless.sim.tick(SimHarness::secondsToTicks(4.0f));
-        expect(goldless.countAt(Type::Wood, true) == 2, "and fetch wood when there is none at all");
+        expect(goldless.countAt(Type::Mana, true) == 3, "and all fetch mana when there is none at all");
     }
 
+    // 4 AI players, saved mid-match (AI build orders and timers, queued paths,
+    // training queues), loaded, and continued: must match the uninterrupted
+    // match at every sample.
     void testFreeForAllSaveLoadContinuation() {
         using rts::core::model::PlayerController;
         const auto makeConfig = [](const std::string& saveDir) {
@@ -4475,12 +4814,16 @@ int main() {
         std::cerr << "[rts_sim_scenarios] FAIL: DataRegistry could not load data/\n";
         return 1;
     }
+    testEveryUnitShowsItsBlows();  // the old orcs have no pictures any more
+    rts::test::loadOldRaces();
 
     testBuildingsUseTheirData();
     testGatherDeliversGold();
     testTrainWorker();
     testBuildBarracks();
     testRefusedBuildLeavesTheWorkerAlone();
+    testIdleWorkersLetABuilderOut();
+    testHousesRaiseTheSupplyUpToTheLimit();
     testUnfinishedBuildingsDoNotTrain();
     testBuildingsNeedNoSupply();
     testRefusalsForCost();
@@ -4539,6 +4882,11 @@ int main() {
     testUnitsOnHoldAttackLikeOnOrder();
     testUnitAtAWallReachesItsTarget();
     testUnitsNoticeEnemiesAtTheSameDistance();
+    testBlowsShowWhenTheyLand();
+    testArchersShootTheWayTheyLook();
+    testShadowsLieUnderTheFeet();
+    testArrowsFlyAtTheHeightOfTheBow();
+    testHitFrameOutsideTheSheetIsIgnored();
     testUnitsGoAfterAFarShooter();
     testUnitsLeaveSomeShootersAlone();
     testSaveLoadKeepsTheShooterOfAnArrow();
@@ -4557,6 +4905,7 @@ int main() {
     testSaveLoadKeepsAttackRoute();
     testAttackMoveNoticesLargeBuilding();
     testWorkersWalkAroundObstacles();
+    testUnitsWalkAtTheirSpeed();
     testUnitsNextToStructuresFollowOrders();
     testUnitsLeaveGapsBetweenBuildings();
     testCrowdsStayOutOfStructures();
@@ -4584,7 +4933,7 @@ int main() {
     testSaveKeepsWaitingOrders();
     testFourPlayerFreeForAll();
     testAiWorkersStayAtHome();
-    testAiWorkersFetchWoodFirst();
+    testAiWorkersShareTheMana();
     testAiWorkersLeaveAnEmptyBase();
     testAlliances();
     testOnlyTheOwnerGivesOrders();

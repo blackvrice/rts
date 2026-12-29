@@ -1,25 +1,25 @@
 {
-  "_comment": "Starting scenario. Edit positions/entities here (no recompile). Building/unit/resource 'type' ids match data/buildings.json, units.json, resources.json. team is player or enemy. blockedTiles are [x,y] grid cells forced non-walkable.",
+  "_comment": "Starting scenario. Edit positions/entities here (no recompile). Building/unit/resource 'type' ids match data/buildings.json, units.json, resources.json. What every player begins with has a start_role (main_building, worker) instead, so that each race brings its own. team is player or enemy. blockedTiles are [x,y] grid cells forced non-walkable.",
 
   "width": 256,
   "height": 256,
   "tileSize": 16,
 
   "startResources": {
-    "player": { "gold": 500, "wood": 300 },
-    "enemy":  { "gold": 500, "wood": 300 }
+    "player": { "gold": 500, "mana": 0 },
+    "enemy":  { "gold": 500, "mana": 0 }
   },
 
   "buildings": [
-    { "type": "town_hall", "team": "player", "x": 320,  "y": 440 },
+    { "start_role": "main_building", "team": "player", "x": 320,  "y": 440 },
     { "type": "barracks",  "team": "player", "x": 500,  "y": 220 },
-    { "type": "town_hall", "team": "enemy",  "x": 1200, "y": 760 },
+    { "start_role": "main_building", "team": "enemy",  "x": 1200, "y": 760 },
     { "type": "barracks",  "team": "enemy",  "x": 1480, "y": 760 }
   ],
 
   "units": [
-    { "type": "worker",  "team": "player", "x": 240, "y": 460 },
-    { "type": "worker",  "team": "enemy",  "x": 1200, "y": 1000 }
+    { "start_role": "worker",  "team": "player", "x": 240, "y": 460 },
+    { "start_role": "worker",  "team": "enemy",  "x": 1200, "y": 1000 }
   ],
 
   "resources": [
@@ -28,14 +28,20 @@
     { "type": "gold", "x": 120, "y": 320 },
     { "type": "gold", "x": 120, "y": 420 },
     { "type": "gold", "x": 120, "y": 520 },
-    { "type": "wood", "x": 160, "y": 760 },
+    { "type": "gold", "x": 220, "y": 120 },
+    { "type": "gold", "x": 320, "y": 120 },
+    { "type": "mana", "x": 160, "y": 760 },
     { "type": "gold", "x": 1020, "y": 120 },
     { "type": "gold", "x": 1020, "y": 220 },
     { "type": "gold", "x": 1020, "y": 320 },
     { "type": "gold", "x": 1020, "y": 420 },
     { "type": "gold", "x": 1020, "y": 520 },
-    { "type": "wood", "x": 1060, "y": 760 }
+    { "type": "gold", "x": 1120, "y": 120 },
+    { "type": "gold", "x": 1220, "y": 120 },
+    { "type": "mana", "x": 1060, "y": 760 }
   ],
+
+  "triggers": [],
 
   "blockedTiles": []
 }
