@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Builds the game pictures of buildings from the raw pictures PixelLab gave.
+
+  py scripts/building_sheets.py                all buildings
+  py scripts/building_sheets.py human_capital  only these
+
+Reads art/<people>_buildings/<building>_raw.png and writes <building>_blue.png and <building>_red.png next to it.
+The grass and the slab most pictures stand on are taken away here, since the game has a ground of its own.
+Colors follow the units: the outline, three team colors and 12 of its own (docs/22-ART-ROSTER.md).
+"""
+import collections
+import os
+import sys
+
+from sprite_sheet import CLEAR, Image, natural_key, oklab, read_png, write_png
+from unit_sheets import ART, CARGO, OUTLINE, copy, is_fae_blue, palette_map, put, recolor, red, without_specks
+
+LOW = 14                         # rows above the ground in which grass grows
+
+# drop: the first row that goes away as a whole. grass: from this row on, green dots are cleared; above it
+# they are blades in front of the wall and take the color over them. left, right: the columns of the wall.
+Base = collections.namedtuple("Base", "drop grass left right")
+BUILDINGS = {
+    "human_capital": Base(72, 72, 0, 87),
+    "human_quarters": Base(48, 48, 0, 47),
+    "human_muster": Base(52, 52, 2, 61),
+    "human_drill_yard": Base(55, 55, 1, 62),
+    "human_armory": Base(58, 58, 6, 57),
+    "human_post": Base(54, 54, 7, 56),
+    "human_academy": Base(59, 53, 6, 57),
+    "human_refinery": Base(41, 41, 4, 43),
+    "human_smithy": Base(41, 41, 6, 41),
+    "human_spire": Base(58, 51, 8, 30),
+}
+
+
+def is_grass(p):
+    return p[3] and p[1] > p[0] + 12 and p[1] > p[2] + 12
+
+
+def is_dark(p):
+    return sum(p[:3]) < 150
+
+
+def off_the_ground(im, base):
+    """The building alone: no grass, no slab, and an outline where they were cut off."""
+    def solid(x, y):
+        return 0 <= x < im.width and 0 <= y < im.height and im.at(x, y)[3] and not is_grass(im.at(x, y))
+
+    out = copy(im)
+    for y in range(max(0, base.drop - LOW), im.height):
+        for x in range(im.width):
+            p = im.at(x, y)
+            if y >= base.drop:
+                put(out, x, y, CLEAR)
+            elif not base.left <= x <= base.right:
+                if y >= base.drop - LOW and (is_grass(p) or is_dark(p)):
+                    put(out, x, y, CLEAR)
+            elif is_grass(p):
+                put(out, x, y, CLEAR if y >= base.grass else out.at(x, y - 1))
+            elif y >= base.grass and p[3] and is_dark(p) and not any(
+                    solid(x + a, y + b) and not is_dark(im.at(x + a, y + b)) for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                put(out, x, y, CLEAR)                     # the outline of the grass
+    cut = copy(out)
+    for y in range(base.drop - LOW, min(base.drop + 1, im.height)):
+        for x in range(im.width):
+            if not cut.at(x, y)[3] and cut.at(x, y - 1)[3] and not is_dark(cut.at(x, y - 1)):
+                put(out, x, y, OUTLINE + (255,))
+    return without_specks(out)
+
+
+def trimmed(im):
+    """Down to the picture. The width stays even, so its middle is a whole dot."""
+    xs, ys = zip(*im.opaque())
+    left, top, wide = min(xs), min(ys), max(xs) - min(xs) + 1
+    out = Image(wide + wide % 2, max(ys) - top + 1)
+    for x, y in im.opaque():
+        put(out, x - left, y - top, im.at(x, y))
+    return out
+
+
+def touched(name, im):
+    """Colors that came out wrong: they are not the team's, or not those of the game."""
+    out = copy(im)
+    for x, y in im.opaque():
+        p = im.at(x, y)
+        light, a, b = oklab(p[:3])
+        if name == "human_refinery" and a > 0.06 and b < 0:            # the crystals of the veins are violet
+            put(out, x, y, CARGO["mana"][0 if light < 0.5 else 1 if light < 0.75 else 2] + (255,))
+        elif name == "human_refinery" and y > 16 and is_fae_blue(p[:3], False):    # bluish stone
+            put(out, x, y, (round(light * 200),) * 3 + (255,))
+        elif name in ("human_spire", "human_capital") and is_grass(p):  # green threads on the banner
+            put(out, x, y, (0xF0, 0xB8, 0x30, 255))
+    return out
+
+
+def build(name):
+    path = os.path.join(ART, name.split("_")[0] + "_buildings", name)
+    raw = read_png(path + "_raw.png")
+    raw = Image(raw.width, raw.height, [p if p[3] >= 128 else CLEAR for p in raw.pixels])
+    im = touched(name, trimmed(off_the_ground(raw, BUILDINGS[name])))
+    blue = recolor(im, palette_map(name, [im]))
+    write_png(path + "_blue.png", blue)
+    write_png(path + "_red.png", red(blue))
+    dots = [im.at(x, y) for x, y in im.opaque()]
+    print(f"{name:20} {im.width}x{im.height}  "
+          f"team {100 * sum(is_fae_blue(p[:3], False) for p in dots) / len(dots):.0f}%")
+
+
+def main(names):
+    unknown = [n for n in names if n not in BUILDINGS]
+    if unknown:
+        sys.exit(f"no such building: {', '.join(unknown)}")
+    for name in names or sorted(BUILDINGS, key=natural_key):
+        build(name)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
