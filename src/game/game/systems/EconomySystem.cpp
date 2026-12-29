@@ -258,7 +258,12 @@ namespace rts::core::manager {
             }
         }
 
-        for (const auto& [playerId, counts] : tally) {
+        for (auto& [playerId, counts] : tally) {
+            // So do those that wait to be let out, and those on their way.
+            const auto& pacts = world.pacts(playerId);
+            for (const auto* kinds : { &pacts.waiting, &pacts.coming }) {
+                for (const auto kind : *kinds) counts.used += registry.unitOrDefault(kind).foodCost;
+            }
             auto resources = world.playerResources(playerId);
             resources.foodCapacity = std::min(counts.capacity, model::kMaxFoodCapacity);
             resources.foodUsed = counts.used;

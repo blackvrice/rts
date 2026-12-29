@@ -231,6 +231,11 @@ namespace {
             { "afflictions", afflictionsJson(state.afflictions) },
             { "reshaping", reshapingJson(state.reshaping) },
             { "reshapeRest", state.reshapeRest },
+            { "grave", { { "remains", state.grave.remains }, { "claim", state.grave.claim },
+                         { "summoner", entityRef(state.grave.summoner) }, { "ticksLeft", state.grave.ticksLeft } } },
+            { "arrival", { { "ticksLeft", state.arrival.ticksLeft }, { "omenTicks", state.arrival.omenTicks },
+                           { "spot", vecJson(state.arrival.spot) }, { "fresh", state.arrival.fresh },
+                           { "dashLeft", state.arrival.dashLeft } } },
             { "gridPath", [&state] {
                 nlohmann::json path = nlohmann::json::array();
                 for (const auto& cell : state.gridPath) {
@@ -297,6 +302,17 @@ namespace {
             };
         }
         state.reshapeRest = j.value("reshapeRest", 0);
+        if (const auto grave = j.find("grave"); grave != j.end() && grave->is_object()) {
+            state.grave = { .remains = grave->value("remains", 0), .claim = grave->value("claim", 0u),
+                            .summoner = remapEntityId(
+                                entityIdFromJson(grave->value("summoner", nlohmann::json::object())), remap),
+                            .ticksLeft = grave->value("ticksLeft", 0) };
+        }
+        if (const auto arrival = j.find("arrival"); arrival != j.end() && arrival->is_object()) {
+            state.arrival = { .ticksLeft = arrival->value("ticksLeft", 0), .omenTicks = arrival->value("omenTicks", 0),
+                              .spot = vecFromJson(arrival->value("spot", nlohmann::json::object())),
+                              .fresh = arrival->value("fresh", false), .dashLeft = arrival->value("dashLeft", 0.0f) };
+        }
         if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
             state.reshaping = rts::core::model::Unit::Reshaping {
                 .target = nameFromJson(*reshaping, "target"),
@@ -346,7 +362,8 @@ namespace {
             { "completed", state.completed },
             { "buildTime", state.buildTime },
             { "buildProgress", state.buildProgress },
-            { "autoRepair", state.autoRepair }
+            { "autoRepair", state.autoRepair },
+            { "hurried", state.hurried }
         };
         if (state.rally) {
             out["rallyPoint"] = vecJson(state.rally->point);
@@ -373,6 +390,7 @@ namespace {
         }
         state.completed = j.value("completed", true);
         state.autoRepair = j.value("autoRepair", false);
+        state.hurried = j.value("hurried", false);
         state.buildTime = j.value("buildTime", 0.0f);
         state.buildProgress = j.value("buildProgress", 0.0f);
         return state;
@@ -433,10 +451,30 @@ namespace rts::core::manager::snapshot {
             const auto& r = world.playerResources(team);
             players.push_back({
                 { "team", team }, { "gold", r.gold }, { "mana", r.mana },
-                { "foodUsed", r.foodUsed }, { "foodCapacity", r.foodCapacity }, { "army", r.army }
+                { "foodUsed", r.foodUsed }, { "foodCapacity", r.foodCapacity }, { "army", r.army },
+                { "remains", r.remains }, { "remainsTicks", r.remainsTicks }
             });
         }
         doc["players"] = players;
+
+        json remains = json::array();
+        for (const auto& one : world.remains()) {
+            remains.push_back({ { "id", one.id }, { "position", vecJson(one.position) }, { "ticksLeft", one.ticksLeft } });
+        }
+        doc["remains"] = { { "nextId", world.nextRemainsId() }, { "list", remains } };
+
+        json pacts = json::array();
+        for (const auto& slot : world.players()) {
+            const auto& p = world.pacts(slot.id);
+            if (!p.any()) continue;
+            json waiting = json::array(), coming = json::array();
+            for (const auto kind : p.waiting) waiting.push_back(data::typeIdJson(kind));
+            for (const auto kind : p.coming) coming.push_back(data::typeIdJson(kind));
+            pacts.push_back({ { "player", slot.id }, { "waiting", waiting }, { "coming", coming }, { "held", p.held },
+                              { "throneTicks", p.throneTicks }, { "gate", entityRef(p.gate) }, { "spot", vecJson(p.spot) },
+                              { "omenTicks", p.omenTicks }, { "gateRest", p.gateRest } });
+        }
+        doc["pacts"] = pacts;
 
         json recorded = json::array();
         for (const auto& [player, r] : world.record().players) {
@@ -581,8 +619,18 @@ namespace rts::core::manager::snapshot {
             r.foodUsed = p.value("foodUsed", 0);
             r.foodCapacity = p.value("foodCapacity", 0);
             r.army = p.value("army", 0);
+            r.remains = p.value("remains", 0);
+            r.remainsTicks = p.value("remainsTicks", 0);
             world.setPlayerResources(p.value("team", model::TeamId::Neutral), r);
         }
+
+        const auto left = doc.value("remains", json::object());
+        std::vector<world::Remains> remains;
+        for (const auto& one : left.value("list", json::array())) {
+            remains.push_back({ one.value("id", 0u), vecFromJson(one.value("position", json::object())),
+                                one.value("ticksLeft", 0) });
+        }
+        world.restoreRemains(std::move(remains), left.value("nextId", 1u));
 
         std::unordered_map<std::uint64_t, ecs::EntityId> entityRemap;
         std::vector<std::pair<std::shared_ptr<model::Unit>, json>> pendingUnitRuntime;
@@ -663,6 +711,20 @@ namespace rts::core::manager::snapshot {
             EconomySystem {}.refreshExtractors(world);
             for (const auto& [unit, runtime] : pendingUnitRuntime) {
                 unit->restoreRuntimeState(unitRuntimeFromJson(runtime, entityRemap));
+            }
+            for (const auto& saved : doc.value("pacts", json::array())) {
+                auto& p = world.pacts(saved.value("player", model::TeamId::Neutral));
+                for (const auto& [key, to] : { std::pair { "waiting", &p.waiting }, { "coming", &p.coming } }) {
+                    for (const auto& kind : saved.value(key, json::array())) {
+                        if (const auto id = data::unitIdFromJson(kind); id.valid()) to->push_back(id);
+                    }
+                }
+                p.held = saved.value("held", false);
+                p.throneTicks = saved.value("throneTicks", 0);
+                p.gate = remapEntityId(entityIdFromJson(saved.value("gate", json::object())), entityRemap);
+                p.spot = vecFromJson(saved.value("spot", json::object()));
+                p.omenTicks = saved.value("omenTicks", 0);
+                p.gateRest = saved.value("gateRest", 0);
             }
 
             for (const auto& p : doc.value("projectiles", json::array())) {

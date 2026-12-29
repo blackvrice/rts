@@ -48,6 +48,9 @@ namespace rts::core::model {
         void setLaunchLayer(const data::MovementDomain layer) noexcept { m_launchLayer = layer; }
 
         bool     expired()   const noexcept { return m_expired; }
+        // HP a living soldier lost to it, for a shooter that gets some of them back. The world gives
+        // them in the tick of the hit, so this is no part of a save.
+        float    bloodDrawn() const noexcept { return m_bloodDrawn; }
         // Lies where it is and goes off by itself (SplashRadii::fuseSeconds).
         bool     isBomb()    const noexcept { return m_splash.fuseSeconds > 0.f; }
         float    fuseLeft()  const noexcept { return m_fuseLeft; }
@@ -88,6 +91,7 @@ namespace rts::core::model {
         data::Blow    m_blow;
         float         m_angleDeg { 0.f };
         float         m_fuseLeft { 0.f };
+        float         m_bloodDrawn { 0.f };
         bool          m_expired  { false };
     };
 }

@@ -50,6 +50,31 @@ namespace rts::core::world {
         Defeat
     };
 
+    // What a living soldier left where it fell. Everybody can use them, the first one to come does.
+    struct Remains {
+        std::uint32_t id { 0 };
+        model::Vector2D position {};
+        int ticksLeft { 0 };
+    };
+
+    // Soldiers a player has paid for that wait to be let out (RiftSystem), and take up their food all
+    // the while. They are no units yet: nobody can hit them, and they keep nobody in the match.
+    struct Pacts {
+        std::vector<type::TypeId> waiting;  // the one that is ready longest comes first
+        bool held { false };                // the throne does not let them out one by one
+        int throneTicks { 0 };              // it has worked on the first one for so long
+        // The descent that is under way: who comes, through which gate, and where.
+        std::vector<type::TypeId> coming;
+        ecs::EntityId gate { ecs::InvalidEntityId };
+        model::Vector2D spot {};
+        int omenTicks { 0 };
+        int gateRest { 0 };                 // until the next one can begin
+
+        bool any() const noexcept {
+            return held || throneTicks != 0 || gateRest != 0 || !waiting.empty() || !coming.empty();
+        }
+    };
+
     class GameWorld {
     public:
         using ReadLock = std::shared_lock<std::shared_mutex>;
@@ -134,6 +159,20 @@ namespace rts::core::world {
         // Destroys EntityIds whose elements have died, so reused slots bump
         // generation and stale handles stop validating. Call once per logic tick.
         void pruneDeadEntities();
+
+        // Remains on the ground, the oldest first. There are none in a match in which no race has
+        // a use for them. Caller holds a lock.
+        const std::vector<Remains>& remains() const noexcept { return m_remains; }
+        const Remains* findRemains(std::uint32_t id) const;
+        // False when somebody else had them first.
+        bool takeRemains(std::uint32_t id);
+        void ageRemains();
+        std::uint32_t nextRemainsId() const noexcept { return m_nextRemainsId; }
+        void restoreRemains(std::vector<Remains> remains, std::uint32_t nextId);
+
+        // Caller holds a lock.
+        const Pacts& pacts(int playerId) const;
+        Pacts& pacts(const int playerId) { return m_pacts[playerId]; }
 
         // Match participants. Every element's getTeamId() is its owner's slot id
         // (0 = neutral). The local player is whose view the UI shows (HUD, fog,
@@ -239,6 +278,10 @@ namespace rts::core::world {
         std::vector<std::uint8_t> m_structurePathBlocking;
         // gridW*gridH, row-major: 1 where a live unit's current center cell sits.
         std::vector<std::uint8_t> m_unitOccupancy;
+        std::vector<Remains> m_remains;
+        std::uint32_t m_nextRemainsId { 1 };
+        std::map<int, Pacts> m_pacts;
+        bool m_remainsMatter { false };  // follows from the races of the players
         std::vector<model::PlayerSlot> m_players;
         int m_localPlayerId { 1 };  // TeamId::Player (default human slot)
         std::map<int, map::FogOfWar> m_fogs;  // per player id (explored/visible)

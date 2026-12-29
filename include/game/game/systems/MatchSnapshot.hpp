@@ -41,7 +41,11 @@ namespace rts::core::manager::snapshot {
     //      home. The two lines of versions up to v14 met here.
     // v16: burns, repairs that are paid for in part, machines that set themselves up, bombs with a
     //      fuse, and buildings that send workers to repair ("autoRepair").
-    inline constexpr int kSaveVersion = 16;
+    // v17: "remains" on the ground, at home and with units, who raised a soldier and for how long,
+    //      and training that they made faster ("hurried"). A v16 save has none of these.
+    // v18: the "pacts" of the demons and what is left of the first moments of those who came through
+    //      a rift ("arrival"). Older saves have none of these.
+    inline constexpr int kSaveVersion = 18;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
     // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
     inline constexpr int kOldestSaveVersion = 16;

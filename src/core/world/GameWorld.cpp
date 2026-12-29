@@ -155,6 +155,9 @@ namespace rts::core::world {
         m_elements.clear();
         m_projectiles.clear();
         m_projectilePool.clear();
+        m_remains.clear();
+        m_nextRemainsId = 1;
+        m_pacts.clear();
         m_entities = ecs::EntityManager{};
         m_entityByIndex.clear();
         m_currentTick = 0;
@@ -218,6 +221,11 @@ namespace rts::core::world {
             const bool wasExpired = projectile->expired();
             projectile->tick(dt);
             if (!wasExpired && projectile->expired()) {
+                if (projectile->bloodDrawn() > 0.0f) {
+                    if (const auto shooter = std::dynamic_pointer_cast<model::Unit>(resolve(projectile->shooter()))) {
+                        shooter->drinkFrom(projectile->bloodDrawn());
+                    }
+                }
                 const auto impact = projectile->position();
                 emitSound(*this, SoundCue::Hit, impact, 58.0f);
                 emitEffect(*this, EffectType::HitSpark,
@@ -349,6 +357,10 @@ namespace rts::core::world {
         std::sort(m_players.begin(), m_players.end(),
                   [](const auto& a, const auto& b) { return a.id < b.id; });
         m_localPlayerId = localPlayerId;
+        const auto& registry = data::DataRegistry::global();
+        m_remainsMatter = std::ranges::any_of(m_players, [&](const model::PlayerSlot& slot) {
+            return registry.usesRemains(registry.raceOrDefault(slot.race));
+        });
         m_fogs.clear();
         for (const auto& slot : m_players) {
             m_fogs[slot.id].init(gridWidth(), gridHeight());
@@ -527,6 +539,32 @@ namespace rts::core::world {
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.foodUsed)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.foodCapacity)));
             mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(r.army)));
+            // Only what the undead bring, so matches without them keep the hash they had.
+            if (r.remains != 0 || r.remainsTicks != 0) {
+                mixSigned(r.remains);
+                mixSigned(r.remainsTicks);
+            }
+            // The same for the demons.
+            if (const auto& p = pacts(team); p.any()) {
+                mix(static_cast<std::uint64_t>(p.waiting.size()));
+                for (const auto kind : p.waiting) mixTypeId(kind);
+                mix(static_cast<std::uint64_t>(p.coming.size()));
+                for (const auto kind : p.coming) mixTypeId(kind);
+                mixBool(p.held);
+                mixSigned(p.throneTicks);
+                mixEntityId(p.gate);
+                mixVec(p.spot);
+                mixSigned(p.omenTicks);
+                mixSigned(p.gateRest);
+            }
+        }
+        if (m_nextRemainsId != 1) {
+            mix(m_nextRemainsId);
+            for (const auto& one : m_remains) {
+                mix(one.id);
+                mixVec(one.position);
+                mixSigned(one.ticksLeft);
+            }
         }
 
         // Entities in a stable order (by EntityId slot) so iteration order can't
@@ -663,6 +701,19 @@ namespace rts::core::world {
                 if (skills.settling) mixBool(true);
                 if (skills.foldTicks != 0) mixSigned(skills.foldTicks);
                 if (skills.repairedHp != 0) mixSigned(skills.repairedHp);
+                if (const auto& grave = state.grave; grave.remains != 0 || grave.claim != 0 || grave.ticksLeft != 0) {
+                    mixSigned(grave.remains);
+                    mix(grave.claim);
+                    mixEntityId(grave.summoner);
+                    mixSigned(grave.ticksLeft);
+                }
+                if (const auto& arrival = state.arrival; arrival.any()) {
+                    mixSigned(arrival.ticksLeft);
+                    mixSigned(arrival.omenTicks);
+                    mixVec(arrival.spot);
+                    mixBool(arrival.fresh);
+                    mixF(arrival.dashLeft);
+                }
                 if (state.reshaping) {
                     mixTypeId(state.reshaping->target);
                     mixEntityId(state.reshaping->partner);
@@ -686,6 +737,7 @@ namespace rts::core::world {
                 mixF(state.buildTime);
                 mixF(state.buildProgress);
                 if (state.autoRepair) mixBool(true);
+                if (state.hurried) mixSigned(2);
             } else if (resource) {
                 mixTypeId(resource->typeId());
                 mixSigned(resource->totalAmount());
@@ -817,6 +869,31 @@ namespace rts::core::world {
         return it == m_entityByIndex.end() ? nullptr : it->second.lock();
     }
 
+    const Pacts& GameWorld::pacts(const int playerId) const {
+        static const Pacts kNone {};
+        const auto found = m_pacts.find(playerId);
+        return found == m_pacts.end() ? kNone : found->second;
+    }
+
+    const Remains* GameWorld::findRemains(const std::uint32_t id) const {
+        const auto found = std::ranges::find(m_remains, id, &Remains::id);
+        return found == m_remains.end() ? nullptr : &*found;
+    }
+
+    bool GameWorld::takeRemains(const std::uint32_t id) {
+        return std::erase_if(m_remains, [id](const Remains& one) { return one.id == id; }) > 0;
+    }
+
+    void GameWorld::ageRemains() {
+        for (auto& one : m_remains) --one.ticksLeft;
+        std::erase_if(m_remains, [](const Remains& one) { return one.ticksLeft <= 0; });
+    }
+
+    void GameWorld::restoreRemains(std::vector<Remains> remains, const std::uint32_t nextId) {
+        m_remains = std::move(remains);
+        m_nextRemainsId = nextId;
+    }
+
     void GameWorld::pruneDeadEntities() {
         bool anyRemoved = false;
         for (const auto& element : m_elements) {
@@ -829,8 +906,15 @@ namespace rts::core::world {
                 gameElement->getAction() == model::ActionType::Dead) {
                 // A spirit that went into another one is not lost.
                 const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-                if (m_gameResult == GameResult::InProgress && unit && !unit->isAbsorbed()) {
+                const bool died = unit && !unit->isAbsorbed();
+                // One that was raised for a moment only is no loss.
+                if (m_gameResult == GameResult::InProgress && died && !unit->has(data::UnitTag::Summoned)) {
                     ++m_record.players[gameElement->getTeamId()].unitsLost;
+                }
+                if (m_remainsMatter && died && unit->leavesRemains()) {
+                    const float seconds = data::DataRegistry::global().remainsRule().seconds;
+                    m_remains.push_back({ m_nextRemainsId++, unit->getPosition(),
+                                          static_cast<int>(seconds * sim::kLogicTickHz) });
                 }
                 m_entities.destroy(id);
                 m_entityByIndex.erase(id.index);

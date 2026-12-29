@@ -30,6 +30,8 @@
 #include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
+#include "game/game/systems/RemainsSystem.hpp"
+#include "game/game/systems/RiftSystem.hpp"
 #include "game/game/systems/RepairSystem.hpp"
 #include "game/game/systems/SkillSystem.hpp"
 #include "game/game/systems/MatchRules.hpp"
@@ -239,7 +241,14 @@ namespace rts::core::manager {
                 m_production.train(m_world, *building, cmd.unit());
             }
         });
-        onOrder<command::CancelProductionCommand>([this](const auto&, const auto&) {
+        onOrder<command::DescendCommand>([this](const auto& own, const auto& cmd) {
+            RiftSystem::descend(m_world, own, cmd.target());
+        });
+        onOrder<command::HoldPactsCommand>([this](const auto&, const auto& cmd) {
+            m_world.pacts(m_world.localPlayerId()).held = cmd.on();
+        });
+        onOrder<command::CancelProductionCommand>([this](const auto& own, const auto&) {
+            if (RiftSystem::cancel(m_world, own)) return;
             if (auto building = queries::nextToCancel(m_world, m_world.localPlayerId())) {
                 m_production.cancelLast(m_world, *building);
             }
@@ -310,7 +319,9 @@ namespace rts::core::manager {
             // Both parts of a selected unit stay selected.
             if (first->state().selected) m_selection.addSelectedElement(*second);
         }
+        RemainsSystem::update(m_world, m_movement);
         m_production.flushPendingSpawns(m_world, m_movement, m_economy);
+        RiftSystem::update(m_world, m_movement, m_economy);
         m_economy.recomputeSupply(m_world);
         m_world.recordArmies();
         m_world.updateFog();

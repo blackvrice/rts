@@ -433,6 +433,10 @@ namespace rts::core::data {
                     allOk = false;
                 }
             }
+            if (doc.contains("remainsRule")) {
+                const auto& rule = doc["remainsRule"];
+                m_remainsRule = { rule.value("seconds", 0.0f), rule.value("mostStored", 0) };
+            }
             for (const auto& e : doc.value("units", json::array())) {
                 const auto id = e.value("id", std::string{});
                 if (id.empty()) {
@@ -607,6 +611,57 @@ namespace rts::core::data {
                     if (!requirePositive("breach.everyHits", id, d.breach.everyHits)) { allOk = false; continue; }
                 }
                 d.wreckingHaste = e.value("wreckingHaste", d.wreckingHaste);
+                d.hauls         = e.value("hauls", d.hauls);
+                d.lifeSeconds   = e.value("lifeSeconds", d.lifeSeconds);
+                if (e.contains("summons")) {
+                    // Looked up below, once every unit is known.
+                    const auto& s = e["summons"];
+                    d.summons = { type::TypeId::intern(s.value("kind", std::string {})), s.value("radius", 0.0f),
+                                  s.value("everySeconds", 0.0f), s.value("mostEach", 0), s.value("mostInAll", 0) };
+                    if (!requirePositive("summons.radius", id, d.summons.radius) ||
+                        !requirePositive("summons.mostEach", id, d.summons.mostEach) ||
+                        !requirePositive("summons.mostInAll", id, d.summons.mostInAll)) { allOk = false; continue; }
+                }
+                if (e.contains("drain")) {
+                    d.drain = { e["drain"].value("share", 0.0f), e["drain"].value("most", 0.0f) };
+                    if (!requirePositive("drain.share", id, d.drain.share)) { allOk = false; continue; }
+                }
+                if (e.contains("scent")) {
+                    d.scent = { e["scent"].value("radius", 0.0f), e["scent"].value("speed", 0.0f) };
+                    if (!requirePositive("scent.speed", id, d.scent.speed)) { allOk = false; continue; }
+                }
+                if (e.contains("lastStand")) {
+                    d.lastStand = { e["lastStand"].value("hpShare", 0.0f), e["lastStand"].value("armor", 0.0f) };
+                    if (!requirePositive("lastStand.armor", id, d.lastStand.armor)) { allOk = false; continue; }
+                }
+                d.isPact = e.value("isPact", d.isPact);
+                if (e.contains("arrival")) {
+                    const auto& a = e["arrival"];
+                    auto& to = d.arrival;
+                    to = { .seconds = a.value("seconds", 0.0f), .armor = a.value("armor", 0.0f),
+                           .pierceCut = a.value("pierceCut", 0.0f), .firstShotRange = a.value("firstShotRange", 0.0f),
+                           .dash = a.value("dash", 0.0f), .omenSeconds = a.value("omenSeconds", 0.0f),
+                           .radius = a.value("radius", 0.0f), .slowShare = a.value("slowShare", 0.0f),
+                           .slowSeconds = a.value("slowSeconds", 0.0f), .damage = a.value("damage", 0.0f),
+                           .buildingShare = a.value("buildingShare", 1.0f) };
+                    if (a.contains("firstBlast")) {
+                        const auto& b = a["firstBlast"];
+                        to.firstBlast.outer = b.value("radius", 0.0f);
+                        to.firstBlast.share = b.value("share", 0.0f);
+                        to.firstBlast.maxOthers = b.value("maxOthers", 0);
+                        if (!requirePositive("arrival.firstBlast.radius", id, to.firstBlast.outer) ||
+                            !requirePositive("arrival.firstBlast.share", id, to.firstBlast.share)) { allOk = false; continue; }
+                    }
+                    if ((to.omenSeconds > 0.0f && !requirePositive("arrival.radius", id, to.radius)) ||
+                        (to.omenSeconds <= 0.0f && !to.firstBlast.any() && !requirePositive("arrival.seconds", id, to.seconds))) {
+                        allOk = false;
+                        continue;
+                    }
+                }
+                if (e.contains("nearGate")) {
+                    d.nearGate = { e["nearGate"].value("radius", 0.0f), e["nearGate"].value("armor", 0.0f) };
+                    if (!requirePositive("nearGate.radius", id, d.nearGate.radius)) { allOk = false; continue; }
+                }
                 d.unitsPerOrder = e.value("unitsPerOrder", d.unitsPerOrder);
                 if (!requirePositive("unitsPerOrder", id, d.unitsPerOrder)) { allOk = false; continue; }
                 // Looked up below, once every unit is known.
@@ -654,6 +709,18 @@ namespace rts::core::data {
                     std::cerr << "[DataRegistry] unit '" << id.str() << "' cannot be made of '"
                               << d.convertsFrom.str() << "' (unknown, or made of another), skipped\n";
                     d.convertsFrom = {};
+                    allOk = false;
+                }
+            }
+            // Without an end they would pile up, since they cost nothing.
+            for (const auto id : unitTypeIds()) {
+                auto& d = m_units[id.index()];
+                if (!d.summons.any()) continue;
+                const auto* kind = unit(d.summons.kind);
+                if (!kind || kind->lifeSeconds <= 0.0f) {
+                    std::cerr << "[DataRegistry] unit '" << id.str() << "' summons '" << d.summons.kind.str()
+                              << "', which is unknown or has no lifeSeconds, skipped\n";
+                    d.summons = {};
                     allOk = false;
                 }
             }
@@ -721,6 +788,25 @@ namespace rts::core::data {
                 d.quickSplitRadius = e.value("quickSplitRadius", d.quickSplitRadius);
                 d.dockRadius       = e.value("dockRadius", d.dockRadius);
                 d.autoRepairRadius = e.value("autoRepairRadius", d.autoRepairRadius);
+                d.storesRemains    = e.value("storesRemains", d.storesRemains);
+                if (e.contains("remainsEvery")) {
+                    d.remainsEvery = { e["remainsEvery"].value("seconds", 0.0f), e["remainsEvery"].value("upTo", 0) };
+                    if (!requirePositive("remainsEvery.seconds", id, d.remainsEvery.seconds)) { allOk = false; continue; }
+                }
+                if (e.contains("remainsHurry")) {
+                    d.remainsHurry = { e["remainsHurry"].value("remains", 0), e["remainsHurry"].value("share", 0.0f) };
+                    if (!requirePositive("remainsHurry.remains", id, d.remainsHurry.remains) ||
+                        !requirePositive("1 - remainsHurry.share", id, 1.0f - d.remainsHurry.share)) { allOk = false; continue; }
+                }
+                d.deliversEvery = e.value("deliversEvery", d.deliversEvery);
+                if (e.contains("descent")) {
+                    const auto& g = e["descent"];
+                    d.descent = { g.value("reach", 0.0f), g.value("omenSeconds", 0.0f), g.value("food", 0),
+                                  g.value("restSeconds", 0.0f), g.value("retrySeconds", 0.0f) };
+                    if (!requirePositive("descent.reach", id, d.descent.reach) ||
+                        !requirePositive("descent.omenSeconds", id, d.descent.omenSeconds) ||
+                        !requirePositive("descent.food", id, d.descent.food)) { allOk = false; continue; }
+                }
                 if (e.contains("restores")) {
                     const auto& r = e["restores"];
                     d.restores = { {}, r.value("perSecond", 0.0f), r.value("hpPerGold", 1) };
@@ -1048,6 +1134,20 @@ namespace rts::core::data {
     const RaceStaticData& DataRegistry::raceOrDefault(const type::TypeId id) const {
         const auto* d = race(id);
         return d ? *d : m_races.front();
+    }
+
+    bool DataRegistry::usesPacts(const RaceStaticData& race) const {
+        return std::ranges::any_of(race.buildings, [this](const type::TypeId building) {
+            return buildingOrDefault(building).deliversEvery > 0.0f;
+        });
+    }
+
+    bool DataRegistry::usesRemains(const RaceStaticData& race) const {
+        return std::ranges::any_of(race.buildings, [this](const type::TypeId building) {
+            return std::ranges::any_of(buildingOrDefault(building).produces, [this](const type::TypeId kind) {
+                return unitOrDefault(kind).usesRemains();
+            });
+        });
     }
 
     bool DataRegistry::producesArmy(const BuildingStaticData& building) const {

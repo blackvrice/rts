@@ -143,38 +143,59 @@ namespace rts::core::manager {
         spawns.swap(m_pendingSpawns);
 
         for (const auto& spawn : spawns) {
-            // What is made of another kind comes out as that one and goes on to be converted.
-            const auto& registry = data::DataRegistry::global();
-            const auto base = registry.unitOrDefault(spawn.unit).convertsFrom;
-            const auto kind = base.valid() ? base : spawn.unit;
-            const bool flying = registry.unitOrDefault(kind).domain == data::MovementDomain::Air;
-            const auto position = findFreeSpawnPosition(world, spawn.anchor, flying);
-            if (!position) {
+            if (data::DataRegistry::global().unitOrDefault(spawn.unit).isPact) {
+                auto& pacts = world.pacts(spawn.team);
+                pacts.waiting.push_back(spawn.unit);
+                // Otherwise the throne calls it in, and that is what its player hears.
+                if (pacts.held) {
+                    world::emitSound(world, world::SoundCue::ProductionComplete, spawn.anchor,
+                                     spawn.team == world.localPlayerId() ? 62.0f : 34.0f);
+                }
+            } else if (!comeOut(world, movement, economy, spawn)) {
                 // No room around the building yet — hold the unit and retry next tick.
                 m_pendingSpawns.push_back(spawn);
-                continue;
-            }
-
-            auto unit = std::make_shared<model::Unit>(kind);
-            unit->setPosition(*position);
-            unit->setTeamId(spawn.team);
-            world.addElement(unit);
-            world.recordTrained(spawn.team);
-            world::emitSound(world, world::SoundCue::ProductionComplete,
-                             *position, spawn.team == world.localPlayerId() ? 62.0f : 34.0f);
-            world::emitEffect(world, world::EffectType::ConstructionDust,
-                              *position, 42.0f, 0.45f);
-
-            if ((base.valid() && ConversionSystem::sendOn(world, *unit, spawn.unit)) || !spawn.rally) {
-                continue;
-            }
-            const auto& [point, gather] = *spawn.rally;
-            if (!gather || !unit->canGather() || !economy.gatherNear(world, *unit, *gather, point)) {
-                // A rally point on/near an enemy means attack-move there instead of
-                // a passive move, so rallied units engage on arrival.
-                movement.issueRally(world, *unit, point, isEnemyNear(world, point, spawn.team));
             }
         }
+    }
+
+    bool ProductionSystem::comeOut(world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy,
+                                   const model::Building& building, const type::TypeId unit) {
+        return comeOut(world, movement, economy,
+                       PendingSpawn { unit, exitPoint(world, building), building.rally(), building.getTeamId() });
+    }
+
+    bool ProductionSystem::comeOut(world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy,
+                                   const PendingSpawn& spawn) {
+        // What is made of another kind comes out as that one and goes on to be converted.
+        const auto& registry = data::DataRegistry::global();
+        const auto base = registry.unitOrDefault(spawn.unit).convertsFrom;
+        const auto kind = base.valid() ? base : spawn.unit;
+        const bool flying = registry.unitOrDefault(kind).domain == data::MovementDomain::Air;
+        const auto position = findFreeSpawnPosition(world, spawn.anchor, flying);
+        if (!position) {
+            return false;
+        }
+
+        auto unit = std::make_shared<model::Unit>(kind);
+        unit->setPosition(*position);
+        unit->setTeamId(spawn.team);
+        world.addElement(unit);
+        world.recordTrained(spawn.team);
+        world::emitSound(world, world::SoundCue::ProductionComplete,
+                         *position, spawn.team == world.localPlayerId() ? 62.0f : 34.0f);
+        world::emitEffect(world, world::EffectType::ConstructionDust,
+                          *position, 42.0f, 0.45f);
+
+        if ((base.valid() && ConversionSystem::sendOn(world, *unit, spawn.unit)) || !spawn.rally) {
+            return true;
+        }
+        const auto& [point, gather] = *spawn.rally;
+        if (!gather || !unit->canGather() || !economy.gatherNear(world, *unit, *gather, point)) {
+            // A rally point on/near an enemy means attack-move there instead of
+            // a passive move, so rallied units engage on arrival.
+            movement.issueRally(world, *unit, point, isEnemyNear(world, point, spawn.team));
+        }
+        return true;
     }
 
     nlohmann::json ProductionSystem::saveState() const {
@@ -260,6 +281,11 @@ namespace rts::core::manager {
         auto resources = world.playerResources(building.getTeamId());
         const auto& registry = data::DataRegistry::global();
         resources.refund(registry.fullCost(registry.unitOrDefault(*cancelled)));
+        // The one in work was called off when none is left, and with it what made it faster.
+        if (building.trainQueueSize() == 0 && building.takeHurry()) {
+            resources.remains = std::min(registry.remainsRule().mostStored,
+                                         resources.remains + registry.buildingOrDefault(building.typeId()).remainsHurry.remains);
+        }
         world.setPlayerResources(building.getTeamId(), resources);
     }
 }

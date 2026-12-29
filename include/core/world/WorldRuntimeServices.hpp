@@ -79,7 +79,13 @@ namespace rts::core::world {
         NothingToRefit,   // like NothingToConvert, for equipment
         NothingToRepair,
         RepairStopped,    // the repair of a building under way: the resources ran out
-        NeedsDock         // a flying machine is repaired only beside a dock, and not by workers
+        NeedsDock,        // a flying machine is repaired only beside a dock, and not by workers
+        NoPacts,          // nobody waits to be let out through a rift
+        TooFarFromGate,
+        GateRests,
+        GateIsOpen,       // a descent is under way already
+        UnseenGround,
+        NoRoomToDescend
     };
 
     struct OrderRefusal {

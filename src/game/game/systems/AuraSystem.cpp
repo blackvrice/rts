@@ -67,6 +67,26 @@ namespace rts::core::manager {
             unit->setRest(best);
         }
 
+        for (const auto& unit : units) {
+            unit->setNearRemains(unit->scent().any() && std::ranges::any_of(world.remains(), [&](const auto& one) {
+                return (walk::toFixed(unit->getPosition()) - walk::toFixed(one.position)).length() <=
+                       sim::Fixed::fromFloat(unit->scent().radius);
+            }));
+        }
+
+        for (const auto& unit : units) {
+            const auto& near = unit->nearGate();
+            const bool atGate = near.any() && std::ranges::any_of(world.getElements(), [&](const auto& element) {
+                const auto* gate = dynamic_cast<const model::Building*>(element.get());
+                return gate && gate->isComplete() && gate->getAction() != model::ActionType::Dead &&
+                       world.areAllies(gate->getTeamId(), unit->getTeamId()) &&
+                       data::DataRegistry::global().buildingOrDefault(gate->typeId()).descent.any() &&
+                       (walk::toFixed(unit->getPosition()) - walk::toFixed(gate->getPosition())).length() <=
+                           sim::Fixed::fromFloat(near.radius);
+            });
+            unit->setGateArmor(atGate ? near.armor : 0.0f);
+        }
+
         // Flying machines can be repaired only beside a dock.
         std::vector<std::shared_ptr<model::Building>> docks;
         for (const auto& element : world.getElements()) {
