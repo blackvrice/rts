@@ -66,15 +66,28 @@ UNITS = {
     "monster_ogre": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 7, 6, 6, 1, 2, 3, 4)}, 104),
     "monster_harpy": Unit({"fly": ALL, "attack": (0, 3, 3, 3, 4, 5, 6, 7)}, None),
     "monster_wyvern": Unit({"fly": ALL, "attack": (0, 1, 2, 2, 5, 5, 6, 7)}, None),
+    "human_citizen": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "human_recruit": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL}),
+    "human_javelineer": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}, 104),
+    "human_shield": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 1, 2, 4, 4, 5, 6, 7)}),  # 3: a cracked shield
+    "human_pike": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL}, 104),
+    "human_arbalest": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "human_trebuchet": Unit({"idle": ALL, "move": ALL, "attack": (0, 1, 2, 2, 4, 5, 6, 7)}, 104),  # 3: sparks
+    "human_courier": Unit({"idle": ALL, "move": range(2, 9), "attack": (0, 1, 2, 2, 4, 5, 6, 7)}, 104),  # 3: white arcs
+    "human_knight": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
+    "human_alchemist": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "human_mage": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 2, 3, 5, 6, 7, 7)}),  # 4: a sun over the hat
+    "human_glider": Unit({"fly": ALL, "attack": (0, 1, 2, 5, 5, 6, 7, 0)}, None),
 }
 # What leaves these is drawn by the game (SHOTS), so it goes out of the frames.
 SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae_steam", "fae_cinder",
-            "fae_storm", "fae_silt", "fae_sand", "monster_venom", "monster_spider", "monster_harpy", "monster_wyvern")
+            "fae_storm", "fae_silt", "fae_sand", "monster_venom", "monster_spider", "monster_harpy", "monster_wyvern",
+            "human_javelineer", "human_arbalest", "human_alchemist", "human_mage")
 # Shots that touch the shooter, so they are no loose group: the frame, and from which column on it is
 # emptied between two rows.
 CUTS = {"fae_longbow": (4, 74, 0, 95), "fae_stag": (5, 99, 0, 127), "fae_storm": (4, 108, 0, 127),
         "monster_venom": (4, 85, 0, 61), "monster_spider": (5, 86, 67, 95), "monster_harpy": (4, 108, 85, 127)}
-GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower")
+GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower", "human_citizen")
 MACHINES = ("dwarf_chassis", "dwarf_flamer", "dwarf_flak", "dwarf_howitzer")
 # The four machines are one chassis, so their armor has to come out the same.
 MACHINE_BLUES = [(128,), (173,), (205,)]
@@ -181,7 +194,7 @@ def is_fae_blue(rgb, water):
 
 def palette_map(name, frames, blues=None):
     counts = collections.Counter(p[:3] for f in frames for p in f.pixels if p[3])
-    fae = name.startswith(("fae_", "monster_"))            # both peoples came with cyan cloth
+    fae = name.startswith(("fae_", "monster_", "human_"))  # these peoples came with cyan cloth
     blue = {c: n for c, n in counts.items() if (is_fae_blue(c, name == "fae_water") if fae else is_team_blue(c))}
     dark = {c for c in counts if oklab(c)[0] < 0.24 and c not in blue}
     if fae:                                               # navy lines around the cloth are outline too
@@ -336,6 +349,8 @@ BASKETS = {
     "fae_keeper": ((28, 67, 38, 79), (29, 63, ("...kkk...", ".kkmlmkk.", "kmlmdmlmk", "kdmlmmdmk"))),
     "monster_burrower": ((22, 62, 34, 73), (24, 47, ("....kkkk....", "..kkmllmk...", ".kmllkdmlkk.", "kmlmkkmllmk.",
                                                      "kdmmkmllkdmk", ".kkddmmkmllk", "...kkddkmmdk", ".....kkkkkk."))),
+    "human_citizen": ((25, 64, 35, 75), (24, 55, ("..kkkk......", ".kmllmkk....", "kmlmkmllkk..", "kdmkmllmkmk.",
+                                                  "kdmmlmkdmmlk", ".kkddmmkdmmk", "...kkkddmmdk", "......kkkkk."))),
 }
 
 
@@ -392,6 +407,14 @@ SHOTS = {
     "monster_web": ("..p.vvvp...", "pvv.pvpvvp.", "..vvvvvpvvp", "pp.vpvvvvvv", "..vvvvpvpvp", "pvv.vpvvvp.", "..p.pvvp..."),
     "monster_feather": ("...kkkkkk..", ".kSSSiiiiik", "ksssSSSSiik", ".kkkkkkkk.."),
     "monster_fire": ("..r.rrooo..", ".rrrooyyyo.", "r.rooyyYYyo", ".rrooyYYYYo", "r.rooyyYYyo", ".rrrooyyyo.", "..r.rrooo.."),
+    "human_javelin": ("......................kkk...", "kkkkkkkkkkkkkkkkkkkkkkksSSkk", "wwwwwwwwwwwwwwwwwwwwwwkSSWWk",
+                      "kkkkkkkkkkkkkkkkkkkkkkksSSkk", "......................kkk..."),
+    "human_bolt": ("ii............", ".iikkkkkkkkkk.", "kwwwwwwwwwkSWk", ".iikkkkkkkkkk.", "ii............"),
+    "human_stone": ("...kkkk...", ".kkSSSSkk.", ".kSWWSSSk.", "kSWWSSSSsk", "kSWSSSSssk", "kSSSSSSssk", "kSSSSSsssk",
+                    ".kSSssssk.", ".kksssskk.", "...kkkk..."),
+    "human_flask": ("...kkk..", "...kwk..", "..kkvkk.", ".kvoookk", "kvoyyook", "kvoyoook", ".koooork", "..kkkkk."),
+    "human_spark": ("..o.yyo...", ".o.yYYyyo.", "o.yYYvvYyo", ".oyYvvvvYy", "o.yYYvvYyo", ".o.yYYyyo.", "..o.yyo..."),
+    "human_bomb": ("..kkk..", "..kwk..", ".kkkkk.", "kvooook", "kvoyook", "kooyork", ".koork.", "..kkk.."),
     "dwarf_bomb": ("...yo..", "...kk..", ".kkkkk.", "kksskkk", "kkskkkk", "kkkkkkk", ".kkkkk."),
 }
 INK = {"k": OUTLINE, "y": (0xFF, 0xE0, 0x7A), "o": (0xF0, 0x8A, 0x30), "W": (0xC4, 0xC1, 0xBA),

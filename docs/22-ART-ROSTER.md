@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 유닛 12종, 요정족 유닛 15종, 몬스터 유닛 11종이 게임에 들어갔다.** 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -16,7 +16,7 @@
 | 1 | **드워프 유닛 12** | ✅ 12 | 0 |
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
-| 4 | 인간 유닛 13 | 1 (`human_skyguard`) | 12 |
+| 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
 | 5 | 건물 약 40 | 채취소만 | 나머지 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
 | 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
@@ -25,7 +25,7 @@
 
 ## 2. 한 종족을 만드는 방법
 
-PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(만들기 10, 고치기 4, 동작 27), 요정족 15종에 **58회**(만들기 19, 동작 39), 몬스터 11종에 **51회**(만들기 13, 고치기 1, 동작 37)를 썼습니다. 다시 뽑은 동작은 와이번의 비행 하나입니다.
+PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(만들기 10, 고치기 4, 동작 27), 요정족 15종에 **58회**(만들기 19, 동작 39), 몬스터 11종에 **51회**(만들기 13, 고치기 1, 동작 37), 인간 12종에 **54회**(만들기 12, 동작 42)를 썼습니다. 다시 뽑은 동작은 와이번의 비행, 시민과 장창병의 공격입니다.
 
 1. **기준 그림**: Pixen, `side · east`, Single color outline, Medium detail, 배경 제거. 3장의 문장을 쓴다.
 2. **캔버스에 놓기**: 땅의 유닛은 96×96에서 발이 (48, 88), 비행 유닛은 128×128에서 가운데가 64. 도트를 늘리거나 줄이지 않는다.
@@ -43,7 +43,7 @@ PixelLab으로 한 유닛에 3~4회가 듭니다. 드워프 12종에 **41회**(�
 | 달리기의 머리를 기준 그림에 맞춘다 | 제자리에서 뛰지 않고 조금씩 흘러간다 |
 | 달리기의 한 바퀴를 골라 쓴다 | 대개 8장마다 같은 다리로 돌아온다 |
 | 기계 넷의 이동과 대기를 직접 만든다 | 차체가 도트까지 같다. 궤도의 마디가 한 장에 1도트씩 돌고 몸체가 1도트 떨린다 |
-| 광부의 바구니를 비우고 금과 마정석을 담는다. 숲지기와 굴고블린의 바구니에는 더미를 얹는다 (`BASKETS`) | 나르는 것이 보인다 |
+| 광부의 바구니를 비우고 금과 마정석을 담는다. 숲지기, 굴고블린, 시민의 바구니에는 더미를 얹는다 (`BASKETS`) | 나르는 것이 보인다 |
 | 쏘는 유닛의 그림에서 날아가는 화살과 공을 지운다 (`SHOOTERS`, `CUTS`) | 게임이 투사체를 따로 그린다 |
 
 ---
@@ -230,3 +230,59 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 
 - 죽는 동작과 건물은 없다. 독창수의 독, 그물에 걸린 모습도 따로 그리지 않는다.
 - 가축몰이꾼(`monster_herder`)은 오크 전사와 그림이 같다.
+
+---
+
+## 6. 인간
+
+유닛마다 다른 투구와 모자가 실루엣을 만듭니다. 쇠, 가죽, 참나무가 종족의 색이고 파란 천을 넓게 입습니다.
+투창 민병, 장창병, 투석기, 전령, 기사, 활공기는 128×128(발과 아래 끝이 104), 나머지는 96×96(88)입니다. 활공기는 대기와 이동이 같은 시트(`_fly`)입니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 시민 `human_citizen` | 56×48 | 901 · 991 · 971 · 1012 | 5 | 12~13% |
+| 신병 `human_recruit` | 56×44 | 902 · 992 · 972 · 952 | 4 | 11~15% |
+| 투창 민병 `human_javelineer` | 72×48 | 903 · 993 · 973 · 953 | 4 | 32~34% |
+| 방패병 `human_shield` | 56×48 | 904 · 994 · 974 · 954 | 3 | 25~30% |
+| 장창병 `human_pike` | 92×48 | 905 · 995 · 975 · 1015 | 5 | 12~15% |
+| 중쇠뇌병 `human_arbalest` | 64×48 | 906 · 996 · 976 · 956 | 4 | 16~18% |
+| 투석기 `human_trebuchet` | 92×76 | 907 · 997 · 977 · 957 | 5 | 9~10% |
+| 전령 `human_courier` | 76×72 | 908 · 998 · 978 · 958 | 4 | 19~22% |
+| 왕국 기사 `human_knight` | 68×64 | 909 · 999 · 979 · 959 | 3 | 21% |
+| 연금술사 `human_alchemist` | 56×48 | 910 · 1000 · 980 · 960 | 4 | 14~17% |
+| 전투 마법사 `human_mage` | 56×56 | 911 · 1001 · 981 · 961 | 4 | 32~34% |
+| 활공기 `human_glider` | 96×72 | 912 · 비행 982 · 962 | 3 | 24~31% |
+
+### 6.1 기준 그림의 문장
+
+사람은 `super-deformed chibi …, 2.5 heads tall, huge head on a small short body, full body, side view facing right`로 시작하고 `No ground shadow.`로 끝냅니다. 기계와 전령은 `whole machine`, `whole horse and rider`입니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 시민 | peasant worker, short brown hair, a wide yellow straw hat. A short iron pickaxe low in front on the right. A big open wooden crate on the back. Bright blue shirt and wide bright blue apron |
+| 신병 | recruit soldier, young face, a plain round iron kettle helmet with a wide brim, a short straight sword low in front, no shield. Wide bright blue tunic with a leather belt over cream padded sleeves |
+| 투창 민병 | militia javelin thrower, short brown beard, a wide bright blue hood with a short shoulder cape. One long javelin pointing right at shoulder height, a leather quiver of javelins on the back. Brown leather vest, bright blue skirt |
+| 방패병 | shield bearer, a square steel helmet with an open face and a bright blue plume. A huge tall rectangular tower shield as tall as the body in front on the right, painted bright blue with a steel rim. A short mace |
+| 장창병 | pikeman, a pointed steel helmet with a neck guard, a mustache. Both hands hold one very long wooden pike, level at waist height, pointing right. Wide bright blue tunic |
+| 중쇠뇌병 | heavy crossbow soldier, a flat steel cap over a brown leather coif. A huge heavy wooden crossbow level at chest height, pointing right. Wide bright blue padded coat, a bag of bolts on the hip |
+| 투석기 | medieval field trebuchet, oak timber frame on four small thick wheels, a long throwing arm down to the left with a rope sling holding a round gray stone, a heavy iron counterweight box on the right painted bright blue. A wide bright blue banner over the frame. No people |
+| 전령 | messenger rider on a slim fast reddish brown horse. A brown cap with a long white feather, a short curved saber, a leather mail bag. Wide bright blue cape and a wide bright blue cloth over the horse's back |
+| 왕국 기사 | royal knight **on foot**, big broad body, full polished steel plate armor, a closed helmet with a very tall bright blue feather crest. One huge two-handed sword pointing up to the right. Bright blue tabard with a gold trim and a bright blue cape. No horse, no shield |
+| 연금술사 | alchemist, round brass goggles, messy ginger hair and beard. Holds up a round flask of glowing orange potion. A backpack full of colorful bottles. Wide long bright blue coat |
+| 전투 마법사 | battle mage, a big pointed wide-brimmed bright blue hat, a long white beard. A tall wooden staff with a glowing golden orb. Wide long bright blue robe with cream trim, a steel shoulder plate |
+| 활공기 | alchemical glider flying machine in flight, a slim oak hull like a small boat, a small propeller at the tail on the left, one pilot with a leather cap and goggles. Two big bat-shaped wings of bright blue canvas on wooden ribs raised up. Round glass bombs with orange liquid under the hull |
+
+### 6.2 알게 된 것
+
+- **연장을 들어 올리는 동작은 연장이 보이는 자리를 써야 한다.** 시민의 첫 공격(951)은 곡괭이가 몸 뒤로 사라졌다. `the whole pickaxe is clearly visible in the air above the hat`을 넣은 1012가 맞았다.
+- **찌르는 무기는 뒤로 빼는 거리를 써야 한다.** 장창병의 첫 공격(955)은 거의 제자리였다. `until the steel tip is close to the front hand`와 `a big step`을 넣은 1015가 맞았다.
+- 긴 무기는 앞으로 내미는 장이 캔버스 밖으로 나간다. 기준 그림에서 장창의 자루를 8도트 줄여 창끝을 x 113에 두었다.
+- 기준 그림에 섞여 온 분홍과 보라 테두리(신병, 기사)와 기사의 바닥 그림자는 동작을 뽑기 전에 손으로 고쳤다. 동작은 기준 그림을 그대로 따라간다.
+- 강철은 푸르지만 팀 색으로 세지 않는다. 빨강 팀의 검, 투구, 갑옷이 쇠의 색 그대로인지 확인했다.
+- 흰 궤적이 얼굴을 덮은 장(전령), 모자 위에 해가 뜬 장(마법사), 방패가 깨진 장(방패병), 불똥이 튄 장(투석기)은 쓰지 않는다.
+- 투사체 6종(투창, 쇠뇌살, 돌, 플라스크, 마법, 폭탄)은 `art/human_shots/`에 스크립트가 찍는다.
+
+### 6.3 남은 것
+
+- 죽는 동작과 건물은 없다. 중쇠뇌병이 자리 잡은 모습과 기사의 돌격도 따로 그리지 않는다.
+- 단추와 초상화는 유닛의 온몸을 줄인 것이라 30도트에서 작게 보인다. 얼굴만 잘라 쓰면 더 잘 보인다.

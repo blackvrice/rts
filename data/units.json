@@ -7,7 +7,7 @@
     {
       "id": "human_citizen",
       "displayName": "Citizen",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_05.png",
+      "portrait": "../../art/human_citizen/human_citizen_icon.png",
       "canGather": true,
       "canBuild": true,
       "autoAcquiresTargets": false,
@@ -32,7 +32,7 @@
     {
       "id": "human_recruit",
       "displayName": "Recruit",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_02.png",
+      "portrait": "../../art/human_recruit/human_recruit_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -57,7 +57,7 @@
     {
       "id": "human_javelineer",
       "displayName": "Javelineer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+      "portrait": "../../art/human_javelineer/human_javelineer_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -81,7 +81,7 @@
     {
       "id": "human_shield",
       "displayName": "Shieldbearer",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
+      "portrait": "../../art/human_shield/human_shield_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -108,7 +108,7 @@
     {
       "id": "human_pike",
       "displayName": "Pikeman",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_22.png",
+      "portrait": "../../art/human_pike/human_pike_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -135,7 +135,7 @@
     {
       "id": "human_arbalest",
       "displayName": "Arbalest",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
+      "portrait": "../../art/human_arbalest/human_arbalest_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -161,7 +161,7 @@
     {
       "id": "human_trebuchet",
       "displayName": "Field Trebuchet",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/human_trebuchet/human_trebuchet_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -191,7 +191,7 @@
     {
       "id": "human_courier",
       "displayName": "Mounted Courier",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
+      "portrait": "../../art/human_courier/human_courier_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -217,7 +217,7 @@
     {
       "id": "human_knight",
       "displayName": "Royal Knight",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_01.png",
+      "portrait": "../../art/human_knight/human_knight_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -245,7 +245,7 @@
     {
       "id": "human_alchemist",
       "displayName": "Alchemist",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
+      "portrait": "../../art/human_alchemist/human_alchemist_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -271,7 +271,7 @@
     {
       "id": "human_mage",
       "displayName": "Battle Mage",
-      "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_04.png",
+      "portrait": "../../art/human_mage/human_mage_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
@@ -326,7 +326,7 @@
     {
       "id": "human_glider",
       "displayName": "Alchemical Glider",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/human_glider/human_glider_icon.png",
       "canGather": false,
       "canBuild": false,
       "autoAcquiresTargets": true,
