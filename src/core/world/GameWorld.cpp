@@ -710,6 +710,7 @@ namespace rts::core::world {
         mix(static_cast<std::uint64_t>(activeProjectiles.size()));
         for (const auto* projectile : activeProjectiles) {
             mixVec(projectile->position());
+            mixVec(projectile->origin());  // decides what a shield takes off and who is hit behind the target
             mixVec(projectile->lastKnownTargetPosition());
             mixF(projectile->damage());
             mixF(projectile->speed());

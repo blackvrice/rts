@@ -1052,6 +1052,12 @@ namespace rts::core::model {
     void Unit::shareAfflictions(const Unit& other) {
         auto& mine = m_afflictions;
         const auto& theirs = other.m_afflictions;
+        // As when they are hit: the strongest one counts, and the same again only lasts longer.
+        const auto keepStronger = [](float& share, int& ticks, const float otherShare, const int otherTicks) {
+            if (otherTicks <= 0 || (ticks > 0 && otherShare < share)) return;
+            ticks = ticks > 0 && otherShare == share ? std::max(ticks, otherTicks) : otherTicks;
+            share = otherShare;
+        };
         for (const auto& mark : theirs.marks) {
             const auto known = std::ranges::find(mine.marks, mark.team, &HuntMark::team);
             if (known == mine.marks.end()) mine.marks.push_back(mark);
@@ -1073,14 +1079,8 @@ namespace rts::core::model {
             mine.burnBeat = theirs.burnBeat;
         }
         mine.burnTicks = std::max(mine.burnTicks, theirs.burnTicks);
-        if (theirs.slowTicks > 0 && (mine.slowTicks == 0 || theirs.slowShare > mine.slowShare)) {
-            mine.slowShare = theirs.slowShare;
-            mine.slowTicks = theirs.slowTicks;
-        }
-        if (theirs.cutTicks > 0 && (mine.cutTicks == 0 || theirs.cutShare > mine.cutShare)) {
-            mine.cutShare = theirs.cutShare;
-            mine.cutTicks = theirs.cutTicks;
-        }
+        keepStronger(mine.slowShare, mine.slowTicks, theirs.slowShare, theirs.slowTicks);
+        keepStronger(mine.cutShare, mine.cutTicks, theirs.cutShare, theirs.cutTicks);
         mine.stunTicks = std::max(mine.stunTicks, theirs.stunTicks);
         if (other.m_skills.revealTicks > m_skills.revealTicks) {
             m_skills.revealTicks = other.m_skills.revealTicks;
