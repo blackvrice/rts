@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 건물 40종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 네 종족의 유닛과 건물은 끝났고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종의 유닛과 다섯 종족의 건물 49종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 마족이 다음이고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -18,7 +18,9 @@
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
 | 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
 | 5 | **건물 40** (인간 7장, 드워프 8장, 요정족 9장, 몬스터 10장) | ✅ 40 | 0 |
-| 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
+| 6 | **언데드 유닛 12** (12장) | ✅ 12 | 0 |
+| 6-1 | **언데드 건물 9** (13장) | ✅ 9 | 0 |
+| 6-2 | 마족 유닛과 건물 | 없음 | 전부 |
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
 | 8 | UI, 명령 단추, 효과 | 유닛과 건물의 아이콘만 | 나머지 (자원 표시의 고기와 채집 단추의 도구 포함) |
 
@@ -518,3 +520,104 @@ PixelLab **47회**(금 16, 물가 타일 1, 땅과 물 무늬 30)를 썼습니�
 
 - 물은 움직이지 않는다. 나무와 바위 같은 장식은 없다.
 - 땅 위의 격자선은 디버그용으로 늘 그려진다(`SceneRenderer::gridLines`).
+
+---
+
+## 12. 언데드 유닛
+
+뼈와 회색 살, 낡은 천입니다. 누런 뼈가 종족의 색이고, 해진 파란 천(후드, 망토, 깃발, 날개막)이 팀 색입니다.
+투창수, 구울, 거수, 투척기, 결투사, 박쥐 떼, 백작은 128×128(발이 104), 나머지는 96×96(88)입니다. 박쥐 떼와 백작은 대기와 이동이 같은 시트(`_fly`)입니다.
+PixelLab **53회**입니다. 수습차는 공격이 없어서 `attack` 항목이 대기 시트를 가리킵니다.
+
+| 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 묘지기 `undead_digger` | 56×48 | 1101 · 1241 · 1221 · 1201 | 5 | 13~15% |
+| 시체 수습차 `undead_cart` | 72×56 | 1102 · 1242 · 1222 · 없음 | 없음 | 18% |
+| 해골 방패수 `undead_bones` | 56×48 | 1103 · 1243 · 1223 · 1203 | 4 | 18~20% |
+| 뼈투창수 `undead_dart` | 72×48 | 1104 · 1244 · 1224 · 1264 | 5 | 34~38% |
+| 구울 `undead_ghoul` | 60×44 | 1105 · 1245 · 1225 · 1205 | 5 | 14~15% |
+| 장송사 `undead_cantor` | 56×56 | 1106 · 1246 · 1226 · 1206 | 5 | 17~18% |
+| 잔해병 `undead_echo` | 56×48 | 1107 · 1247 · 1227 · 1267 | 5 | 14~15% |
+| 봉합 거수 `undead_giant` | 72×68 | 1108 · 1248 · 1228 · 1208 | 4 | 13~15% |
+| 납골 투척기 `undead_ossuary` | 92×76 | 1109 · 1249 · 1229 · 1209 | 4 | 17~19% |
+| 뱀파이어 결투사 `undead_duelist` | 64×48 | 1110 · 1250 · 1230 · 1210 | 5 | 21~26% |
+| 정찰 박쥐 떼 `undead_bats` | 72×60 | 1121 · 비행 1231 · 1211 | 4 | 29~31% |
+| 밤날개 백작 `undead_nightcount` | 96×76 | 1112 · 비행 1232 · 1212 | 4 | 20~23% |
+
+### 12.1 기준 그림의 문장
+
+앞뒤 문장은 6.1과 같습니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 묘지기 | undead gravekeeper worker, pale gray skin, white hair, a crooked brown wide-brimmed hat. A rusty shovel, an open coffin-shaped crate on the back. Bright blue ragged shirt and apron |
+| 시체 수습차 | corpse cart, two wooden wheels, a horned animal skull in front, bone shafts, a heap of bones under a wide bright blue cloth, a rusty lantern |
+| 해골 방패수 | skeleton soldier, a dented rusty helmet, a short rusty sword, a round shield of bones painted bright blue, blue skirt and scarf |
+| 뼈투창수 | skeleton javelin thrower, bright blue ragged hood and cape, a bone javelin at shoulder height, a bundle on the back |
+| 구울 | ghoul, gray-green skin, bald, yellow eyes, long claws, crouching, blue waist cloth and scarf |
+| 장송사 | dirge singer, a tall black pointed hood with bone trim, a crooked bone staff with a bronze bell, bright blue robe with purple trim |
+| 잔해병 | broken skeleton, a green ghost flame on the skull, a bone club, blue burial cloth |
+| 봉합 거수 | stitched giant, patches of skin, one yellow eye, one huge fist, an iron hook for the other hand, blue skirt and sash |
+| 납골 투척기 | bone catapult, a rib frame on four wheels, an arm made of a spine with a skull, a stone coffin as counterweight, a tattered blue banner |
+| 뱀파이어 결투사 | vampire duelist, black hair, a tall-collared bright blue cape with red lining, a rapier, a black vest |
+| 정찰 박쥐 떼 | four separate small bats of the same size in a diamond group, bright blue wing membranes |
+| 밤날개 백작 | vampire count in flight, silver hair, a golden crown, a black coat with gold trim, a red magic ball in the hand, two huge bat wings with bright blue membranes |
+
+### 12.2 알게 된 것
+
+- **떼는 수와 크기를 써야 한다.** `a tight flock`은 뚱뚱한 박쥐 한 마리가 되었다(1111). `four separate small bats of the same size`가 맞았다.
+- **날개막의 색은 동작의 문장에도 쓴다.** `the wing membranes stay bright blue in every frame`을 넣은 네 동작은 모두 한 번에 되었다.
+- **던지는 무기는 끝이 향하는 쪽을 쓴다.** 투창수의 첫 공격(1204)은 창이 뒤를 향했다. `the white tip always points to the right`를 넣은 1264가 맞았다.
+- **손이 무기를 쥐고 있다고 쓴다.** 잔해병의 첫 공격(1207)은 몽둥이가 팔에서 떨어져 떠 있었다. `the hand always grips the club`을 넣은 1267이 맞았다.
+- 노란 궤적이 있는 장(구울, 장송사, 거수)과 번진 장(잔해병, 투척기, 백작)은 쓰지 않는다. 어느 장을 쓰는지는 `UNITS`에 있다.
+- 묘지기의 짐은 등에 선 관의 위로 나온다(`BASKETS`).
+- 투사체 5종(뼈투창, 종소리, 해골, 박쥐의 소리, 피)은 `art/undead_shots/`에 스크립트가 찍는다. 던진 해골은 투척기 손에 있던 것과 크기가 비슷해야 같은 것으로 보인다.
+
+### 12.3 남은 것
+
+- 죽는 동작과 유해의 그림은 없다.
+
+---
+
+## 13. 언데드 건물
+
+검은 돌과 상아색 뼈에 파란 기와와 해진 천을 얹습니다. 지붕이 팀 색입니다. 건물마다 큰 물건 하나(종, 쇠사슬로 묶은 문, 갈비뼈, 해골 화로)가 실루엣을 만듭니다.
+PixelLab **9회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 7.1과 같습니다. `anchorY`의 바닥은 3×3과 검은 종루가 36, 2×2가 24, 사령 연구소가 28입니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 검은 종루 `undead_belfry` | 88×64 | 82×61 | 1601 | 24% |
+| 봉인묘 `undead_sealed_tomb` | 48×48 | 44×40 | 1602 | 15% |
+| 영혼 추출정 `undead_soul_well` | 48×48 | 40×39 | 1603 | 28% |
+| 무덤가 `undead_graveyard` | 64×64 | 60×42 | 1604 | 28% |
+| 장송 예배당 `undead_dirge_chapel` | 64×64 | 62×57 | 1605 | 20% |
+| 접골소 `undead_bone_setter` | 64×64 | 60×54 | 1606 | 28% |
+| 붉은 저택 `undead_red_manor` | 64×64 | 62×57 | 1607 | 23% |
+| 뼈 제련소 `undead_bone_smeltery` | 48×48 | 38×38 | 1608 | 24% |
+| 사령 연구소 `undead_necro_lab` | 44×60 | 32×59 | 1609 | 23% |
+
+### 13.1 문장
+
+처음과 끝은 9.1과 같습니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 검은 종루 | undead black belfry fortress, very wide and massive. A thick central bell tower of dark gray stone with a huge bronze bell in an open arch, a wide pointed bright blue slate roof, two wide lower wings with pointed bright blue roofs, big ivory rib bones as buttresses, a big ivory skull above the gate, two long tattered banners |
+| 봉인묘 | sealed stone tomb, small and low. A small mausoleum of light gray stone, a wide bright blue slate gable roof, a heavy round stone door closed with crossed rusty iron chains and a gold seal, a small ivory skull on the gable, two candles |
+| 영혼 추출정 | soul well. A round well of dark gray stone filled with a big cluster of tall glowing violet crystals, two curved ivory rib bones carry a wide bright blue tattered cloth roof, a small ivory skull on the front |
+| 무덤가 | graveyard crypt, wide and low. A wide crypt house of gray stone with a wide bright blue slate roof, a dark open pointed doorway with stairs, big round tombstones and a stone cross, a rusty iron fence, a bony hand reaching up |
+| 장송 예배당 | dirge chapel. A gothic chapel of black stone with ivory bone trim, a steep wide bright blue slate roof, a big round purple rose window, a tall black pointed door, many lit candles, two long bright blue banners |
+| 접골소 | bone workshop. A wide open hall whose frame is a giant ivory rib cage, a big bright blue patched hide cover over the top, a giant spine as the roof ridge, a wooden work bench with a half built bone wheel, hanging iron hooks, heaps of skulls and bones |
+| 붉은 저택 | vampire manor. An elegant gothic manor with dark crimson red brick walls and black timber, a wide steep bright blue slate mansard roof with two small pointed corner towers, tall glowing yellow pointed windows, a black double door with gold trim |
+| 뼈 제련소 | bone smeltery, small and low. A squat furnace of dark gray brick shaped like a giant ivory skull, an orange fire glows in its open jaws, a wide bright blue slate roof with a short brick chimney, a small anvil and a heap of bones |
+| 사령 연구소 | necromancer laboratory tower, one whole tall slim building. Dark gray stone with ivory rib bones along its edges, a tall pointed bright blue slate roof with a small ivory skull on the tip, a big round window with a glowing purple light, shelves with colorful potion jars, a long bright blue banner with a white skull |
+
+### 13.2 스크립트가 고친 것
+
+- 붉은 저택의 밝은 진홍 벽은 빨강 팀의 천으로 보일 수 있어 벽돌색으로 바꾼다. 어두운 벽은 그대로다.
+- 사령 연구소의 초록 병은 풀이 아니다. `BUILDINGS`의 `grass`를 `None`으로 적으면 초록을 지우지 않는다.
+- 영혼 추출정의 결정은 다른 종족의 정제소처럼 게임의 마정석 색으로 바꾼다.
+
+### 13.3 남은 것
+
+- 7.4와 같다. 짓는 중과 무너진 그림이 없다.

@@ -78,16 +78,30 @@ UNITS = {
     "human_alchemist": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
     "human_mage": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 2, 3, 5, 6, 7, 7)}),  # 4: a sun over the hat
     "human_glider": Unit({"fly": ALL, "attack": (0, 1, 2, 5, 5, 6, 7, 0)}, None),
+    # Frame 8 of an attack is the still again. Left out are the frames with a bright arc or a smear.
+    "undead_digger": Unit({"idle": ALL, "move": range(2, 12), "attack": ALL}),
+    "undead_cart": Unit({"idle": ALL, "move": ALL}),
+    "undead_bones": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "undead_dart": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL}, 104),
+    "undead_ghoul": Unit({"idle": ALL, "move": range(1, 13), "attack": (0, 1, 2, 3, 4, 7, 7, 8)}, 104),
+    "undead_cantor": Unit({"idle": ALL, "move": range(1, 11), "attack": (0, 1, 2, 3, 4, 7, 7, 8)}),
+    "undead_echo": Unit({"idle": ALL, "move": range(3, 12), "attack": (0, 1, 2, 3, 4, 6, 7, 8)}),
+    "undead_giant": Unit({"idle": ALL, "move": range(0, 12), "attack": (0, 1, 1, 2, 4, 5, 6, 7)}, 104),
+    "undead_ossuary": Unit({"idle": ALL, "move": ALL, "attack": (0, 0, 0, 2, 4, 5, 6, 7)}, 104),
+    "undead_duelist": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL}, 104),
+    "undead_bats": Unit({"fly": ALL, "attack": ALL}, None),
+    "undead_nightcount": Unit({"fly": ALL, "attack": (0, 1, 2, 3, 5, 6, 7, 8)}, None),
 }
 # What leaves these is drawn by the game (SHOTS), so it goes out of the frames.
 SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae_steam", "fae_cinder",
             "fae_storm", "fae_silt", "fae_sand", "monster_venom", "monster_spider", "monster_harpy", "monster_wyvern",
-            "human_javelineer", "human_arbalest", "human_alchemist", "human_mage")
+            "human_javelineer", "human_arbalest", "human_alchemist", "human_mage", "undead_dart", "undead_cantor",
+            "undead_nightcount")
 # Shots that touch the shooter, so they are no loose group: the frame, and from which column on it is
 # emptied between two rows.
 CUTS = {"fae_longbow": (4, 74, 0, 95), "fae_stag": (5, 99, 0, 127), "fae_storm": (4, 108, 0, 127),
         "monster_venom": (4, 85, 0, 61), "monster_spider": (5, 86, 67, 95), "monster_harpy": (4, 108, 85, 127)}
-GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower", "human_citizen")
+GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower", "human_citizen", "undead_digger")
 MACHINES = ("dwarf_chassis", "dwarf_flamer", "dwarf_flak", "dwarf_howitzer")
 # The four machines are one chassis, so their armor has to come out the same.
 MACHINE_BLUES = [(128,), (173,), (205,)]
@@ -194,7 +208,7 @@ def is_fae_blue(rgb, water):
 
 def palette_map(name, frames, blues=None):
     counts = collections.Counter(p[:3] for f in frames for p in f.pixels if p[3])
-    fae = name.startswith(("fae_", "monster_", "human_"))  # these peoples came with cyan cloth
+    fae = name.startswith(("fae_", "monster_", "human_", "undead_"))  # these peoples came with cyan cloth
     blue = {c: n for c, n in counts.items() if (is_fae_blue(c, name == "fae_water") if fae else is_team_blue(c))}
     dark = {c for c in counts if oklab(c)[0] < 0.24 and c not in blue}
     if fae:                                               # navy lines around the cloth are outline too
@@ -351,6 +365,9 @@ BASKETS = {
                                                      "kdmmkmllkdmk", ".kkddmmkmllk", "...kkddkmmdk", ".....kkkkkk."))),
     "human_citizen": ((25, 64, 35, 75), (24, 55, ("..kkkk......", ".kmllmkk....", "kmlmkmllkk..", "kdmkmllmkmk.",
                                                   "kdmmlmkdmmlk", ".kkddmmkdmmk", "...kkkddmmdk", "......kkkkk."))),
+    # The coffin stands upright on the back: the heap looks out over its upper end.
+    "undead_digger": ((20, 49, 36, 60), (22, 44, ("....kkkk.....", "..kkmllmkk...", ".kmllkdmllkk.", "kmlmkkmllmkmk",
+                                                  "kdmmkmllkdmmk", "kkddmmkmllkdk", ".kkkkddkmmkk."))),
 }
 
 
@@ -415,13 +432,22 @@ SHOTS = {
     "human_flask": ("...kkk..", "...kwk..", "..kkvkk.", ".kvoookk", "kvoyyook", "kvoyoook", ".koooork", "..kkkkk."),
     "human_spark": ("..o.yyo...", ".o.yYYyyo.", "o.yYYvvYyo", ".oyYvvvvYy", "o.yYYvvYyo", ".o.yYYyyo.", "..o.yyo..."),
     "human_bomb": ("..kkk..", "..kwk..", ".kkkkk.", "kvooook", "kvoyook", "kooyork", ".koork.", "..kkk.."),
+    "undead_javelin": (".....................kk....", "kkkkkkkkkkkkkkkkkkkkkkikk..", "iiiiiiiiixxiiiiiiiiikivviik",
+                       "kkkkkkkkkkkkkkkkkkkkkkikk..", ".....................kk...."),
+    "undead_toll": ("..t....gg..", ".t..t...gmg", "t..t..g..gm", "t.t..gm..gv", "t..t..g..gm", ".t..t...gmg", "..t....gg.."),
+    "undead_skull": (".....kkkkkk.....", "...kkivvviikk...", "..kiivvvvviiik..", ".kaiiivvviiiiik.", ".kaiiiiiiiiiiik.",
+                     "kaaiikkkiikkkiik", "kaaiikkkiikkkiik", "kaaiiikkiiikkik.", ".kaaiiiiikiiiik.", "..kkaiiiikiiik..",
+                     "...kaiiiiiiik...", "...kaikikikik...", "...kkikikikik...", "....kkkkkkkk...."),
+    "undead_screech": ("..k...kii..", ".....k..kvi", "..k.i.k..kv", "...k.i.k.kv", "...k.i.k.kv",
+                     "..k.i.k..kv", ".....k..kvi", "..k...kii.."),
+    "undead_blood": ("..x..xxxx..", ".x.xxxPPxx.", "x..xxPPvPxx", ".xxxxPvvvPx", "x..xxPPvPxx", ".x.xxxPPxx.", "..x..xxxx.."),
     "dwarf_bomb": ("...yo..", "...kk..", ".kkkkk.", "kksskkk", "kkskkkk", "kkkkkkk", ".kkkkk."),
 }
 INK = {"k": OUTLINE, "y": (0xFF, 0xE0, 0x7A), "o": (0xF0, 0x8A, 0x30), "W": (0xC4, 0xC1, 0xBA),
        "i": (0xF3, 0xEA, 0xD6), "w": (0xC9, 0xA2, 0x6B), "Y": (0xFF, 0xF6, 0xC8), "r": (0xD8, 0x42, 0x1C),
        "t": (0x1E, 0x7A, 0x5E), "g": (0x46, 0xBE, 0x8E), "m": (0xCE, 0xF6, 0xDC), "p": (0x9A, 0x8F, 0x84),
        "v": (0xFF, 0xFF, 0xFF), "b": (0x7A, 0x56, 0x2C), "n": (0xA8, 0x80, 0x48), "d": (0x54, 0x38, 0x1C),
-       "a": (0xE4, 0xB8, 0x58),
+       "a": (0xE4, 0xB8, 0x58), "x": (0xB4, 0x16, 0x3C), "P": (0xFF, 0x6A, 0x8A),
        "c": (0xB5, 0x52, 0x22), "s": (0x56, 0x54, 0x4F), "S": (0x87, 0x85, 0x80)}
 
 
