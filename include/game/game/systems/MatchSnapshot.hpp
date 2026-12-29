@@ -45,7 +45,9 @@ namespace rts::core::manager::snapshot {
     //      and training that they made faster ("hurried"). A v16 save has none of these.
     // v18: the "pacts" of the demons and what is left of the first moments of those who came through
     //      a rift ("arrival"). Older saves have none of these.
-    inline constexpr int kSaveVersion = 18;
+    // v19: the MP, the cast and the "effects" of units, and the "zones" on the ground. The units of older
+    //      saves begin with the MP that a new one has.
+    inline constexpr int kSaveVersion = 19;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
     // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
     inline constexpr int kOldestSaveVersion = 16;

@@ -492,6 +492,7 @@ namespace rts::core::manager::queries {
                 auto unit = std::dynamic_pointer_cast<model::Unit>(element);
                 if (!unit || unit->getTeamId() != building.getTeamId() || !fits(unit->typeId()) ||
                     unit->isConverting() || unit->isReshaping() || unit->isSettling() || unit->attackTarget() ||
+                    unit->isCasting() || unit->isLockedByEffect() ||
                     unit->getAction() == model::ActionType::Dead) {
                     continue;
                 }

@@ -270,6 +270,20 @@ namespace rts::core::command {
         core::type::TypeId m_kind;
     };
 
+    // The button of an ability: use it, or with the right button leave it to the units themselves.
+    class AbilitySelectCommand final : public UICommand {
+    public:
+        AbilitySelectCommand(const core::type::TypeId ability, const bool toggles)
+            : m_ability(ability), m_toggles(toggles) {}
+
+        core::type::TypeId ability() const noexcept { return m_ability; }
+        bool toggles() const noexcept { return m_toggles; }
+
+    private:
+        core::type::TypeId m_ability;
+        bool m_toggles;
+    };
+
     class ChangeUILogicSourceCommand final : public UICommand {
     public:
         explicit ChangeUILogicSourceCommand(

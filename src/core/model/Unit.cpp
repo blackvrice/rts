@@ -95,6 +95,7 @@ namespace rts::core::model {
 
         applyStaticData(staticData);
         attackTimer = 0.f;
+        if (const auto* own = ability()) setMp(own->mpAtStart);
 
         m_action = ActionType::Idle;
         m_animationAction = ActionType::Idle;
@@ -135,6 +136,7 @@ namespace rts::core::model {
         m_shieldWall = staticData.shieldWall;
         m_reveal = staticData.reveal;
         m_huntsAs = staticData.huntsAs;
+        m_ability = staticData.ability;
         m_slow = staticData.slow;
         m_pursuit = staticData.pursuit;
         m_recovery = staticData.recovery;
@@ -171,14 +173,14 @@ namespace rts::core::model {
     }
 
     ActionType Unit::getAnimationAction() const {
-        const bool waits = isStunned() || (m_animationAction == ActionType::Move && isHeldInPlace());
+        const bool waits = isOccupied() || (m_animationAction == ActionType::Move && isHeldInPlace());
         return waits ? ActionType::Idle : m_animationAction;
     }
 
     std::optional<AttackSwing> Unit::swing() const {
         // Gathering and building show ActionType::Attack too, but strike no blows.
         const bool fights = m_action == ActionType::Attack || m_action == ActionType::Hold;
-        if (!fights || m_animationAction != ActionType::Attack || isStunned()) {
+        if (!fights || m_animationAction != ActionType::Attack || isOccupied()) {
             return std::nullopt;
         }
         const bool landed = m_attackPhase == AttackPhase::Cooldown;
@@ -436,7 +438,7 @@ namespace rts::core::model {
     }
 
     void Unit::tick(float dt) {
-        if (m_action == ActionType::Dead || isStunned())
+        if (m_action == ActionType::Dead || isOccupied())
             return;
 
         switch (m_action) {
@@ -465,7 +467,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateHold(float dt) {
-        if (m_action != ActionType::Hold || isStunned()) {
+        if (m_action != ActionType::Hold || isOccupied()) {
             return;
         }
 
@@ -790,7 +792,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateAttack(const float dt, const world::GridTransform& tf) {
-        if (isStunned()) return;
+        if (isOccupied()) return;
         if (hasAttackRoute()) {
             const IGameElement* target = attackTarget();
             if (target && target->getAction() != ActionType::Dead && !fightsInPlace(*target)) {
@@ -806,7 +808,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateAttack(float dt) {
-        if (m_action != ActionType::Attack || isStunned())
+        if (m_action != ActionType::Attack || isOccupied())
             return;
 
         IGameElement* target = attackTarget();
@@ -858,7 +860,7 @@ namespace rts::core::model {
     }
 
     void Unit::swingAt(IGameElement& target, const float dt) {
-        if (isUnarmed() && !isHealing()) {
+        if ((isUnarmed() && !isHealing()) || isDisarmed()) {
             m_animationAction = ActionType::Idle;
             return;
         }
@@ -897,7 +899,7 @@ namespace rts::core::model {
                                              spreads ? m_firstMoments.firstBlast : m_splash,
                                              projectileSpriteKey(), blow);
                         } else {
-                            const auto* victim = m_drain.any() ? dynamic_cast<const Unit*>(&target) : nullptr;
+                            const auto* victim = drinks() ? dynamic_cast<const Unit*>(&target) : nullptr;
                             const float hpBefore = victim && victim->isLivingSoldier() ? victim->m_hp : 0.0f;
                             target.takeHit(damage, m_weaponType, m_position, m_teamId, blow, this);
                             if (hpBefore > 0.0f) drinkFrom(hpBefore - victim->m_hp);
@@ -963,7 +965,13 @@ namespace rts::core::model {
     float Unit::swingSeconds() const {
         const bool goesOn = m_wreckingHaste > 0.0f && ecs::isValid(m_attackTargetId) &&
                             m_attackTargetId == m_skills.struckBuilding;
-        return goesOn ? attackCooldown * (1.0f - m_wreckingHaste) : attackCooldown;
+        const float usual = goesOn ? attackCooldown * (1.0f - m_wreckingHaste) : attackCooldown;
+        const float share = std::clamp(effectSum(&core::data::EffectData::attackSpeed), -0.5f, 0.6f);
+        if (share == 0.0f) return usual;
+        // Whole ticks, or a little more speed would sometimes give nothing. The tiny bit less keeps
+        // a quotient that is whole already from being rounded up.
+        const float ticks = std::ceil(usual * static_cast<float>(sim::kLogicTickHz) / (1.0f + share) - 0.001f);
+        return std::max(1.0f, ticks) * sim::kFixedDeltaSeconds;
     }
 
     float Unit::sufferBlow(const core::data::Blow& blow, const int team) {
@@ -1034,9 +1042,147 @@ namespace rts::core::model {
             return;
         }
         m_afflictions.stunTicks = kStunGuardTicks + ticksOf(seconds);
+        callOffCast();
         if (m_attackPhase == AttackPhase::PreCast) {
             m_attackPhase = AttackPhase::Ready;
         }
+    }
+
+    const core::data::AbilityData* Unit::ability() const {
+        return core::data::DataRegistry::global().ability(m_ability);
+    }
+
+    void Unit::beginCast(const Vector2D& spot, const ecs::EntityId target, const bool byItself) {
+        const auto* own = ability();
+        if (!own || !canAct()) return;
+        m_cast.windupTicks = std::max(1, ticksOf(own->windupSeconds));
+        m_cast.spot = spot;
+        m_cast.target = target;
+        m_cast.byItself = byItself;
+        if (m_attackPhase == AttackPhase::PreCast) {
+            m_attackPhase = AttackPhase::Ready;
+        }
+    }
+
+    void Unit::payForCast() {
+        const auto* own = ability();
+        if (!own) return;
+        m_cast.windupTicks = 0;
+        m_cast.mpParts = std::max(0, m_cast.mpParts - own->mpCost * core::data::AbilityData::kPartsPerMp);
+        m_cast.restTicks = ticksOf(own->reuseSeconds);
+    }
+
+    bool Unit::hasEffect(const type::TypeId ability) const noexcept {
+        return std::ranges::contains(m_effects, ability, &Effect::ability);
+    }
+
+    void Unit::receive(const core::data::AbilityData& ability) {
+        if (m_action == ActionType::Dead) return;
+        const float before = swingSeconds();
+        const int ticks = ticksOf(ability.seconds + ability.afterSeconds);
+        const auto known = std::ranges::find(m_effects, ability.typeId, &Effect::ability);
+        if (known == m_effects.end()) {
+            m_effects.push_back({ .ability = ability.typeId, .ticks = ticks, .shield = ability.effect.shield });
+        } else {
+            known->ticks = std::max(known->ticks, ticks);
+            known->shield = std::max(known->shield, ability.effect.shield);
+        }
+        if (ability.effect.silences) callOffCast();
+        keepSwing(before);
+    }
+
+    void Unit::keepSwing(const float secondsBefore) {
+        const float now = swingSeconds();
+        if (m_attackPhase != AttackPhase::Ready && now != secondsBefore && secondsBefore > 0.0f) {
+            attackTimer *= now / secondsBefore;
+        }
+    }
+
+    const core::data::EffectData* Unit::partOf(const Effect& effect) {
+        const auto* data = core::data::DataRegistry::global().ability(effect.ability);
+        if (!data) return nullptr;
+        return data->locks() && effect.ticks <= ticksOf(data->afterSeconds) ? &data->after : &data->effect;
+    }
+
+    float Unit::effectSum(float core::data::EffectData::* of) const {
+        float up = 0.0f, down = 0.0f;
+        const auto count = [&](const core::data::EffectData* part) {
+            if (!part) return;
+            up = std::max(up, part->*of);
+            down = std::min(down, part->*of);
+        };
+        for (const auto& effect : m_effects) count(partOf(effect));
+        for (const auto id : m_zones) {
+            if (const auto* data = core::data::DataRegistry::global().ability(id)) count(&data->effect);
+        }
+        return up + down;
+    }
+
+    bool Unit::anyEffect(bool core::data::EffectData::* of) const {
+        return std::ranges::any_of(m_effects, [of](const Effect& effect) {
+            const auto* part = partOf(effect);
+            return part && part->*of;
+        });
+    }
+
+    namespace {
+        bool isHarmfulEffect(const Unit::Effect& effect) {
+            const auto* data = core::data::DataRegistry::global().ability(effect.ability);
+            return data && data->isHarmful();
+        }
+    }
+
+    bool Unit::needsCleansing() const {
+        return isSlowed() || isStunned() || std::ranges::any_of(m_effects, isHarmfulEffect);
+    }
+
+    void Unit::cleanse() {
+        const float before = swingSeconds();
+        std::erase_if(m_effects, isHarmfulEffect);
+        m_afflictions.slowTicks = 0;
+        // It keeps the time after it, in which nothing stuns it again.
+        m_afflictions.stunTicks = std::min(m_afflictions.stunTicks, kStunGuardTicks);
+        keepSwing(before);
+    }
+
+    bool Unit::isLockedByEffect() const {
+        return std::ranges::any_of(m_effects, [](const Effect& effect) {
+            const auto* data = core::data::DataRegistry::global().ability(effect.ability);
+            return data && data->locks();
+        });
+    }
+
+    float Unit::shield() const noexcept {
+        float sum = 0.0f;
+        for (const auto& effect : m_effects) sum += effect.shield;
+        return sum;
+    }
+
+    bool Unit::isInBattle() const {
+        const bool strikes = m_animationAction == ActionType::Attack && !isHealing() &&
+                             (m_action == ActionType::Attack || m_action == ActionType::Hold);
+        return strikes || (m_hp < m_maxHp && m_skills.calmTicks < 2 * sim::kLogicTickHz);
+    }
+
+    void Unit::trackAbility() {
+        m_cast.restTicks = std::max(0, m_cast.restTicks - 1);
+        // Neither one that becomes something else regains any, nor one that has its ability no more.
+        if (const auto* own = m_reshaping ? nullptr : ability()) {
+            m_cast.mpParts = std::min(own->mpMost * core::data::AbilityData::kPartsPerMp,
+                                      m_cast.mpParts + own->mpPartsPerTick);
+        }
+        if (m_effects.empty()) return;
+        const float before = swingSeconds();
+        for (auto& effect : m_effects) {
+            const auto* part = partOf(effect);
+            if (part && part->healPerSecond > 0.0f && ++effect.beat >= sim::kLogicTickHz) {
+                effect.beat = 0;
+                setHp(m_hp + part->healPerSecond);
+            }
+            --effect.ticks;
+        }
+        std::erase_if(m_effects, [](const Effect& effect) { return effect.ticks <= 0; });
+        keepSwing(before);
     }
 
     void Unit::beSlowed(const float share, const float seconds) {
@@ -1104,6 +1250,15 @@ namespace rts::core::model {
         keepStronger(mine.slowShare, mine.slowTicks, theirs.slowShare, theirs.slowTicks);
         keepStronger(mine.cutShare, mine.cutTicks, theirs.cutShare, theirs.cutTicks);
         mine.stunTicks = std::max(mine.stunTicks, theirs.stunTicks);
+        for (const auto& effect : other.m_effects) {
+            const auto known = std::ranges::find(m_effects, effect.ability, &Effect::ability);
+            if (known == m_effects.end()) {
+                m_effects.push_back(effect);
+            } else {
+                known->ticks = std::max(known->ticks, effect.ticks);
+                known->shield = std::max(known->shield, effect.shield);
+            }
+        }
         if (other.m_skills.revealTicks > m_skills.revealTicks) {
             m_skills.revealTicks = other.m_skills.revealTicks;
             m_skills.revealedTo = other.m_skills.revealedTo;
@@ -1138,6 +1293,7 @@ namespace rts::core::model {
             !suffer(now.burnTicks, now.burnBeat, now.burnPerSecond)) {
             return;
         }
+        trackAbility();
         recover();
     }
 
@@ -1268,6 +1424,7 @@ namespace rts::core::model {
 
     void Unit::beginConversion(const type::TypeId target, const Building& building) {
         if (!takesOrders()) return;
+        callOffCast();
         idle();
         clearOrderQueue();
         m_attackPhase = AttackPhase::Ready;
@@ -1301,12 +1458,15 @@ namespace rts::core::model {
         m_pierceCut = 0.0f;
         m_inShieldWall = false;
         // Whoever sees it goes on seeing it.
+        m_cast = {};
+        if (const auto* own = ability()) setMp(own->mpAtStart);
         m_skills = { .revealTicks = m_skills.revealTicks, .revealedTo = m_skills.revealedTo };
         m_skills.lastSpot = m_skills.runFrom = toFixed(m_position);
     }
 
     void Unit::beginReshaping(const Reshaping& change) {
         if (!takesOrders()) return;
+        callOffCast();
         idle();
         clearOrderQueue();
         m_attackPhase = AttackPhase::Ready;
@@ -1324,9 +1484,13 @@ namespace rts::core::model {
 
     void Unit::fuseWith(Unit& other, const core::data::UnitStaticData& kind, const int restTicks) {
         const float hp = m_hp + other.m_hp;
+        // Nobody gets its MP back or its ability sooner by this. Only one of the two has one.
+        CastState cast = m_ability.valid() ? m_cast : other.m_cast;
+        cast.windupTicks = 0;
         endReshaping();
         shareAfflictions(other);
         becomeKind(kind);
+        m_cast = cast;
         m_hp = std::min(m_maxHp, hp);
         m_reshapeRest = restTicks;
         other.endReshaping();
@@ -1343,9 +1507,14 @@ namespace rts::core::model {
         second->m_teamId = m_teamId;
         second->m_position = m_position;
         second->shareAfflictions(*this);
+        // What friends gave it stays with the first one, or a shield would be there twice.
+        std::erase_if(second->m_effects, [](const Effect& effect) { return !isHarmfulEffect(effect); });
+        const CastState cast = m_cast;
         second->m_hp = std::min(second->m_maxHp, rest);
         second->m_reshapeRest = restTicks;
         becomeKind(registry.unitOrDefault(parts[0]));
+        m_cast = m_ability.valid() ? cast : CastState {};
+        second->m_cast = second->m_ability.valid() ? cast : CastState {};
         m_hp = std::min(m_maxHp, hp);
         m_reshapeRest = restTicks;
         return second;
@@ -1381,12 +1550,14 @@ namespace rts::core::model {
         }
     }
 
-    void Unit::takeDamage(float amount, IGameElement* attacker) {
+    void Unit::sufferDamage(const float amount, IGameElement* attacker, const core::data::HitKind& hit) {
         if (m_action == ActionType::Dead)
             return;
 
         // Armor is static unit data and mitigates each hit while still allowing chip damage.
-        if (!loseHp(std::max(1.0f, amount - getArmor()))) {
+        const float change = (hit.aimed ? effectSum(&core::data::EffectData::damageTaken) : 0.0f) +
+                             (hit.shot ? effectSum(&core::data::EffectData::rangedTaken) : 0.0f);
+        if (!loseHp(std::max(1.0f, amount - getArmor()) * (1.0f + std::clamp(change, -0.6f, 0.5f)))) {
             return;
         }
 
@@ -1405,8 +1576,17 @@ namespace rts::core::model {
         }
     }
 
-    bool Unit::loseHp(const float amount) {
+    bool Unit::loseHp(float amount) {
         m_skills.calmTicks = 0;
+        for (auto& effect : m_effects) {
+            const float kept = std::min(effect.shield, amount);
+            effect.shield -= kept;
+            amount -= kept;
+        }
+        std::erase_if(m_effects, [](const Effect& effect) {
+            const auto* part = effect.shield <= 0.0f ? partOf(effect) : nullptr;
+            return part && part->shield > 0.0f;
+        });
         m_hp -= amount;
         if (m_hp > 0.f) {
             return true;
@@ -1427,16 +1607,19 @@ namespace rts::core::model {
                       .spot = m_position,
                       .fresh = m_firstMoments.firstShotRange > 0.0f || m_firstMoments.firstBlast.any(),
                       .dashLeft = m_firstMoments.dash };
+        if (const auto* own = ability()) m_cast.restTicks = ticksOf(own->restAfterArrival);
     }
 
     void Unit::drinkFrom(const float lostHp) {
-        if (m_action == ActionType::Dead || !m_drain.any()) return;
-        setHp(m_hp + std::floor(std::min(m_drain.most, lostHp * m_drain.share)));
+        if (m_action == ActionType::Dead) return;
+        const float own = std::min(m_drain.most, lostHp * m_drain.share);
+        setHp(m_hp + std::floor(std::max(own, lostHp * effectSum(&core::data::EffectData::drink))));
     }
 
     void Unit::leaveTheMap() {
         m_action = ActionType::Dead;
         m_animationAction = ActionType::Dead;
+        callOffCast();
         m_attackTargetId = ecs::InvalidEntityId;
         m_attackRetargetRequested = false;
         clearAttackMoveOrder();
@@ -1474,13 +1657,17 @@ namespace rts::core::model {
     }
 
     float Unit::getMoveSpeed() const {
-        float change = isSlowed() ? -m_afflictions.slowShare : 0.0f;
+        // Of what slows it down only the strongest counts, wherever it comes from.
+        const float effect = effectSum(&core::data::EffectData::moveSpeed);
+        const float slow = isSlowed() ? -m_afflictions.slowShare : 0.0f;
+        float change = effect < 0.0f ? std::min(effect, slow) : slow + effect;
         if (m_skills.hasteTicks > 0) change += m_haste.speed;
         if (m_nearRemains) change += m_scent.speed;
         if (m_pursuit.any() && m_action == ActionType::Attack) {
             const auto* prey = dynamic_cast<const Unit*>(attackTarget());
             if (prey && prey->m_hp <= prey->m_maxHp * m_pursuit.hpShare) change += m_pursuit.speed;
         }
+        change = std::clamp(change, -0.7f, 0.5f);
         return change == 0.0f ? moveSpeed : moveSpeed * (1.0f + change);
     }
 
@@ -1489,7 +1676,7 @@ namespace rts::core::model {
         if (m_brace.any() && hasStoodFor(m_brace.stillSeconds)) armor += m_brace.armor;
         if (m_lastStand.any() && m_hp <= m_maxHp * m_lastStand.hpShare) armor += m_lastStand.armor;
         if (m_arrival.ticksLeft > 0) armor += m_firstMoments.armor;
-        return armor + m_gateArmor;
+        return armor + m_gateArmor + effectSum(&core::data::EffectData::armor);
     }
 
     float Unit::getSightRange() const noexcept {
@@ -1776,7 +1963,9 @@ namespace rts::core::model {
             .reshaping = m_reshaping,
             .reshapeRest = m_reshapeRest,
             .grave = m_grave,
-            .arrival = m_arrival
+            .arrival = m_arrival,
+            .cast = m_cast,
+            .effects = m_effects
         };
     }
 
@@ -1828,6 +2017,8 @@ namespace rts::core::model {
         m_reshapeRest = state.reshapeRest;
         m_grave = state.grave;
         m_arrival = state.arrival;
+        m_cast = state.cast;
+        m_effects = state.effects;
         m_gridPath = std::deque<path::GridPos>(state.gridPath.begin(), state.gridPath.end());
 
         if (m_action == ActionType::Gather &&
@@ -1901,7 +2092,7 @@ namespace rts::core::model {
     }
 
     void Unit::updateWork(const float dt, const world::GridTransform& tf) {
-        if (isStunned()) return;
+        if (isOccupied()) return;
         if (m_action == ActionType::Gather) {
             updateGather(dt, &tf);
         } else if (m_action == ActionType::Build) {

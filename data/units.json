@@ -4,6 +4,32 @@
   "remainsRule": {"seconds": 20, "mostStored": 10},
   "repairRule": {"hpPerGold": 5, "hpPerMana": 10, "maxHelpers": 2},
 
+  "mpGrades": {
+    "A": {"most": 100, "atStart": 50, "partsPerTick": 6},
+    "B": {"most": 200, "atStart": 50, "partsPerTick": 8},
+    "C": {"most": 250, "atStart": 75, "partsPerTick": 10}
+  },
+  "abilities": [
+    {"id": "battle_cry", "grade": "A", "mpCost": 60, "reuseSeconds": 24, "target": "self", "side": "friends", "radius": 160, "seconds": 8, "effect": {"attackSpeed": 0.2}, "worthFrom": 2, "hotkey": "Q", "color": "FFFFC83C"},
+    {"id": "mana_seal", "grade": "B", "mpCost": 75, "reuseSeconds": 24, "target": "point", "side": "enemies", "reach": 230, "radius": 95, "seconds": 4, "effect": {"silences": true}, "worthFrom": 1, "hotkey": "W", "color": "FF6E8CFF"},
+    {"id": "cleansing_draught", "grade": "B", "mpCost": 50, "reuseSeconds": 14, "target": "point", "side": "friends", "reach": 200, "radius": 110, "cleanses": true, "canRunItself": true, "worthFrom": 1, "hotkey": "E", "color": "FF7CF0C8"},
+    {"id": "blood_rage", "grade": "A", "mpCost": 50, "reuseSeconds": 20, "target": "self", "side": "self", "seconds": 8, "effect": {"attackSpeed": 0.35, "armor": -1}, "worthFrom": 1, "hotkey": "Q", "color": "FFFF4A3C"},
+    {"id": "web_field", "grade": "B", "mpCost": 75, "reuseSeconds": 22, "target": "point", "side": "enemies", "reach": 210, "radius": 105, "onlyGround": true, "seconds": 5, "isZone": true, "effect": {"moveSpeed": -0.5}, "worthFrom": 1, "hotkey": "W", "color": "FFD8E0D0"},
+    {"id": "ground_slam", "grade": "A", "mpCost": 80, "reuseSeconds": 28, "windupSeconds": 0.6, "target": "self", "side": "enemies", "radius": 110, "onlyGround": true, "stunSeconds": 1.2, "worthFrom": 1, "hotkey": "E", "color": "FFC89A5A"},
+    {"id": "life_blessing", "grade": "B", "mpCost": 75, "reuseSeconds": 25, "target": "self", "side": "friends", "radius": 145, "only": ["living", "spirit"], "except": ["fairy"], "seconds": 8, "effect": {"healPerSecond": 6}, "canRunItself": true, "worthFrom": 1, "hotkey": "Q", "color": "FF8CE664"},
+    {"id": "deep_freeze", "grade": "A", "mpCost": 60, "reuseSeconds": 24, "target": "unit", "side": "enemies", "reach": 180, "except": ["machine", "construct"], "stunSeconds": 3, "worthFrom": 1, "hotkey": "W", "color": "FF8CDCFF"},
+    {"id": "veil_of_mist", "grade": "B", "mpCost": 100, "reuseSeconds": 30, "target": "point", "side": "friends", "reach": 190, "radius": 120, "seconds": 6, "isZone": true, "effect": {"rangedTaken": -0.35}, "worthFrom": 2, "hotkey": "E", "color": "FFB4C8E6"},
+    {"id": "overload", "grade": "B", "mpCost": 60, "reuseSeconds": 24, "target": "unit", "side": "friends", "reach": 150, "only": ["machine"], "seconds": 6, "effect": {"attackSpeed": 0.4}, "after": {"seconds": 3, "disarms": true}, "worthFrom": 1, "hotkey": "Q", "color": "FFFFA028"},
+    {"id": "weak_spot", "grade": "A", "mpCost": 50, "reuseSeconds": 18, "target": "unit", "side": "enemies", "reach": 235, "seconds": 8, "effect": {"damageTaken": 0.25}, "worthFrom": 1, "hotkey": "W", "color": "FFFFE650"},
+    {"id": "rune_barrier", "grade": "C", "mpCost": 100, "reuseSeconds": 32, "target": "self", "side": "friends", "radius": 135, "most": 6, "seconds": 8, "effect": {"shield": 50}, "canRunItself": true, "worthFrom": 2, "hotkey": "E", "color": "FF50C8FF"},
+    {"id": "dirge_of_death", "grade": "B", "mpCost": 75, "reuseSeconds": 24, "target": "point", "side": "enemies", "reach": 210, "radius": 100, "seconds": 6, "effect": {"attackSpeed": -0.3}, "worthFrom": 1, "hotkey": "Q", "color": "FFA05AC8"},
+    {"id": "blood_drain", "grade": "A", "mpCost": 60, "reuseSeconds": 20, "target": "unit", "side": "enemies", "reach": 110, "only": ["living"], "damage": 60, "drains": true, "worthFrom": 1, "hotkey": "W", "color": "FFDC1E3C"},
+    {"id": "blood_pact", "grade": "C", "mpCost": 100, "reuseSeconds": 30, "target": "self", "side": "friends", "radius": 150, "seconds": 8, "effect": {"drink": 0.15}, "worthFrom": 2, "hotkey": "E", "color": "FFB4143C"},
+    {"id": "binding_chain", "grade": "A", "mpCost": 50, "reuseSeconds": 18, "target": "unit", "side": "enemies", "reach": 150, "onlyGround": true, "seconds": 4, "effect": {"roots": true}, "worthFrom": 1, "hotkey": "Q", "color": "FF8C78B4"},
+    {"id": "abyssal_brand", "grade": "B", "mpCost": 75, "reuseSeconds": 24, "target": "unit", "side": "enemies", "reach": 210, "radius": 95, "seconds": 6, "effect": {"armor": -2}, "worthFrom": 1, "hotkey": "W", "color": "FFC83CB4"},
+    {"id": "rift_collapse", "grade": "C", "mpCost": 125, "reuseSeconds": 40, "target": "point", "side": "enemies", "reach": 210, "radius": 125, "onlyGround": true, "omenSeconds": 1, "damage": 40, "pull": 75, "restAfterArrival": 8, "worthFrom": 2, "hotkey": "E", "color": "FF5A28A0"}
+  ],
+
   "units": [
     {
       "id": "human_citizen",
@@ -217,6 +243,7 @@
     },
     {
       "id": "human_knight",
+      "ability": "battle_cry",
       "displayName": "Royal Knight",
       "portrait": "../../art/human_knight/human_knight_icon.png",
       "canGather": false,
@@ -245,6 +272,7 @@
     },
     {
       "id": "human_alchemist",
+      "ability": "cleansing_draught",
       "displayName": "Alchemist",
       "portrait": "../../art/human_alchemist/human_alchemist_icon.png",
       "canGather": false,
@@ -271,6 +299,7 @@
     },
     {
       "id": "human_mage",
+      "ability": "mana_seal",
       "displayName": "Battle Mage",
       "portrait": "../../art/human_mage/human_mage_icon.png",
       "canGather": false,
@@ -379,6 +408,7 @@
     },
     {
       "id": "monster_herder",
+      "ability": "blood_rage",
       "displayName": "Orc Herder",
       "portrait": "../../art/orc_warrior/orc_warrior_still.png",
       "canGather": false,
@@ -512,6 +542,7 @@
     },
     {
       "id": "monster_spider",
+      "ability": "web_field",
       "displayName": "Mire Spider",
       "portrait": "../../art/monster_spider/monster_spider_icon.png",
       "canGather": false,
@@ -567,6 +598,7 @@
     },
     {
       "id": "monster_troll",
+      "ability": "ground_slam",
       "displayName": "Rock Troll",
       "portrait": "../../art/monster_troll/monster_troll_icon.png",
       "canGather": false,
@@ -1030,6 +1062,7 @@
     },
     {
       "id": "fae_lantern",
+      "ability": "veil_of_mist",
       "displayName": "Lantern Fairy",
       "portrait": "../../art/fae_lantern/fae_lantern_icon.png",
       "canGather": false,
@@ -1059,6 +1092,7 @@
     },
     {
       "id": "fae_pollen",
+      "ability": "life_blessing",
       "displayName": "Pollen Fairy",
       "portrait": "../../art/fae_pollen/fae_pollen_icon.png",
       "canGather": false,
@@ -1115,6 +1149,7 @@
     },
     {
       "id": "fae_water",
+      "ability": "deep_freeze",
       "displayName": "Ripple",
       "portrait": "../../art/fae_water/fae_water_icon.png",
       "canGather": false,
@@ -1391,6 +1426,7 @@
     },
     {
       "id": "dwarf_surveyor",
+      "ability": "weak_spot",
       "displayName": "Surveyor",
       "portrait": "../../art/dwarf_surveyor/dwarf_surveyor_icon.png",
       "canGather": false,
@@ -1469,6 +1505,7 @@
     },
     {
       "id": "dwarf_fitter",
+      "ability": "overload",
       "displayName": "Fitter",
       "portrait": "../../art/dwarf_fitter/dwarf_fitter_icon.png",
       "canGather": false,
@@ -1522,6 +1559,7 @@
     },
     {
       "id": "dwarf_rune_golem",
+      "ability": "rune_barrier",
       "displayName": "Rune Golem",
       "portrait": "../../art/dwarf_rune_golem/dwarf_rune_golem_icon.png",
       "canGather": false,
@@ -1833,6 +1871,7 @@
     },
     {
       "id": "undead_cantor",
+      "ability": "dirge_of_death",
       "displayName": "Dirge Singer",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
       "canGather": false,
@@ -1942,6 +1981,7 @@
     },
     {
       "id": "undead_duelist",
+      "ability": "blood_drain",
       "displayName": "Vampire Duelist",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_13.png",
       "canGather": false,
@@ -1997,6 +2037,7 @@
     },
     {
       "id": "undead_nightcount",
+      "ability": "blood_pact",
       "displayName": "Nightwing Count",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
       "canGather": false,
@@ -2051,6 +2092,7 @@
     },
     {
       "id": "demon_chain",
+      "ability": "binding_chain",
       "displayName": "Chainbearer",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_07.png",
       "canGather": false,
@@ -2132,6 +2174,7 @@
     },
     {
       "id": "demon_binder",
+      "ability": "abyssal_brand",
       "displayName": "Binder",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_14.png",
       "canGather": false,
@@ -2216,6 +2259,7 @@
     },
     {
       "id": "demon_eclipse",
+      "ability": "rift_collapse",
       "displayName": "Black Sun",
       "portrait": "UI Elements/UI Elements/Human Avatars/Avatars_21.png",
       "canGather": false,

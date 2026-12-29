@@ -286,6 +286,8 @@ namespace rts::core::data {
         ShieldWallData shieldWall {};
         RevealData reveal {};
         // What it hunts as; soldiers of the same one do not add to each other. Empty: it does not hunt.
+        // What it does for MP (DataRegistry::ability); invalid for a unit without any.
+        ::rts::core::type::TypeId ability {};
         ::rts::core::type::TypeId huntsAs {};
         PoisonData poison {};
         PoisonData burn {};

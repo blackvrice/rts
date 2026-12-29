@@ -49,16 +49,18 @@ namespace rts::platform::interforyta {
             // What a click does: fire a gameplay action, open/close the worker build
             // submenu (its state is GameUIManager's), arm a specific building, or train a
             // specific unit.
-            enum class Kind { Action, OpenBuildMenu, OpenResearchMenu, SelectBuild, CloseBuildMenu, SelectTrain, SelectFusion };
+            enum class Kind { Action, OpenBuildMenu, OpenResearchMenu, SelectBuild, CloseBuildMenu, SelectTrain, SelectFusion,
+                              SelectAbility };
             std::string label;
             std::string iconKey;       // data/animations.json key, e.g. command.move
             std::string hotkey;        // matches starCraftHotkeyAction
             Kind kind = Kind::Action;
             core::command::GameplayInputAction action{};
-            core::type::TypeId target{};  // the building of SelectBuild, the unit of SelectTrain and SelectFusion
+            core::type::TypeId target{};  // the building, unit or ability of the kinds that select one
             bool locked = false;       // greyed out; a click only asks why
             // Points into the selection of this frame; null for the plain commands.
             const core::render::HudTooltip* tooltip = nullptr;
+            bool runsItself = false;   // an ability that needs no click
         };
 
         static Layout layout(const Vector2D& screen);

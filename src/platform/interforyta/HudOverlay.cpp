@@ -368,7 +368,9 @@ namespace rts::platform::interforyta {
         const bool isResource = selection.kind == HudSelectionKind::Resource;
         line(28.0f, kTextDim, selection.action);
         line(isResource ? 28.0f : 56.0f, kTextMain, text(isResource ? "hud.remaining" : "hud.hp",
-                                    {{"{hp}", formatRounded(selection.hp)}, {"{max}", formatRounded(selection.maxHp)}}));
+                                    {{"{hp}", formatRounded(selection.hp)}, {"{max}", formatRounded(selection.maxHp)}}) +
+             (selection.maxMp > 0 ? "   " + text("hud.mp", {{"{mp}", std::to_string(selection.mp)},
+                                                               {"{max}", std::to_string(selection.maxMp)}}) : ""));
         if (selection.hasCombatStats) {
             const float statsY = info.y + 86.0f;
             float x = info.x;
@@ -558,10 +560,15 @@ namespace rts::platform::interforyta {
                 }
                 // The card has nine places. What spirits can do together comes before what a right
                 // click and the P key do as well.
-                if (selection.fuseOptions.size() + (selection.showsSplit ? 1 : 0) > 4) {
+                if (selection.fuseOptions.size() + selection.abilities.size() + (selection.showsSplit ? 1 : 0) + commands.size() > 9) {
                     commands = {stop, hold, attackMove};
                 }
+                for (const auto& option : selection.abilities) {
+                    commands.push_back({option.label, option.iconKey, option.tooltip.hotkey, Kind::SelectAbility, {},
+                                        option.ability, option.locked, &option.tooltip, option.runsItself});
+                }
                 for (const auto& option : selection.fuseOptions) {
+                    if (commands.size() == 9) break;
                     commands.push_back(trainButton(option, Kind::SelectFusion));
                 }
                 if (selection.showsSplit && commands.size() < 9) {
@@ -612,8 +619,16 @@ namespace rts::platform::interforyta {
                            command.label, UiCanvas::Align::Center);
             canvas.hudText({min.x + 14.0f, min.y + 8.0f}, command.locked ? kTextDim : kWarning, command.hotkey);
 
+            if (command.runsItself) {
+                canvas.frame(box.min, box.max, kWarning, 2.0f);
+            }
+
             if (state.hovered) {
                 m_tooltip = tooltipOf(command);
+            }
+            if (command.kind == CommandButton::Kind::SelectAbility && m_mouse.rightPressed &&
+                box.contains(m_mouse.rightPressPosition)) {
+                m_uiBus.push(std::make_unique<core::command::AbilitySelectCommand>(command.target, true));
             }
             if (state.clicked) {
                 activate(command);
@@ -639,6 +654,9 @@ namespace rts::platform::interforyta {
                 break;
             case CommandButton::Kind::SelectFusion:
                 m_uiBus.push(std::make_unique<core::command::FuseMenuSelectCommand>(command.target));
+                break;
+            case CommandButton::Kind::SelectAbility:
+                m_uiBus.push(std::make_unique<core::command::AbilitySelectCommand>(command.target, false));
                 break;
             case CommandButton::Kind::SelectTrain:
                 m_uiBus.push(std::make_unique<core::command::TrainMenuSelectCommand>(command.target));

@@ -136,6 +136,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `FusionSystem` | 융합과 분리: 거절하는 이유, 값과 환불, 짝짓기, 설 자리, 한 틱. 상태는 `Unit::reshaping()`에 있다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
 | `RepairSystem` | 기계 수리: 휘두를 때마다 체력을 주고 값을 받는다. 한 기계에 두 명까지. 광부 숙소가 일꾼을 보낸다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
 | `RemainsSystem` | 유해: 수습차가 모으고 내리기, 비축, 접골소의 단축, 장송사의 소환, 잔해병의 수명([ADR-0028](adr/0028-remains-belong-to-the-ground.md)). 유해 자체는 `GameWorld::remains()` |
+| `AbilitySystem` | MP로 쓰는 기술: 거절하는 이유, 준비와 발동, 장판과 예고, 스스로 쓰기(AI와 자동)([ADR-0030](adr/0030-abilities-are-data-and-units-carry-effects.md)). 기술의 수치는 `AbilityData`, 상태는 `Unit::cast()`, `Unit::effects()`, `GameWorld::zones()` |
 | `RiftSystem` | 계약과 강림: 왕좌의 부름, 거절하는 이유(`descendRefusal`), 문 열기와 취소, 설 자리, 속박관과 검은 태양의 예고([ADR-0029](adr/0029-pacts-wait-with-the-player.md)). 상태는 `GameWorld::pacts()`와 `Unit::arrival()` |
 | `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
 | `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
