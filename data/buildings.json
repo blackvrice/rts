@@ -1000,7 +1000,7 @@
     {
       "id": "demon_throne",
       "displayName": "Abyss Throne",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "../../art/demon_buildings/demon_throne_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -1018,7 +1018,7 @@
     {
       "id": "demon_oath_stele",
       "displayName": "Oath Stele",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/demon_buildings/demon_oath_stele_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -1035,7 +1035,7 @@
     {
       "id": "demon_abyss_mine",
       "displayName": "Abyss Mine",
-      "portrait": "../../art/mana/refinery_blue.png",
+      "portrait": "../../art/demon_buildings/demon_abyss_mine_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -1053,7 +1053,7 @@
     {
       "id": "demon_pact_archive",
       "displayName": "Pact Archive",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "../../art/demon_buildings/demon_pact_archive_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -1070,7 +1070,7 @@
     {
       "id": "demon_rift_gate",
       "displayName": "Rift Gate",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/demon_buildings/demon_rift_gate_blue.png",
       "maxHp": 550.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -1088,7 +1088,7 @@
     {
       "id": "demon_wild_hall",
       "displayName": "Wild Hall",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/demon_buildings/demon_wild_hall_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -1105,7 +1105,7 @@
     {
       "id": "demon_thorn_court",
       "displayName": "Thorn Court",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/demon_buildings/demon_thorn_court_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -1122,7 +1122,7 @@
     {
       "id": "demon_ruin_altar",
       "displayName": "Ruin Altar",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/demon_buildings/demon_ruin_altar_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -1139,7 +1139,7 @@
     {
       "id": "demon_hell_furnace",
       "displayName": "Hell Furnace",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/demon_buildings/demon_hell_furnace_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -1157,7 +1157,7 @@
     {
       "id": "demon_cathedral",
       "displayName": "Abyss Cathedral",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/demon_buildings/demon_cathedral_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,

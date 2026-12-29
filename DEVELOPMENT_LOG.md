@@ -5883,3 +5883,20 @@ HUD, 로비, 승패 화면에 남아 있던 영어 문구를 코드에서 `data/
 ### 남은 일
 
 - 마족 건물 10종, UI와 명령 단추와 효과, 강림 효과의 그림.
+
+## 2026-12-30 - 마족 건물의 그림 (골든 해시 그대로)
+
+- **무엇을:** 마족 건물 10종과 그 초상화, 건설 단추가 우리 그림을 씁니다. 이제 여섯 종족의 유닛과 건물에 빌린 그림이 없습니다.
+- **어떻게:** PixelLab 10회. 받은 그림은 `art/demon_buildings/*_raw.png`이고 `scripts/building_sheets.py`가 두 팀의 그림을 만듭니다. 문장과 시드는 `docs/22-ART-ROSTER.md` 15장에 있습니다.
+- **데이터:** `animations.json`의 `building.demon_*`와 `command.build.demon_*`, `buildings.json`의 `portrait`만 바꿨습니다. 규칙과 수치, C++ 코드는 그대로입니다.
+
+### 검증
+
+- Debug CTest 28/28, `scripts/test_sprite_sheet.py` 34개 통과. 골든 해시 그대로입니다.
+- `RTS.exe`(Debug, 1920x1080): 10종을 두 팀으로 보았고, 로비에서 마족으로 시작한 경기와 건설 메뉴, 심연 왕좌의 초상화를 보았습니다. 그림이 체력 막대를 가리지 않습니다. 빨강 팀의 큰 건물 다섯은 화면 위에 잘려 아래쪽만 보았습니다.
+- **게임이 시작하면서 닫힌 일:** 화면을 찍는 동안 게임이 `render failed, closing the game: Wait for an earlier world frame: GPU fence timeout`으로 닫혔습니다. 테스트가 끝난 뒤에 혼자 돌릴 때였고, 다시 켜니 정상이었습니다. 원인은 아직 모릅니다.
+
+### 남은 일
+
+- UI와 명령 단추와 효과의 그림, 짓는 중과 무너진 건물의 그림.
+- `GPU fence timeout`의 원인.

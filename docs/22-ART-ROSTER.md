@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 다섯 종족의 건물 49종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 마족 건물이 다음이고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 여섯 종족의 건물 59종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 종족의 유닛과 건물은 모두 끝났고, 남은 것은 1장의 8이다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -21,7 +21,7 @@
 | 6 | **언데드 유닛 12** (12장) | ✅ 12 | 0 |
 | 6-1 | **언데드 건물 9** (13장) | ✅ 9 | 0 |
 | 6-2 | **마족 유닛 11** (14장) | ✅ 11 | 0 |
-| 6-3 | 마족 건물 10 | 없음 | 전부 |
+| 6-3 | **마족 건물 10** (15장) | ✅ 10 | 0 |
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
 | 8 | UI, 명령 단추, 효과 | 유닛과 건물의 아이콘만 | 나머지 (자원 표시의 고기와 채집 단추의 도구 포함) |
 
@@ -683,5 +683,52 @@ PixelLab **68회**입니다(만들기 15, 고치기 6, 동작 47).
 
 ### 14.3 남은 것
 
-- 마족 건물은 빌린 그림이다. 강림하는 효과도 그렇다.
+- 강림하는 효과는 빌린 그림이다.
 - 죽는 동작의 그림은 없다.
+
+---
+
+## 15. 마족 건물
+
+검은 현무암과 검은 쇠에 상아색 뿔, 주황 불빛입니다. 지붕과 깃발이 팀 색입니다. 야성의 회관만 수인의 집이라 통나무로 짓습니다.
+PixelLab **10회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 7.1과 같습니다. `anchorY`의 바닥은 3×3과 심연 왕좌가 36, 2×2가 24, 심연의 성전이 28입니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 심연 왕좌 `demon_throne` | 88×64 | 84×62 | 1911 | 13% |
+| 서약 비석 `demon_oath_stele` | 48×48 | 42×44 | 1912 | 39% |
+| 심연 채굴단 `demon_abyss_mine` | 48×48 | 42×38 | 1913 | 30% |
+| 계약 서고 `demon_pact_archive` | 64×64 | 62×53 | 1914 | 25% |
+| 균열문 `demon_rift_gate` | 48×48 | 46×42 | 1915 | 17% |
+| 야성의 회관 `demon_wild_hall` | 64×64 | 56×47 | 1916 | 19% |
+| 가시 법정 `demon_thorn_court` | 64×64 | 62×53 | 1917 | 12% |
+| 파멸 제단 `demon_ruin_altar` | 64×64 | 62×57 | 1918 | 18% |
+| 지옥의 용광로 `demon_hell_furnace` | 48×48 | 46×46 | 1919 | 10% |
+| 심연의 성전 `demon_cathedral` | 44×60 | 34×56 | 1920 | 22% |
+
+### 15.1 문장
+
+처음과 끝은 9.1과 같습니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 심연 왕좌 | demon abyss throne fortress, very wide and massive. A huge black iron and dark basalt castle with glowing orange cracks, in the middle a giant black throne chair with a tall back carved like a horned demon head with two giant curved ivory horns, a wide bright blue slate roof on each of two thick side towers, a pointed gate glowing orange inside, two long banners |
+| 서약 비석 | demon oath stele, small and low shrine. A thick black stone tablet with rounded top and rows of glowing orange runes stands under a wide bright blue slate gable roof carried by two short black iron pillars, two small ivory horns on the roof ends, black iron chains |
+| 심연 채굴단 | demon mine over a rift, small and low. A black iron mining frame with a big iron claw on a chain that pulls a big cluster of tall glowing violet crystals out of a round black stone pit, a wide bright blue canvas roof, two ivory horns on the frame corners |
+| 계약 서고 | demon pact archive library. A wide hall of dark gray basalt with a wide bright blue slate roof, a giant unrolled parchment scroll with red wax seal over a black double door, tall bookshelves full of colorful books in open arches left and right |
+| 균열문 | demon rift gate portal, small. A thick round arch of black basalt with glowing orange runes, inside a swirling glowing orange and yellow portal, two giant curved ivory horns, a wide bright blue cloth canopy and a banner on each side, two stone steps |
+| 야성의 회관 | beastkin wild lodge. A big wooden log longhouse with a wide steep bright blue shingle roof, a giant carved wooden wolf head over the round open doorway, a bear totem post on the left and a hawk totem post on the right, brown furs, two small torches |
+| 가시 법정 | demon thorn courthouse. A grand court of dark gray stone with four thick black pillars, a wide bright blue slate pediment roof with a golden pair of scales, huge black thorn vines with long ivory thorns, a tall black double door, wide stone stairs |
+| 파멸 제단 | demon ruin altar temple. A wide stepped black basalt temple with glowing orange lava cracks, on top a big black sun disc with a burning orange rim held by two giant curved ivory horns, two wide side wings with bright blue slate roofs, orange fire bowls, long banners |
+| 지옥의 용광로 | hell furnace, small and low. A squat round black iron furnace shaped like a horned demon face, orange lava glows in its wide open mouth and in the eyes, two thick curved ivory horns, a wide bright blue slate roof with a short chimney, black pipes, a small anvil |
+| 심연의 성전 | demon abyss cathedral, one whole tall slim building. A tall narrow gothic cathedral tower of black stone with gold trim, a very tall pointed bright blue slate spire roof with two ivory horns at its foot, a big round window with glowing orange light, a tall pointed black door, a long banner on each side |
+
+### 15.2 알게 된 것
+
+- **건물의 `wing`은 날개가 되기도 한다.** 파멸 제단의 `two wide side wings with bright blue slate roofs`는 깃털 날개가 되었다. 멀리서도 제단임을 알 수 있어 그대로 쓴다.
+- 채굴단과 회관, 제단에만 풀이 깔려 왔다. 걷어 내는 줄은 `BUILDINGS`에 있다. 회관의 곰 기둥에 있던 초록 목도리도 풀로 보여 나무색이 되었다.
+- 채굴단의 결정은 다른 종족의 정제소처럼 게임의 마정석 색으로 바꾼다.
+
+### 15.3 남은 것
+
+- 7.4와 같다. 짓는 중과 무너진 그림이 없다.

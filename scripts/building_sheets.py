@@ -22,7 +22,7 @@ CRYSTAL = CARGO["mana"][:2] + ((0xE8, 0xCC, 0xFF),)
 WATER = ((0x2A, 0x7A, 0x5C), (0x4F, 0xB5, 0x8C), (0xB4, 0xF0, 0xCC))
 
 VIOLET = ("human_refinery", "dwarf_steam_drill", "fae_mana_spring", "monster_crystal_pit",
-          "undead_soul_well")                             # these have crystals
+          "undead_soul_well", "demon_abyss_mine")                             # these have crystals
 
 LOW = 14                         # rows above the ground in which grass grows
 
@@ -79,6 +79,16 @@ BUILDINGS = {
     "undead_red_manor": Base(59, 59, 3, 62),
     "undead_bone_smeltery": Base(39, 39, 4, 43),
     "undead_necro_lab": Base(60, None, 0, 43),       # green jars
+    "demon_throne": Base(64, None, 0, 87),
+    "demon_oath_stele": Base(48, None, 0, 47),
+    "demon_abyss_mine": Base(41, 36, 8, 39),
+    "demon_pact_archive": Base(64, None, 0, 63),       # green books
+    "demon_rift_gate": Base(48, None, 0, 47),
+    "demon_wild_hall": Base(53, 50, 4, 59),
+    "demon_thorn_court": Base(64, None, 0, 63),
+    "demon_ruin_altar": Base(59, 56, 2, 61),
+    "demon_hell_furnace": Base(48, None, 0, 47),
+    "demon_cathedral": Base(60, None, 0, 43),
 }
 
 
