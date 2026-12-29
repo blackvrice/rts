@@ -3,7 +3,7 @@
     {
       "id": "human_capital",
       "displayName": "Royal Capital",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "../../art/human_buildings/human_capital_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -20,7 +20,7 @@
     {
       "id": "human_quarters",
       "displayName": "Quarters",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "../../art/human_buildings/human_quarters_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -37,7 +37,7 @@
     {
       "id": "human_muster",
       "displayName": "Muster Hall",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "../../art/human_buildings/human_muster_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -54,7 +54,7 @@
     {
       "id": "human_drill_yard",
       "displayName": "Drill Yard",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "../../art/human_buildings/human_drill_yard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -72,7 +72,7 @@
     {
       "id": "human_armory",
       "displayName": "Armory",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/human_buildings/human_armory_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -89,7 +89,7 @@
     {
       "id": "human_post",
       "displayName": "Courier Post",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "../../art/human_buildings/human_post_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -106,7 +106,7 @@
     {
       "id": "human_academy",
       "displayName": "Royal Academy",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "../../art/human_buildings/human_academy_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -123,7 +123,7 @@
     {
       "id": "human_refinery",
       "displayName": "Mana Refinery",
-      "portrait": "../../art/mana/refinery_blue.png",
+      "portrait": "../../art/human_buildings/human_refinery_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -141,7 +141,7 @@
     {
       "id": "human_smithy",
       "displayName": "Royal Smithy",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "../../art/human_buildings/human_smithy_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -159,7 +159,7 @@
     {
       "id": "human_spire",
       "displayName": "Mage Spire",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "../../art/human_buildings/human_spire_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 2,

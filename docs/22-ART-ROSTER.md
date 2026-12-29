@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종의 유닛과 인간 건물 10종이 게임에 들어갔다.** 네 종족의 유닛은 끝났고, 나머지는 1장의 순서대로 만든다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -17,7 +17,7 @@
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
 | 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
-| 5 | 건물 약 40 | 채취소만 | 나머지 |
+| 5 | 건물 약 40 | 인간 10종(7장), 채취소 | 드워프, 요정족, 몬스터 |
 | 6 | 언데드와 마족 | 종족이 `master`에 들어온 다음 | |
 | 7 | 금광, 지형, UI, 명령 단추, 효과 | 지맥만 | 나머지 |
 
@@ -284,5 +284,65 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 
 ### 6.3 남은 것
 
-- 죽는 동작과 건물은 없다. 중쇠뇌병이 자리 잡은 모습과 기사의 돌격도 따로 그리지 않는다.
+- 죽는 동작은 없다. 중쇠뇌병이 자리 잡은 모습과 기사의 돌격도 따로 그리지 않는다.
 - 단추와 초상화는 유닛의 온몸을 줄인 것이라 30도트에서 작게 보인다. 얼굴만 잘라 쓰면 더 잘 보인다.
+
+---
+
+## 7. 인간 건물
+
+밝은 돌과 참나무 벽에 큰 파란 지붕을 얹습니다. 지붕이 팀 색이고, 지붕의 모양과 앞에 놓인 물건이 건물을 구별합니다.
+PixelLab **21회**(처음 10, 정면으로 다시 7, 역참 2, 왕도 2)를 썼습니다. 한 장이면 되고 동작은 없습니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 왕도 `human_capital` | 88×72 | 84×58 | 1121 | 14% |
+| 숙영가 `human_quarters` | 48×48 | 38×44 | 1112 | 11% |
+| 징집소 `human_muster` | 64×64 | 60×48 | 1113 | 16% |
+| 연병장 `human_drill_yard` | 64×64 | 60×50 | 1114 | 33% |
+| 병기 공방 `human_armory` | 64×64 | 60×56 | 1115 | 20% |
+| 역참 `human_post` | 64×64 | 58×46 | 1126 | 37% |
+| 왕립 학술원 `human_academy` | 64×64 | 58×57 | 1107 | 31% |
+| 마정석 정제소 `human_refinery` | 48×48 | 44×39 | 1118 | 35% |
+| 대장간 `human_smithy` | 48×48 | 40×39 | 1119 | 25% |
+| 연구탑 `human_spire` | 40×60 | 26×58 | 1110 | 22% |
+
+### 7.1 만드는 방법
+
+1. **그림**: Pixen, `side · south`, Single color outline, Medium detail, 배경 제거. 학술원과 연구탑만 `low top-down`으로 뽑았다.
+2. `art/human_buildings/<건물>_raw.png`로 저장한다.
+3. **`py scripts/building_sheets.py [건물]`** 이 풀밭과 받침을 지우고, 잘린 아래에 외곽선을 넣고, 그림에 꼭 맞게 자르고, 16색 파랑 팀과 빨강 팀을 만든다. 자를 줄은 스크립트의 `BUILDINGS`에 건물마다 적는다.
+4. `data/animations.json`의 `building.<건물>.<팀>`에 그림의 두 배 크기를 적는다. `anchorX`는 폭의 절반이다. `anchorY`는 `높이 − 바닥`이고 바닥은 3×3과 왕도가 36, 2×2가 24, 연구탑이 28이다.
+   `command.build.<건물>`과 `data/buildings.json`의 `portrait`는 파랑 팀 그림을 가리킨다.
+
+**높이의 한계**: 체력 막대는 건물의 자리에서 위로 91~98에 고정되어 있다. `anchorY`가 90을 넘으면 지붕이 막대를 가린다.
+
+### 7.2 문장
+
+`chibi medieval …, straight front elevation, flat facade facing the viewer, level horizontal base, only the front wall is visible.`로 시작하고 `Not isometric. No ground, no grass, no shadow, no people.`로 끝냅니다. 왕도, 연병장, 정제소에는 `only the front wall is visible`이 없습니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 왕도 | royal castle, very wide and massive. A wide wall of light warm gray stone with battlements, four thick round towers in one row, each with a wide bright blue cone roof, a tall square keep in the middle behind the wall with a big bright blue roof, a big oak gate, a bright blue banner with a gold crown |
+| 숙영가 | house. Oak timber frame with cream plaster on a low gray stone base, a very big steep bright blue shingle roof as a wide triangle gable, a small stone chimney, two small windows with warm yellow light |
+| 징집소 | barracks. Light warm gray stone hall with battlements and two short square corner towers with bright blue roofs, a wide oak double gate, two round wooden shields, two crossed swords over the gate |
+| 연병장 | training hall. A wide open oak timber barn, a big wide bright blue shingle roof on three thick posts, a big round straw archery target on the left, a straw training dummy with a wooden shield on the right |
+| 병기 공방 | siege workshop. Tall wide oak timber hall on a gray stone base, a big bright blue shingle roof, one big wooden spoked wheel inside a huge open gate, a big iron gear on the wall, a wooden crane arm with an iron hook |
+| 역참 | horse stable. Oak timber with cream plaster, a big wide bright blue shingle roof with a round golden horseshoe sign, one very wide open stall with a big chestnut brown horse head looking out, a stack of yellow hay |
+| 왕립 학술원 | royal academy. Light cream stone hall with a tall bell tower in the middle, a golden bell, bright blue pointed roofs on the tower and both wings, a big round golden window. No cross |
+| 마정석 정제소 | crystal refinery. Two thick oak posts carry a wide bright blue shingle roof, a low wide gray stone basin with a big cluster of glowing violet crystals, an iron pulley with a chain |
+| 대장간 | blacksmith forge. Small gray stone building with a bright blue shingle roof and one big thick chimney on the right, a wide round arch with a glowing orange furnace fire, a black iron anvil |
+| 연구탑 | mage tower, one whole tall slim building. Round tower of light warm gray stone, a wide wooden balcony near the top, a tall pointed bright blue roof with a glowing golden orb, a long bright blue banner with a gold star |
+
+### 7.3 알게 된 것
+
+- **`front view seen slightly from above`는 비스듬한 집을 준다.** 처음 10장은 정면과 비스듬한 집이 섞였다. `straight front elevation … Not isometric`과 `view: side`로 바꾸자 모두 정면이 되었다.
+- **`No ground, no grass`는 자주 지켜지지 않는다.** 다시 뽑지 말고 스크립트로 자른다.
+- 정제소의 돌은 푸른 회색이라 빨강 팀에서 붉어졌고, 결정은 지맥보다 분홍이었다. 깃발에 섞인 초록 실과 함께 `touched()`에서 고친다.
+- 왕도의 첫 그림(1101)은 다른 3×3 건물과 폭이 같아 본진으로 보이지 않았다. 캔버스를 넓혀 다시 뽑았다.
+- 그림 아래나 옆에 빈 줄이 있으면 초상화가 작고 치우쳐 보인다. 그래서 꼭 맞게 자른다.
+
+### 7.4 남은 것
+
+- 짓는 중의 그림과 무너진 그림은 없다. 짓는 동안에도 완성된 그림이 보인다.
+- `연구 건물` 단추(`command.research_menu`)는 아직 빌린 그림이다. UI와 함께 바꾼다.
