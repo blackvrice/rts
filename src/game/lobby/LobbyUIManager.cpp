@@ -47,13 +47,14 @@ namespace rts::core::manager {
         // 0xRRGGBBAA (R in the top byte).
         constexpr std::uint32_t kBg        = 0x0E1216FFu;
         constexpr std::uint32_t kTitle     = 0xF0EAD8FFu;
-        constexpr std::uint32_t kSubtitle  = 0xAAA492FFu;
+        constexpr std::uint32_t kSubtitle  = 0xD0C8B4FFu;
         constexpr std::uint32_t kBtnFill   = 0x343F49FFu;
         constexpr std::uint32_t kBtnHover  = 0x4E5C68FFu;
         constexpr std::uint32_t kBtnBorder = 0xAE7D35FFu;
         constexpr std::uint32_t kBtnText   = 0xF0EAD8FFu;
 
         constexpr std::uint32_t kTextHover = 0xFFD54AFFu;
+        constexpr std::uint32_t kFooter    = 0x0E1216B0u;
         constexpr std::uint32_t kPanelFill = 0x263038FFu;
         constexpr std::uint32_t kBtnOff    = 0x4A5A62FFu;  // a button that does nothing now
         constexpr std::uint32_t kWarning   = 0xFFB454FFu;
@@ -342,6 +343,12 @@ namespace rts::core::manager {
                 .border_color = 0x00000000u,
                 .color = kBg
             });
+        // The land covers the screen in its own shape: what is too wide or too high for it lies outside.
+        constexpr float kWidth = 640.0f, kHeight = 360.0f;
+        const float size = std::max(vp.x / kWidth, vp.y / kHeight);
+        const core::model::Vector2D half { kWidth * size * 0.5f, kHeight * size * 0.5f }, middle { vp.x * 0.5f, vp.y * 0.5f };
+        m_renderQueue.emplace(core::render::RenderLayer::UI, -99,
+            core::render::DrawIcon{ .rect = { middle - half, middle + half }, .spriteKey = "lobby.background" });
     }
 
     void LobbyUIManager::renderMenu() {
@@ -371,7 +378,11 @@ namespace rts::core::manager {
             drawButton(menuRect(i), text(key), choice != Choice::Continue || m_hasSave, key);
         }
 
-        // Footer: what went wrong, or a hint.
+        // Footer: what went wrong, or a hint. The land is bright there.
+        m_renderQueue.emplace(RenderLayer::UI, -95,
+            core::render::DrawRect{
+                .rect = { { 0.0f, vp.y * 0.95f - 6.0f }, { vp.x, vp.y } }, .border_color = 0u, .color = kFooter
+            });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
                 .pos = { cx, vp.y * 0.95f },
