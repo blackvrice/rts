@@ -871,14 +871,37 @@ namespace {
     }
 
     // A race with two ways, or with none that makes sense, does not load.
+    // The real data with one repair changed, so that nothing else can be the reason for a refusal.
     void testWrongData() {
         const auto dir = g_dir / "wrong";
-        for (const char* text : { R"({"kind": "calm", "percentPerSecond": 1, "calmSeconds": 10, "hpPerGold": 5})", R"({"kind": "prayer"})",
-                                  R"({"kind": "remains", "cost": 0, "percent": 15, "reuseSeconds": 10})", R"({"kind": "regrow"})" }) {
-            std::filesystem::create_directories(dir);
-            std::ofstream(dir / "races.json") << R"({ "races": [ { "id": "human", "buildingRepair": )" << text << " } ] }";
-            expect(!registry().loadFromDirectory(dir.string()), std::string("refused: ") + text);
+        std::filesystem::create_directories(dir);
+        for (const auto& entry : std::filesystem::directory_iterator(rts::core::data::DataRoot)) {
+            if (entry.path().extension() == ".json") {
+                std::filesystem::copy_file(entry.path(), dir / entry.path().filename(), std::filesystem::copy_options::overwrite_existing);
+            }
+        }
+        std::filesystem::copy(std::filesystem::path(rts::core::data::DataRoot) / "strings", dir / "strings",
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
+        json races;
+        std::ifstream(dir / "races.json") >> races;
+        const auto loads = [&](const char* repair) {
+            races["races"][0]["buildingRepair"] = json::parse(repair);
+            std::ofstream(dir / "races.json") << races;
+            const bool ok = registry().loadFromDirectory(dir.string());
             registry().loadFromDirectory(rts::core::data::DataRoot);
+            return ok;
+        };
+        for (const char* text : { R"({"kind": "workers", "hpPerSecond": 5, "hpPerGold": 1, "maxHelpers": 2})",
+                                  R"({"kind": "regrow", "percentPerSecond": 0.25})" }) {
+            expect(loads(text), std::string("taken: ") + text);
+        }
+        for (const char* text : { R"({"kind": "calm", "percentPerSecond": 1, "calmSeconds": 10, "hpPerGold": 5})", R"({"kind": "prayer"})",
+                                  R"({"kind": "remains", "cost": 0, "percent": 15, "reuseSeconds": 10})", R"({"kind": "regrow"})",
+                                  R"({"kind": "workers", "hpPerSecond": 5, "hpPerGold": 0.5, "maxHelpers": 2})",
+                                  R"({"kind": "workers", "hpPerSecond": 5.5, "hpPerGold": 5, "maxHelpers": 2})",
+                                  R"({"kind": "workers", "hpPerSecond": 5, "hpPerGold": 5, "maxHelpers": 0.5})",
+                                  R"({"kind": "mana", "cost": 0.5, "percent": 10, "reuseSeconds": 10})" }) {
+            expect(!loads(text), std::string("refused: ") + text);
         }
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);

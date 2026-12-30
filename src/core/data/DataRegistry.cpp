@@ -132,7 +132,6 @@ namespace rts::core::data {
             return a;
         }
 
-        // Empty when it is not exactly one way to repair; the reason is on std::cerr then.
         // Nothing when a number in it makes no sense.
         std::optional<GatheringData> gatheringFrom(const json& e) {
             GatheringData d;
@@ -163,7 +162,11 @@ namespace rts::core::data {
             return d;
         }
 
+        // Empty when it is not exactly one way to repair; the reason is on std::cerr then.
         std::optional<BuildingRepairData> buildingRepairFrom(const std::string& race, const json& e) {
+            // These are counted in whole HP, coins and heads. A fraction would be cut down, half an HP for a coin to
+            // none, and the coin would then never be used up.
+            static const std::vector<std::string> kWhole { "hpPerSecond", "hpPerGold", "maxHelpers", "cost" };
             struct Way { const char* name; BuildingRepairKind kind; std::vector<std::string> fields; };
             static const std::vector<Way> kWays {
                 { "workers", BuildingRepairKind::Workers, { "hpPerSecond", "hpPerGold", "maxHelpers" } },
@@ -184,6 +187,7 @@ namespace rts::core::data {
                 // A field of another way would be a second way to repair.
                 if (!std::ranges::contains(way->fields, field)) return wrong("'" + std::string(way->name) + "' has no '" + field + "'");
                 if (!value.is_number() || value.get<double>() <= 0.0) return wrong("needs " + field + " above 0");
+                if (std::ranges::contains(kWhole, field) && !value.is_number_integer()) return wrong("needs a whole number for " + field);
             }
             for (const auto& field : way->fields) {
                 if (!e.contains(field)) return wrong("'" + std::string(way->name) + "' needs " + field);

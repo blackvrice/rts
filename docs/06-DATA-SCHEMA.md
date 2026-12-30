@@ -376,7 +376,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 | `calm` | `percentPerSecond`, `calmSeconds` | 이만큼 맞지 않으면 저절로 |
 | `remains`, `mana` | `cost`, `percent`, `reuseSeconds` | 건물의 단추. 값은 유해나 마정석 |
 
-모르는 `kind`, 모자란 값, 그 `kind`가 쓰지 않는 값이 있으면 읽을 때 이유를 적고 거절합니다.
+모르는 `kind`, 모자란 값, 그 `kind`가 쓰지 않는 값이 있으면 읽을 때 이유를 적고 거절합니다. `hpPerSecond`, `hpPerGold`, `maxHelpers`, `cost`는 1 이상의 정수입니다.
 
 - 뽑을 수 있는 유닛은 적지 않습니다. 종족의 건물이 `produces`로 정합니다.
 - 맵의 본진과 일꾼은 역할로 적으므로 `standIns`에 넣지 않아도 됩니다. 역할은 종족의 본진(`isMainBuilding`)과, 그 건물이 뽑는 일꾼(`canGather`)입니다.
