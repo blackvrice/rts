@@ -43,6 +43,9 @@ namespace {
                 const auto& blast = kBlasts[i];
                 emit(Explosion, blast.x * scale, blast.y * scale, blast.radius * scale, blast.delay, 0.6f);
             }
+            world::emitEffect(world, world::ActiveEffect {
+                .type = Ruin, .position = center, .duration = 30.0f, .ownerId = building.getTeamId(),
+                .building = building.typeId() });
             // Fainter patches around a dark middle, so that it does not look like a disc.
             emit(ScorchDecal, 0.0f, 10.0f * scale, 30.0f * scale, 0.0f, 10.0f, 0x24160DA0u);
             constexpr Blast kPatches[] { { -30.0f, 4.0f, 26.0f, 0.0f }, { 28.0f, 0.0f, 28.0f, 0.0f },

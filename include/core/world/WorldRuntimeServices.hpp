@@ -45,7 +45,8 @@ namespace rts::core::world {
         Fusion,      // spirits become one or part
         Raising,     // someone rises from remains
         Reveal,      // a fairy lights an enemy
-        Descent      // demons come through a rift
+        Descent,     // demons come through a rift
+        Ruin         // what is left of a building
     };
 
     struct FeedbackEvent {
@@ -152,6 +153,7 @@ namespace rts::core::world {
         float rotation { 0.0f };
         std::uint32_t color { 0xFFFFFFFFu };  // 0xRRGGBBAA
         int ownerId { 0 };  // this player sees it without a view of the place, 0 = nobody
+        type::TypeId building {};  // only for Ruin: what stood there
     };
 
     void resetRuntimeServices(const GameWorld& world);
