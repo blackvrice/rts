@@ -217,16 +217,16 @@ namespace rts::core::model {
             m_cast.mpParts = std::min(own->mpMost * core::data::AbilityData::kPartsPerMp,
                                       m_cast.mpParts + own->mpPartsPerTick);
         }
+        // Zones too, as long as it stands in them: it has been told in this tick (AbilitySystem).
+        if (const float given = strongestEffects(&core::data::EffectData::healPerSecond).first; given <= 0.0f) {
+            m_skills.healTicks = 0;
+        } else if (++m_skills.healTicks >= sim::kLogicTickHz) {
+            m_skills.healTicks = 0;
+            heal(given);
+        }
         if (m_effects.empty()) return;
         const float before = swingSeconds();
-        for (auto& effect : m_effects) {
-            const auto* part = partOf(effect);
-            if (part && part->healPerSecond > 0.0f && ++effect.beat >= sim::kLogicTickHz) {
-                effect.beat = 0;
-                setHp(m_hp + part->healPerSecond);
-            }
-            --effect.ticks;
-        }
+        for (auto& effect : m_effects) --effect.ticks;
         std::erase_if(m_effects, [](const Effect& effect) { return effect.ticks <= 0; });
         keepSwing(before);
     }
@@ -346,13 +346,18 @@ namespace rts::core::model {
     void Unit::recover() {
         constexpr int kCalmLimit = 60 * sim::kLogicTickHz;  // nothing asks for more
         m_skills.calmTicks = std::min(m_skills.calmTicks + 1, kCalmLimit);
-        const auto& recovery = m_recovery.any() ? m_recovery : m_rest;
+        // A place to rest and its own nature never add up: the better one of those that have begun counts.
+        const auto perSecond = [this](const core::data::RecoveryData& one) {
+            return one.any() && m_skills.calmTicks >= ticksOf(one.afterSeconds)
+                ? one.of(sim::Fixed::fromFloat(m_maxHp)) / sim::Fixed::fromFloat(one.everySeconds) : sim::Fixed {};
+        };
+        const auto& recovery = perSecond(m_rest) > perSecond(m_recovery) ? m_rest : m_recovery;
         // Burns do not close while they burn.
         if (!recovery.any() || isBurning() || m_hp >= m_maxHp || m_skills.calmTicks < ticksOf(recovery.afterSeconds)) {
             m_skills.recoveryTicks = 0;
         } else if (++m_skills.recoveryTicks >= ticksOf(recovery.everySeconds)) {
             m_skills.recoveryTicks = 0;
-            setHp(m_hp + recovery.amount);
+            heal(recovery.of(sim::Fixed::fromFloat(m_maxHp)).toFloat());
         }
     }
 }

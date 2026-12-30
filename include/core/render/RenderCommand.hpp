@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -293,6 +294,8 @@ namespace rts::core::render {
         bool showsSplit { false };
         bool splitLocked { false };
         bool canRepair { false };
+        std::optional<HudTrainOption> mendOption {};     // a building that gets HP back at the press of a button
+        std::optional<HudTrainOption> laborerOption {};  // a worker that can call another one
         bool showsAutoRepair { false };  // a building that can send workers to damaged machines
         bool autoRepairs { false };      // and does
         bool showsDescend { false };     // a rift gate

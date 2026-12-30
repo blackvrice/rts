@@ -303,11 +303,11 @@ namespace {
             const auto miner = scene.unit("dwarf_miner", { 1050.0f, 1000.0f });
             const auto golem = scene.unit("dwarf_rune_golem", { 1000.0f, 1060.0f });
             const auto machine = scene.unit("dwarf_chassis", { 1060.0f, 1060.0f });
-            const auto fairy = scene.unit("fae_pollen", { 1000.0f, 940.0f });
+            const auto medic = scene.unit("human_medic", { 1000.0f, 940.0f });
             scene.change([&] { for (const auto& one : { miner, golem, machine }) one->setHp(20.0f); });
             expect(!fitter->canHealTarget(miner.get()) && !fitter->canHealTarget(golem.get()) && fitter->canHealTarget(machine.get()),
                    "a fitter works on machines, not on dwarves or golems");
-            expect(fairy->canHealTarget(miner.get()) && !fairy->canHealTarget(golem.get()) && !fairy->canHealTarget(machine.get()),
+            expect(medic->canHealTarget(miner.get()) && !medic->canHealTarget(golem.get()) && !medic->canHealTarget(machine.get()),
                    "a healer heals neither machines nor golems");
         }
         {

@@ -112,7 +112,7 @@ namespace rts::core::model {
         m_attacksGround = staticData.attacksGround;
         m_attacksAir = staticData.attacksAir;
         m_healAmount = staticData.healAmount;
-        m_healSpirits = staticData.healSpirits;
+        m_canBeHealed = staticData.canBeHealed;
         m_repair = staticData.repair;
         m_aura = staticData.aura;
         m_tags = staticData.tags;
@@ -317,7 +317,8 @@ namespace rts::core::model {
 
     bool Unit::canHealTarget(const IGameElement* target) const {
         const auto* unit = canHeal() ? dynamic_cast<const Unit*>(target) : nullptr;
-        if (!unit || unit == this || unit->m_action == ActionType::Dead || !isFriend(*unit) || unit->m_hp >= unit->m_maxHp) {
+        if (!unit || unit == this || unit->m_action == ActionType::Dead || !isFriend(*unit) || unit->m_hp >= unit->m_maxHp ||
+            !unit->m_canBeHealed) {
             return false;
         }
         using enum core::data::UnitTag;
@@ -326,7 +327,7 @@ namespace rts::core::model {
             return unit->has(Machine) && !unit->isConverting() &&
                    (!unit->isFlying() || (m_repair.flyers && unit->isAtDock()));
         }
-        return !unit->has(Machine) && !unit->has(Construct) && !(has(Fairy) && unit->has(Fairy));
+        return unit->has(Living);
     }
 
     bool Unit::isHealing() const {
@@ -874,8 +875,7 @@ namespace rts::core::model {
                     if (canRepair() && isHealing()) {
                         m_repairStroke = true;
                     } else if (auto* ally = isHealing() ? dynamic_cast<Unit*>(&target) : nullptr) {
-                        const bool spirit = ally->has(core::data::UnitTag::Spirit) && m_healSpirits >= 0.0f;
-                        ally->setHp(ally->m_hp + (spirit ? m_healSpirits : m_healAmount));
+                        ally->heal(m_healAmount);
                     } else {
                         const float damage = strikeDamage(target);
                         const auto blow = blowAt(target);
@@ -889,10 +889,11 @@ namespace rts::core::model {
                                              spreads ? m_firstMoments.firstBlast : m_splash,
                                              projectileSpriteKey(), blow);
                         } else {
-                            const auto* victim = drinks() ? dynamic_cast<const Unit*>(&target) : nullptr;
-                            const float hpBefore = victim && victim->isLivingSoldier() ? victim->m_hp : 0.0f;
+                            const auto* victim = m_drain.any() ? dynamic_cast<const Unit*>(&target) : nullptr;
+                            const bool bleeds = victim && victim->isFighter();
+                            const auto hpBefore = bleeds ? sim::Fixed::fromFloat(victim->m_hp) : sim::Fixed {};
                             target.takeHit(damage, m_weaponType, m_position, m_teamId, blow, this);
-                            if (hpBefore > 0.0f) drinkFrom(hpBefore - victim->m_hp);
+                            if (bleeds) drinkFrom(hpBefore - sim::Fixed::fromFloat(victim->m_hp));
                         }
                         m_skills.struckBuilding = dynamic_cast<Building*>(&target) ? target.entityId()
                                                                                    : ecs::InvalidEntityId;
@@ -1276,10 +1277,19 @@ namespace rts::core::model {
         if (const auto* own = ability()) m_cast.restTicks = ticksOf(own->restAfterArrival);
     }
 
-    void Unit::drinkFrom(const float lostHp) {
+    void Unit::drinkFrom(const sim::Fixed lostHp) {
         if (m_action == ActionType::Dead) return;
-        const float own = std::min(m_drain.most, lostHp * m_drain.share);
-        setHp(m_hp + std::floor(std::max(own, lostHp * effectSum(&core::data::EffectData::drink))));
+        heal(std::min(sim::Fixed::fromFloat(m_drain.most), lostHp * sim::Fixed::fromFloat(m_drain.share)).toFloat());
+    }
+
+    float Unit::heal(const float amount) {
+        if (m_action == ActionType::Dead || !m_canBeHealed || amount <= 0.0f) return 0.0f;
+        const auto hp = sim::Fixed::fromFloat(m_hp);
+        const auto missing = sim::Fixed::fromFloat(m_maxHp) - hp;
+        const auto given = std::min(sim::Fixed::fromFloat(amount), missing);
+        // Whole again means exactly that, whatever the last digits of a float were.
+        setHp(given == missing ? m_maxHp : (hp + given).toFloat());
+        return given.toFloat();
     }
 
     void Unit::leaveTheMap() {
@@ -1405,9 +1415,11 @@ namespace rts::core::model {
         } else {
             const auto savedType = gatherState().carryingType;
             const auto savedResource = gatherState().targetResourceId;  // the next one should be close to it
+            const int worked = gatherState().workedTicks;  // it may well be the same one again
             clearGatherState(false);
             mutableGather().carryingType = savedType;
             mutableGather().targetResourceId = savedResource;
+            mutableGather().workedTicks = worked;
             mutableGather().phase = GatherPhase::NeedNewResource;
             m_animationAction = ActionType::Idle;
         }
@@ -1614,6 +1626,7 @@ namespace rts::core::model {
             .gatherProgressSeconds = gatherState().gatherProgressSeconds,
             .gatherPhase = gatherState().phase,
             .deliveryReady = gatherState().deliveryReady,
+            .workedTicks = gatherState().workedTicks,
             .targetResourceId = gatherState().targetResourceId,
             .targetDropOffId = gatherState().targetDropOffId,
             .attackPhase = m_attackPhase,
@@ -1667,7 +1680,8 @@ namespace rts::core::model {
                 .maxCarryAmount = state.maxCarryAmount,
                 .gatherProgressSeconds = state.gatherProgressSeconds,
                 .phase = state.gatherPhase,
-                .deliveryReady = state.deliveryReady
+                .deliveryReady = state.deliveryReady,
+                .workedTicks = state.workedTicks
             };
         }
         m_attackPhase = state.attackPhase;

@@ -214,7 +214,7 @@ namespace {
             "fae_keeper", "fae_fire", "fae_earth", "fae_cinder", "fae_magma", "fae_silt",
             "dwarf_miner", "dwarf_bulwark", "dwarf_chassis", "dwarf_rune_golem", "dwarf_flamer",
             "dwarf_howitzer", "dwarf_zeppelin",
-            "undead_digger", "undead_cart", "undead_bones", "undead_ghoul", "undead_giant", "undead_ossuary", "undead_duelist",
+            "fae_pollen", "undead_digger", "undead_cart", "undead_bones", "undead_ghoul", "undead_giant", "undead_ossuary", "undead_duelist",
             "demon_scribe", "demon_chain", "demon_lancer", "demon_maw", "demon_ashray", "demon_wolfkin", "demon_bearkin"
         };
         const auto flyer = field.add("pegasus", 1000, 1000, TeamId::Enemy);
@@ -225,8 +225,8 @@ namespace {
             unit.setTeamId(TeamId::Player);
             if (!unit.canAttackTarget(flyer.get())) found.insert(std::string(id.str()));
             // The star chaser and the clockwork hawk are for flyers only. The fitter keeps its distance.
-            // The cart fights nobody.
-            if (id.str() == "undead_cart") return;
+            // The cart and those who heal fight nobody.
+            if (id.str() == "undead_cart" || id.str() == "human_medic" || id.str() == "fae_pollen") return;
             if (id.str() == "dwarf_flak" || id.str() == "dwarf_clockhawk") return;
             expect(unit.canAttackTarget(soldier.get()), std::string(id.str()) + " reaches what is on the ground");
         };

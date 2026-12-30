@@ -38,6 +38,10 @@ namespace rts::core::manager {
                 case Reason::NoRoomToSplit:     return "refusal.no_room_to_split";
                 case Reason::NothingToRefit:    return "refusal.nothing_to_refit";
                 case Reason::NothingToRepair:   return "refusal.nothing_to_repair";
+                case Reason::EnoughRepairers:   return "refusal.enough_repairers";
+                case Reason::MendRests:         return "refusal.mend_rests";
+                case Reason::NoRemains:         return "refusal.no_remains";
+                case Reason::EnoughLaborers:    return "refusal.enough_laborers";
                 case Reason::RepairStopped:     return "refusal.repair_stopped";
                 case Reason::NeedsDock:         return "refusal.needs_dock";
                 case Reason::NoPacts:           return "refusal.no_pacts";
@@ -69,6 +73,7 @@ namespace rts::core::manager {
         data::fillIn(text, "{mana}", std::to_string(refusal.missingMana));
         data::fillIn(text, "{mp}", std::to_string(refusal.missingMp));
         data::fillIn(text, "{seconds}", std::to_string(refusal.waitSeconds));
+        data::fillIn(text, "{count}", std::to_string(refusal.most));
         if (registry.building(refusal.missingBuilding)) data::fillIn(text, "{building}", buildingName(refusal.missingBuilding));
         if (registry.unit(refusal.missingUnit)) data::fillIn(text, "{unit}", unitName(refusal.missingUnit));
         return text;

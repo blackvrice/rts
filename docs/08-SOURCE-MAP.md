@@ -137,12 +137,13 @@ core/replay/ReplayLog.cpp          9 KB
 | `ConversionSystem` | 전직과 장비 교체: 자리 배정, 훈련, 취소와 환불, 가까운 훈련 시설로 보내기(`sendOn`), 주조소에서 골렘을 고치기(`restore`). 상태는 `Unit::conversion()`에 있고, 건물마다의 수는 매 틱 다시 센다 |
 | `FusionSystem` | 융합과 분리: 거절하는 이유, 값과 환불, 짝짓기, 설 자리, 한 틱. 상태는 `Unit::reshaping()`에 있다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
 | `RepairSystem` | 기계 수리: 휘두를 때마다 체력을 주고 값을 받는다. 한 기계에 두 명까지. 광부 숙소가 일꾼을 보낸다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
+| `BuildingMendSystem` | 건물의 복구: 종족의 방법 하나(`BuildingRepairData.hpp`), 거절하는 이유, 단추(`order`), 매 틱의 수리와 재생(`update`)([ADR-0033](adr/0033-one-way-for-each-race.md)) |
 | `RemainsSystem` | 유해: 수습차가 모으고 내리기, 비축, 접골소의 단축, 장송사의 소환, 잔해병의 수명([ADR-0028](adr/0028-remains-belong-to-the-ground.md)). 유해 자체는 `GameWorld::remains()` |
 | `AbilitySystem` | MP로 쓰는 기술: 거절하는 이유, 준비와 발동, 장판과 예고, 스스로 쓰기(AI와 자동)([ADR-0030](adr/0030-abilities-are-data-and-units-carry-effects.md)). 기술의 수치는 `AbilityData`, 상태는 `Unit::cast()`, `Unit::effects()`, `GameWorld::zones()` |
 | `ResearchSystem` | 연구: 거절하는 이유, 시작, 끝난 단계, 무너진 건물의 환불, 매 틱 유닛에 놓는 개선([ADR-0031](adr/0031-research-shares-the-queue.md)). 줄과 단계는 `ResearchData.hpp`, 진행은 `Building`의 대기열, 끝난 것은 `GameWorld::research()`(`core/world/Research.hpp`). AI 의 선택은 `AiController_Research.cpp` |
 | `RiftSystem` | 계약과 강림: 왕좌의 부름, 거절하는 이유(`descendRefusal`), 문 열기와 취소, 설 자리, 속박관과 검은 태양의 예고([ADR-0029](adr/0029-pacts-wait-with-the-player.md)). 상태는 `GameWorld::pacts()`와 `Unit::arrival()` |
 | `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
-| `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
+| `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리를 시키기(`orderWorkerTo`) |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
 | `FeedbackSystem` | 피격 · 치유 · 사망(쓰러짐, 폐허) · 완공 연출 이벤트 |

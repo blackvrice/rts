@@ -20,6 +20,7 @@
 #include "core/map/Scenery.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/PlayerSlot.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/sim/SimClock.hpp"
 #include "core/world/GridTransform.hpp"
 #include "core/world/MatchRecord.hpp"
@@ -231,6 +232,8 @@ namespace rts::core::world {
         const MatchRecord& record() const noexcept { return m_record; }
         void setRecord(MatchRecord record) { m_record = std::move(record); }
         void recordGathered(int playerId, int gold, int mana);
+        // Taken out of a resource, but it never got home.
+        void recordWasted(int playerId, int gold, int mana);
         void recordTrained(int playerId);
         // Call it every tick once the army sizes are up to date; it keeps one in kArmySampleTicks.
         void recordArmies();
@@ -279,13 +282,14 @@ namespace rts::core::world {
         // Area-of-effect damage around a splash impact; opposing team only, with
         // distance falloff and weapon/armor scaling. Used by splashing projectiles. A blast on
         // the ground does not reach flyers, nor one in the air those below.
-        void applySplashDamage(const model::Vector2D& center, float damage,
+        // Returns the HP that it took from fighters.
+        sim::Fixed applySplashDamage(const model::Vector2D& center, float damage,
                                data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
                                const data::SplashRadii& splash, data::MovementDomain layer,
                                const model::IGameElement* struck, const model::Vector2D& origin,
                                const data::Blow& blow);
         // The same for a shot that hit `struck` and passes a share on (SplashRadii::sharesTheHit).
-        void shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
+        sim::Fixed shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
                       ecs::EntityId shooter, const data::SplashRadii& splash, data::MovementDomain layer,
                       const model::IGameElement* struck, const model::Vector2D& origin, const data::Blow& blow);
 

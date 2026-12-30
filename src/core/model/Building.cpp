@@ -97,7 +97,9 @@ namespace rts::core::model {
 
     void Building::takeDamage(float amount, IGameElement*) {
         if (m_hp <= 0.f) return;
+        if (amount <= 0.f) return;
         m_hp = std::max(0.f, m_hp - amount);
+        m_mend.calmTicks = 0;
     }
 
     bool Building::trainUnit(const type::TypeId unit) {
@@ -172,7 +174,8 @@ namespace rts::core::model {
             .buildTime = m_buildTime,
             .buildProgress = m_buildProgress,
             .autoRepair = m_autoRepair,
-            .hurried = m_hurried
+            .hurried = m_hurried,
+            .mend = m_mend
         };
     }
 
@@ -183,6 +186,7 @@ namespace rts::core::model {
         m_completed = state.completed;
         m_autoRepair = state.autoRepair;
         m_hurried = state.hurried;
+        m_mend = state.mend;
         m_buildTime = std::max(0.0f, state.buildTime);
         m_buildProgress = std::max(0.0f, state.buildProgress);
         if (!m_completed && m_buildTime <= 0.0f) {

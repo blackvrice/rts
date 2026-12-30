@@ -85,10 +85,12 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
                                    보호막이 늘지 않는가, 맡기지 않으면 스스로 쓰지 않는가, 싸움 도중에 저장해도 같은가
        tests/rts_research.cpp       취소와 파괴의 75%가 한 번만 돌아오는가, 같은 줄을 둘이 하지 못하는가, 36줄이 적힌 대로 하는가, 일꾼 ·
                                    소환물 · 기술 피해에는 방어가 없는가, 이미 쓴 기술은 그대로인가, 저장과 리플레이가 같은가
+       tests/rts_race_ways.cpp      종족마다 건물의 복구, 유닛의 회복, 채집이 하나씩인가. 다른 길은 모두 막혔는가, 매장량의 장부가 맞는가,
+                                   도중에 저장해도 같은가. `rts_race_ways --income 260`은 1 · 3 · 5분의 수급량을 잰다
        tests/rts_ai.cpp             AI 의 병력이 모두 공격하러 떠나는가, 도중에 싸운 뒤에도 되돌아오지 않는가,
                                    병영이 놀지 않는가, 마정석이 남으면 마정석을 쓰는 유닛을 더 뽑는가
        CTest: rts_data_units / rts_data_buildings / rts_races / rts_abilities / rts_air / rts_chase /
-              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_dwarves / rts_undead / rts_demons / rts_skills / rts_research / rts_ai
+              rts_seats / rts_mana / rts_humans / rts_monsters / rts_fairies / rts_dwarves / rts_undead / rts_demons / rts_skills / rts_research / rts_race_ways / rts_ai
 
 추가됨 (2026-12-27):
        tests/rts_buildings.cpp      건물 수리와 이어 짓기, 건물이 보여 주는 색과 불
@@ -121,7 +123,7 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        L4 성능 예산의 수치 기준선
 ```
 
-CTest 는 모두 34개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
+CTest 는 모두 35개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지

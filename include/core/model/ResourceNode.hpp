@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <string>
+#include <utility>
 
 #include "core/model/IGameElement.hpp"
 #include "core/type/TypeId.hpp"
@@ -22,6 +23,13 @@ namespace rts::core::model {
 
         // ── 채집 ─────────────────────────────────────────────────
         bool tryGather(int& amountOut) override;
+        // Takes up to `takes` out of it, of which `gives` get to the player: of a smaller rest the same
+        // part, rounded down. An empty one that still yields a little gives all of that.
+        struct Drawn {
+            int given { 0 };
+            int lost { 0 };
+        };
+        Drawn draw(int takes, int gives);
         int  resourceType() const override { return static_cast<int>(m_type); }
         int  totalAmount()  const noexcept { return m_totalAmount; }
         int  remaining()    const noexcept { return m_remaining; }
@@ -56,6 +64,11 @@ namespace rts::core::model {
         bool isOpenTo(const int teamId) const noexcept {
             return !m_needsExtractor || (m_openTo != 0 && m_openTo == teamId);
         }
+        // How many of one side work here, for those who do so better together. Counted anew in every tick
+        // (EconomySystem::countCrews), so it is neither saved nor hashed.
+        void clearCrews() noexcept { m_crews.clear(); }
+        void addToCrew(int teamId);
+        int crewOf(int teamId) const noexcept;
         int reservedGathererCount() const noexcept;
         // A free slot, or one this worker already has, at a node its team can work.
         bool hasRoomFor(const IGameElement& worker) const;
@@ -104,6 +117,7 @@ namespace rts::core::model {
         bool         m_builtOver { false };
         int          m_openTo { 0 };  // team whose finished building stands on it, 0 = nobody's
         std::vector<const IGameElement*> m_reservedGatherers;
+        std::vector<std::pair<int, int>> m_crews;  // team and number
         GameState    m_state{};
     };
 }

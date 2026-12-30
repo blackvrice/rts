@@ -20,9 +20,8 @@ namespace rts::core::data {
         float armor { 0.0f };
         float damageTaken { 0.0f };  // of hits aimed at it
         float rangedTaken { 0.0f };  // of shots, those of siege weapons aside
-        float healPerSecond { 0.0f };
+        float healPerSecond { 0.0f };  // of several at once only the strongest counts
         float shield { 0.0f };       // HP that are lost before its own
-        float drink { 0.0f };        // of what its own hits take from the living
         bool silences { false };
         bool roots { false };
         bool disarms { false };
@@ -61,7 +60,7 @@ namespace rts::core::data {
         float stunSeconds { 0.0f };
         bool cleanses { false };
         float damage { 0.0f };       // magic
-        bool drains { false };       // the caster gets the HP that this really took
+        float heal { 0.0f };         // HP at once, for those who can be healed
         float pull { 0.0f };         // toward the middle, at most this far
 
         float restAfterArrival { 0.0f };  // for one that comes through a rift

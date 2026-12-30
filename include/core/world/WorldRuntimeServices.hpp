@@ -86,6 +86,10 @@ namespace rts::core::world {
         NoRoomToSplit,
         NothingToRefit,   // like NothingToConvert, for equipment
         NothingToRepair,
+        EnoughRepairers,  // as many as can work on that building are at it
+        MendRests,        // the button of the building was used a moment ago
+        NoRemains,        // none are stored
+        EnoughLaborers,   // as many as one player can have at once are there
         RepairStopped,    // the repair of a building under way: the resources ran out
         NeedsDock,        // a flying machine is repaired only beside a dock, and not by workers
         NoPacts,          // nobody waits to be let out through a rift
@@ -110,7 +114,8 @@ namespace rts::core::world {
         type::TypeId missingBuilding {};  // only for MissingBuilding
         type::TypeId missingUnit {};      // only for NothingToConvert and NothingToRefit
         int missingMp { 0 };    // only for NotEnoughMp
-        int waitSeconds { 0 };  // only for AbilityRests
+        int waitSeconds { 0 };  // only for AbilityRests and MendRests
+        int most { 0 };         // only for EnoughLaborers
 
         bool refused() const noexcept { return reason != RefusalReason::None; }
     };

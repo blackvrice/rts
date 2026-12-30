@@ -215,6 +215,12 @@ namespace rts::core::replay {
         if (const auto* a = dynamic_cast<const cmd::AutoRepairCommand*>(&c)) {
             return json{ { "t", "autorepair" }, { "on", a->on() } };
         }
+        if (dynamic_cast<const cmd::MendBuildingCommand*>(&c)) {
+            return json{ { "t", "mend" } };
+        }
+        if (dynamic_cast<const cmd::CallLaborerCommand*>(&c)) {
+            return json{ { "t", "laborer" } };
+        }
         if (const auto* d = dynamic_cast<const cmd::DescendCommand*>(&c)) {
             return json{ { "t", "descend" }, { "x", d->target().x }, { "y", d->target().y } };
         }
@@ -316,6 +322,12 @@ namespace rts::core::replay {
         }
         if (t == "autorepair") {
             return std::make_unique<cmd::AutoRepairCommand>(j.value("on", false));
+        }
+        if (t == "mend") {
+            return std::make_unique<cmd::MendBuildingCommand>();
+        }
+        if (t == "laborer") {
+            return std::make_unique<cmd::CallLaborerCommand>();
         }
         if (t == "descend") {
             return std::make_unique<cmd::DescendCommand>(vec("x", "y"));

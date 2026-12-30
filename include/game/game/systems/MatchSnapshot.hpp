@@ -49,7 +49,10 @@ namespace rts::core::manager::snapshot {
     //      saves begin with the MP that a new one has.
     // v20: the "research" that players have finished, and what was cast before it ("radius" of zones,
     //      "idle" of effects). Nobody has researched anything in older saves.
-    inline constexpr int kSaveVersion = 20;
+    // v21: how far the repair of a building has got ("mend"), the time a worker has worked at its resource
+    //      ("workedTicks"), when a zone last healed ("healTicks" in place of "beat" of the effects) and
+    //      what was wasted in the record. Older saves have none of these, and all of it begins at 0.
+    inline constexpr int kSaveVersion = 21;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
     // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
     inline constexpr int kOldestSaveVersion = 16;

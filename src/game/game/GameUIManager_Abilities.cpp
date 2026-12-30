@@ -44,6 +44,15 @@ namespace rts::core::manager {
         return own;
     }
 
+    std::vector<std::weak_ptr<core::model::IGameElement>> GameUIManager::selectedOwnBuildings() const {
+        std::vector<std::weak_ptr<core::model::IGameElement>> own;
+        for (const auto& element : m_world.getElements()) {
+            const auto building = std::dynamic_pointer_cast<core::model::Building>(element);
+            if (building && building->state().selected && building->getTeamId() == m_world.localPlayerId()) own.push_back(building);
+        }
+        return own;
+    }
+
     std::string GameUIManager::effectsText(const core::model::Unit& unit) {
         std::string text;
         for (const auto& effect : unit.effects()) text += " · " + effectText(effect);

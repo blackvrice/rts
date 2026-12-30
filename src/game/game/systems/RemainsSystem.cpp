@@ -8,11 +8,13 @@
 #include "core/data/DataRegistry.hpp"
 #include "core/map/FogOfWar.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/sim/SimClock.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/EconomySystem.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
@@ -285,6 +287,50 @@ namespace rts::core::manager {
             movement.issueMove(world, cart, walk::toWorld(center + way * (out / length)));
             cart.restSkill(kCartRestSeconds);
         }
+    }
+
+    world::OrderRefusal RemainsSystem::laborerRefusal(const world::GameWorld& world, const model::Unit& caller) {
+        const auto& how = dataOf(caller).gathering;
+        if (!how.laborer.valid() || !caller.canAct()) return { .reason = world::RefusalReason::CannotCastNow };
+        const auto there = std::ranges::count_if(world.getElements(), [&](const auto& element) {
+            const auto* unit = dynamic_cast<const model::Unit*>(element.get());
+            return unit && unit->typeId() == how.laborer && unit->getTeamId() == caller.getTeamId() &&
+                   unit->getAction() != model::ActionType::Dead;
+        });
+        if (there >= how.mostLaborers) return { .reason = world::RefusalReason::EnoughLaborers, .most = how.mostLaborers };
+        if (stored(world, caller.getTeamId()) < how.laborerRemains) return { .reason = world::RefusalReason::NoRemains };
+        return {};
+    }
+
+    world::OrderRefusal RemainsSystem::callLaborer(world::GameWorld& world, model::Unit& caller, const EconomySystem& economy) {
+        if (const auto refusal = laborerRefusal(world, caller); refusal.refused()) return refusal;
+        const auto& how = dataOf(caller).gathering;
+        const auto at = ProductionSystem::findFreeSpawnPosition(world, caller.getPosition(), false);
+        if (!at) return { .reason = world::RefusalReason::NoRoomToDescend };
+        store(world, caller.getTeamId(), -how.laborerRemains);
+        auto laborer = std::make_shared<model::Unit>(how.laborer);
+        laborer->setPosition(*at);
+        laborer->setTeamId(caller.getTeamId());
+        laborer->beRaisedBy(caller.entityId(), sim::ticksIn(dataOf(*laborer).lifeSeconds));
+        world.addElement(laborer);
+        world::emitEffect(world, world::EffectType::Raising, *at, 48.0f, 0.6f);
+        // What its caller is at, or the gold around it. Its time is short, so it does not wait for an order.
+        const bool atWork = caller.getAction() == model::ActionType::Gather;
+        const auto type = atWork ? caller.targetGatherType() : model::ResourceNode::ResourceType::Gold;
+        const auto node = atWork ? std::dynamic_pointer_cast<model::ResourceNode>(world.resolve(caller.targetResourceId())) : nullptr;
+        if (!node || !economy.gatherAt(world, *laborer, *node)) economy.gatherNear(world, *laborer, type, *at);
+        return {};
+    }
+
+    void RemainsSystem::orderLaborer(world::GameWorld& world, const SelectionSystem::SelectedList& own, const EconomySystem& economy) {
+        world::OrderRefusal refusal;
+        for (const auto& weak : own) {
+            const auto caller = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+            if (!caller || !dataOf(*caller).gathering.laborer.valid()) continue;
+            refusal = callLaborer(world, *caller, economy);
+            if (!refusal.refused()) return;
+        }
+        if (refusal.refused()) world::emitRefusal(world, world.localPlayerId(), refusal);
     }
 
     void RemainsSystem::update(world::GameWorld& world, MovementSystem& movement) {

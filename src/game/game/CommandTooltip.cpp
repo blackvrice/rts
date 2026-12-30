@@ -15,6 +15,7 @@
 #include "core/model/Unit.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/OrderNotice.hpp"
+#include "game/game/systems/BuildingMendSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 
 namespace rts::core::manager {
@@ -208,6 +209,7 @@ namespace rts::core::manager {
         data::fillIn(about, "{radius}", number(ability.radius));
         data::fillIn(about, "{seconds}", number(ability.seconds));
         data::fillIn(about, "{after}", number(ability.afterSeconds - ability.idleSeconds));
+        data::fillIn(about, "{heal}", number(ability.heal > 0.0f ? ability.heal : ability.effect.healPerSecond));
         data::fillIn(about, "{shield}", number(ability.effect.shield));
         tooltip.lines.push_back({ std::move(about) });
         if (ability.target != data::AbilityTarget::Self) {
@@ -217,6 +219,64 @@ namespace rts::core::manager {
         if (ability.canRunItself) {
             tooltip.lines.push_back({ registry.text(runsItself ? "ability.runs_itself" : "ability.can_run_itself") });
         }
+        if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });
+        return tooltip;
+    }
+
+    std::string repairWay(const data::BuildingStaticData& building) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& rule = building.repair;
+        const auto number = [](const float value) { return std::format("{:g}", value); };
+        const char* key = "building_repair.workers";
+        switch (rule.kind) {
+            case data::BuildingRepairKind::Workers: break;
+            case data::BuildingRepairKind::Regrow:  key = "building_repair.regrow"; break;
+            case data::BuildingRepairKind::Calm:    key = "building_repair.calm"; break;
+            case data::BuildingRepairKind::Remains: key = "building_repair.remains"; break;
+            case data::BuildingRepairKind::Mana:    key = "building_repair.mana"; break;
+        }
+        std::string text = registry.text(key);
+        data::fillIn(text, "{worker}", rule.repairer.valid() ? unitName(rule.repairer) : registry.text("building_repair.any_worker"));
+        data::fillIn(text, "{hp}", std::to_string(rule.hpPerSecond));
+        data::fillIn(text, "{perGold}", std::to_string(rule.hpPerGold));
+        data::fillIn(text, "{percent}", number(std::round((rule.isByItself() ? rule.percentPerSecond : rule.percent).toFloat() * 100.0f) / 100.0f));
+        data::fillIn(text, "{seconds}", number(rule.calmSeconds));
+        data::fillIn(text, "{cost}", std::to_string(rule.cost));
+        return text;
+    }
+
+    render::HudTooltip mendTooltip(const world::GameWorld& world, const model::Building& building,
+                                   const world::OrderRefusal& refusal) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& rule = registry.buildingOrDefault(building.typeId()).repair;
+        const auto& have = world.playerResources(building.getTeamId());
+        const bool remains = rule.kind == data::BuildingRepairKind::Remains;
+        const std::string key = remains ? "command.mend.remains" : "command.mend.mana";
+        HudTooltip tooltip { .title = registry.text(key) };
+        if (remains) {
+            tooltip.costs.push_back({ filledText("cost.remains", "{count}", std::to_string(rule.cost)), have.remains < rule.cost });
+        } else {
+            tooltip.costs.push_back({ std::to_string(rule.cost), have.mana < rule.cost, "resource.mana" });
+        }
+        tooltip.costs.push_back({ filledText("command.mend.reuse", "{seconds}", std::format("{:g}", rule.reuseSeconds)) });
+        tooltip.lines.push_back({ registry.text(key + ".about") });
+        if (const float gain = BuildingMendSystem::mendGain(building).toFloat(); gain > 0.0f) {
+            tooltip.lines.push_back({ filledText("command.mend.gain", "{hp}", std::to_string(std::lround(gain))) });
+        }
+        if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });
+        return tooltip;
+    }
+
+    render::HudTooltip laborerTooltip(const world::GameWorld& world, const model::Unit& caller,
+                                      const world::OrderRefusal& refusal) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& how = registry.unitOrDefault(caller.typeId()).gathering;
+        HudTooltip tooltip { .title = registry.text("command.laborer") };
+        tooltip.costs.push_back({ filledText("cost.remains", "{count}", std::to_string(how.laborerRemains)),
+                                  world.playerResources(caller.getTeamId()).remains < how.laborerRemains });
+        tooltip.lines.push_back({ filledText("command.laborer.about", "{seconds}",
+                                             std::format("{:g}", registry.unitOrDefault(how.laborer).lifeSeconds)) });
+        tooltip.lines.push_back({ filledText("command.laborer.most", "{count}", std::to_string(how.mostLaborers)) });
         if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });
         return tooltip;
     }

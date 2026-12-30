@@ -64,7 +64,7 @@ namespace rts::core::data {
             return { .attackSpeed = e.value("attackSpeed", 0.0f), .moveSpeed = e.value("moveSpeed", 0.0f),
                      .armor = e.value("armor", 0.0f), .damageTaken = e.value("damageTaken", 0.0f),
                      .rangedTaken = e.value("rangedTaken", 0.0f), .healPerSecond = e.value("healPerSecond", 0.0f),
-                     .shield = e.value("shield", 0.0f), .drink = e.value("drink", 0.0f),
+                     .shield = e.value("shield", 0.0f),
                      .silences = e.value("silences", false), .roots = e.value("roots", false),
                      .disarms = e.value("disarms", false) };
         }
@@ -112,7 +112,7 @@ namespace rts::core::data {
             a.stunSeconds = e.value("stunSeconds", 0.0f);
             a.cleanses = e.value("cleanses", false);
             a.damage = e.value("damage", 0.0f);
-            a.drains = e.value("drains", false);
+            a.heal = e.value("heal", 0.0f);
             a.pull = e.value("pull", 0.0f);
             a.restAfterArrival = e.value("restAfterArrival", 0.0f);
             a.canRunItself = e.value("canRunItself", false);
@@ -127,13 +127,86 @@ namespace rts::core::data {
             if (a.target == AbilityTarget::Point && a.radius <= 0.0f) return wrong("needs a radius");
             if (a.isZone && (a.radius <= 0.0f || !a.lasts() || a.target == AbilityTarget::Unit))
                 return wrong("is a zone without a place, a radius or a time");
-            if (!a.lasts() && a.stunSeconds <= 0.0f && !a.cleanses && a.damage <= 0.0f && a.pull <= 0.0f)
+            if (!a.lasts() && a.stunSeconds <= 0.0f && !a.cleanses && a.heal <= 0.0f && a.damage <= 0.0f && a.pull <= 0.0f)
                 return wrong("does nothing");
             return a;
         }
 
+        // Nothing when a number in it makes no sense.
+        std::optional<GatheringData> gatheringFrom(const json& e) {
+            GatheringData d;
+            if (const auto t = e.find("transmit"); t != e.end()) {
+                d.transmitSeconds = t->value("everySeconds", 0.0f);
+                d.takes = t->value("takes", 0);
+                d.gives = t->value("gives", 0);
+                if (d.transmitSeconds <= 0.0f || d.gives <= 0 || d.takes < d.gives) return std::nullopt;
+            }
+            if (const auto c = e.find("crewPercent"); c != e.end()) {
+                if (c->size() != d.crewPercent.size()) return std::nullopt;
+                for (std::size_t i = 0; i < d.crewPercent.size(); ++i) d.crewPercent[i] = (*c)[i].get<int>();
+            }
+            if (const auto w = e.find("warmUp"); w != e.end()) {
+                d.warmUpSeconds = w->value("seconds", 0.0f);
+                d.warmPercent = w->value("percent", 0);
+                if (d.warmUpSeconds <= 0.0f) return std::nullopt;
+            }
+            if (d.warmPercent <= 0 || std::ranges::any_of(d.crewPercent, [](const int percent) { return percent <= 0; })) {
+                return std::nullopt;
+            }
+            if (const auto l = e.find("laborer"); l != e.end()) {
+                d.laborer = type::TypeId::intern(l->value("unit", std::string {}));
+                d.laborerRemains = l->value("remains", 0);
+                d.mostLaborers = l->value("most", 0);
+                if (d.laborerRemains <= 0 || d.mostLaborers <= 0) return std::nullopt;
+            }
+            return d;
+        }
+
+        // Empty when it is not exactly one way to repair; the reason is on std::cerr then.
+        std::optional<BuildingRepairData> buildingRepairFrom(const std::string& race, const json& e) {
+            // These are counted in whole HP, coins and heads. A fraction would be cut down, half an HP for a coin to
+            // none, and the coin would then never be used up.
+            static const std::vector<std::string> kWhole { "hpPerSecond", "hpPerGold", "maxHelpers", "cost" };
+            struct Way { const char* name; BuildingRepairKind kind; std::vector<std::string> fields; };
+            static const std::vector<Way> kWays {
+                { "workers", BuildingRepairKind::Workers, { "hpPerSecond", "hpPerGold", "maxHelpers" } },
+                { "regrow", BuildingRepairKind::Regrow, { "percentPerSecond" } },
+                { "calm", BuildingRepairKind::Calm, { "percentPerSecond", "calmSeconds" } },
+                { "remains", BuildingRepairKind::Remains, { "cost", "percent", "reuseSeconds" } },
+                { "mana", BuildingRepairKind::Mana, { "cost", "percent", "reuseSeconds" } },
+            };
+            const auto wrong = [&](const std::string& what) {
+                std::cerr << "[DataRegistry] race '" << race << "': buildingRepair " << what << ", ignored\n";
+                return std::nullopt;
+            };
+            if (!e.is_object() || !e.contains("kind") || !e["kind"].is_string()) return wrong("needs one kind");
+            const auto way = std::ranges::find(kWays, e["kind"].get<std::string>(), &Way::name);
+            if (way == kWays.end()) return wrong("has an unknown kind");
+            for (const auto& [field, value] : e.items()) {
+                if (field == "kind") continue;
+                // A field of another way would be a second way to repair.
+                if (!std::ranges::contains(way->fields, field)) return wrong("'" + std::string(way->name) + "' has no '" + field + "'");
+                if (!value.is_number() || value.get<double>() <= 0.0) return wrong("needs " + field + " above 0");
+                if (std::ranges::contains(kWhole, field) && !value.is_number_integer()) return wrong("needs a whole number for " + field);
+            }
+            for (const auto& field : way->fields) {
+                if (!e.contains(field)) return wrong("'" + std::string(way->name) + "' needs " + field);
+            }
+            BuildingRepairData d { .kind = way->kind };
+            d.hpPerSecond = e.value("hpPerSecond", d.hpPerSecond);
+            d.hpPerGold = e.value("hpPerGold", d.hpPerGold);
+            d.maxHelpers = e.value("maxHelpers", d.maxHelpers);
+            d.percentPerSecond = sim::Fixed::fromFloat(e.value("percentPerSecond", 0.0f));
+            d.calmSeconds = e.value("calmSeconds", 0.0f);
+            d.cost = e.value("cost", 0);
+            d.percent = sim::Fixed::fromFloat(e.value("percent", 0.0f));
+            d.reuseSeconds = e.value("reuseSeconds", 0.0f);
+            return d;
+        }
+
         RecoveryData recoveryFrom(const json& r) {
-            return { r.value("amount", 0.0f), r.value("everySeconds", 1.0f), r.value("afterSeconds", 0.0f) };
+            return { r.value("amount", 0.0f), r.value("everySeconds", 1.0f), r.value("afterSeconds", 0.0f),
+                     sim::Fixed::fromFloat(r.value("percent", 0.0f)) };
         }
 
         // Each entry is a building, or a list of buildings of which one is enough.
@@ -448,6 +521,29 @@ namespace rts::core::data {
         }
     }
 
+    bool DataRegistry::linkBuildingRepairs() {
+        bool ok = true;
+        for (auto& [index, data] : m_buildings) data.repair = {};
+        for (auto& race : m_races) {
+            auto& rule = race.buildingRepair;
+            rule.repairer = rule.isByWorkers() ? workerOf(race) : type::TypeId {};
+            for (const auto id : race.buildings) {
+                const auto* first = raceBuilding(id);
+                if (first != &race && first->buildingRepair.kind != rule.kind) {
+                    std::cerr << "[DataRegistry] building '" << id.str() << "' belongs to '" << first->typeId.str() << "' and '"
+                              << race.typeId.str() << "', which repair in different ways; it keeps the first\n";
+                    ok = false;
+                }
+                if (first == &race) m_buildings[id.index()].repair = rule;
+            }
+        }
+        return ok;
+    }
+
+    bool DataRegistry::isWorkerOfRace(const type::TypeId unit) const {
+        return std::ranges::any_of(m_races, [&](const RaceStaticData& race) { return workerOf(race) == unit; });
+    }
+
     model::Cost DataRegistry::fullCost(const UnitStaticData& unitData) const {
         auto cost = unitData.cost();
         if (const auto* base = unitData.convertsFrom.valid() ? unit(unitData.convertsFrom) : nullptr) {
@@ -598,7 +694,6 @@ namespace rts::core::data {
                 }
                 if (e.contains("heal")) {
                     d.healAmount = e["heal"].value("amount", 0.0f);
-                    d.healSpirits = e["heal"].value("spirits", -1.0f);
                     if (!requirePositive("heal.amount", id, d.healAmount)) { allOk = false; continue; }
                 }
                 if (e.contains("repair")) {
@@ -685,7 +780,10 @@ namespace rts::core::data {
                 }
                 if (e.contains("recovery")) {
                     d.recovery = recoveryFrom(e["recovery"]);
-                    if (!requirePositive("recovery.amount", id, d.recovery.amount)) { allOk = false; continue; }
+                    if (!requirePositive("recovery.amount or recovery.percent", id, d.recovery.amount + d.recovery.percent.toFloat())) {
+                        allOk = false;
+                        continue;
+                    }
                 }
                 if (e.contains("light")) {
                     const auto& l = e["light"];
@@ -743,6 +841,21 @@ namespace rts::core::data {
                 if (e.contains("lastStand")) {
                     d.lastStand = { e["lastStand"].value("hpShare", 0.0f), e["lastStand"].value("armor", 0.0f) };
                     if (!requirePositive("lastStand.armor", id, d.lastStand.armor)) { allOk = false; continue; }
+                }
+                if (e.contains("gathering")) {
+                    const auto gathering = gatheringFrom(e["gathering"]);
+                    if (!gathering || !e.value("canGather", false)) {
+                        std::cerr << "[DataRegistry] unit '" << id << "': wrong gathering, or it is no worker, entry skipped\n";
+                        allOk = false;
+                        continue;
+                    }
+                    d.gathering = *gathering;
+                }
+                d.canBeHealed = e.value("canBeHealed", d.canBeHealed);
+                if (!d.canBeHealed && (d.recovery.any() || d.drain.any())) {
+                    std::cerr << "[DataRegistry] unit '" << id << "' cannot be healed, but gets HP back by itself, entry skipped\n";
+                    allOk = false;
+                    continue;
                 }
                 d.isPact = e.value("isPact", d.isPact);
                 if (e.contains("arrival")) {
@@ -1037,6 +1150,10 @@ namespace rts::core::data {
                         }
                     }
                 }
+                if (e.contains("buildingRepair")) {
+                    if (const auto rule = buildingRepairFrom(id, e["buildingRepair"])) d.buildingRepair = *rule;
+                    else allOk = false;
+                }
                 const json standIns = e.value("standIns", json::object());
                 for (const auto& [onMap, own] : standIns.items()) {
                     const auto ownId = own.get<std::string>();
@@ -1070,6 +1187,7 @@ namespace rts::core::data {
         }
 
         linkConversions();
+        allOk = linkBuildingRepairs() && allOk;
 
         // ----- Resources -----
         if (json doc; readJsonFile(base + "resources.json", doc)) {

@@ -4,6 +4,7 @@
 #include <string>
 
 #include "core/data/CombatTypes.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
 #include "core/model/PlayerResourceState.hpp"
@@ -54,6 +55,28 @@ namespace rts::core::data {
         float markSeconds { 0.0f };
         float bonus { 0.0f };          // damage added to the blow of the second kind, whatever it hits
         float immuneSeconds { 0.0f };  // until the same player can mark that enemy again
+    };
+
+    // How a worker gets resources home. Without any of these it walks there and back at the usual speed.
+    struct GatheringData {
+        // Stays beside the resource and sends what it takes from there. It keeps its place all the time.
+        float transmitSeconds { 0.0f };  // 0: it carries
+        int takes { 0 };                 // from the resource
+        int gives { 0 };                 // to its player; the rest is lost
+        // Speed at the resource with one, two, and three or more of its side at work there. Where all
+        // the places are taken the last one counts, as no more can come.
+        std::array<int, 3> crewPercent { 100, 100, 100 };
+        // Speed once it has worked so long at the same resource. Trips home do not cool it down.
+        float warmUpSeconds { 0.0f };
+        int warmPercent { 100 };
+        // Calls a worker for a while (RemainsSystem).
+        type::TypeId laborer {};
+        int laborerRemains { 0 };
+        int mostLaborers { 0 };          // of one player
+
+        constexpr bool transmits() const noexcept { return transmitSeconds > 0.0f; }
+        constexpr bool worksInCrew() const noexcept { return crewPercent != std::array { 100, 100, 100 }; }
+        constexpr bool keepsTime() const noexcept { return worksInCrew() || warmUpSeconds > 0.0f; }
     };
 
     // Goes on hurting whoever it hits: poison only the living, fire everybody. Another hit begins it
@@ -170,8 +193,12 @@ namespace rts::core::data {
         float amount { 0.0f };
         float everySeconds { 0.0f };
         float afterSeconds { 0.0f };  // since it was hurt last
+        sim::Fixed percent {};        // of its highest HP, on top of `amount`
 
-        constexpr bool any() const noexcept { return amount > 0.0f; }
+        constexpr sim::Fixed of(const sim::Fixed maxHp) const noexcept {
+            return sim::Fixed::fromFloat(amount) + sim::percentOf(maxHp, percent);
+        }
+        constexpr bool any() const noexcept { return amount > 0.0f || percent > sim::Fixed {}; }
     };
 
     // What those who fell leave on the ground (world::Remains). The same for everybody, so it stands
@@ -192,10 +219,10 @@ namespace rts::core::data {
         constexpr bool any() const noexcept { return radius > 0.0f; }
     };
 
-    // Gets back a part of the HP it takes from living soldiers.
+    // Gets back a part of the HP that its own blows and shots really take from enemy soldiers.
     struct DrainData {
         float share { 0.0f };
-        float most { 0.0f };  // with one blow
+        float most { 0.0f };  // with one blow, however many it hits
 
         constexpr bool any() const noexcept { return share > 0.0f; }
     };
@@ -270,7 +297,9 @@ namespace rts::core::data {
         // HP given back to a wounded friend with each swing, at the range and the speed of an
         // attack. 0: the unit cannot heal.
         float healAmount { 0.0f };
-        float healSpirits { -1.0f };  // the same for spirits; below 0: as much as for anybody
+        GatheringData gathering {};
+        // False for one that never gets HP back, whoever tries: not by healers, zones, repairs or itself.
+        bool canBeHealed { true };
         RepairData repair {};
         AuraData aura {};
         unsigned char tags { static_cast<unsigned char>(UnitTag::Living) };  // UnitTag bits

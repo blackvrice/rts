@@ -53,11 +53,13 @@
 #include "game/game/HiddenUnits.hpp"
 #include "game/game/PropPictures.hpp"
 #include "game/game/WorldEffects.hpp"
+#include "game/game/systems/BuildingMendSystem.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MatchRules.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
+#include "game/game/systems/RemainsSystem.hpp"
 #include "game/game/systems/RiftSystem.hpp"
 
 namespace rts::core::manager {
@@ -805,6 +807,12 @@ namespace rts::core::manager {
                     !std::as_const(m_world).pacts(m_world.localPlayerId()).held));
                 break;
             }
+            case command::GameplayInputAction::MendBuilding:
+                m_logicBus.push(std::make_unique<command::MendBuildingCommand>());
+                break;
+            case command::GameplayInputAction::CallLaborer:
+                m_logicBus.push(std::make_unique<command::CallLaborerCommand>());
+                break;
             case command::GameplayInputAction::ReturnResource:
             case command::GameplayInputAction::UseAbility:
                 // An ability has a button of its own (AbilitySelectCommand), and returning goods has none.
@@ -1022,13 +1030,25 @@ namespace rts::core::manager {
                         core::data::fillIn(life, "{seconds}", std::to_string((ticks + core::sim::kLogicTickHz - 1) / core::sim::kLogicTickHz));
                         selection.action = std::move(life);
                     }
+                    if (unit->getAction() == core::model::ActionType::Gather && unit->isWarmedUp()) {
+                        auto warm = texts.text("state.warmed_up");
+                        core::data::fillIn(warm, "{state}", selection.action);
+                        selection.action = std::move(warm);
+                    }
+                    if (selection.takesOrders &&
+                        core::data::DataRegistry::global().unitOrDefault(unit->typeId()).gathering.laborer.valid()) {
+                        const auto refusal = RemainsSystem::laborerRefusal(m_world, *unit);
+                        selection.laborerOption = core::render::HudTrainOption {
+                            .label = texts.text("command.laborer"), .locked = refusal.refused(), .iconKey = "command.laborer",
+                            .tooltip = laborerTooltip(m_world, *unit, refusal) };
+                    }
                     if (const auto* ability = unit->ability()) {
                         selection.mp = unit->mp();
                         selection.maxMp = ability->mpMost;
                     }
                     if (unit->isCasting()) selection.action = texts.text("state.cast");
                     selection.action += effectsText(*unit);
-                    selection.canRepair = unit->canRepair();
+                    selection.canRepair = unit->canRepair() || (unit->canBuild() && BuildingMendSystem::repairsBuildings(unit->typeId()));
                     selection.armor = unit->getArmor();
                     selection.attackRange = unit->getAttackRange();
                     selection.groundOnly = unit->isArmed() && !unit->attacksAir();
@@ -1049,6 +1069,22 @@ namespace rts::core::manager {
                     const auto& bdata = registry.buildingOrDefault(building->typeId());
                     selection.hasQueue = !bdata.produces.empty() || !bdata.attunes.kinds.empty() || !bdata.research.empty();
                     selection.underConstruction = !building->isComplete();
+                    if (building->isComplete()) {
+                        // First, for a building that trains a lot has little room below it.
+                        selection.about = repairWay(bdata) + "\n" + selection.about;
+                        if (selection.takesOrders && bdata.repair.isByButton()) {
+                            const auto next = BuildingMendSystem::nextToMend(m_world, selectedOwnBuildings());
+                            const auto shown = next ? next : building;
+                            const auto refusal = BuildingMendSystem::mendRefusal(m_world, *shown);
+                            const std::string key = bdata.repair.kind == core::data::BuildingRepairKind::Remains
+                                ? "command.mend.remains" : "command.mend.mana";
+                            selection.mendOption = core::render::HudTrainOption {
+                                .label = refusal.reason == core::world::RefusalReason::MendRests
+                                    ? texts.text(key) + " " + std::to_string(refusal.waitSeconds) : texts.text(key),
+                                .locked = refusal.refused(), .iconKey = "command.mend",
+                                .tooltip = mendTooltip(m_world, *shown, refusal) };
+                        }
+                    }
                     selection.showsAutoRepair = bdata.autoRepairRadius > 0.0f;
                     m_autoRepairs = selection.autoRepairs = building->isAutoRepairing();
                     if (selection.takesOrders && building->isComplete()) {

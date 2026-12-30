@@ -38,5 +38,8 @@ namespace rts::core::model {
         float gatherProgressSeconds { 0.0f };
         GatherPhase phase { GatherPhase::None };
         bool deliveryReady { false };
+        // At work at this resource, trips not counted. Only for those it makes a difference to
+        // (GatheringData::keepsTime).
+        int workedTicks { 0 };
     };
 }

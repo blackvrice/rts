@@ -104,6 +104,32 @@ namespace rts::core::manager {
         }
     }
 
+    void EconomySystem::countCrews(world::GameWorld& world) const {
+        const auto& registry = data::DataRegistry::global();
+        for (const auto& element : world.getElements()) {
+            if (auto* node = dynamic_cast<model::ResourceNode*>(element.get())) node->clearCrews();
+        }
+        for (const auto& element : world.getElements()) {
+            const auto* unit = dynamic_cast<const model::Unit*>(element.get());
+            if (!unit || unit->getAction() != model::ActionType::Gather ||
+                !registry.unitOrDefault(unit->typeId()).gathering.worksInCrew()) {
+                continue;
+            }
+            const auto node = std::dynamic_pointer_cast<model::ResourceNode>(world.resolve(unit->targetResourceId()));
+            if (node && unit->isInCrewOf(node->entityId())) node->addToCrew(unit->getTeamId());
+        }
+    }
+
+    void EconomySystem::recordSpilledResources(world::GameWorld& world) const {
+        for (const auto& element : world.getElements()) {
+            auto* unit = dynamic_cast<model::Unit*>(element.get());
+            const auto lost = unit ? unit->takeSpilledResource() : std::nullopt;
+            if (!lost) continue;
+            const bool gold = lost->type == model::ResourceNode::ResourceType::Gold;
+            world.recordWasted(unit->getTeamId(), gold ? lost->amount : 0, gold ? 0 : lost->amount);
+        }
+    }
+
     void EconomySystem::issueGather(
         world::GameWorld& world,
         const SelectionSystem::SelectedList& selected,
