@@ -14,30 +14,30 @@
 
 namespace rts::core::manager {
     namespace {
-        // Particle FX textures are horizontal strips of square frames; frame size
-        // equals the sheet height and the count is width/height.
-        struct EffectSprite {
-            const char* path { "" };
-            int frameSize { 0 };
-            int frameCount { 0 };
-        };
-
-        EffectSprite effectSprite(const core::world::EffectType type) {
+        // The picture of an effect in data/animations.json, or nothing for those that are drawn as circles.
+        // Its size is fixed so that every dot stays two pixels wide; a larger reach takes a larger picture.
+        const char* effectKey(const core::world::ActiveEffect& effect) {
             using core::world::EffectType;
-            switch (type) {
-                case EffectType::AttackFlash:      return { "Particle FX/Fire_01.png", 64, 8 };
-                case EffectType::HitSpark:         return { "Particle FX/Explosion_01.png", 192, 8 };
-                case EffectType::DeathBurst:       return { "Particle FX/Dust_02.png", 64, 10 };
-                case EffectType::Explosion:        return { "Particle FX/Explosion_02.png", 192, 10 };
-                case EffectType::ConstructionDust: return { "Particle FX/Dust_01.png", 64, 8 };
-                case EffectType::ResourceGather:   return { "Particle FX/Dust_02.png", 64, 10 };
-                case EffectType::Heal:             return { "Units/Blue Units/Monk/Heal_Effect.png", 192, 11 };
+            constexpr float kBig = 60.0f;
+            const bool big = effect.radius >= kBig;
+            switch (effect.type) {
+                case EffectType::AttackFlash:      return "effect.flash";
+                case EffectType::HitSpark:         return big ? "effect.hit.big" : "effect.hit";
+                case EffectType::DeathBurst:       return "effect.dust";
+                case EffectType::Explosion:        return big ? "effect.blast.big" : "effect.blast";
+                case EffectType::ConstructionDust: return big ? "effect.dust.big" : "effect.dust";
+                case EffectType::ResourceGather:   return "effect.gather";
+                case EffectType::Heal:             return "effect.heal";
+                case EffectType::Fusion:           return "effect.magic.cyan";
+                case EffectType::Raising:          return "effect.magic.violet";
+                case EffectType::Reveal:           return "effect.magic.gold";
+                case EffectType::Descent:          return "effect.descend";
                 case EffectType::ScorchDecal:
                 case EffectType::AbilityRing:
                 case EffectType::BloodDecal:
-                    return {};
+                    break;
             }
-            return {};
+            return nullptr;
         }
     }
 
@@ -100,40 +100,25 @@ namespace rts::core::manager {
             return;
         }
 
-        const EffectSprite es = effectSprite(effect.type);
-        if (!es.path || es.path[0] == '\0' || es.frameSize <= 0) {
-            return;
-        }
-        // Pick a single frame from the strip based on how far the effect has
-        // played, so one frame fills the box instead of the whole sheet.
+        const char* key = effectKey(effect);
+        const auto* clip = key ? core::data::DataRegistry::global().sprite(key) : nullptr;
+        if (!clip || clip->frameCount <= 0) return;
+        // The strip plays once within the duration, whatever its fps says.
         const float progress = std::clamp(effect.age / duration, 0.0f, 1.0f);
-        const int frameIndex = es.frameCount > 0
-            ? std::min(static_cast<int>(progress * es.frameCount), es.frameCount - 1)
-            : 0;
-        const float size = effect.radius * (1.0f + (effect.age / duration) * 0.35f);
-        // Blows and shots are at the height of the chest; dust and blasts stay on the ground.
+        const int frame = std::min(static_cast<int>(progress * static_cast<float>(clip->frameCount)), clip->frameCount - 1);
+        // Blows and shots are at the height of the chest; everything else stands on the ground.
         const bool raised = effect.type == core::world::EffectType::AttackFlash ||
-            effect.type == core::world::EffectType::HitSpark ||
-            effect.type == core::world::EffectType::Heal;
-        const float centerY = effect.position.y -
-            (raised ? core::viewmodel::ProjectileViewModel::kFlightHeight : 0.0f);
-        queue.emplace(
-            core::render::RenderLayer::World,
-            85,
-            core::render::DrawSprite {
-                .x = effect.position.x - size,
-                .y = centerY - size,
-                .w = size * 2.0f,
-                .h = size * 2.0f,
-                .texturePath = es.path,
-                .sourceX = frameIndex * es.frameSize,
-                .sourceY = 0,
-                .sourceW = es.frameSize,
-                .sourceH = es.frameSize,
-                .frameCount = 1,
-                .framesPerSecond = 0.0f,
-                .trimTransparent = false,
-                .rotation = effect.rotation
-            });
+            effect.type == core::world::EffectType::HitSpark;
+        const float lift = raised ? core::viewmodel::ProjectileViewModel::kFlightHeight : 0.0f;
+        // Dust stays behind the blast that raised it.
+        const bool dust = effect.type == core::world::EffectType::ConstructionDust ||
+            effect.type == core::world::EffectType::DeathBurst;
+        queue.emplace(core::render::RenderLayer::World, dust ? 84 : 85, core::render::DrawSprite {
+            .x = effect.position.x - clip->anchorX, .y = effect.position.y - lift - clip->anchorY,
+            .w = clip->displayW, .h = clip->displayH,
+            .texturePath = clip->texture,
+            .sourceX = clip->sourceX + frame * clip->sourceW, .sourceY = clip->sourceY,
+            .sourceW = clip->sourceW, .sourceH = clip->sourceH,
+            .frameCount = 1, .framesPerSecond = 0.0f, .trimTransparent = false, .rotation = effect.rotation });
     }
 }

@@ -179,13 +179,13 @@ namespace {
             { "a scorch mark", circle(26.0f) },
             { "the ring of a building", circle(60.0f) },
             { "a building", sprite("Buildings/") },
-            { "its fire", sprite("Particle FX/Fire_") },
+            { "its fire", sprite("art/effects/fire_") },
             { "the ring of a unit", circle(34.0f) },
             { "a unit", sprite("Blue Units/Pawn/") },
             { "a shot", sprite("Archer/Arrow.png") },
             { "the bars of a building", rect(false) },
             { "a new site", rect(true) },
-            { "a hit", sprite("Particle FX/Explosion_01") },
+            { "a hit", sprite("art/effects/hit") },
             { "a rally flag", kind(std::type_identity<render::DrawFlag> {}) },
             { "the fog", kind(std::type_identity<render::DrawFog> {}) },
         };
@@ -263,7 +263,7 @@ namespace {
             world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Pierce, TeamId::Enemy,
                                   rts::core::ecs::EntityId {}, {}, "unit.archer.blue.projectile");
         }
-        expect(middlesOf("Particle FX/Fire_01.png").empty(), "an arrow leaves the bow without fire");
+        expect(middlesOf("../../art/effects/flash.png").empty(), "an arrow leaves the bow without fire");
 
         std::shared_ptr<model::Projectile> arrow;
         {
@@ -293,7 +293,7 @@ namespace {
         expect(seen >= 3 && arrow->expired(), "the arrow was seen in flight and hit the hall");
 
         // One flash where the arrow ends, and one on the hall because it lost health.
-        const auto hits = middlesOf("Particle FX/Explosion_01.png");
+        const auto hits = middlesOf("../../art/effects/hit.png");
         expect(hits.size() == 2 && above(hits[0], impact, kBow) && above(hits[1], hall->getPosition(), kBow),
                "a hit flashes on the body, not at the feet");
 
@@ -303,16 +303,16 @@ namespace {
             world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Magic, TeamId::Enemy,
                                   rts::core::ecs::EntityId {}, {}, {});
         }
-        const auto shot = middlesOf("Particle FX/Fire_01.png");
+        const auto shot = middlesOf("../../art/effects/flash.png");
         expect(shot.size() == 1 && above(shot[0], from, kBow), "a bolt flashes at the hand");
 
         // Dust and blasts belong to the ground.
-        for (const auto& [type, texture] : { std::pair { world_ns::EffectType::DeathBurst, "Particle FX/Dust_02.png" },
-                                             std::pair { world_ns::EffectType::ConstructionDust, "Particle FX/Dust_01.png" },
-                                             std::pair { world_ns::EffectType::Explosion, "Particle FX/Explosion_02.png" } }) {
+        for (const auto& [type, texture] : { std::pair { world_ns::EffectType::DeathBurst, "../../art/effects/dust.png" },
+                                             std::pair { world_ns::EffectType::ConstructionDust, "../../art/effects/dust_big.png" },
+                                             std::pair { world_ns::EffectType::Explosion, "../../art/effects/blast_big.png" } }) {
             {
                 const auto lock = world.acquireWriteLock();
-                world_ns::emitEffect(world, type, from, 30.0f, 0.5f);
+                world_ns::emitEffect(world, type, from, 80.0f, 0.5f);
             }
             const auto low = middlesOf(texture);
             expect(low.size() == 1 && above(low[0], from, 0.0f), std::string(texture) + " stays on the ground");
@@ -438,9 +438,9 @@ namespace {
                 seen.cleared = true;
                 for (const auto& item : queue.commands()) {
                     if (const auto* sprite = std::get_if<render::DrawSprite>(&item.data)) {
-                        const bool blast = sprite->texturePath == "Particle FX/Explosion_02.png";
+                        const bool blast = sprite->texturePath.starts_with("../../art/effects/blast");
                         blasts += blast;
-                        dust += sprite->texturePath.starts_with("Particle FX/Dust");
+                        dust += sprite->texturePath.starts_with("../../art/effects/dust");
                         if (blast) seen.widest = std::max(seen.widest, std::abs(sprite->x + sprite->w * 0.5f - place.x));
                     }
                     if (const auto* circle = std::get_if<render::DrawCircle>(&item.data);

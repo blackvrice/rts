@@ -38,7 +38,7 @@ namespace rts::core::manager {
             if (!best) return;
             best->beLit(team, light.seconds);
             fairy.restSkill(light.everySeconds);
-            world::emitEffect(world, world::EffectType::Heal, model::shownPosition(*best), 60.0f, 0.6f, 0xFFFFE680u);
+            world::emitEffect(world, world::EffectType::Reveal, model::shownPosition(*best), 60.0f, 0.6f);
         }
 
         void burst(world::GameWorld& world, const Units& units, model::Unit& spirit) {

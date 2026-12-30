@@ -469,6 +469,9 @@ unit.<set>.<team색>.projectile    그 유닛이 쏘거나 던지는 것. 예: u
 building.<id>.<team색>            예: building.barracks.red
 resource.<id>.<단계>              예: resource.gold.3
 effect.fire.<1~3>                 손상된 건물의 불. 작은 것부터 큰 것까지. anchor 는 불이 시작되는 바닥
+effect.<이름>[.big]               한 번 돌고 끝나는 효과: flash, hit, blast, dust, gather, heal, magic.cyan/violet/gold, descend.
+                                  효과의 길이에 맞춰 돌므로 fps 는 쓰지 않는다. hit, blast, dust 는 반지름 60 이상일 때 .big
+world.remains                     땅에 남은 유해. anchor 는 유해의 자리
 world.ground                      땅 전체에 원래 크기로 반복되는 그림
 world.tileset                     물가의 잔디. 왼쪽 위 3x3 타일(64px)이 가장자리가 있는 잔디 덩어리이고, 그 오른쪽 2x2 타일의
                                   네 모서리에는 물이 대각선으로만 닿은 칸에 그릴 둑 조각이 있어야 한다(나머지는 투명)

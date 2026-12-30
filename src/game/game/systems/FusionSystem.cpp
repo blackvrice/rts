@@ -165,7 +165,7 @@ namespace rts::core::manager {
 
         // A glow around those it happens to, so that the enemy sees it coming.
         void showGlow(world::GameWorld& world, const model::Unit& unit, const float radius) {
-            world::emitEffect(world, world::EffectType::Heal, model::shownPosition(unit), radius, 0.6f, 0xFF7FE8FFu);
+            world::emitEffect(world, world::EffectType::Fusion, model::shownPosition(unit), radius, 0.6f);
         }
 
         void showChange(world::GameWorld& world, const model::Unit& unit) {

@@ -18,8 +18,6 @@
 
 namespace rts::core::manager {
     namespace {
-        constexpr std::uint32_t kRiftColor = 0xE0507AFFu;
-
         const data::BuildingStaticData& dataOf(const model::Building& building) {
             return data::DataRegistry::global().buildingOrDefault(building.typeId());
         }
@@ -85,7 +83,7 @@ namespace rts::core::manager {
                 unit->arrive();
                 world.addElement(unit);
                 world.recordTrained(team);
-                world::emitEffect(world, world::EffectType::Heal, *at, 54.0f, 0.6f, kRiftColor);
+                world::emitEffect(world, world::EffectType::Descent, *at, 54.0f, 0.8f);
                 came = true;
             }
             pacts.coming.clear();
