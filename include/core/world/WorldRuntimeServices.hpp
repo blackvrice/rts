@@ -41,7 +41,11 @@ namespace rts::core::world {
         ScorchDecal,
         BloodDecal,
         Heal,
-        AbilityRing  // as far as an ability reached
+        AbilityRing, // as far as an ability reached
+        Fusion,      // spirits become one or part
+        Raising,     // someone rises from remains
+        Reveal,      // a fairy lights an enemy
+        Descent      // demons come through a rift
     };
 
     struct FeedbackEvent {

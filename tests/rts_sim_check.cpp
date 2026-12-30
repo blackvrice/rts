@@ -594,6 +594,15 @@ int validateData(const std::string& dir) {
             problem(std::string("손상된 건물의 불 ") + fire + " 이 animations.json 에 없거나 움직이지 않습니다");
         }
     }
+    // Without its picture an effect is not drawn at all.
+    for (const char* key : { "effect.flash", "effect.hit", "effect.hit.big", "effect.blast", "effect.blast.big",
+                             "effect.dust", "effect.dust.big", "effect.gather", "effect.heal", "effect.magic.cyan",
+                             "effect.magic.violet", "effect.magic.gold", "effect.descend" }) {
+        const auto* clip = registry.sprite(key);
+        if (!clip || clip->frameCount < 2 || clip->sourceW <= 0) {
+            problem(std::string("효과 ") + key + " 의 그림이 animations.json 에 없거나 한 장뿐입니다");
+        }
+    }
     if (mainBuildings == 0) {
         problem("isMainBuilding 인 건물이 하나도 없습니다 — 패배 판정이 성립하지 않습니다");
     }

@@ -168,7 +168,7 @@ namespace rts::core::manager {
             raised->beRaisedBy(summoner.entityId(), static_cast<int>(dataOf(*raised).lifeSeconds * sim::kLogicTickHz));
             world.addElement(raised);
             summoner.restSkill(skill.everySeconds);
-            world::emitEffect(world, world::EffectType::Heal, *at, 48.0f, 0.6f, 0x9A7BE0FFu);
+            world::emitEffect(world, world::EffectType::Raising, *at, 48.0f, 0.6f);
             return raised;
         }
 

@@ -349,18 +349,17 @@ namespace rts::core::data {
         m_sprites["building.town_hall.red"]  = buildingClip("Buildings/Red Buildings/Castle.png");
         m_sprites["building.barracks.red"]   = buildingClip("Buildings/Red Buildings/Barracks.png");
 
-        // One puff that rises and turns to smoke, from small to large.
-        auto fireClip = [](std::string texture, const int frameCount) {
+        auto fireClip = [](std::string texture) {
             return SpriteClip {
-                .texture = std::move(texture), .frameCount = frameCount, .fps = 10.f,
-                .sourceX = 0, .sourceY = 0, .sourceW = 64, .sourceH = 64,
-                .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 64.f,
+                .texture = std::move(texture), .frameCount = 8, .fps = 10.f,
+                .sourceX = 0, .sourceY = 0, .sourceW = 32, .sourceH = 44,
+                .displayW = 64.f, .displayH = 88.f, .anchorX = 32.f, .anchorY = 82.f,
                 .trim = false
             };
         };
-        m_sprites["effect.fire.1"] = fireClip("Particle FX/Fire_01.png", 8);
-        m_sprites["effect.fire.2"] = fireClip("Particle FX/Fire_02.png", 10);
-        m_sprites["effect.fire.3"] = fireClip("Particle FX/Fire_03.png", 12);
+        m_sprites["effect.fire.1"] = fireClip("../../art/effects/fire_1.png");
+        m_sprites["effect.fire.2"] = fireClip("../../art/effects/fire_2.png");
+        m_sprites["effect.fire.3"] = fireClip("../../art/effects/fire_3.png");
 
         for (int stage = 1; stage <= 6; ++stage) {
             m_sprites["resource.gold." + std::to_string(stage)] = SpriteClip {

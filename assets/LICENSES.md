@@ -14,6 +14,7 @@ must be confirmed from the original source before a public release (roadmap
 | Ground, water, shore and gold piles | `art/terrain/` | Generated on 2026-12-29 with PixelLab (Pixen, texture and top-down tileset tools, Tier 1 plan), then converted by `scripts/terrain_sheets.py`. Prompts: `docs/22-ART-ROSTER.md` chapter 11 | Same PixelLab terms as the orc axe warrior |
 | Units and buildings of the dwarves, fae, monsters, humans, undead and demons | `art/dwarf_*/`, `art/fae_*/`, `art/monster_*/`, `art/human_*/`, `art/undead_*/`, `art/demon_*/` | Generated in December 2026 with PixelLab (Pixen and PixMiniMax), then converted by `scripts/unit_sheets.py` and `scripts/building_sheets.py`. The shots in `art/*_shots/` are drawn by `unit_sheets.py`. Prompts: `docs/22-ART-ROSTER.md` chapters 3 to 10 and 12 to 15 | Same PixelLab terms as the orc axe warrior |
 | HUD panels, buttons, cursors and icons | `art/ui/` | Generated on 2026-12-30 with PixelLab (Pixen, Tier 1 plan), then converted by `scripts/ui_sheets.py`, which also draws the buttons. Prompts: `docs/22-ART-ROSTER.md` chapter 16 | Same PixelLab terms as the orc axe warrior |
+| Effects and remains | `art/effects/` | Generated on 2026-12-30 with PixelLab (effect tool; the bones with Pixen, Tier 1 plan), then converted by `scripts/effect_sheets.py`. Recipes: `docs/22-ART-ROSTER.md` chapter 17 | Same PixelLab terms as the orc axe warrior |
 | Gameplay sound cues | (none, synthesized at runtime by `SfmlAudioManager`) | Generated in code | Project code, no third-party license |
 
 Notes:
