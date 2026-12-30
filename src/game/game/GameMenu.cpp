@@ -158,9 +158,11 @@ namespace rts::core::manager {
         view.panel = panel;
         view.scale = scale;
         for (const auto& button : buttons) {
+            // The choices with a picture have it under the key of their text.
+            const std::string key = textKey(button.choice);
             view.buttons.push_back({ button.rect, button.choice == Choice::UiFitsScreen
-                                         ? uiFitsText(settings.uiFitsScreen) : registry.text(textKey(button.choice)),
-                                     button.rect.contains(mouse) });
+                                         ? uiFitsText(settings.uiFitsScreen) : registry.text(key),
+                                     button.rect.contains(mouse), registry.sprite(key) ? key : "" });
         }
         return view;
     }

@@ -19,8 +19,6 @@ namespace rts::platform::interforyta {
 
     namespace {
         // Made by scripts/ui_sheets.py. Texture paths start in the folder of the borrowed set.
-        constexpr const char* kPanel = "../../art/ui/panel.png";
-        constexpr const char* kButtonRegular = "../../art/ui/button.png";
         constexpr const char* kButtonHeld = "../../art/ui/button_held.png";
         constexpr const char* kEmblem = "../../art/ui/emblem.png";
         constexpr const char* kArmyIcon = "../../art/ui/army.png";
@@ -71,10 +69,6 @@ namespace rts::platform::interforyta {
                 return icon;
             }
             return portrait.unit.valid() ? textures.load(kEmblem) : nullptr;
-        }
-
-        UiColor buttonTint(const bool locked, const bool hovered) {
-            return locked ? UiColor{120, 130, 134, 200} : hovered ? kWhite : UiColor{205, 210, 215, 255};
         }
 
         UiColor kindColor(const HudSelectionKind kind) {

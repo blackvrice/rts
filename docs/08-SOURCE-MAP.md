@@ -178,7 +178,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다. 16px 칸의 물가와 절벽(대각선)은 `SceneRenderer_Terrain.cpp` |
 | `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
 | `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
-| `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 상태와 입력 없음 |
+| `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 게임이 자리를 정한 `DrawRect`(`BoxLook`)와 `DrawIcon`도 그림. 상태와 입력 없음 |
 | `interforyta/HudOverlay` | HUD 패널 구성, 버튼 입력 → UICommand |
 | `sonoryta/SonorytaAudioManager` | `IAudioManager` 구현 (Sonoryta SDK). AudioThread에서만 구동 |
 

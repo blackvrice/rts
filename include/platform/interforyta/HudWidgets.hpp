@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -11,6 +12,8 @@ namespace rts::core::data {
 }
 
 namespace rts::core::render {
+    struct DrawIcon;
+    struct DrawRect;
     struct HudTooltip;
     struct UpdateGameMenu;
     struct UpdateMinimap;
@@ -25,11 +28,25 @@ namespace rts::platform::interforyta::hud {
     inline constexpr UiColor kPanelHigh{122, 84, 44, 255};
     inline constexpr UiColor kPanelEdge{174, 125, 53, 255};
     inline constexpr UiColor kTextMain{240, 234, 216, 255};
+    inline constexpr UiColor kTextLit{255, 213, 74, 255};  // on a button under the mouse
     inline constexpr UiColor kTextDim{170, 164, 146, 255};
     inline constexpr UiColor kMineral{75, 196, 235, 255};
     inline constexpr UiColor kGas{78, 218, 148, 255};
     inline constexpr UiColor kWarning{236, 198, 81, 255};
     inline constexpr UiColor kDanger{228, 86, 74, 255};
+
+    inline constexpr const char* kPanel = "../../art/ui/panel.png";
+    inline constexpr const char* kButtonRegular = "../../art/ui/button.png";
+
+    // From the 0xRRGGBBAA of the render commands.
+    constexpr UiColor fromRgba(const std::uint32_t c) {
+        return {static_cast<std::uint8_t>(c >> 24), static_cast<std::uint8_t>(c >> 16),
+                static_cast<std::uint8_t>(c >> 8), static_cast<std::uint8_t>(c)};
+    }
+
+    constexpr UiColor buttonTint(const bool locked, const bool hovered) {
+        return locked ? UiColor{120, 130, 134, 200} : hovered ? kWhite : UiColor{205, 210, 215, 255};
+    }
 
     struct Box {
         Vector2D min;
@@ -57,6 +74,10 @@ namespace rts::platform::interforyta::hud {
     inline constexpr float kPanelHead = 40.0f;
 
     void drawButton(UiCanvas& canvas, TextureAsset* texture, const Box& box, UiColor tint);
+
+    // A box or an icon that the game itself placed, in pixels.
+    void draw(UiCanvas& canvas, const core::render::DrawRect& rect);
+    void draw(UiCanvas& canvas, const core::render::DrawIcon& icon);
 
     // Black value box with an icon, label and right-aligned value. `icon` may be null.
     void drawResourcePill(UiCanvas& canvas, const Box& box, std::string_view label, std::string_view value,

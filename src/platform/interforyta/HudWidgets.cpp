@@ -110,6 +110,32 @@ namespace rts::platform::interforyta::hud {
         drawNineSlice(canvas, texture, box, kButtonCorner, static_cast<float>(kButtonCorner), tint);
     }
 
+    void draw(UiCanvas& canvas, const core::render::DrawRect& rect) {
+        using core::render::BoxLook;
+        const Box box{rect.rect.min(), rect.rect.max()};
+        const bool panel = rect.look == BoxLook::Panel;
+        if (rect.look != BoxLook::Plain) {
+            if (TextureAsset* texture = canvas.textures().load(panel ? kPanel : kButtonRegular)) {
+                const int corner = panel ? kPanelCorner : kButtonCorner;
+                drawNineSlice(canvas, texture, box, corner, static_cast<float>(corner) * rect.frameScale,
+                              panel ? kWhite : buttonTint(rect.look == BoxLook::ButtonOff, rect.look != BoxLook::Button));
+                if (rect.look == BoxLook::ButtonChosen) {
+                    canvas.frame(box.min, box.max, fromRgba(rect.border_color), 2.0f * rect.frameScale);
+                }
+                return;
+            }
+        }
+        canvas.fill(box.min, box.max, fromRgba(rect.color));
+        // The 1px outline lies outside the rect.
+        canvas.frame({box.min.x - 1.0f, box.min.y - 1.0f}, {box.max.x + 1.0f, box.max.y + 1.0f}, fromRgba(rect.border_color));
+    }
+
+    void draw(UiCanvas& canvas, const core::render::DrawIcon& icon) {
+        if (const auto* clip = core::data::DataRegistry::global().sprite(icon.spriteKey)) {
+            drawSpriteClip(canvas, *clip, {icon.rect.min(), icon.rect.max()}, icon.dimmed ? UiColor{120, 130, 134, 110} : kWhite);
+        }
+    }
+
     std::vector<std::string> wrapped(const UiCanvas& canvas, const std::string_view utf8, const float size,
                                      const float width) {
         std::vector<std::string> lines;
@@ -220,22 +246,29 @@ namespace rts::platform::interforyta::hud {
 
         // The game laid it out in pixels, and in its own scale if the screen has no room for this one.
         canvas.setScale(menu.scale);
+        using core::render::BoxLook;
         const auto boxOf = [&](const core::model::Rect& rect) { return Box{rect.min() / menu.scale, rect.max() / menu.scale}; };
+        const auto drawBox = [&](const Box& box, const std::uint32_t fill, const BoxLook look) {
+            draw(canvas, core::render::DrawRect{.rect = {box.min, box.max}, .border_color = 0xAE7D35FFu, .color = fill, .look = look});
+        };
         const float middle = canvas.size().x * 0.5f;
         const Box panel = boxOf(menu.panel);
         canvas.fill({0.0f, 0.0f}, canvas.size(), {0, 0, 0, 130});
-        canvas.fill(panel.min, panel.max, kPanelDark);
-        canvas.frame(panel.min, panel.max, kPanelEdge, 2.0f);
+        drawBox(panel, 0x050A0FF5u, BoxLook::Panel);
         const float room = panel.width() - 32.0f;
         canvas.hudText({middle, panel.min.y + 22.0f}, kTextMain, menu.title, Type::menuTitle, UiCanvas::Align::Center, room);
         canvas.hudText({middle, panel.min.y + 74.0f}, kWarning, menu.hint, Type::menuHint, UiCanvas::Align::Center, room);
         canvas.hudText({middle, panel.min.y + 102.0f}, kWarning, menu.secondHint, Type::menuHint, UiCanvas::Align::Center, room);
         for (const auto& button : menu.buttons) {
             const Box box = boxOf(button.rect);
-            canvas.fill(box.min, box.max, button.hovered ? UiColor{78, 92, 104, 255} : UiColor{52, 63, 73, 255});
-            canvas.frame(box.min, box.max, button.hovered ? kWhite : kPanelEdge);
+            drawBox(box, button.hovered ? 0x4E5C68FFu : 0x343F49FFu, button.hovered ? BoxLook::ButtonHovered : BoxLook::Button);
+            if (!button.iconKey.empty()) {
+                constexpr float kIcon = 36.0f;
+                const float top = box.min.y + (box.height() - kIcon) * 0.5f, left = box.min.x + 12.0f;
+                draw(canvas, core::render::DrawIcon{.rect = {{left, top}, {left + kIcon, top + kIcon}}, .spriteKey = button.iconKey});
+            }
             canvas.hudText({(box.min.x + box.max.x) * 0.5f, box.min.y + (box.height() - Type::menuButton) * 0.5f},
-                           kTextMain, button.label, Type::menuButton, UiCanvas::Align::Center, box.width() - 12.0f);
+                           button.hovered ? kTextLit : kTextMain, button.label, Type::menuButton, UiCanvas::Align::Center, box.width() - 12.0f);
         }
     }
 

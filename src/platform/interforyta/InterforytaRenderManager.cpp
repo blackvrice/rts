@@ -25,11 +25,6 @@ namespace rts::platform::interforyta {
 
     namespace {
         // 0xRRGGBBAA
-        UiColor fromRgba(const std::uint32_t c) {
-            return {static_cast<std::uint8_t>(c >> 24), static_cast<std::uint8_t>(c >> 16),
-                    static_cast<std::uint8_t>(c >> 8), static_cast<std::uint8_t>(c)};
-        }
-
         // Data the HUD needs from anywhere in the queue.
         struct HudState {
             const render::UpdateHudResources* resources = nullptr;
@@ -134,19 +129,16 @@ namespace rts::platform::interforyta {
                     if constexpr (std::is_same_v<T, render::DrawText>) {
                         // World labels go to the UI pass too, above every sprite but below the fog.
                         m_canvas.text(data.fontId, static_cast<float>(data.size),
-                                      world ? data.pos - origin : data.pos, fromRgba(data.color), data.text,
+                                      world ? data.pos - origin : data.pos, hud::fromRgba(data.color), data.text,
                                       data.centered ? UiCanvas::Align::Center : UiCanvas::Align::Left);
                     } else if constexpr (std::is_same_v<T, render::DrawRect>) {
                         if (world) {
                             m_scene.draw(data);
                             return;
                         }
-                        const Vector2D min{data.rect.left(), data.rect.top()};
-                        const Vector2D max{data.rect.right(), data.rect.bottom()};
-                        m_canvas.fill(min, max, fromRgba(data.color));
-                        // The 1px outline lies outside the rect.
-                        m_canvas.frame({min.x - 1.0f, min.y - 1.0f}, {max.x + 1.0f, max.y + 1.0f},
-                                       fromRgba(data.border_color));
+                        hud::draw(m_canvas, data);
+                    } else if constexpr (std::is_same_v<T, render::DrawIcon>) {
+                        hud::draw(m_canvas, data);
                     } else if constexpr (std::is_same_v<T, render::DrawSprite> ||
                                          std::is_same_v<T, render::DrawCircle> ||
                                          std::is_same_v<T, render::DrawShadow> ||
