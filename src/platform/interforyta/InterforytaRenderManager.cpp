@@ -213,8 +213,8 @@ namespace rts::platform::interforyta {
         if (!texture) {
             return;
         }
-        // Cursor_01's arrow tip sits inside transparent padding, so offset it to the hotspot.
-        const Vector2D min = m_window->mousePosition() - Vector2D{11.0f, 9.0f};
-        m_canvas.image(texture, 0.0f, 0.0f, 64.0f, 64.0f, min, min + Vector2D{32.0f, 32.0f});
+        // The anchor is the point of the picture that clicks.
+        const Vector2D min = m_window->mousePosition() - Vector2D{clip->anchorX, clip->anchorY};
+        m_canvas.image(texture, min, min + Vector2D{clip->displayW, clip->displayH});
     }
 }

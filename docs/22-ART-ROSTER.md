@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 여섯 종족의 건물 59종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 종족의 유닛과 건물은 모두 끝났고, 남은 것은 1장의 8이다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 여섯 종족의 건물 59종이 게임에 들어갔다.** 금광과 땅, 물, UI도 우리 그림이다. 종족의 유닛과 건물은 모두 끝났고, 남은 것은 1장의 9와 10이다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -23,7 +23,9 @@
 | 6-2 | **마족 유닛 11** (14장) | ✅ 11 | 0 |
 | 6-3 | **마족 건물 10** (15장) | ✅ 10 | 0 |
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
-| 8 | UI, 명령 단추, 효과 | 유닛과 건물의 아이콘만 | 나머지 (자원 표시의 고기와 채집 단추의 도구 포함) |
+| 8 | **UI, 명령 단추, 커서** (16장) | ✅ | 0 |
+| 9 | 효과 (불, 폭발, 먼지, 치유, 강림) | 없음 | 전부 |
+| 10 | 옛 유닛과 옛 건물 | 없음 | 여섯 종족의 경기에는 나오지 않는다 |
 
 ---
 
@@ -732,3 +734,66 @@ PixelLab **10회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 
 ### 15.3 남은 것
 
 - 7.4와 같다. 짓는 중과 무너진 그림이 없다.
+
+---
+
+## 16. UI
+
+경기 화면의 틀과 단추, 명령 아이콘, 커서입니다. 여섯 종족이 함께 쓰므로 어느 종족의 것도 아닌 어두운 석판에 청동 테입니다.
+PixelLab **35회**입니다(쓴 그림 28, 버린 그림 7). `art/ui/*_raw.png`가 받은 그림이고 `py scripts/ui_sheets.py`가 게임용 그림을 만듭니다.
+
+| 묶음 | 파일 | 화면에서의 크기 |
+|---|---|---|
+| 패널 | `panel` | 모서리 20px(10도트), 가운데가 되풀이된다. 미니맵, 선택, 명령이 함께 쓴다 |
+| 단추 | `button`, `button_held` | 모서리 8px(4도트). 스크립트가 찍는다. 잠긴 것과 가리킨 것은 게임이 밝기로 나눈다 |
+| 커서 | `cursor_default`, `_move`, `_drag`, `_attack` | 도트 2배. 앞의 셋은 화살표 한 장에서 스크립트가 만든다 |
+| 아이콘 25 | `move`, `stop`, `hold`, … | 24도트를 그대로. 1080p의 명령 단추에서 1도트가 1px다 |
+| 문장 | `emblem` | 아무것도 고르지 않았을 때의 초상화. 도트 2배 |
+
+### 16.1 문장
+
+Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail`이고 문장은 모두 `game icon: … bold simple shape, centered`입니다.
+
+| 그림 | 시드 | 문장의 핵심 |
+|---|---|---|
+| `panel` (64×64) | 2001 | square game user interface panel, flat front view, empty plain dark slate blue-gray stone surface, thin bronze metal border with small ornate bronze corner brackets and rivets, symmetrical |
+| `emblem` (52×52) | 2035 | one closed steel knight helmet with golden trim and a big ivory feather plume, in front of two crossed swords |
+| `cursor` (20×20) | 2036 | one ivory and gold arrow pointer pointing to the upper left, thick black outline |
+| `attack_move` | 2010 | two crossed steel swords with golden hilts |
+| `armor` | 2011 | one round steel shield with golden rim and boss |
+| `move` | 2012 | one brown leather boot with golden buckle, side view |
+| `supply` | 2014 | one roasted meat leg on a bone |
+| `stop` | 2015 | one raised open hand in a steel gauntlet, palm to the viewer |
+| `hold` | 2016 | one tall wooden tower shield with steel rim and a golden cross |
+| `build` | 2017 | one builder hammer with big steel head and wooden handle, diagonal |
+| `repair` | 2018 | one big steel open-end wrench, diagonal |
+| `attack` | 2019 | one straight steel sword with golden hilt, diagonal, point up right |
+| `patrol` | 2020 | two thick golden curved arrows chasing each other in a circle |
+| `cancel` | 2021 | one thick bright red X cross mark |
+| `auto_repair` | 2022 | one big bronze gear wheel with a hole in the middle |
+| `research` | 2024 | one open old book with parchment pages and brown leather cover |
+| `descend` | 2025 | a round glowing orange portal ring with a thick ivory arrow pointing down |
+| `hold_pacts` | 2026 | one parchment contract scroll with a big red wax seal |
+| `army` | 2027 | one closed steel knight helmet with golden trim and a short plume |
+| `dirge_of_death` | 2028 | one bronze church bell with a small skull on it, pale green sound waves on both sides |
+| `blood_pact` | 2030 | one golden goblet full of dark red liquid |
+| `binding_chain` | 2031 | three thick black iron chain links in a diagonal row with an orange glow |
+| `rift_collapse` | 2033 | a jagged black and violet crack in space with a bright white core |
+| `unknown` | 2034 | one golden question mark, thick |
+| `split` | 2041 | two separate round glowing pale green magic balls with a golden lightning bolt between them |
+| `blood_drain` | 2042 | one fat red teardrop with pointed top and wide round bottom, white shine |
+| `abyssal_brand` | 2043 | one burning orange demon skull with two long curved ivory horns |
+| `gather` | 2045 | one iron mining pickaxe with a long thin curved double pointed head, dark wooden handle, next to one small gold nugget |
+
+### 16.2 알게 된 것
+
+- **24×24로 바로 뽑아도 아이콘은 또렷하다.** 크게 뽑아 줄이는 것보다 낫다. 물건 하나만 말한다.
+- **곡괭이와 망치는 작으면 같아 보인다.** 채집에 금덩이를 넣고 손잡이가 기우는 쪽을 반대로 했다.
+- **나누어지는 모습은 말로 되지 않는다.** `orb splitting into two`는 구슬 하나였다. 끝난 모습(두 구슬)을 말한다.
+- 받은 패널의 가운데는 금이 가 있고 글자를 읽기에 밝다. 스크립트가 테의 왼쪽 위 모서리만 쓰고 가운데는 어두운 색으로 채운다.
+
+### 16.3 남은 것
+
+- 효과(`WorldEffects.cpp`, `effect.fire.*`)와 투사체 일부는 빌린 그림이다.
+- 옛 유닛(`warrior`, `archer`, `worker` 등)과 옛 건물의 그림, 초상화, 훈련·건설 단추는 빌린 그림이다. 여섯 종족의 경기에는 나오지 않는다. `DataRegistry.cpp`의 기본값도 그 그림을 가리킨다.
+- 연구의 아이콘(`command.research.*`)은 연구 브랜치가 들어온 뒤에 바꾼다. 근접 공격은 `attack`, 방어는 `armor`, 기술은 16.1의 것을 쓸 수 있다.

@@ -18,13 +18,13 @@ namespace rts::core::render {
 // Drawing helpers shared by the HUD panels. They hold no state and handle no input.
 namespace rts::platform::interforyta::hud {
     inline constexpr UiColor kWhite{255, 255, 255, 255};
-    inline constexpr UiColor kConsoleFill{10, 18, 26, 235};
-    inline constexpr UiColor kPanelFill{18, 34, 48, 230};
+    inline constexpr UiColor kConsoleFill{14, 18, 22, 240};
+    inline constexpr UiColor kPanelFill{38, 48, 56, 230};
     inline constexpr UiColor kPanelDark{5, 10, 15, 245};
-    inline constexpr UiColor kPanelHigh{82, 145, 158, 230};
-    inline constexpr UiColor kPanelEdge{145, 205, 212, 210};
-    inline constexpr UiColor kTextMain{218, 240, 232, 255};
-    inline constexpr UiColor kTextDim{126, 165, 162, 255};
+    inline constexpr UiColor kPanelHigh{122, 84, 44, 255};
+    inline constexpr UiColor kPanelEdge{174, 125, 53, 255};
+    inline constexpr UiColor kTextMain{240, 234, 216, 255};
+    inline constexpr UiColor kTextDim{170, 164, 146, 255};
     inline constexpr UiColor kMineral{75, 196, 235, 255};
     inline constexpr UiColor kGas{78, 218, 148, 255};
     inline constexpr UiColor kWarning{236, 198, 81, 255};
@@ -46,12 +46,14 @@ namespace rts::platform::interforyta::hud {
 
     void drawSpriteClip(UiCanvas& canvas, const core::data::SpriteClip& clip, const Box& box, UiColor tint = kWhite);
 
-    // HUD ADJUST: sourceEdge is the png corner size, targetEdge is the on-screen corner size.
+    // sourceEdge is the png corner size, targetEdge is the on-screen corner size.
     void drawNineSlice(UiCanvas& canvas, TextureAsset* texture, const Box& box,
                        int sourceEdge, float targetEdge, UiColor tint);
 
-    void drawPanelFrame(UiCanvas& canvas, const Box& box, std::string_view title,
-                        TextureAsset* texture, int sourceEdge, float targetEdge);
+    // A framed panel with its title. `texture` may be null.
+    void drawPanelFrame(UiCanvas& canvas, const Box& box, std::string_view title, TextureAsset* texture);
+
+    void drawButton(UiCanvas& canvas, TextureAsset* texture, const Box& box, UiColor tint);
 
     // Black value box with an icon, label and right-aligned value. `icon` may be null.
     void drawResourcePill(UiCanvas& canvas, const Box& box, std::string_view label, std::string_view value,
