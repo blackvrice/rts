@@ -21,51 +21,53 @@ OUTLINE = (0x2B, 0x1D, 0x16)
 OWN_COLORS = 12
 BLUE = [tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) for c in TEAM_COLORS]
 MIN_SPECK = 4                    # smaller groups of dots that hang in the air are noise
+MIN_FALLEN = 12                  # the same for who falls: sparks and splinters fly around then
+MAX_BELOW = 5                    # rows below the feet that who lies there may reach (WorldEffects.cpp)
 
 # Frames of the raw sheet that are used, in this order. Loops start where the legs come around again.
 Unit = collections.namedtuple("Unit", "clips ground", defaults=(88,))
 ALL = tuple(range(8))
 UNITS = {
-    "dwarf_miner": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "dwarf_surveyor": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "dwarf_bulwark": Unit({"idle": ALL, "move": range(2, 11), "attack": ALL}),
-    "dwarf_musketeer": Unit({"idle": ALL, "move": range(3, 9), "attack": ALL}),
-    "dwarf_fitter": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "dwarf_rune_golem": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}),
-    "dwarf_chassis": Unit({"attack": ALL, "smoke": ALL}),
-    "dwarf_flamer": Unit({"attack": ALL}),
-    "dwarf_flak": Unit({"attack": (0, 0, 2, 3, 4, 5, 6, 7)}),     # frame 1 is gold all over
-    "dwarf_howitzer": Unit({"attack": ALL}),
-    "dwarf_zeppelin": Unit({"attack": ALL}, None),
-    "dwarf_clockhawk": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_keeper": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL}),
-    "fae_longbow": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL}),
-    "fae_stag": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}, 104),
-    "fae_lantern": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_pollen": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_fire": Unit({"idle": ALL, "move": range(2, 11), "attack": ALL}),
-    "fae_water": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "fae_wind": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_earth": Unit({"idle": ALL, "move": range(3, 12), "attack": (0, 1, 2, 2, 4, 5, 6, 7)}),  # 3: a green smear
+    "dwarf_miner": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "dwarf_surveyor": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "dwarf_bulwark": Unit({"idle": ALL, "move": range(2, 11), "attack": ALL, "death": ALL}),
+    "dwarf_musketeer": Unit({"idle": ALL, "move": range(3, 9), "attack": ALL, "death": ALL}),
+    "dwarf_fitter": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "dwarf_rune_golem": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}),
+    "dwarf_chassis": Unit({"attack": ALL, "smoke": ALL, "death": ALL}),
+    "dwarf_flamer": Unit({"attack": ALL, "death": ALL}),
+    "dwarf_flak": Unit({"attack": (0, 0, 2, 3, 4, 5, 6, 7), "death": ALL}),     # frame 1 is gold all over
+    "dwarf_howitzer": Unit({"attack": ALL, "death": ALL}),
+    "dwarf_zeppelin": Unit({"attack": ALL, "death": ALL}, None),
+    "dwarf_clockhawk": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_keeper": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL, "death": ALL}),
+    "fae_longbow": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL, "death": ALL}),
+    "fae_stag": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}, 104),
+    "fae_lantern": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_pollen": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_fire": Unit({"idle": ALL, "move": range(2, 11), "attack": ALL, "death": ALL}),
+    "fae_water": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "fae_wind": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_earth": Unit({"idle": ALL, "move": range(3, 12), "attack": (0, 1, 2, 2, 4, 5, 6, 7), "death": (0, 1, 1, 2, 2, 6, 7, 7)}),  # 3: a green smear
     # The steam swells to twice its size later on: only the first breath is used, there and back.
-    "fae_steam": Unit({"idle": (0, 1, 2, 2, 1, 0), "move": ALL, "attack": ALL}),
-    "fae_cinder": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_magma": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}),
-    "fae_storm": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_silt": Unit({"fly": ALL, "attack": ALL}, None),
-    "fae_sand": Unit({"fly": ALL, "attack": ALL}, None),
-    "monster_burrower": Unit({"idle": ALL, "move": range(1, 9), "attack": ALL}),
-    "monster_netter": Unit({"idle": ALL, "move": range(4, 10), "attack": (0, 1, 1, 2, 4, 5, 6, 7)}),  # 3: the open net
-    "monster_wolf": Unit({"idle": ALL, "move": range(1, 9), "attack": ALL}),
-    "monster_boar": Unit({"idle": ALL, "move": range(2, 10), "attack": ALL}, 104),
-    "monster_venom": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL}, 104),
+    "fae_steam": Unit({"idle": (0, 1, 2, 2, 1, 0), "move": ALL, "attack": ALL, "death": ALL}),
+    "fae_cinder": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_magma": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}),
+    "fae_storm": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_silt": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "fae_sand": Unit({"fly": ALL, "attack": ALL, "death": (0, 0, 1, 1, 4, 5, 6, 7)}, None),
+    "monster_burrower": Unit({"idle": ALL, "move": range(1, 9), "attack": ALL, "death": ALL}),
+    "monster_netter": Unit({"idle": ALL, "move": range(4, 10), "attack": (0, 1, 1, 2, 4, 5, 6, 7), "death": ALL}),  # 3: the open net
+    "monster_wolf": Unit({"idle": ALL, "move": range(1, 9), "attack": ALL, "death": ALL}),
+    "monster_boar": Unit({"idle": ALL, "move": range(2, 10), "attack": ALL, "death": ALL}, 104),
+    "monster_venom": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL, "death": ALL}, 104),
     # The web came before the wind-up, and the log fell before it was lifted: both are put in order.
-    "monster_spider": Unit({"idle": ALL, "move": ALL, "attack": (0, 7, 4, 5, 5, 6, 7, 0)}),
-    "monster_basalt": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
-    "monster_troll": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}),
-    "monster_ogre": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 7, 6, 6, 1, 2, 3, 4)}, 104),
-    "monster_harpy": Unit({"fly": ALL, "attack": (0, 3, 3, 3, 4, 5, 6, 7)}, None),
-    "monster_wyvern": Unit({"fly": ALL, "attack": (0, 1, 2, 2, 5, 5, 6, 7)}, None),
+    "monster_spider": Unit({"idle": ALL, "move": ALL, "attack": (0, 7, 4, 5, 5, 6, 7, 0), "death": ALL}),
+    "monster_basalt": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}, 104),
+    "monster_troll": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}),
+    "monster_ogre": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 7, 6, 6, 1, 2, 3, 4), "death": ALL}, 104),
+    "monster_harpy": Unit({"fly": ALL, "attack": (0, 3, 3, 3, 4, 5, 6, 7), "death": (0, 1, 2, 4, 5, 6, 7, 7)}, None),
+    "monster_wyvern": Unit({"fly": ALL, "attack": (0, 1, 2, 2, 5, 5, 6, 7), "death": ALL}, None),
     "human_citizen": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
     "human_recruit": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL, "death": ALL}),
     "human_javelineer": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}, 104),
@@ -79,29 +81,29 @@ UNITS = {
     "human_mage": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 2, 3, 5, 6, 7, 7), "death": (0, 2, 3, 4, 5, 6, 7, 7)}),  # 4: a sun over the hat
     "human_glider": Unit({"fly": ALL, "attack": (0, 1, 2, 5, 5, 6, 7, 0), "death": (1, 1, 2, 2, 3, 5, 7, 7)}, None),
     # Frame 8 of an attack is the still again. Left out are the frames with a bright arc or a smear.
-    "undead_digger": Unit({"idle": ALL, "move": range(2, 12), "attack": ALL}),
-    "undead_cart": Unit({"idle": ALL, "move": ALL}),
-    "undead_bones": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "undead_dart": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL}, 104),
-    "undead_ghoul": Unit({"idle": ALL, "move": range(1, 13), "attack": (0, 1, 2, 3, 4, 7, 7, 8)}, 104),
-    "undead_cantor": Unit({"idle": ALL, "move": range(1, 11), "attack": (0, 1, 2, 3, 4, 7, 7, 8)}),
-    "undead_echo": Unit({"idle": ALL, "move": range(3, 12), "attack": (0, 1, 2, 3, 4, 6, 7, 8)}),
-    "undead_giant": Unit({"idle": ALL, "move": range(0, 12), "attack": (0, 1, 1, 2, 4, 5, 6, 7)}, 104),
-    "undead_ossuary": Unit({"idle": ALL, "move": ALL, "attack": (0, 0, 0, 2, 4, 5, 6, 7)}, 104),
-    "undead_duelist": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL}, 104),
-    "undead_bats": Unit({"fly": ALL, "attack": ALL}, None),
-    "undead_nightcount": Unit({"fly": ALL, "attack": (0, 1, 2, 3, 5, 6, 7, 8)}, None),
-    "demon_scribe": Unit({"idle": ALL, "move": range(2, 11), "attack": (0, 1, 2, 3, 4, 6, 7, 8)}),    # 5: a burst of sparks
-    "demon_chain": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "demon_riftbow": Unit({"idle": ALL, "move": range(3, 10), "attack": (0, 1, 2, 3, 4, 7, 7, 8)}),
-    "demon_lancer": Unit({"idle": ALL, "move": range(2, 12), "attack": (0, 1, 2, 2, 4, 5, 6, 7)}, 104),
-    "demon_binder": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "demon_maw": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
-    "demon_ashray": Unit({"fly": ALL, "attack": (0, 1, 1, 2, 5, 6, 7, 8)}, None),                     # 3 and 4: fire
-    "demon_eclipse": Unit({"idle": ALL, "move": range(2, 12), "attack": (0, 1, 2, 3, 4, 5, 6, 8)}, 104),
-    "demon_wolfkin": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 1, 2, 3, 6, 6, 7, 8)}, 104),
-    "demon_bearkin": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
-    "demon_hawkkin": Unit({"fly": ALL, "attack": ALL}, None),
+    "undead_digger": Unit({"idle": ALL, "move": range(2, 12), "attack": ALL, "death": ALL}),
+    "undead_cart": Unit({"idle": ALL, "move": ALL, "death": ALL}),
+    "undead_bones": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": (0, 2, 3, 4, 5, 6, 7, 7)}),
+    "undead_dart": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL, "death": (0, 1, 2, 5, 5, 6, 7, 7)}, 104),
+    "undead_ghoul": Unit({"idle": ALL, "move": range(1, 13), "attack": (0, 1, 2, 3, 4, 7, 7, 8), "death": ALL}, 104),
+    "undead_cantor": Unit({"idle": ALL, "move": range(1, 11), "attack": (0, 1, 2, 3, 4, 7, 7, 8), "death": ALL}),
+    "undead_echo": Unit({"idle": ALL, "move": range(3, 12), "attack": (0, 1, 2, 3, 4, 6, 7, 8), "death": ALL}),
+    "undead_giant": Unit({"idle": ALL, "move": range(0, 12), "attack": (0, 1, 1, 2, 4, 5, 6, 7), "death": ALL}, 104),
+    "undead_ossuary": Unit({"idle": ALL, "move": ALL, "attack": (0, 0, 0, 2, 4, 5, 6, 7), "death": ALL}, 104),
+    "undead_duelist": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL, "death": ALL}, 104),
+    "undead_bats": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
+    "undead_nightcount": Unit({"fly": ALL, "attack": (0, 1, 2, 3, 5, 6, 7, 8), "death": ALL}, None),
+    "demon_scribe": Unit({"idle": ALL, "move": range(2, 11), "attack": (0, 1, 2, 3, 4, 6, 7, 8), "death": ALL}),    # 5: a burst of sparks
+    "demon_chain": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "demon_riftbow": Unit({"idle": ALL, "move": range(3, 10), "attack": (0, 1, 2, 3, 4, 7, 7, 8), "death": ALL}),
+    "demon_lancer": Unit({"idle": ALL, "move": range(2, 12), "attack": (0, 1, 2, 2, 4, 5, 6, 7), "death": ALL}, 104),
+    "demon_binder": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "demon_maw": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}, 104),
+    "demon_ashray": Unit({"fly": ALL, "attack": (0, 1, 1, 2, 5, 6, 7, 8), "death": ALL}, None),                     # 3 and 4: fire
+    "demon_eclipse": Unit({"idle": ALL, "move": range(2, 12), "attack": (0, 1, 2, 3, 4, 5, 6, 8), "death": (1, 1, 2, 3, 4, 5, 6, 7)}, 104),
+    "demon_wolfkin": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 1, 2, 3, 6, 6, 7, 8), "death": ALL}, 104),
+    "demon_bearkin": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}, 104),
+    "demon_hawkkin": Unit({"fly": ALL, "attack": ALL, "death": ALL}, None),
 }
 # What leaves these is drawn by the game (SHOTS), so it goes out of the frames.
 SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae_steam", "fae_cinder",
@@ -160,10 +162,10 @@ def groups(im):
         yield group
 
 
-def without_specks(im):
+def without_specks(im, least=MIN_SPECK):
     out = copy(im)
     for group in groups(im):
-        if len(group) < MIN_SPECK:
+        if len(group) < least:
             for x, y in group:
                 put(out, x, y, CLEAR)
     return out
@@ -174,6 +176,17 @@ def largest_group(im):
     for x, y in max(groups(im), key=len):
         put(out, x, y, im.at(x, y))
     return out
+
+
+def lying(frames, ground, alone):
+    """Who falls: without sparks and splinters, and not below the line the game cuts it off at."""
+    ground = ground or (88 if frames[0].width == 96 else 104)
+    frames = [largest_group(f) if alone else without_specks(f, MIN_FALLEN) for f in frames]
+    lowest = [max(y for _, y in f.opaque()) for f in frames]
+    # Some who fly come to lie above the ground: they go down by the rest while they fall.
+    rest = max(0, ground - lowest[-1]) if lowest[-1] < ground - 3 else 0
+    return [shifted(f, 0, min(rest * min(i, 4) // 4, ground + MAX_BELOW - low))
+            for i, (f, low) in enumerate(zip(frames, lowest))]
 
 
 def head_shift(still, frame):
@@ -513,8 +526,8 @@ def build(name):
     for clip, picks in unit.clips.items():
         frames = raw(name, clip)
         clips[clip] = [without_specks(frames[i]) for i in picks]
-    if name in ("human_glider", "human_trebuchet"):       # sparks and splinters around the wreck
-        clips["death"] = [largest_group(f) for f in clips["death"]]
+    if "death" in clips:
+        clips["death"] = lying(clips["death"], unit.ground, name in ("human_glider", "human_trebuchet", "dwarf_zeppelin"))
 
     if name in MACHINES:
         clips["move"] = driving(still)
@@ -576,16 +589,14 @@ def build(name):
         measure(name, clip, frames, table)
 
 
-def build_pegasus_fall():
-    """The other sheets of the pegasus come from sprite_sheet.py, with a palette chosen by hand."""
-    folder = os.path.join(ART, "pegasus")
-    snapper = Snapper(read_palette("pegasus"))
-    frames = [snapper.snap(without_specks(f)) for f in frames_of(os.path.join(folder, "pegasus_death_raw.png"))]
-    # It came down to 11 rows below the line it has to lie on.
-    frames = [shifted(f, 0, up) for f, up in zip(frames, (0, -3, -8, -8, -8, -8, -8, -8))]
-    sheet = join_row(frames)
-    write_png(os.path.join(folder, "pegasus_death.png"), sheet)
-    write_png(os.path.join(folder, "pegasus_death_red.png"), red(sheet))
+def build_fall_by_palette(name):
+    """The other sheets of these two come from sprite_sheet.py, with a palette chosen by hand."""
+    folder = os.path.join(ART, name)
+    snapper = Snapper(read_palette(name))
+    frames = lying(frames_of(os.path.join(folder, f"{name}_death_raw.png")), None, False)
+    sheet = join_row([snapper.snap(f) for f in frames])
+    write_png(os.path.join(folder, f"{name}_death.png"), sheet)
+    write_png(os.path.join(folder, f"{name}_death_red.png"), red(sheet))
 
 
 def measure(name, clip, frames, table):
@@ -602,7 +613,8 @@ def main(names):
     if unknown:
         sys.exit(f"no such unit: {', '.join(unknown)}")
     draw_shots()
-    build_pegasus_fall()
+    for name in ("orc_warrior", "pegasus"):
+        build_fall_by_palette(name)
     for name in names or sorted(UNITS, key=natural_key):
         build(name)
 

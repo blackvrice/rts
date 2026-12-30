@@ -61,7 +61,7 @@ namespace rts::core::manager {
             // At the end it sinks into the ground: the picture goes down row by row, and what is below
             // the ground is cut off. Those who lie there are lower than kLying rows.
             constexpr float kSinks = 1.5f, kDot = 2.0f;
-            constexpr int kLying = 44, kBelowFeet = 6;
+            constexpr int kLying = 56, kBelowFeet = 6;
             const float sunk = std::clamp((effect.age - effect.duration + kSinks) / kSinks, 0.0f, 1.0f);
             const int hidden = static_cast<int>(sunk * static_cast<float>(kLying));
             const int ground = std::min(clip->sourceH, static_cast<int>(clip->anchorY / kDot) + kBelowFeet);
