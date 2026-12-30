@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/sim/Fixed.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::data {
@@ -22,11 +23,11 @@ namespace rts::core::data {
         int maxHelpers { 2 };  // at the same building
         ::rts::core::type::TypeId repairer {};
         // Regrow and Calm: percent of the highest HP, each second.
-        float percentPerSecond { 0.0f };
+        sim::Fixed percentPerSecond {};
         float calmSeconds { 0.0f };
         // Remains and Mana: percent of the highest HP, at once.
         int cost { 0 };
-        float percent { 0.0f };
+        sim::Fixed percent {};
         float reuseSeconds { 0.0f };  // for each building on its own; the first use is free of it
 
         constexpr bool isByWorkers() const noexcept { return kind == BuildingRepairKind::Workers; }

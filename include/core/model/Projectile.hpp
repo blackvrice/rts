@@ -4,6 +4,7 @@
 #include "core/data/CombatTypes.hpp"
 #include "core/ecs/EntityId.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/sim/Fixed.hpp"
 
 namespace rts::core::model {
     class IGameElement;
@@ -16,7 +17,7 @@ namespace rts::core::model {
         // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
         // radii, layer the blast is in, the one hit already or null, where the shot came from, who struck).
         // Returns the HP that it took from fighters.
-        using SplashApplier = std::function<float(
+        using SplashApplier = std::function<sim::Fixed(
             const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii,
             data::MovementDomain, const IGameElement*, const Vector2D&, const data::Blow&)>;
 
@@ -51,7 +52,7 @@ namespace rts::core::model {
         bool     expired()   const noexcept { return m_expired; }
         // HP a living soldier lost to it, for a shooter that gets some of them back. The world gives
         // them in the tick of the hit, so this is no part of a save.
-        float    bloodDrawn() const noexcept { return m_bloodDrawn; }
+        sim::Fixed bloodDrawn() const noexcept { return m_bloodDrawn; }
         // Lies where it is and goes off by itself (SplashRadii::fuseSeconds).
         bool     isBomb()    const noexcept { return m_splash.fuseSeconds > 0.f; }
         float    fuseLeft()  const noexcept { return m_fuseLeft; }
@@ -92,7 +93,7 @@ namespace rts::core::model {
         data::Blow    m_blow;
         float         m_angleDeg { 0.f };
         float         m_fuseLeft { 0.f };
-        float         m_bloodDrawn { 0.f };
+        sim::Fixed    m_bloodDrawn {};
         bool          m_expired  { false };
     };
 }

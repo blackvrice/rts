@@ -269,7 +269,9 @@ namespace rts::core::manager {
                        unit.cast().restTicks < ticksOf(ability.seconds);
             }
             if (ability.isHarmful()) return true;
-            if (ability.heal > 0.0f) return unit.getMaxHp() - unit.getHp() >= ability.heal;
+            if (ability.heal > 0.0f) {
+                return sim::Fixed::fromFloat(unit.getMaxHp()) - sim::Fixed::fromFloat(unit.getHp()) >= sim::Fixed::fromFloat(ability.heal);
+            }
             if (ability.effect.healPerSecond > 0.0f) {
                 return unit.getMaxHp() - unit.getHp() >= 2.0f * ability.effect.healPerSecond;
             }
@@ -320,9 +322,10 @@ namespace rts::core::manager {
             if (ability.target == AbilityTarget::Unit) {
                 // The strongest one, or for healing the one that has the smallest part of its HP left; of
                 // equal ones the nearest.
-                std::pair<float, sim::Fixed> bestRank;
+                std::pair<sim::Fixed, sim::Fixed> bestRank;
                 for (const auto* unit : useful) {
-                    const std::pair rank { ability.heal > 0.0f ? unit->getHp() / unit->getMaxHp() : -unit->getMaxHp(),
+                    const auto most = sim::Fixed::fromFloat(unit->getMaxHp());
+                    const std::pair rank { ability.heal > 0.0f ? sim::Fixed::fromFloat(unit->getHp()) / most : -most,
                                            apart(unit->getPosition(), caster.getPosition()) };
                     if (rank.second > sim::Fixed::fromFloat(ability.reach) || (best && rank >= bestRank)) continue;
                     bestRank = rank;

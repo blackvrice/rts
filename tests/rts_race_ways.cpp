@@ -228,7 +228,7 @@ namespace {
             expect(registry().buildingOrDefault(house->typeId()).repair.kind == rule.kind, name + ": its buildings all go by its rule");
             const float most = house->getMaxHp();
             // What it gets without anybody, in as long as an order below has.
-            const float alone = rule.kind == rts::core::data::BuildingRepairKind::Regrow ? most * rule.percentPerSecond / 100.0f : 0.0f;
+            const float alone = rule.kind == rts::core::data::BuildingRepairKind::Regrow ? most * rule.percentPerSecond.toFloat() / 100.0f : 0.0f;
             constexpr float kSeconds = 4.0f;
             for (const auto& other : kRaces) {
                 scene.hurt(*house, 0.4f);
@@ -264,7 +264,7 @@ namespace {
             scene.sim.send(command::MendBuildingCommand());
             const auto bank = scene.bank();
             const float gain = house->getHp() - half;
-            expect(rule.isByButton() ? std::abs(gain - most * rule.percent / 100.0f) < 0.01f : gain == 0.0f,
+            expect(rule.isByButton() ? std::abs(gain - most * rule.percent.toFloat() / 100.0f) < 0.01f : gain == 0.0f,
                    name + ": the button gives " + std::to_string(gain));
             const bool remains = rule.kind == rts::core::data::BuildingRepairKind::Remains;
             expect(bank.gold == 1000 && bank.remains == 5 - (remains ? rule.cost : 0) &&
@@ -387,7 +387,7 @@ namespace {
             const auto have = [&](const int count) { scene.have(1000, remains ? 1000 : count, remains ? count : 5); };
             const auto press = [&] { scene.sim.send(command::MendBuildingCommand()); };
             const auto house = scene.building(race.house, { 1100.0f, 640.0f });
-            const float most = house->getMaxHp(), gift = most * rule.percent / 100.0f;
+            const float most = house->getMaxHp(), gift = most * rule.percent.toFloat() / 100.0f;
             scene.sim.select(house->entityId());
 
             have(rule.cost - 1);
@@ -448,7 +448,7 @@ namespace {
             const auto tooltip = rts::core::manager::mendTooltip(scene.sim.world(), *scene.hall, {});
             for (const auto& item : tooltip.costs) expect(plain(item.text), std::string(race.id) + ": " + item.text);
             for (const auto& item : tooltip.lines) expect(plain(item.text), std::string(race.id) + ": " + item.text);
-            const auto gain = std::to_string(std::lround(BuildingMendSystem::mendGain(*scene.hall)));
+            const auto gain = std::to_string(std::lround(BuildingMendSystem::mendGain(*scene.hall).toFloat()));
             expect(std::ranges::any_of(tooltip.lines, [&](const auto& item) { return item.text.find(gain) != std::string::npos; }),
                    std::string(race.id) + ": the button says what it would give");
         }
@@ -844,6 +844,48 @@ namespace {
         }
     }
 
+    // What a worker drops is written down before a save can miss it: whoever calls it off, a player between two
+    // ticks or the computer at the end of one.
+    void testDroppedLoadsAreInTheSave() {
+        const auto carrying = [](const Unit& one) { return one.isReturningCargo() ? one.runtimeState().carryingAmount : 0; };
+        const auto wasted = [](Scene& scene, const int player) {
+            const auto lock = scene.sim.world().acquireReadLock();
+            const auto& players = scene.sim.world().record().players;
+            const auto found = players.find(player);
+            return found == players.end() ? 0 : found->second.goldWasted;
+        };
+        {
+            Scene scene("human", 0, 0, 260.0f, { 0 });
+            const auto worker = scene.unit("human_citizen", { 780.0f, 640.0f });
+            scene.sim.tick();
+            scene.gather({ worker }, *scene.nodes().front());
+            expect(scene.sim.tickUntil([&] { return carrying(*worker) > 0; }, 600), "it has something in its hands");
+            const int load = carrying(*worker);
+            scene.sim.select(worker->entityId());
+            scene.sim.send(command::MoveCommand({ 700.0f, 900.0f }));
+            scene.sim.send(command::SaveGameCommand());
+            scene.sim.send(command::LoadGameCommand());
+            expect(wasted(scene, TeamId::Player) == load, "a save right after the order knows of the lost load, not " +
+                   std::to_string(wasted(scene, TeamId::Player)) + " of " + std::to_string(load));
+        }
+        {
+            Scene scene("human", 0, 0, 260.0f, { 0 });
+            const auto worker = scene.unit("monster_burrower", { 780.0f, 640.0f }, TeamId::Enemy);
+            scene.sim.tick();
+            scene.gather({ worker }, *scene.nodes().front());
+            expect(scene.sim.tickUntil([&] { return carrying(*worker) > 0; }, 600), "the computer's worker has something in its hands");
+            // Enough to build with, and nobody else to do it.
+            scene.change([&] { scene.sim.world().setPlayerResources(TeamId::Enemy, { .gold = 2000, .mana = 2000 }); });
+            bool late = false;
+            for (int i = 0; i < 150 && wasted(scene, TeamId::Enemy) == 0 && !late; ++i) {
+                scene.sim.tick();
+                scene.change([&] { late = worker->takeSpilledResource().has_value(); });
+            }
+            expect(!late, "nothing is left to be written down after a tick");
+            expect(wasted(scene, TeamId::Enemy) > 0, "the computer called its worker off with a load");
+        }
+    }
+
     // The new orders in a recording, from a map alone: a replay begins with a fresh match.
     void testReplays() {
         for (const auto& race : { kRaces[4], kRaces[5], kRaces[0], kRaces[2] }) {
@@ -937,6 +979,7 @@ int main(const int argc, char** argv) {
     testCrewsAndWarmTools();
     testLaborers();
     testSavesGoOnTheSame();
+    testDroppedLoadsAreInTheSave();
     testReplays();
     testWrongData();
     std::error_code ec;

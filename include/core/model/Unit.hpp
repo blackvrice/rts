@@ -468,7 +468,7 @@ namespace rts::core::model {
             return (m_countsAsArmy || has(core::data::UnitTag::Summoned)) && !canGather();
         }
         // It took so many HP from fighters with one blow, all of them together.
-        void drinkFrom(float lostHp);
+        void drinkFrom(sim::Fixed lostHp);
         // Every way to give HP back to a unit ends here, so that those who cannot be healed never are.
         // Returns how much it was. setHp is for making units and for loading them.
         float heal(float amount);

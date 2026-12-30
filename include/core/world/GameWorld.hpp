@@ -20,6 +20,7 @@
 #include "core/map/Scenery.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/PlayerSlot.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/sim/SimClock.hpp"
 #include "core/world/GridTransform.hpp"
 #include "core/world/MatchRecord.hpp"
@@ -274,13 +275,13 @@ namespace rts::core::world {
         // distance falloff and weapon/armor scaling. Used by splashing projectiles. A blast on
         // the ground does not reach flyers, nor one in the air those below.
         // Returns the HP that it took from fighters.
-        float applySplashDamage(const model::Vector2D& center, float damage,
+        sim::Fixed applySplashDamage(const model::Vector2D& center, float damage,
                                data::WeaponType weapon, int ownerTeam, ecs::EntityId shooter,
                                const data::SplashRadii& splash, data::MovementDomain layer,
                                const model::IGameElement* struck, const model::Vector2D& origin,
                                const data::Blow& blow);
         // The same for a shot that hit `struck` and passes a share on (SplashRadii::sharesTheHit).
-        float shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
+        sim::Fixed shareHit(const model::Vector2D& center, float damage, data::WeaponType weapon, int ownerTeam,
                       ecs::EntityId shooter, const data::SplashRadii& splash, data::MovementDomain layer,
                       const model::IGameElement* struck, const model::Vector2D& origin, const data::Blow& blow);
 

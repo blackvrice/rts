@@ -1,7 +1,6 @@
 #include "game/game/systems/BuildingMendSystem.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -19,6 +18,15 @@ namespace rts::core::manager {
             return data::DataRegistry::global().buildingOrDefault(building.typeId()).repair;
         }
 
+        // Everything here counts in Fixed (docs/03 chapter 4.6); only the HP itself is still kept as a float.
+        sim::Fixed hpOf(const model::Building& building) { return sim::Fixed::fromFloat(building.getHp()); }
+        sim::Fixed maxHpOf(const model::Building& building) { return sim::Fixed::fromFloat(building.getMaxHp()); }
+
+        void give(model::Building& building, const sim::Fixed hp) {
+            const auto now = hpOf(building) + hp;
+            building.setHp(now >= maxHpOf(building) ? building.getMaxHp() : now.toFloat());
+        }
+
         bool isStanding(const model::Building& building) {
             return building.isComplete() && building.getAction() != model::ActionType::Dead;
         }
@@ -28,7 +36,7 @@ namespace rts::core::manager {
         world::OrderRefusal shortage(const world::GameWorld& world, const model::Building& building, const Reason reason) {
             const int gold = world.playerResources(building.getTeamId()).gold;
             if (building.mend().paidHp > 0 || gold > 0) return {};
-            const int missing = static_cast<int>(std::ceil(building.getMaxHp() - building.getHp()));
+            const int missing = (maxHpOf(building) - hpOf(building) + sim::Fixed::fromRaw(sim::Fixed::kOne - 1)).toInt();
             const int perGold = ruleOf(building).hpPerGold;
             return { .reason = reason, .missingGold = std::max(1, (missing + perGold - 1) / perGold) };
         }
@@ -49,7 +57,7 @@ namespace rts::core::manager {
                 // What is left of a coin is kept in mind, whoever stops and whenever they go on.
                 --mend.paidHp;
                 mend.work -= sim::kLogicTickHz;
-                building.setHp(building.getHp() + 1.0f);
+                give(building, sim::Fixed::fromInt(1));
             }
             return true;
         }
@@ -99,14 +107,14 @@ namespace rts::core::manager {
                 }
                 if (!rule.isByItself()) continue;
                 if (rule.kind == data::BuildingRepairKind::Calm &&
-                    mend.calmTicks < static_cast<int>(rule.calmSeconds * sim::kLogicTickHz)) {
+                    mend.calmTicks < sim::ticksIn(rule.calmSeconds)) {
                     ++mend.calmTicks;
                     mend.beat = 0;
                     continue;
                 }
                 if (++mend.beat < sim::kLogicTickHz) continue;
                 mend.beat = 0;
-                building->setHp(building->getHp() + building->getMaxHp() * rule.percentPerSecond / 100.0f);
+                give(*building, sim::percentOf(maxHpOf(*building), rule.percentPerSecond));
             }
         }
     }
@@ -140,9 +148,8 @@ namespace rts::core::manager {
         return shortage(world, building, Reason::NotEnoughResources);
     }
 
-    float BuildingMendSystem::mendGain(const model::Building& building) {
-        return std::min(building.getMaxHp() * ruleOf(building).percent / 100.0f,
-                        building.getMaxHp() - building.getHp());
+    sim::Fixed BuildingMendSystem::mendGain(const model::Building& building) {
+        return std::min(sim::percentOf(maxHpOf(building), ruleOf(building).percent), maxHpOf(building) - hpOf(building));
     }
 
     world::OrderRefusal BuildingMendSystem::mendRefusal(const world::GameWorld& world, const model::Building& building) {
@@ -167,8 +174,8 @@ namespace rts::core::manager {
         auto resources = world.playerResources(building.getTeamId());
         (rule.kind == data::BuildingRepairKind::Remains ? resources.remains : resources.mana) -= rule.cost;
         world.setPlayerResources(building.getTeamId(), resources);
-        building.setHp(building.getHp() + mendGain(building));
-        building.mend().restTicks = static_cast<int>(rule.reuseSeconds * sim::kLogicTickHz);
+        give(building, mendGain(building));
+        building.mend().restTicks = sim::ticksIn(rule.reuseSeconds);
         const auto at = building.getPosition();
         world::emitSound(world, world::SoundCue::ConstructionComplete, at, 38.0f);
         world::emitEffect(world, world::EffectType::ConstructionDust, at, 72.0f, 0.65f);
@@ -178,14 +185,14 @@ namespace rts::core::manager {
     std::shared_ptr<model::Building> BuildingMendSystem::nextToMend(const world::GameWorld& world,
                                                                     const SelectionSystem::SelectedList& own) {
         std::shared_ptr<model::Building> best;
-        std::pair<int, float> bestRank;
+        std::pair<int, sim::Fixed> bestRank;
         for (const auto& weak : own) {
             auto building = std::dynamic_pointer_cast<model::Building>(weak.lock());
             if (!building || !ruleOf(*building).isByButton()) continue;
             const auto why = mendRefusal(world, *building);
             // A hurt one that has to wait says more than a whole one.
             const int problem = !why.refused() ? 0 : why.reason != Reason::NothingToRepair ? 1 : 2;
-            const std::pair rank { problem, building->getHp() / building->getMaxHp() };
+            const std::pair rank { problem, hpOf(*building) / maxHpOf(*building) };
             if (!best || rank < bestRank) {
                 best = std::move(building);
                 bestRank = rank;

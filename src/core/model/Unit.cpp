@@ -890,9 +890,10 @@ namespace rts::core::model {
                                              projectileSpriteKey(), blow);
                         } else {
                             const auto* victim = m_drain.any() ? dynamic_cast<const Unit*>(&target) : nullptr;
-                            const float hpBefore = victim && victim->isFighter() ? victim->m_hp : 0.0f;
+                            const bool bleeds = victim && victim->isFighter();
+                            const auto hpBefore = bleeds ? sim::Fixed::fromFloat(victim->m_hp) : sim::Fixed {};
                             target.takeHit(damage, m_weaponType, m_position, m_teamId, blow, this);
-                            if (hpBefore > 0.0f) drinkFrom(hpBefore - victim->m_hp);
+                            if (bleeds) drinkFrom(hpBefore - sim::Fixed::fromFloat(victim->m_hp));
                         }
                         m_skills.struckBuilding = dynamic_cast<Building*>(&target) ? target.entityId()
                                                                                    : ecs::InvalidEntityId;
@@ -1276,16 +1277,19 @@ namespace rts::core::model {
         if (const auto* own = ability()) m_cast.restTicks = ticksOf(own->restAfterArrival);
     }
 
-    void Unit::drinkFrom(const float lostHp) {
+    void Unit::drinkFrom(const sim::Fixed lostHp) {
         if (m_action == ActionType::Dead) return;
-        heal(std::min(m_drain.most, lostHp * m_drain.share));
+        heal(std::min(sim::Fixed::fromFloat(m_drain.most), lostHp * sim::Fixed::fromFloat(m_drain.share)).toFloat());
     }
 
     float Unit::heal(const float amount) {
         if (m_action == ActionType::Dead || !m_canBeHealed || amount <= 0.0f) return 0.0f;
-        const float given = std::min(amount, m_maxHp - m_hp);
-        setHp(m_hp + given);
-        return given;
+        const auto hp = sim::Fixed::fromFloat(m_hp);
+        const auto missing = sim::Fixed::fromFloat(m_maxHp) - hp;
+        const auto given = std::min(sim::Fixed::fromFloat(amount), missing);
+        // Whole again means exactly that, whatever the last digits of a float were.
+        setHp(given == missing ? m_maxHp : (hp + given).toFloat());
+        return given.toFloat();
     }
 
     void Unit::leaveTheMap() {

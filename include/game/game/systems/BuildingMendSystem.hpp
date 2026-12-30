@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/sim/Fixed.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/SelectionSystem.hpp"
 
@@ -29,7 +30,7 @@ namespace rts::core::manager {
         // The same for the button of a building: what it costs is there, it is hurt and not resting.
         static world::OrderRefusal mendRefusal(const world::GameWorld& world, const model::Building& building);
         // What the button would give it now.
-        static float mendGain(const model::Building& building);
+        static sim::Fixed mendGain(const model::Building& building);
         // Pays and gives the HP. A refused one costs nothing and does not have to rest.
         static world::OrderRefusal mend(world::GameWorld& world, model::Building& building);
         // The one of the selected buildings that a press of the button is for: of those that can be

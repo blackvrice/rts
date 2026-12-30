@@ -369,6 +369,8 @@ namespace rts::core::manager {
         for (auto& ai : m_ais) {
             ai.update(m_world, m_movement, m_production, m_economy, dt, m_config.enemyAiPassive);
         }
+        // Again for the workers that the computer just called off, before the match can end.
+        m_economy.recordSpilledResources(m_world);
         MatchRules::checkVictoryDefeat(m_world);
         // A surrender decides the match between two ticks, so this asks for the result and
         // not for the change. The replay is saved only once.
@@ -550,7 +552,9 @@ namespace rts::core::manager {
     bool GameLogicManager::saveGame(const std::string& path) {
         nlohmann::json doc;
         {
-            auto lock = m_world.acquireReadLock();
+            auto lock = m_world.acquireWriteLock();
+            // What an order since the last tick made the workers drop is in no save yet.
+            m_economy.recordSpilledResources(m_world);
             nlohmann::json aiStates = nlohmann::json::array();
             for (const auto& ai : m_ais) {
                 auto state = ai.toJson();

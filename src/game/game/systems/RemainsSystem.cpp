@@ -311,7 +311,7 @@ namespace rts::core::manager {
         auto laborer = std::make_shared<model::Unit>(how.laborer);
         laborer->setPosition(*at);
         laborer->setTeamId(caller.getTeamId());
-        laborer->beRaisedBy(caller.entityId(), static_cast<int>(dataOf(*laborer).lifeSeconds * sim::kLogicTickHz));
+        laborer->beRaisedBy(caller.entityId(), sim::ticksIn(dataOf(*laborer).lifeSeconds));
         world.addElement(laborer);
         world::emitEffect(world, world::EffectType::Raising, *at, 48.0f, 0.6f);
         // What its caller is at, or the gold around it. Its time is short, so it does not wait for an order.

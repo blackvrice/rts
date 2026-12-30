@@ -223,7 +223,7 @@ namespace rts::core::world {
             const bool wasExpired = projectile->expired();
             projectile->tick(dt);
             if (!wasExpired && projectile->expired()) {
-                if (projectile->bloodDrawn() > 0.0f) {
+                if (projectile->bloodDrawn() > sim::Fixed {}) {
                     if (const auto shooter = std::dynamic_pointer_cast<model::Unit>(resolve(projectile->shooter()))) {
                         shooter->drinkFrom(projectile->bloodDrawn());
                     }
@@ -255,13 +255,13 @@ namespace rts::core::world {
 
     namespace {
         // HP of one that others can drink from; 0 for everybody else.
-        float bloodOf(const model::IGameElement& element) {
+        sim::Fixed bloodOf(const model::IGameElement& element) {
             const auto* unit = dynamic_cast<const model::Unit*>(&element);
-            return unit && unit->isFighter() ? unit->getHp() : 0.0f;
+            return unit && unit->isFighter() ? sim::Fixed::fromFloat(unit->getHp()) : sim::Fixed {};
         }
     }
 
-    float GameWorld::applySplashDamage(const model::Vector2D& center, const float damage,
+    sim::Fixed GameWorld::applySplashDamage(const model::Vector2D& center, const float damage,
                                       const data::WeaponType weapon, const int ownerTeam,
                                       const ecs::EntityId shooter,
                                       const data::SplashRadii& splash,
@@ -271,7 +271,7 @@ namespace rts::core::world {
         if (splash.sharesTheHit()) {
             return shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck, origin, blow);
         }
-        float drawn = 0.0f;
+        sim::Fixed drawn;
         for (const auto& element : m_elements) {
             auto victim = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!victim || victim->getAction() == model::ActionType::Dead ||
@@ -290,17 +290,17 @@ namespace rts::core::world {
             if (falloff <= 0.0f) {
                 continue;
             }
-            const float before = bloodOf(*victim);
+            const auto before = bloodOf(*victim);
             victim->sufferDamage(
                 damage * falloff * data::damageMultiplier(weapon, victim->armorType()),
                 nullptr, { .shot = weapon != data::WeaponType::Siege });
-            if (before > 0.0f) drawn += before - bloodOf(*victim);
+            drawn += before - bloodOf(*victim);
             victim->noticeShot(shooter);
         }
         return drawn;
     }
 
-    float GameWorld::shareHit(const model::Vector2D& center, const float damage, const data::WeaponType weapon,
+    sim::Fixed GameWorld::shareHit(const model::Vector2D& center, const float damage, const data::WeaponType weapon,
                              const int ownerTeam, const ecs::EntityId shooter, const data::SplashRadii& splash,
                              const data::MovementDomain layer, const model::IGameElement* struck,
                              const model::Vector2D& origin, const data::Blow& blow) {
@@ -339,15 +339,15 @@ namespace rts::core::world {
         if (splash.maxOthers > 0 && others.size() > static_cast<std::size_t>(splash.maxOthers)) {
             others.resize(static_cast<std::size_t>(splash.maxOthers));
         }
-        float drawn = 0.0f;
+        sim::Fixed drawn;
         for (const auto& other : others) {
-            const float before = bloodOf(*other.element);
+            const auto before = bloodOf(*other.element);
             const bool building = dynamic_cast<const model::Building*>(other.element.get()) != nullptr;
             const float share = splash.share * (building ? splash.buildingShare : 1.0f);
             other.element->sufferDamage(
                 damage * share * data::damageMultiplier(weapon, other.element->armorType()), nullptr,
                 { .shot = weapon != data::WeaponType::Siege });
-            if (before > 0.0f) drawn += before - bloodOf(*other.element);
+            drawn += before - bloodOf(*other.element);
             other.element->noticeShot(shooter);
             // Fire spreads to all it touches.
             if (auto* unit = kind && kind->burn.any() ? dynamic_cast<model::Unit*>(other.element.get()) : nullptr) {

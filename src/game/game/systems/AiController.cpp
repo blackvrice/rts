@@ -82,16 +82,16 @@ namespace rts::core::manager {
         // From the gate to where they come down: in front of it, and well within its reach.
         constexpr sim::Fixed kAiDescentDistance = sim::Fixed::fromInt(110);
         // Buildings below this share of their HP are repaired, at home and with nobody armed beside them.
-        constexpr float kAiRepairBelow = 0.8f;
+        constexpr sim::Fixed kAiRepairBelow = sim::Fixed::fromInt(4) / sim::Fixed::fromInt(5);
         // So many go on gathering while others repair.
         constexpr int   kAiMinGatherers = 4;
         // Remains it wants to have before some go for anything but the army: the hall comes first.
         constexpr int   kAiRemainsForLaborer = 3;
         // Those who heal by themselves leave a fight below the first share and come back above the second.
-        constexpr float kAiWithdrawBelow = 0.3f;
-        constexpr float kAiReturnAbove = 0.75f;
+        constexpr sim::Fixed kAiWithdrawBelow = sim::Fixed::fromInt(3) / sim::Fixed::fromInt(10);
+        constexpr sim::Fixed kAiReturnAbove = sim::Fixed::fromInt(3) / sim::Fixed::fromInt(4);
         // Those who drink look for blood below this share.
-        constexpr float kAiThirstyBelow = 0.6f;
+        constexpr sim::Fixed kAiThirstyBelow = sim::Fixed::fromInt(3) / sim::Fixed::fromInt(5);
         // Below this share of its HP a unit goes back to be mended, when there is a place for that.
         constexpr float kAiMendBelow = 0.6f;
 
@@ -127,10 +127,13 @@ namespace rts::core::manager {
             return unit.isConverting() ? unit.conversion()->target : unit.typeId();
         }
 
+        // The part of its HP that a unit or a building still has.
+        sim::Fixed hpShare(const auto& one) { return sim::Fixed::fromFloat(one.getHp()) / sim::Fixed::fromFloat(one.getMaxHp()); }
+
         // Heals by itself when it is left alone, and has yet to.
         bool isResting(const model::Unit& unit) {
             const auto& data = data::DataRegistry::global().unitOrDefault(unit.typeId());
-            return data.recovery.any() && unit.getHp() < unit.getMaxHp() * kAiReturnAbove;
+            return data.recovery.any() && hpShare(unit) < kAiReturnAbove;
         }
 
         bool isArmedEnemyNear(const world::GameWorld& world, const int teamId, const model::Vector2D& at) {
@@ -785,7 +788,6 @@ namespace rts::core::manager {
         const auto& rule = queries::raceOf(world, m_playerId).buildingRepair;
         // Those that heal by themselves need nobody.
         if (rule.isByItself()) return;
-        const auto part = [](const model::Building& one) { return one.getHp() / one.getMaxHp(); };
         std::shared_ptr<model::Building> worst;  // the hall before all others
         int gatherers = 0, repairers = 0;
         for (const auto& element : world.getElements()) {
@@ -798,11 +800,11 @@ namespace rts::core::manager {
             }
             const auto building = std::dynamic_pointer_cast<model::Building>(element);
             if (!building || building->getTeamId() != m_playerId || !building->isComplete() ||
-                building->getAction() == model::ActionType::Dead || part(*building) >= kAiRepairBelow) {
+                building->getAction() == model::ActionType::Dead || hpShare(*building) >= kAiRepairBelow) {
                 continue;
             }
             const auto rank = [&](const model::Building& one) {
-                return std::pair { !registry.buildingOrDefault(one.typeId()).isMainBuilding, part(one) };
+                return std::pair { !registry.buildingOrDefault(one.typeId()).isMainBuilding, hpShare(one) };
             };
             if (!worst || rank(*building) < rank(*worst)) worst = building;
         }
@@ -815,7 +817,7 @@ namespace rts::core::manager {
             const int stock = rule.kind == data::BuildingRepairKind::Mana ? have.mana : have.remains;
             const int spare = hall ? 0 : rule.kind == data::BuildingRepairKind::Mana ? kAiShort : 1;
             // Nothing of what it gives may go to waste.
-            const bool worthIt = worst->getMaxHp() - worst->getHp() >= worst->getMaxHp() * rule.percent / 100.0f;
+            const bool worthIt = BuildingMendSystem::mendGain(*worst) == sim::percentOf(sim::Fixed::fromFloat(worst->getMaxHp()), rule.percent);
             if (worthIt && stock >= rule.cost + spare) BuildingMendSystem::mend(world, *worst);
             return;
         }
@@ -986,7 +988,7 @@ namespace rts::core::manager {
         const auto& registry = data::DataRegistry::global();
         const auto rally = rallyPoint(world);
         const auto withdraw = [&](model::Unit& unit) {
-            if (queries::distanceSq(unit.getPosition(), rally) > kAiRallyRadius * kAiRallyRadius) {
+            if ((walk::toFixed(unit.getPosition()) - walk::toFixed(rally)).length() > sim::Fixed::fromFloat(kAiRallyRadius)) {
                 movement.issueMove(world, unit, rally);
             }
         };
@@ -996,7 +998,7 @@ namespace rts::core::manager {
             const auto* target = unit->attackTarget();
             if (!target || unit->getAction() == model::ActionType::Dead) continue;
             const auto& data = registry.unitOrDefault(unit->typeId());
-            const float part = unit->getHp() / unit->getMaxHp();
+            const auto part = hpShare(*unit);
             if (data.recovery.any() && part < kAiWithdrawBelow) {
                 withdraw(*unit);
                 continue;

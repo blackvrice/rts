@@ -18,6 +18,14 @@ namespace rts::core::model {
         gather(dynamic_cast<ResourceNode*>(resource), nullptr);
     }
 
+    namespace {
+        // Rounded up, or a time that these steps fill exactly would take one more of them.
+        float shareOfTick(const float dt, const int percent) {
+            const auto raw = static_cast<std::int64_t>(sim::Fixed::fromFloat(dt).raw()) * percent;
+            return sim::Fixed::fromRaw(static_cast<std::int32_t>((raw + 99) / 100)).toFloat();
+        }
+    }
+
     void Unit::gather(ResourceNode* resource, Building* dropOff) {
         if (!takesOrders()) return;
 
@@ -215,7 +223,7 @@ namespace rts::core::model {
                 const auto& how = core::data::DataRegistry::global().unitOrDefault(m_typeId).gathering;
                 if (how.keepsTime()) ++mutableGather().workedTicks;
                 const int percent = gatherPercent(*resource);
-                mutableGather().gatherProgressSeconds += percent == 100 ? dt : dt * static_cast<float>(percent) / 100.0f;
+                mutableGather().gatherProgressSeconds += percent == 100 ? dt : shareOfTick(dt, percent);
                 if (gatherState().gatherProgressSeconds <
                     (how.transmits() ? how.transmitSeconds : resource->gatherDurationSeconds())) {
                     break;
@@ -406,7 +414,7 @@ namespace rts::core::model {
     bool Unit::isWarmedUp() const {
         const auto& how = core::data::DataRegistry::global().unitOrDefault(m_typeId).gathering;
         return how.warmUpSeconds > 0.0f &&
-               gatherState().workedTicks >= static_cast<int>(how.warmUpSeconds * sim::kLogicTickHz);
+               gatherState().workedTicks >= sim::ticksIn(how.warmUpSeconds);
     }
 
     int Unit::gatherPercent(const ResourceNode& resource) const {

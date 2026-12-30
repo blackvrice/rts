@@ -4,6 +4,7 @@
 #include <string>
 
 #include "core/data/CombatTypes.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
 #include "core/model/PlayerResourceState.hpp"
@@ -192,10 +193,12 @@ namespace rts::core::data {
         float amount { 0.0f };
         float everySeconds { 0.0f };
         float afterSeconds { 0.0f };  // since it was hurt last
-        float percent { 0.0f };       // of its highest HP, on top of `amount`
+        sim::Fixed percent {};        // of its highest HP, on top of `amount`
 
-        constexpr float of(const float maxHp) const noexcept { return amount + maxHp * percent / 100.0f; }
-        constexpr bool any() const noexcept { return amount > 0.0f || percent > 0.0f; }
+        constexpr sim::Fixed of(const sim::Fixed maxHp) const noexcept {
+            return sim::Fixed::fromFloat(amount) + sim::percentOf(maxHp, percent);
+        }
+        constexpr bool any() const noexcept { return amount > 0.0f || percent > sim::Fixed {}; }
     };
 
     // What those who fell leave on the ground (world::Remains). The same for everybody, so it stands

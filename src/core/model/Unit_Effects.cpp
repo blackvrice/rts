@@ -348,7 +348,8 @@ namespace rts::core::model {
         m_skills.calmTicks = std::min(m_skills.calmTicks + 1, kCalmLimit);
         // A place to rest and its own nature never add up: the better one of those that have begun counts.
         const auto perSecond = [this](const core::data::RecoveryData& one) {
-            return one.any() && m_skills.calmTicks >= ticksOf(one.afterSeconds) ? one.of(m_maxHp) / one.everySeconds : 0.0f;
+            return one.any() && m_skills.calmTicks >= ticksOf(one.afterSeconds)
+                ? one.of(sim::Fixed::fromFloat(m_maxHp)) / sim::Fixed::fromFloat(one.everySeconds) : sim::Fixed {};
         };
         const auto& recovery = perSecond(m_rest) > perSecond(m_recovery) ? m_rest : m_recovery;
         // Burns do not close while they burn.
@@ -356,7 +357,7 @@ namespace rts::core::model {
             m_skills.recoveryTicks = 0;
         } else if (++m_skills.recoveryTicks >= ticksOf(recovery.everySeconds)) {
             m_skills.recoveryTicks = 0;
-            heal(recovery.of(m_maxHp));
+            heal(recovery.of(sim::Fixed::fromFloat(m_maxHp)).toFloat());
         }
     }
 }

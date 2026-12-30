@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstdint>
 
+#include "core/sim/Fixed.hpp"
+
 namespace rts::core::sim {
     // Single source of truth for the simulation's fixed timestep. The logic
     // thread advances the world exactly kLogicTickHz times per second using a
@@ -13,6 +15,12 @@ namespace rts::core::sim {
 
     // Fixed simulation delta passed to every tick(dt). Constant by design.
     inline constexpr float kFixedDeltaSeconds = 1.0f / static_cast<float>(kLogicTickHz);
+
+    // The whole ticks nearest to a time from data/, counted with integers.
+    constexpr int ticksIn(const float seconds) noexcept {
+        return static_cast<int>((static_cast<std::int64_t>(Fixed::fromFloat(seconds).raw()) * kLogicTickHz + Fixed::kOne / 2) >>
+                                Fixed::kFractionBits);
+    }
 
     // Wall-clock spacing between logic ticks used by the logic thread's pacer.
     inline constexpr std::chrono::milliseconds kLogicTickInterval { 1000 / kLogicTickHz };

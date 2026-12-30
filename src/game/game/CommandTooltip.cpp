@@ -239,7 +239,7 @@ namespace rts::core::manager {
         data::fillIn(text, "{worker}", rule.repairer.valid() ? unitName(rule.repairer) : registry.text("building_repair.any_worker"));
         data::fillIn(text, "{hp}", std::to_string(rule.hpPerSecond));
         data::fillIn(text, "{perGold}", std::to_string(rule.hpPerGold));
-        data::fillIn(text, "{percent}", number(rule.isByItself() ? rule.percentPerSecond : static_cast<float>(rule.percent)));
+        data::fillIn(text, "{percent}", number(std::round((rule.isByItself() ? rule.percentPerSecond : rule.percent).toFloat() * 100.0f) / 100.0f));
         data::fillIn(text, "{seconds}", number(rule.calmSeconds));
         data::fillIn(text, "{cost}", std::to_string(rule.cost));
         return text;
@@ -260,7 +260,7 @@ namespace rts::core::manager {
         }
         tooltip.costs.push_back({ filledText("command.mend.reuse", "{seconds}", std::format("{:g}", rule.reuseSeconds)) });
         tooltip.lines.push_back({ registry.text(key + ".about") });
-        if (const float gain = BuildingMendSystem::mendGain(building); gain > 0.0f) {
+        if (const float gain = BuildingMendSystem::mendGain(building).toFloat(); gain > 0.0f) {
             tooltip.lines.push_back({ filledText("command.mend.gain", "{hp}", std::to_string(std::lround(gain))) });
         }
         if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });

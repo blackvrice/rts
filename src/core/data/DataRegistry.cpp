@@ -196,17 +196,17 @@ namespace rts::core::data {
             d.hpPerSecond = e.value("hpPerSecond", d.hpPerSecond);
             d.hpPerGold = e.value("hpPerGold", d.hpPerGold);
             d.maxHelpers = e.value("maxHelpers", d.maxHelpers);
-            d.percentPerSecond = e.value("percentPerSecond", 0.0f);
+            d.percentPerSecond = sim::Fixed::fromFloat(e.value("percentPerSecond", 0.0f));
             d.calmSeconds = e.value("calmSeconds", 0.0f);
             d.cost = e.value("cost", 0);
-            d.percent = e.value("percent", 0.0f);
+            d.percent = sim::Fixed::fromFloat(e.value("percent", 0.0f));
             d.reuseSeconds = e.value("reuseSeconds", 0.0f);
             return d;
         }
 
         RecoveryData recoveryFrom(const json& r) {
             return { r.value("amount", 0.0f), r.value("everySeconds", 1.0f), r.value("afterSeconds", 0.0f),
-                     r.value("percent", 0.0f) };
+                     sim::Fixed::fromFloat(r.value("percent", 0.0f)) };
         }
 
         // Each entry is a building, or a list of buildings of which one is enough.
@@ -780,7 +780,7 @@ namespace rts::core::data {
                 }
                 if (e.contains("recovery")) {
                     d.recovery = recoveryFrom(e["recovery"]);
-                    if (!requirePositive("recovery.amount or recovery.percent", id, d.recovery.amount + d.recovery.percent)) {
+                    if (!requirePositive("recovery.amount or recovery.percent", id, d.recovery.amount + d.recovery.percent.toFloat())) {
                         allOk = false;
                         continue;
                     }
