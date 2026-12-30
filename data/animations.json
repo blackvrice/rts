@@ -958,6 +958,7 @@
     "resource.mana":   { "texture": "../../art/mana/mana_vein.png", "frameCount": 1, "fps": 0, "displayW": 64, "displayH": 64, "anchorX": 32, "anchorY": 48, "trim": false },
     "resource.meat":   { "texture": "../../art/ui/supply.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
 
+    "lobby.background": { "texture": "../../art/ui/lobby.png", "frameCount": 1, "fps": 0, "displayW": 640, "displayH": 360 },
     "lobby.start":    { "texture": "../../art/ui/attack_move.png", "frameCount": 1, "fps": 0, "displayW": 48, "displayH": 48 },
     "lobby.replays":  { "texture": "../../art/ui/research.png", "frameCount": 1, "fps": 0, "displayW": 48, "displayH": 48 },
     "lobby.exit":     { "texture": "../../art/ui/move.png", "frameCount": 1, "fps": 0, "displayW": 48, "displayH": 48 },

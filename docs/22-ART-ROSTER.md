@@ -755,6 +755,7 @@ PixelLab **35회**입니다(쓴 그림 28, 버린 그림 7). `art/ui/*_raw.png`�
 | 커서 | `cursor_default`, `_move`, `_drag`, `_attack` | 도트 2배. 앞의 셋은 화살표 한 장에서 스크립트가 만든다 |
 | 아이콘 25 | `move`, `stop`, `hold`, … | 24도트를 그대로. 1080p의 명령 단추에서 1도트가 1px다 |
 | 문장 | `emblem` | 아무것도 고르지 않았을 때의 초상화. 도트 2배 |
+| 첫 화면의 풍경 | `lobby` | 640×360을 비율 그대로 화면에 꽉 채운다. 1080p에서 도트 3배. PixelLab 4회(쓴 것 1) |
 
 ### 16.1 문장
 
@@ -763,6 +764,7 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 | 그림 | 시드 | 문장의 핵심 |
 |---|---|---|
 | `panel` (64×64) | 2001 | square game user interface panel, flat front view, empty plain dark slate blue-gray stone surface, thin bronze metal border with small ornate bronze corner brackets and rivets, symmetrical |
+| `lobby` (640×360) | 3004 | 배경 있음, `lineless`, `highly detailed`, `side`: fantasy world panorama at twilight, giant glowing green world tree on the far left side, tall human castle with blue roofs next to it, dwarven mountain forge with orange furnace light on the right, dark gothic undead spire at the far right, wide misty dark valley with a river in the middle, large calm empty dark teal sky, no people, no text |
 | `emblem` (52×52) | 2035 | one closed steel knight helmet with golden trim and a big ivory feather plume, in front of two crossed swords |
 | `cursor` (20×20) | 2036 | one ivory and gold arrow pointer pointing to the upper left, thick black outline |
 | `attack_move` | 2010 | two crossed steel swords with golden hilts |
