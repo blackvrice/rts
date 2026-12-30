@@ -69,6 +69,25 @@ namespace {
 }
 
 namespace rts::core::viewmodel {
+    bool facesLeft(const model::Unit& unit, const float stepX, const bool before) {
+        // Straight above or below, the unit keeps the side it already faces.
+        if (const auto* target = unit.swing() ? unit.attackTarget() : nullptr) {
+            const float side = target->getPosition().x - unit.getPosition().x;
+            if (std::abs(side) > 1.0f) return side < 0.0f;
+        }
+        return std::abs(stepX) > 0.05f ? stepX < 0.0f : before;
+    }
+
+    const data::SpriteClip* fallenSprite(const type::TypeId unit, const int teamId) {
+        const auto& registry = core::data::DataRegistry::global();
+        return registry.sprite("unit." + registry.unitSpriteSet(std::string { unit.str() }) +
+                               (model::usesBlueSprites(teamId) ? ".blue.death" : ".red.death"));
+    }
+
+    float secondsToGround(const data::SpriteClip& fall) {
+        return fall.hitFrame > 0 && fall.fps > 0.0f ? static_cast<float>(fall.hitFrame) / fall.fps : 0.0f;
+    }
+
     UnitViewModel::UnitViewModel(std::shared_ptr<model::Unit> unit)
         : m_unit(unit) {
         if (auto u = m_unit.lock()) {
@@ -90,12 +109,7 @@ namespace rts::core::viewmodel {
         // keep the last facing while idle / moving purely vertically.
         // 프레임 간 차이가 아니라 **틱 간 차이**로 판정한다 — 보간 좌표로 판정하면
         // 낮은 프레임레이트에서 방향이 흔들린다.
-        const float stepX = m_interp.deltaX();
-        if (stepX < -0.05f) {
-            m_facingLeft = true;
-        } else if (stepX > 0.05f) {
-            m_facingLeft = false;
-        }
+        m_facingLeft = facesLeft(*unit, m_interp.deltaX(), m_facingLeft);
 
         m_action = unit->getAnimationAction();
         m_hpRatio = unit->getHp() / unit->getMaxHp();
@@ -125,11 +139,6 @@ namespace rts::core::viewmodel {
             m_swing = swing;
             m_swingKey = unit.spriteActionKey();
             m_swingTick = ctx.tick;
-            // Straight above or below, the unit keeps the side it already faces.
-            if (const auto* target = unit.attackTarget()) {
-                const float side = target->getPosition().x - unit.getPosition().x;
-                if (std::abs(side) > 1.0f) m_facingLeft = side < 0.0f;
-            }
         } else if (!m_swing || !m_swing->landed || !(stands || chases)) {
             m_swing.reset();
             return;

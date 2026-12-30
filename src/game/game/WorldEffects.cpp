@@ -5,11 +5,13 @@
 #include <utility>
 
 #include "core/data/DataRegistry.hpp"
+#include "core/model/Flight.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/sim/SimClock.hpp"
 #include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/viewmodel/ProjectileViewModel.hpp"
+#include "core/viewmodel/UnitViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 
@@ -37,9 +39,45 @@ namespace rts::core::manager {
                 case EffectType::AbilityRing:
                 case EffectType::BloodDecal:
                 case EffectType::Ruin:
+                case EffectType::Fallen:
                     break;
             }
             return nullptr;
+        }
+
+        void emitFallen(core::render::RenderQueue& queue, const core::world::ActiveEffect& effect) {
+            const auto* clip = core::viewmodel::fallenSprite(effect.kind, effect.ownerId);
+            if (!clip || clip->frameCount <= 0) return;
+            const auto& at = effect.position;
+            const float toGround = core::viewmodel::secondsToGround(*clip);
+            const bool down = effect.age >= toGround;
+            // Faster and faster, as things fall.
+            const float fallen = down ? 1.0f : effect.age / toGround;
+            const float height = effect.falls ? core::model::kFlyingAltitude * (1.0f - fallen * fallen) : 0.0f;
+            if (!down && clip->shadowW > 0.0f) {
+                queue.emplace(core::render::RenderLayer::World, 7,
+                    core::render::DrawShadow { .feet = at, .width = clip->shadowW });
+            }
+            // At the end it sinks into the ground: the picture goes down row by row, and what is below
+            // the ground is cut off. Those who lie there are lower than kLying rows.
+            constexpr float kSinks = 1.5f, kDot = 2.0f;
+            constexpr int kLying = 44, kBelowFeet = 6;
+            const float sunk = std::clamp((effect.age - effect.duration + kSinks) / kSinks, 0.0f, 1.0f);
+            const int hidden = static_cast<int>(sunk * static_cast<float>(kLying));
+            const int ground = std::min(clip->sourceH, static_cast<int>(clip->anchorY / kDot) + kBelowFeet);
+            const int rows = std::max(1, (hidden > 0 ? ground : clip->sourceH) - hidden);
+            // Whoever still stands walks over those who lie. Remains stay on top of them: they are to be found.
+            constexpr int kFlyer = 21, kStanding = 9, kLies = -6;
+            queue.emplace(core::render::RenderLayer::World, down ? kLies : effect.falls ? kFlyer : kStanding,
+                core::render::DrawSprite {
+                    .x = at.x - clip->anchorX,
+                    .y = at.y - clip->anchorY - height + static_cast<float>(hidden) * kDot,
+                    .w = clip->displayW, .h = static_cast<float>(rows) * kDot,
+                    .texturePath = clip->texture,
+                    .sourceX = clip->sourceX, .sourceY = clip->sourceY, .sourceW = clip->sourceW, .sourceH = rows,
+                    .frameCount = clip->frameCount, .framesPerSecond = clip->fps,
+                    .frame = std::min(static_cast<int>(effect.age * clip->fps), clip->frameCount - 1),
+                    .flipX = effect.facesLeft });
         }
     }
 
@@ -103,13 +141,18 @@ namespace rts::core::manager {
         }
 
         if (effect.type == core::world::EffectType::Ruin) {
-            const auto* ruin = core::viewmodel::buildingStageSprite("ruin", effect.building, effect.ownerId);
+            const auto* ruin = core::viewmodel::buildingStageSprite("ruin", effect.kind, effect.ownerId);
             if (!ruin) return;
             // At the end it sinks into the ground.
             constexpr float kSinks = 3.0f;
             const float left = std::clamp((duration - effect.age) / kSinks, 0.0f, 1.0f);
             queue.emplace(core::render::RenderLayer::World, -2,
                 core::viewmodel::partOfBuilding(*ruin, effect.position, left, true));
+            return;
+        }
+
+        if (effect.type == core::world::EffectType::Fallen) {
+            emitFallen(queue, effect);
             return;
         }
 

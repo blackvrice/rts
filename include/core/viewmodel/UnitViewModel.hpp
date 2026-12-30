@@ -11,11 +11,24 @@
 #include "core/viewmodel/HitFlash.hpp"
 #include "core/viewmodel/TickInterpolator.hpp"
 
+namespace rts::core::data {
+    struct SpriteClip;
+}
+
 namespace rts::core::model {
     class Unit;
 }
 
 namespace rts::core::viewmodel {
+
+    // Whether the unit looks to the left after a tick that moved it by stepX: to its target while it
+    // strikes, else where it goes, else as before.
+    bool facesLeft(const model::Unit& unit, float stepX, bool before);
+
+    // The clip of a unit that falls and lies there, in the colour of its owner. Null when there is none.
+    const data::SpriteClip* fallenSprite(type::TypeId unit, int teamId);
+    // How long after its death it reaches the ground: its hitFrame.
+    float secondsToGround(const data::SpriteClip& fall);
 
     class UnitViewModel : public IViewModel {
     public:

@@ -13,8 +13,8 @@ import collections
 import os
 import sys
 
-from sprite_sheet import (CLEAR, MIN_TEAM_CHROMA, OTHER_TEAMS, TEAM_COLORS, Image, join_row, natural_key, oklab,
-                          read_png, write_png)
+from sprite_sheet import (CLEAR, MIN_TEAM_CHROMA, OTHER_TEAMS, TEAM_COLORS, Image, Snapper, join_row, natural_key,
+                          oklab, read_palette, read_png, write_png)
 
 ART = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art")
 OUTLINE = (0x2B, 0x1D, 0x16)
@@ -66,18 +66,18 @@ UNITS = {
     "monster_ogre": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 7, 6, 6, 1, 2, 3, 4)}, 104),
     "monster_harpy": Unit({"fly": ALL, "attack": (0, 3, 3, 3, 4, 5, 6, 7)}, None),
     "monster_wyvern": Unit({"fly": ALL, "attack": (0, 1, 2, 2, 5, 5, 6, 7)}, None),
-    "human_citizen": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "human_recruit": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL}),
-    "human_javelineer": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}, 104),
-    "human_shield": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 1, 2, 4, 4, 5, 6, 7)}),  # 3: a cracked shield
-    "human_pike": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL}, 104),
-    "human_arbalest": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "human_trebuchet": Unit({"idle": ALL, "move": ALL, "attack": (0, 1, 2, 2, 4, 5, 6, 7)}, 104),  # 3: sparks
-    "human_courier": Unit({"idle": ALL, "move": range(2, 9), "attack": (0, 1, 2, 2, 4, 5, 6, 7)}, 104),  # 3: white arcs
-    "human_knight": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
-    "human_alchemist": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
-    "human_mage": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 2, 3, 5, 6, 7, 7)}),  # 4: a sun over the hat
-    "human_glider": Unit({"fly": ALL, "attack": (0, 1, 2, 5, 5, 6, 7, 0)}, None),
+    "human_citizen": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "human_recruit": Unit({"idle": ALL, "move": range(1, 10), "attack": ALL, "death": ALL}),
+    "human_javelineer": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}, 104),
+    "human_shield": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 1, 2, 4, 4, 5, 6, 7), "death": ALL}),  # 3: a cracked shield
+    "human_pike": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL, "death": ALL}, 104),
+    "human_arbalest": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "human_trebuchet": Unit({"idle": ALL, "move": ALL, "attack": (0, 1, 2, 2, 4, 5, 6, 7), "death": ALL}, 104),  # 3: sparks
+    "human_courier": Unit({"idle": ALL, "move": range(2, 9), "attack": (0, 1, 2, 2, 4, 5, 6, 7), "death": ALL}, 104),  # 3: white arcs
+    "human_knight": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}, 104),
+    "human_alchemist": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "human_mage": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 2, 3, 5, 6, 7, 7), "death": (0, 2, 3, 4, 5, 6, 7, 7)}),  # 4: a sun over the hat
+    "human_glider": Unit({"fly": ALL, "attack": (0, 1, 2, 5, 5, 6, 7, 0), "death": (1, 1, 2, 2, 3, 5, 7, 7)}, None),
     # Frame 8 of an attack is the still again. Left out are the frames with a bright arc or a smear.
     "undead_digger": Unit({"idle": ALL, "move": range(2, 12), "attack": ALL}),
     "undead_cart": Unit({"idle": ALL, "move": ALL}),
@@ -166,6 +166,13 @@ def without_specks(im):
         if len(group) < MIN_SPECK:
             for x, y in group:
                 put(out, x, y, CLEAR)
+    return out
+
+
+def largest_group(im):
+    out = Image(im.width, im.height)
+    for x, y in max(groups(im), key=len):
+        put(out, x, y, im.at(x, y))
     return out
 
 
@@ -506,6 +513,8 @@ def build(name):
     for clip, picks in unit.clips.items():
         frames = raw(name, clip)
         clips[clip] = [without_specks(frames[i]) for i in picks]
+    if name in ("human_glider", "human_trebuchet"):       # sparks and splinters around the wreck
+        clips["death"] = [largest_group(f) for f in clips["death"]]
 
     if name in MACHINES:
         clips["move"] = driving(still)
@@ -547,8 +556,12 @@ def build(name):
 
     # The colors of the cargo come on top of the unit's own: only who gathers has them.
     extra = {c: c for steps in CARGO.values() for c in steps} if name in GATHERERS else {}
-    plain = [f for clip, frames in clips.items() if clip.partition("_")[2] not in CARGO for f in frames]
+    plain = [f for clip, frames in clips.items() if clip.partition("_")[2] not in CARGO and clip != "death" for f in frames]
     table = palette_map(name, [still] + plain, MACHINE_BLUES if name in MACHINES else None)
+    # Who falls keeps the colors of who stood: a new shade takes the place of the nearest one.
+    known = list(table.items())
+    for c in {p[:3] for f in clips.get("death", ()) for p in f.pixels if p[3]} - table.keys():
+        table[c] = min(known, key=lambda k: far(oklab(c), oklab(k[0])))[1]
     for steps in clips.values():
         for f in steps:
             for p in f.pixels:
@@ -561,6 +574,18 @@ def build(name):
         write_png(os.path.join(folder, f"{name}_{clip}.png"), sheet)
         write_png(os.path.join(folder, f"{name}_{clip}_red.png"), red(sheet))
         measure(name, clip, frames, table)
+
+
+def build_pegasus_fall():
+    """The other sheets of the pegasus come from sprite_sheet.py, with a palette chosen by hand."""
+    folder = os.path.join(ART, "pegasus")
+    snapper = Snapper(read_palette("pegasus"))
+    frames = [snapper.snap(without_specks(f)) for f in frames_of(os.path.join(folder, "pegasus_death_raw.png"))]
+    # It came down to 11 rows below the line it has to lie on.
+    frames = [shifted(f, 0, up) for f, up in zip(frames, (0, -3, -8, -8, -8, -8, -8, -8))]
+    sheet = join_row(frames)
+    write_png(os.path.join(folder, "pegasus_death.png"), sheet)
+    write_png(os.path.join(folder, "pegasus_death_red.png"), red(sheet))
 
 
 def measure(name, clip, frames, table):
@@ -577,6 +602,7 @@ def main(names):
     if unknown:
         sys.exit(f"no such unit: {', '.join(unknown)}")
     draw_shots()
+    build_pegasus_fall()
     for name in names or sorted(UNITS, key=natural_key):
         build(name)
 

@@ -25,7 +25,8 @@
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
 | 8 | **UI, 명령 단추, 커서** (16장) | ✅ | 0 |
 | 9 | **효과** (불, 폭발, 먼지, 치유, 강림, 유해) (17장) | ✅ | 0 |
-| 10 | 옛 유닛과 옛 건물 | 없음 | 여섯 종족의 경기에는 나오지 않는다 |
+| 10 | **죽는 동작** (19장) | 인간 13, 나머지 62는 먼지만 | 0 |
+| 11 | 옛 유닛과 옛 건물 | 없음 | 여섯 종족의 경기에는 나오지 않는다 |
 
 ---
 
@@ -290,7 +291,7 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 
 ### 6.3 남은 것
 
-- 죽는 동작은 없다. 중쇠뇌병이 자리 잡은 모습과 기사의 돌격도 따로 그리지 않는다.
+- 죽는 동작은 19장에 있다. 중쇠뇌병이 자리 잡은 모습과 기사의 돌격도 따로 그리지 않는다.
 - 단추와 초상화는 유닛의 온몸을 줄인 것이라 30도트에서 작게 보인다. 얼굴만 잘라 쓰면 더 잘 보인다.
 
 ---
@@ -832,7 +833,7 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 ### 17.3 남은 것
 
 - 투사체의 노란 점과 옛 궁수의 화살, 바닥의 그을음과 고리는 코드가 그린다. 옛 유닛은 1장의 10에서 다룬다.
-- 죽는 동작, 움직이는 물은 없다.
+- 움직이는 물은 없다. 죽는 동작은 인간만 있다(19장).
 
 ---
 
@@ -890,3 +891,52 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 
 - **"집", "오두막"이라고 하면 집이 나온다.** `destroyed house`는 멀쩡한 문이 있는 집을, `fairy house just growing`은 다 자란 나무집을 주었다. 무엇을 짓는지 빼고 재료와 모양만 적자 나왔다.
 - 두 배로 그린 그림에서 줄 단위로 잘라 올리므로 점의 크기가 바뀌지 않는다. 그래서 이 그림과 건물 그림은 정확히 두 배로 보여 주어야 한다.
+
+---
+
+## 19. 죽는 동작
+
+인간 13종이 쓰러지고, 누워 있다가, 땅으로 가라앉는다. PixelLab **14회**(전령만 두 번). 다른 종족은 아직 먼지만 난다.
+
+모두 PixMiniMax 8장, `side · east`, 첫 그림은 기준 그림, 마지막 그림은 비움.
+
+| 유닛 | 시드 | 땅에 닿는 장 (`hitFrame`) | 누운 높이 |
+|---|---|---|---|
+| 시민 | 1101 | 5 | 33 |
+| 신병 | 1102 | 3 | 29 |
+| 투창 민병 | 1103 | 4 | 22 |
+| 방패병 | 1104 | 4 | 27 |
+| 장창병 | 1105 | 3 | 24 |
+| 중쇠뇌병 | 1106 | 4 | 24 |
+| 투석기 | 1107 | 4 | 14 |
+| 전령 | 1128 | 4 | 26 |
+| 왕국 기사 | 1109 | 3 | 26 |
+| 연금술사 | 1110 | 4 | 23 |
+| 전투 마법사 | 1111 | 4 | 30 |
+| 활공기 | 1112 | 4 | 23 |
+| 하늘 수호병 (`art/pegasus`) | 1113 | 3 | 30 |
+
+### 19.1 문장
+
+- **사람**: `The <누구> is defeated. He jerks back, his knees give way, he falls backward to the left and lands flat on his back on the ground, the <무기> drops flat beside him. In the last frames he lies completely still on the ground, body horizontal, <모자> on the left, feet on the right. The ground line stays the same. No blood, no effects, no dust, the camera does not move.`
+- **기계**: `The wooden siege machine breaks down. … everything drops into a low heap of broken beams, wheels and the blue cloth … less than half as high as the machine was.`
+- **말과 기수**: `The tired horse lies down to sleep together with its rider. The front legs fold, the horse sinks to its knees and rolls onto its side … The ground around them stays clean and empty.`
+
+### 19.2 게임에서
+
+- 0.8초에 쓰러지고 모두 8초 동안 있다. 마지막 1.5초에 한 줄씩 땅으로 내려간다.
+- 공중 유닛은 `hitFrame`까지 56px를 점점 빨리 떨어진다. 공중 유닛과 기계는 닿을 때 먼지가 난다.
+- 바라보던 쪽으로 쓰러진다. 서 있는 유닛은 누운 유닛 위로 지나가고, 언데드의 유해는 그 위에 보인다.
+- 한 번에 64명까지 눕는다. 더 죽으면 가장 먼저 누운 것이 사라진다.
+
+### 19.3 알게 된 것
+
+- **말이 "쓰러진다"고 하면 `No blood`를 적어도 피가 나왔다**(1108). 지쳐 눕는다고 적고 피라는 말을 아예 빼자 깨끗했다.
+- 색은 서 있을 때의 16색을 그대로 쓴다. 누운 장까지 넣어 색을 고르면 이미 있는 시트의 색이 바뀐다. 스크립트는 새 색을 가장 가까운 색으로 돌린다.
+- 떨어지는 활공기의 불꽃과 투석기의 부스러기는 가장 큰 덩어리만 남겨 지운다.
+- 천마는 받은 그림이 땅보다 11줄 아래에 누워서 스크립트가 8줄 올린다.
+- 누운 높이가 44줄, 발 아래가 6줄을 넘으면 가라앉을 때 잘린다(`WorldEffects.cpp`의 `kLying`, `kBelowFeet`).
+
+### 19.4 남은 것
+
+- 드워프 12, 요정족 15, 몬스터 12, 언데드 12, 마족 11종의 죽는 동작.
