@@ -23,8 +23,8 @@ namespace rts::platform::interforyta {
     public:
         explicit HudOverlay(core::command::UICommandBus& uiBus);
 
-        // Screen areas whose mouse input belongs to the HUD.
-        static std::vector<core::model::Rect> areas(const Vector2D& screen, int idleWorkers);
+        // Screen areas whose mouse input belongs to the HUD, in pixels. `scale` is that of the HUD (HudMetrics.hpp).
+        static std::vector<core::model::Rect> areas(const Vector2D& screen, float scale, int idleWorkers);
 
         // `notice` is a line shown over the world, just above the console; it may be empty.
         // `liveSprite` is the world sprite of the selected unit as it looks in this frame, shown
@@ -33,12 +33,13 @@ namespace rts::platform::interforyta {
         void draw(UiCanvas& canvas, const win32::MouseFrame& mouse,
                   const core::render::UpdateHudResources& resources,
                   const core::render::UpdateHudSelection& selection,
-                  const core::render::UpdateMinimap& minimap, const std::string& notice,
-                  const TextureRegion& liveSprite, int idleWorkers);
+                  const core::render::UpdateMinimap& minimap, const core::render::UpdateHudNotice& notice,
+                  const TextureRegion& liveSprite, int idleWorkers, float scale);
 
     private:
         struct Layout {
             hud::Box console, minimap, status, command, idleWorkers;
+            bool compact;
         };
         struct Button {
             bool clicked = false;
@@ -63,7 +64,7 @@ namespace rts::platform::interforyta {
             bool runsItself = false;   // an ability that needs no click
         };
 
-        static Layout layout(const Vector2D& screen);
+        static Layout layout(const Vector2D& screen, float scale);
 
         // Clicks need the press and the release on the same button.
         Button button(const std::string& id, const hud::Box& box);
@@ -72,11 +73,11 @@ namespace rts::platform::interforyta {
         void drawIdleWorkers(UiCanvas& canvas, const hud::Box& box, int count);
         void drawMinimapPanel(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateMinimap& minimap);
         void drawPortraitGrid(UiCanvas& canvas, const hud::Box& status, const core::render::UpdateHudSelection& selection);
-        void drawSingleSelection(UiCanvas& canvas, const hud::Box& status,
+        void drawSingleSelection(UiCanvas& canvas, const hud::Box& status, bool compact,
                                  const core::render::UpdateHudSelection& selection,
                                  const TextureRegion& liveSprite);
-        void drawProduction(UiCanvas& canvas, const hud::Box& status, const Vector2D& info,
-                            const core::render::UpdateHudSelection& selection);
+        // What a building trains and how far it is, from the upper left corner of the area down.
+        void drawProduction(UiCanvas& canvas, const hud::Box& area, const core::render::UpdateHudSelection& selection);
         void drawCommandCard(UiCanvas& canvas, const hud::Box& panel, const core::render::UpdateHudSelection& selection);
         std::vector<CommandButton> commandButtons(const core::render::UpdateHudSelection& selection) const;
         static CommandButton trainButton(const core::render::HudTrainOption& option,

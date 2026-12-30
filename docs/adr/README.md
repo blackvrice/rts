@@ -55,3 +55,4 @@
 | [0029](0029-pacts-wait-with-the-player.md) | 계약은 플레이어의 목록에서 기다리고, 문은 그 목록을 내린다 | Accepted | 2026-12-29 |
 | [0030](0030-abilities-are-data-and-units-carry-effects.md) | 기술은 데이터이고, 걸린 것은 유닛이 갖는다 | Accepted | 2026-12-29 |
 | [0031](0031-research-shares-the-queue.md) | 연구는 훈련과 같은 대기열을 쓰고, 끝난 것은 플레이어가 갖는다 | Accepted | 2026-12-30 |
+| [0032](0032-hud-and-picture-sizes.md) | HUD는 설계 단위로 그리고, 그림의 배율은 규칙과 떨어진 데이터에 둔다 | Accepted | 2026-12-30 |

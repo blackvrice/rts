@@ -116,7 +116,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
 | `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `WorldEffects`(타격과 폭발, 유해, 폐허, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 넷으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `HiddenUnits`(건물과 자원 뒤에 가려진 유닛을 옅게 다시 그림), `WorldEffects`(타격과 폭발, 유해, 폐허, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 넷으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -413,6 +413,8 @@ external/json/       nlohmann/json 단일 헤더
 | 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
 | 명령이 거절된 이유가 화면에 나오는 곳 | `world::emitRefusal` → `GameUIManager::renderNotice` → `UpdateHudNotice` → `HudOverlay::draw` |
 | 화면의 문구 | `data/strings/ko.json`. 코드에서는 `DataRegistry::text(키)`, 유닛과 건물의 이름은 `CommandTooltip` 의 `unitName` / `buildingName` |
+| HUD의 글자 크기, 배율, 패널의 자리 | `core/ui/HudMetrics.hpp`. 사용자의 설정은 `UserSettings`, 바꾸는 단추는 `GameMenu.cpp`와 `LobbyUIManager.cpp` |
+| 건물과 자원의 그림 크기 | `data/visual_scale.json` → `DataRegistry::loadVisualScale` → `SpriteClip::scaledTo`. 클릭 범위는 `clickBox`(`core/data/ClickBox.hpp`) → `GameplayQueries.cpp` |
 | 명령 버튼의 설명 창 | 훈련 · 건설: `CommandTooltip.cpp` → `HudTrainOption` / `HudBuildOption` 의 `tooltip`. 나머지: `strings/ko.json` 의 `command.*` → `HudOverlay::tooltipOf`. 그리기는 `HudWidgets::drawTooltip` |
 | 막힌 칸이 화면에 그려지는 곳 | `GameUIManager::syncTerrain` → `DrawTerrain` → `SceneRenderer` |
 | 결과 화면의 숫자 | `GameWorld::recordGathered` / `recordTrained` / `recordArmies` / `pruneDeadEntities` → `MatchRecord` → `ResultScreen.cpp` |

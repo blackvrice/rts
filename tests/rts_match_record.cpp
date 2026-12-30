@@ -24,6 +24,7 @@
 #include "core/model/Unit.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/ui/HudMetrics.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/ResultScreen.hpp"
 #include "sim/SimHarness.hpp"
@@ -168,7 +169,7 @@ namespace {
     bool showsResult(Match& match) {
         render::RenderQueue queue;
         const auto lock = match.sim.world().acquireReadLock();
-        rts::core::manager::renderResultScreen(queue, match.sim.world(), { 1280.0f, 720.0f });
+        rts::core::manager::renderResultScreen(queue, match.sim.world(), { 1280.0f, 720.0f }, 1.0f);
         return !queue.commands().empty();
     }
 
@@ -284,7 +285,7 @@ namespace {
             const Vector2D size { 1280.0f, 720.0f };
             render::RenderQueue queue;
             const auto lock = world.acquireReadLock();
-            rts::core::manager::renderResultScreen(queue, world, size);
+            rts::core::manager::renderResultScreen(queue, world, size, 1.0f);
             expect(isWon() && world.record().endTick == end && !queue.commands().empty(), "the replay shows the result");
             expect(world.currentTick() == end + 45, "and stands still from then on");
         }
@@ -422,24 +423,33 @@ namespace {
         }
     };
 
+    // In units of the design (core/ui/HudMetrics.hpp), whatever the size of the screen.
     Screen draw(Match& match, const Vector2D& size) {
+        const float scale = rts::core::ui::hudScale(size);
         render::RenderQueue queue;
         const auto lock = match.sim.world().acquireReadLock();
-        rts::core::manager::renderResultScreen(queue, match.sim.world(), size);
+        rts::core::manager::renderResultScreen(queue, match.sim.world(), size, scale);
         Screen screen;
         for (const auto& item : queue.commands()) {
             if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) {
-                if (rect->rect.width() == size.x) screen.band = *rect;
-                else screen.rects.push_back(*rect);
+                auto drawn = *rect;
+                drawn.rect = { drawn.rect.min() / scale, drawn.rect.max() / scale };
+                if (rect->rect.width() == size.x) screen.band = drawn;
+                else screen.rects.push_back(drawn);
             }
-            if (const auto* text = std::get_if<render::DrawText>(&item.data)) screen.texts.push_back(*text);
+            if (const auto* text = std::get_if<render::DrawText>(&item.data)) {
+                screen.texts.push_back(*text);
+                screen.texts.back().pos = text->pos / scale;
+                screen.texts.back().size = static_cast<int>(std::lround(static_cast<float>(text->size) / scale));
+            }
         }
         return screen;
     }
 
     // Every text is in the band, the band is clear of the console, and no two texts touch.
-    void expectFits(const Screen& screen, const Vector2D& size, const std::string& what) {
-        const float console = size.y - std::clamp(size.y * 0.24f, 220.0f, 270.0f);  // HudOverlay::layout
+    void expectFits(const Screen& screen, const Vector2D& pixels, const std::string& what) {
+        const Vector2D size = pixels / rts::core::ui::hudScale(pixels);
+        const float console = size.y - rts::core::ui::designConsoleHeight(size);
         expect(screen.band.rect.top() >= 0.0f && screen.band.rect.bottom() <= console, what + ": the band is clear of the console");
         for (std::size_t i = 0; i < screen.texts.size(); ++i) {
             const auto& a = screen.texts[i];
@@ -458,9 +468,10 @@ namespace {
         const auto& plot = screen.rects.front().rect;
         expect(plot.top() > screen.band.rect.top() && plot.bottom() + 30.0f < screen.band.rect.bottom() &&
                plot.right() <= size.x - 80.0f, what + ": the band holds the graph");
+        constexpr float kThick = 3.2f;  // two, and what rounding to pixels adds
         for (const auto& line : screen.rects) {
-            expect(line.rect.left() >= plot.left() && line.rect.right() <= plot.right() + 2.0f &&
-                   line.rect.top() >= plot.top() && line.rect.bottom() <= plot.bottom() + 2.0f, what + ": a line leaves the graph");
+            expect(line.rect.left() >= plot.left() && line.rect.right() <= plot.right() + kThick &&
+                   line.rect.top() >= plot.top() && line.rect.bottom() <= plot.bottom() + kThick, what + ": a line leaves the graph");
         }
         for (const auto& text : screen.texts) {
             const bool beside = text.pos.x + 12.0f < plot.left() || text.pos.y >= plot.bottom() ||
@@ -543,7 +554,7 @@ namespace {
             set(match, { { 1, { 5 } }, { 2, { 5 } } }, 0);
             expectNone("over before it began");
             set(match, { { 1, { 5, 5, 5, 5, 5 } }, { 2, { 5, 5, 5, 5, 5 } } }, 600);
-            expect(draw(match, { 780.0f, 600.0f }).rects.empty(), "no graph where it has no room");
+            expect(draw(match, { 640.0f, 600.0f }).rects.empty(), "no graph where it has no room");
         }
         {
             Match match("sim_ffa4.json");
@@ -553,7 +564,7 @@ namespace {
             std::vector<std::uint32_t> colors;
             for (const auto* title : { "나", "상대 1", "상대 2", "상대 3" }) colors.push_back(colorOf(screen, title));
             const auto last = linesOf(screen, colors[3]);
-            expect(!last.empty() && last.front()[1] == 80, "the fourth player's line has the colour of its title");
+            expect(!last.empty() && std::abs(last.front()[1] - 80) <= 1, "the fourth player's line has the colour of its title");
             std::ranges::sort(colors);
             expect(std::ranges::adjacent_find(colors) == colors.end(), "four colours");
         }

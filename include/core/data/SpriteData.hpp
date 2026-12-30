@@ -25,6 +25,25 @@ namespace rts::core::data {
         // the rest its recovery, whatever `fps` says. -1 = plays on the shared animation clock.
         int hitFrame { -1 };
         float launchHeight { 0.0f };  // clips of shots: height above the shooter's feet they leave at; 0 = the chest
+        // How much larger than written there it is drawn (data/visual_scale.json). The sizes above have it already.
+        float visualScale { 1.0f };
         float shadowW { 0.0f };     // width of the shadow the game draws; 0 = the sheet has its own
+
+        float originalW() const noexcept { return displayW / visualScale; }
+        float originalH() const noexcept { return displayH / visualScale; }
+
+        // The size on the ground grows with the anchor, so the picture stays where it stands. It is always counted
+        // from the original size: doing it twice is the same as doing it once.
+        SpriteClip scaledTo(const float scale) const {
+            SpriteClip result = *this;
+            const float by = scale / visualScale;
+            result.displayW *= by;
+            result.displayH *= by;
+            result.anchorX *= by;
+            result.anchorY *= by;
+            result.shadowW *= by;
+            result.visualScale = scale;
+            return result;
+        }
     };
 }

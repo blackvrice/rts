@@ -25,7 +25,9 @@
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/render/ScaleCommands.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/GameMenu.hpp"
 
 namespace rts::core::manager {
     // Top to bottom, with the keys of their texts.
@@ -51,6 +53,8 @@ namespace rts::core::manager {
         constexpr std::uint32_t kWarning   = 0xFFB454FFu;
 
         constexpr int kVolumeStep = 10;
+        // The buttons of the settings page, as shares of the height. Labels stand above them.
+        constexpr float kVolumeRow = 0.36f, kSizeRow = 0.56f, kFitRow = 0.665f, kLabelAbove = 0.07f;
         constexpr int kMaxReplayRows = 10;  // most-recent replays shown in the list
 
         std::string text(const char* key) {
@@ -69,7 +73,7 @@ namespace rts::core::manager {
         }
 
         router.on<command::MouseMoveCommand>(
-            [this](const command::MouseMoveCommand& cmd) { m_mouse = cmd.position(); });
+            [this](const command::MouseMoveCommand& cmd) { m_mouse = cmd.position() / scale(); });
 
         router.on<command::KeyPressedCommand>([this](const command::KeyPressedCommand& cmd) {
             if (cmd.getCode() == core::model::Key::Escape && m_view != View::Menu) openMenu();
@@ -77,20 +81,35 @@ namespace rts::core::manager {
 
         router.on<command::MouseLeftPressedCommand>(
             [this](const command::MouseLeftPressedCommand& cmd) {
-                const auto& p = cmd.position();
+                const auto p = cmd.position() / scale();
                 if (m_view == View::Menu) {
                     if (const auto choice = menuChoiceAt(p)) choose(*choice);
                     return;
                 }
                 if (m_view == View::Settings) {
                     if (backButton().rect.contains(p)) openMenu();
-                    if (volumeButton(false).contains(p)) changeVolume(-kVolumeStep);
-                    if (volumeButton(true).contains(p)) changeVolume(kVolumeStep);
+                    if (settingButton(kVolumeRow, false).contains(p)) changeVolume(-kVolumeStep);
+                    if (settingButton(kVolumeRow, true).contains(p)) changeVolume(kVolumeStep);
+                    auto& session = core::app::SessionContext::instance();
+                    auto settings = session.settings();
+                    if (settingButton(kSizeRow, false).contains(p)) {
+                        settings.changeUiSize(-1);
+                    } else if (settingButton(kSizeRow, true).contains(p)) {
+                        settings.changeUiSize(1);
+                    } else if (settingButton(kFitRow, false).contains(p)) {
+                        settings.uiFitsScreen = !settings.uiFitsScreen;
+                    } else if (settingButton(kFitRow, true).contains(p)) {
+                        settings.resetUiSize();
+                    } else {
+                        return;
+                    }
+                    session.changeSettings(settings);
+                    m_mouse = cmd.position() / scale();  // the buttons move under it
                     return;
                 }
 
                 if (m_view == View::Maps) {
-                    switch (m_maps.click(p, m_camera.viewportSize())) {
+                    switch (m_maps.click(p, screen())) {
                         case MapChooser::Click::Nothing:
                             break;
                         case MapChooser::Click::Back:
@@ -214,7 +233,7 @@ namespace rts::core::manager {
 
     core::model::Rect LobbyUIManager::menuRect(const std::size_t row) const {
         constexpr float w = 380.0f, h = 64.0f, gap = 14.0f;
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         const float top = vp.y * 0.40f + static_cast<float>(row) * (h + gap);
         return { { (vp.x - w) * 0.5f, top }, { (vp.x + w) * 0.5f, top + h } };
     }
@@ -226,15 +245,27 @@ namespace rts::core::manager {
         return std::nullopt;
     }
 
-    core::model::Rect LobbyUIManager::volumeButton(const bool louder) const {
-        constexpr float w = 180.0f, h = 60.0f, gap = 20.0f;
-        const auto& vp = m_camera.viewportSize();
-        const float left = vp.x * 0.5f + (louder ? gap * 0.5f : -gap * 0.5f - w);
-        return { { left, vp.y * 0.48f }, { left + w, vp.y * 0.48f + h } };
+    float LobbyUIManager::scale() const {
+        // The pages need this much room.
+        constexpr float kWidth = 1280.0f, kHeight = 720.0f;
+        const auto& pixels = m_camera.viewportSize();
+        return std::min({ core::app::SessionContext::instance().settings().hudScale(pixels),
+                          pixels.x / kWidth, pixels.y / kHeight });
+    }
+
+    core::model::Vector2D LobbyUIManager::screen() const {
+        return m_camera.viewportSize() / scale();
+    }
+
+    core::model::Rect LobbyUIManager::settingButton(const float row, const bool second) const {
+        constexpr float w = 220.0f, h = 60.0f, gap = 20.0f;
+        const auto vp = screen();
+        const float left = vp.x * 0.5f + (second ? gap * 0.5f : -gap * 0.5f - w);
+        return { { left, vp.y * row }, { left + w, vp.y * row + h } };
     }
 
     LobbyUIManager::MenuButton LobbyUIManager::backButton() const {
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         const float w = 200.0f;
         const float h = 60.0f;
         return MenuButton {
@@ -246,7 +277,7 @@ namespace rts::core::manager {
 
     std::vector<LobbyUIManager::MenuButton> LobbyUIManager::replayListButtons() const {
         std::vector<MenuButton> rows;
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         const float w = 560.0f;
         const float h = 52.0f;
         const float gap = 10.0f;
@@ -286,16 +317,17 @@ namespace rts::core::manager {
         switch (m_view) {
             case View::Menu:     renderMenu(); break;
             case View::Maps:
-                m_maps.render(m_renderQueue, m_camera.viewportSize(), m_mouse,
+                m_maps.render(m_renderQueue, screen(), m_mouse,
                               { .player = raceLabel(Side::Player), .computer = raceLabel(Side::Computer) });
                 break;
             case View::Replays:  renderReplays(); break;
             case View::Settings: renderSettings(); break;
         }
+        core::render::scaleCommands(m_renderQueue, 0, scale());
     }
 
     void LobbyUIManager::renderBackground() {
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         m_renderQueue.emplace(core::render::RenderLayer::UI, -100,
             core::render::DrawRect{
                 .rect = core::model::Rect{ { 0.0f, 0.0f }, { vp.x, vp.y } },
@@ -305,7 +337,7 @@ namespace rts::core::manager {
     }
 
     void LobbyUIManager::renderMenu() {
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
 
@@ -339,6 +371,7 @@ namespace rts::core::manager {
 
     void LobbyUIManager::drawButton(const core::model::Rect& rect, const std::string& label, const bool enabled) {
         constexpr int kSize = 28;
+        constexpr float kLine = kSize * 1.35f;  // with the room over the letters
         using core::render::RenderLayer;
         m_renderQueue.emplace(RenderLayer::UI, -90,
             core::render::DrawRect{
@@ -348,13 +381,13 @@ namespace rts::core::manager {
             });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { (rect.left() + rect.right()) * 0.5f, rect.top() + (rect.height() - kSize) * 0.5f },
+                .pos = { (rect.left() + rect.right()) * 0.5f, rect.top() + (rect.height() - kLine) * 0.5f },
                 .color = enabled ? kBtnText : kBtnOff, .fontId = 1u, .size = kSize, .text = label, .centered = true
             });
     }
 
     void LobbyUIManager::renderSettings() {
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
         const int volume = core::app::SessionContext::instance().settings().volume;
@@ -365,11 +398,22 @@ namespace rts::core::manager {
             });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
-                .pos = { cx, vp.y * 0.40f }, .color = kBtnText, .fontId = 1u, .size = 28,
+                .pos = { cx, vp.y * (kVolumeRow - kLabelAbove) }, .color = kBtnText, .fontId = 1u, .size = 28,
                 .text = text("menu.volume") + " " + std::to_string(volume) + "%", .centered = true
             });
-        drawButton(volumeButton(false), text("menu.volume_down"), volume > 0);
-        drawButton(volumeButton(true), text("menu.volume_up"), volume < core::app::UserSettings::kMaxVolume);
+        drawButton(settingButton(kVolumeRow, false), text("menu.volume_down"), volume > 0);
+        drawButton(settingButton(kVolumeRow, true), text("menu.volume_up"), volume < core::app::UserSettings::kMaxVolume);
+
+        const auto& settings = core::app::SessionContext::instance().settings();
+        m_renderQueue.emplace(RenderLayer::UI, -80,
+            core::render::DrawText{
+                .pos = { cx, vp.y * (kSizeRow - kLabelAbove) }, .color = kBtnText, .fontId = 1u, .size = 28,
+                .text = GameMenu::uiSizeText(settings.uiPercent, settings.uiFitsScreen), .centered = true
+            });
+        drawButton(settingButton(kSizeRow, false), text("menu.ui_smaller"), settings.uiPercent > core::ui::kLeastUiPercent);
+        drawButton(settingButton(kSizeRow, true), text("menu.ui_larger"), settings.uiPercent < core::ui::kMostUiPercent);
+        drawButton(settingButton(kFitRow, false), GameMenu::uiFitsText(settings.uiFitsScreen));
+        drawButton(settingButton(kFitRow, true), text("menu.ui_reset"));
         drawButton(backButton().rect, backButton().label);
 
         if (m_volumeChanged) {
@@ -383,7 +427,7 @@ namespace rts::core::manager {
     }
 
     void LobbyUIManager::renderReplays() {
-        const auto& vp = m_camera.viewportSize();
+        const auto vp = screen();
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
 

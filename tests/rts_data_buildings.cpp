@@ -414,7 +414,7 @@ namespace {
             view.buildRenderCommands(queue);
             std::string result;
             for (const auto& item : queue.commands()) {
-                if (item.zOrder != 5) continue;  // the bars above it
+                if (item.zOrder != 5 && item.zOrder != 10) continue;  // the ground without art, a picture; not the bars
                 if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) {
                     const auto red = rect->color >> 24, blue = rect->color >> 8 & 0xFFu, alpha = rect->color & 0xFFu;
                     result += blue > red && alpha == 0xFFu ? "blue rect " : "rect ";

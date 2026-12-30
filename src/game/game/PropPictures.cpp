@@ -9,6 +9,7 @@
 #include "core/model/Unit.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 
 namespace rts::core::manager {
@@ -43,9 +44,12 @@ namespace rts::core::manager {
             } else if (const auto* building = dynamic_cast<const model::Building*>(one)) {
                 const auto& data = registry.buildingOrDefault(building->typeId());
                 const float wide = static_cast<float>(data.footprintWidth) * tile, deep = static_cast<float>(data.footprintHeight) * tile;
-                structures.push_back({ { at.x, at.y + deep * 0.5f }, wide * 0.5f, deep + wide });
+                const auto* picture = registry.sprite(viewmodel::buildingSpriteKey(*building));
+                structures.push_back({ { at.x, at.y + deep * 0.5f }, picture ? picture->displayW * 0.5f : wide * 0.5f,
+                                       picture ? picture->anchorY + deep * 0.5f : deep + wide });
             } else {
-                structures.push_back({ at, tile, tile * 3.0f });  // gold and crystals
+                const auto* pile = registry.sprite("resource.gold.6");  // crystals are no larger
+                structures.push_back({ at, pile ? pile->displayW * 0.5f : tile, pile ? pile->anchorY : tile * 3.0f });
             }
         }
 

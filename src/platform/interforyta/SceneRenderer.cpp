@@ -38,12 +38,33 @@ VertexOutput VS(VertexInput input) {
     output.color = input.color;
     return output;
 }
+// Dots that are not a whole number of pixels wide would come out uneven. Here only the pixel on the border of two
+// dots mixes them, by how much of it each covers, and the rest stays as sharp as with `nearest`. The colours are
+// weighed by their alpha, or the black of empty dots would darken the outline.
+float4 enlarged(float2 uv, float2 perPixel) {
+    float2 size;
+    image.GetDimensions(size.x, size.y);
+    float2 at = uv * size;
+    float2 border = floor(at + 0.5);
+    float2 share = clamp((at - border) / max(perPixel * size, 0.0001), -0.5, 0.5) + 0.5;
+    int2 first = int2(border) - 1, last = int2(size) - 1;
+    float4 sum = 0.0;
+    [unroll] for (int i = 0; i < 4; ++i) {
+        int2 side = int2(i % 2, i / 2);
+        float2 weights = lerp(1.0 - share, share, float2(side));
+        float4 texel = image.Load(int3(clamp(first + side, 0, last), 0));
+        sum += float4(texel.rgb * texel.a, texel.a) * weights.x * weights.y;
+    }
+    return sum.a > 0.0 ? float4(sum.rgb / sum.a, sum.a) : float4(0.0, 0.0, 0.0, 0.0);
+}
 float4 PS(VertexOutput input) : SV_Target0 {
+    float2 perPixel = fwidth(input.uv);
     // A negative v stands for -1 - v: the shape of the picture in one colour.
     if (input.uv.x >= 0.0 && input.uv.y < 0.0) {
         float shape = image.SampleLevel(nearest, float2(input.uv.x, -1.0 - input.uv.y), 0.0).a;
         return float4(input.color.rgb, input.color.a * shape);
     }
+    if (input.uv.x >= 2.0) return enlarged(float2(input.uv.x - 4.0, input.uv.y), perPixel) * input.color;
     return input.uv.x < 0.0 ? input.color : image.SampleLevel(nearest, input.uv, 0.0) * input.color;
 }
 )";
@@ -584,6 +605,18 @@ float4 PS(VertexOutput input) : SV_Target0 {
         }
 
         const float cx = x + w * 0.5f, cy = y + h * 0.5f;
+        // Out of view, whatever its rotation.
+        const float reach = w + h;
+        if (cx + reach < m_origin.x || cx - reach > m_origin.x + static_cast<float>(m_width) ||
+            cy + reach < m_origin.y || cy - reach > m_origin.y + static_cast<float>(m_height)) {
+            return;
+        }
+        // See the shader: 4 is added to u of a picture whose dots are not a whole number of pixels wide.
+        const float dot = w / static_cast<float>(source.w);
+        if (dot > 1.0f && std::abs(dot - std::round(dot)) > 0.01f && r.role != core::render::SpriteRole::Unit) {
+            u0 += 4.0f;
+            u1 += 4.0f;
+        }
         const float angle = r.rotation * std::numbers::pi_v<float> / 180.0f;
         const float cosA = std::cos(angle), sinA = std::sin(angle);
         const auto quad = [&](const Color color, const float top, const float bottom) {
@@ -602,6 +635,10 @@ float4 PS(VertexOutput input) : SV_Target0 {
         if (r.whiteness > 0.0f) {
             // The colour can only darken a picture, so the white lies over it (see the shader).
             const auto alpha = static_cast<std::uint32_t>(std::min(r.whiteness, 1.0f) * 255.0f);
+            if (u0 >= 2.0f) {
+                u0 -= 4.0f;
+                u1 -= 4.0f;
+            }
             quad(pack(255, 255, 255, alpha), -1.0f - v0, -1.0f - v1);
         }
     }

@@ -103,7 +103,8 @@ namespace {
             Rect picture() const {
                 Rect found { { 0.0f, 0.0f }, { 0.0f, 0.0f } };
                 for (const auto& r : rects) {
-                    if (std::abs(r.rect.width() - r.rect.height()) < 1.0f && r.rect.width() > found.width()) found = r.rect;
+                    // Its edges are rounded to pixels one by one.
+                    if (std::abs(r.rect.width() - r.rect.height()) < 1.5f && r.rect.width() > found.width()) found = r.rect;
                 }
                 return found;
             }
@@ -122,7 +123,7 @@ namespace {
         bool click(const std::string& label) {
             const auto now = frame();
             const auto* box = now.boxOf(label);
-            if (!box || box->rect.width() > 700.0f) return false;  // the ground is no button
+            if (!box || box->rect.width() > 1200.0f) return false;  // the ground is no button
             m_router.dispatch(command::MouseLeftPressedCommand(Vector2D {
                 (box->rect.left() + box->rect.right()) * 0.5f, (box->rect.top() + box->rect.bottom()) * 0.5f }));
             return true;

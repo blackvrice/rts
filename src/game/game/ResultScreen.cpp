@@ -14,6 +14,8 @@
 #include "core/model/PlayerSlot.hpp"
 #include "core/model/Rect.hpp"
 #include "core/render/RenderCommand.hpp"
+#include "core/render/ScaleCommands.hpp"
+#include "core/ui/HudMetrics.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/PlayerColors.hpp"
 #include "game/game/systems/MatchRules.hpp"
@@ -116,14 +118,19 @@ namespace {
 }
 
 namespace rts::core::manager {
-    void renderResultScreen(render::RenderQueue& out, const world::GameWorld& world, const model::Vector2D& screen) {
+    void renderResultScreen(render::RenderQueue& out, const world::GameWorld& world, const model::Vector2D& pixels,
+                            const float hudScale) {
         if (!MatchRules::isResultShown(world)) {
             return;
         }
-        constexpr float kTitleHeight = 70.0f, kLineHeight = 28.0f, kPadding = 14.0f;
+        constexpr float kTitleHeight = 56.0f, kLineHeight = 28.0f, kPadding = 14.0f;
         constexpr float kLabelWidth = 160.0f, kColumnWidth = 110.0f;
+        using Type = ui::HudTypography;
         constexpr std::uint32_t kWhite = 0xFFFFFFFFu, kDim = 0xB9C7C4FFu;
 
+        // Laid out in units of the design, like the HUD, and made larger at the end.
+        const model::Vector2D screen = pixels / hudScale;
+        const std::size_t first = out.commands().size();
         const auto& texts = data::DataRegistry::global();
         const bool won = world.gameResult() == world::GameResult::Victory;
         // Without a full record its numbers would be wrong. The time is always right.
@@ -142,8 +149,8 @@ namespace rts::core::manager {
         const bool hasGraph = highest > 0 && graphWidth >= kMinGraph;
 
         const float height = kPadding * 2.0f + kTitleHeight + kLineHeight * (hasGraph ? 3.0f : 2.0f) + tableHeight;
-        // The middle of what the console leaves free (HudOverlay::layout).
-        const float free = screen.y - std::clamp(screen.y * 0.24f, 220.0f, 270.0f);
+        // The middle of what the console leaves free (core/ui/HudMetrics.hpp).
+        const float free = screen.y - ui::designConsoleHeight(screen);
         const float top = std::max(0.0f, (free - height) * 0.5f);
         const float middle = screen.x * 0.5f;
 
@@ -152,15 +159,16 @@ namespace rts::core::manager {
             .rect = { { 0.0f, top }, { screen.x, top + height } },
             .border_color = won ? 0x33FF66A0u : 0xFF3333A0u,
             .color = 0x000000D8u });
-        const auto write = [&](const float x, const float y, const std::uint32_t color, const int size, std::string text) {
+        const auto write = [&](const float x, const float y, const std::uint32_t color, const float size, std::string text) {
             out.emplace(render::RenderLayer::UI, -50, render::DrawText {
-                .pos = { x, y }, .color = color, .fontId = 1u, .size = size, .text = std::move(text), .centered = true });
+                .pos = { x, y }, .color = color, .fontId = 1u, .size = static_cast<int>(size),
+                .text = std::move(text), .centered = true });
         };
 
         float y = top + kPadding;
-        write(middle, y, won ? 0x33FF66FFu : 0xFF3333FFu, 48, texts.text(won ? "result.victory" : "result.defeat"));
+        write(middle, y, won ? 0x33FF66FFu : 0xFF3333FFu, Type::resultTitle, texts.text(won ? "result.victory" : "result.defeat"));
         y += kTitleHeight;
-        write(middle, y, kWhite, 20, texts.text("result.time") + " " + timeOf(endTick));
+        write(middle, y, kWhite, Type::resultNote, texts.text("result.time") + " " + timeOf(endTick));
         y += kLineHeight;
 
         if (!columns.empty()) {
@@ -170,33 +178,34 @@ namespace rts::core::manager {
                 return left + kLabelWidth + kColumnWidth * (static_cast<float>(i) + 0.5f);
             };
             for (std::size_t i = 0; i < columns.size(); ++i) {
-                write(columnAt(i), y, columns[i].color, 18, columns[i].title);
+                write(columnAt(i), y, columns[i].color, Type::resultText, columns[i].title);
             }
             if (hasGraph) {
                 // On whole pixels, like the lines in it.
                 const model::Vector2D corner { std::round(left + tableWidth + kGap), std::round(y + kLineHeight + 4.0f) };
                 const model::Rect plot { corner, { corner.x + graphWidth, corner.y + kLineHeight * 4.0f } };
-                write((plot.left() + plot.right()) * 0.5f, y, kDim, 18, texts.text("result.army"));
+                write((plot.left() + plot.right()) * 0.5f, y, kDim, Type::resultText, texts.text("result.army"));
                 out.emplace(render::RenderLayer::UI, -50, render::DrawRect {
                     .rect = plot, .border_color = 0xB9C7C460u, .color = 0x00000050u });
                 for (std::size_t i = 0; i < columns.size(); ++i) {
                     // The player's own line lies on top where two are equal.
                     drawArmy(out, columns[i], plot, highest, endTick, i == 0 ? -48 : -49);
                 }
-                write(plot.left() - 22.0f, plot.top() - 10.0f, kDim, 16, std::to_string(highest));
-                write(plot.left() - 22.0f, plot.bottom() - 12.0f, kDim, 16, "0");
-                write(plot.left(), plot.bottom() + 4.0f, kDim, 16, timeOf(0));
-                write(plot.right(), plot.bottom() + 4.0f, kDim, 16, timeOf(endTick));
+                write(plot.left() - 22.0f, plot.top() - 10.0f, kDim, Type::resultGraph, std::to_string(highest));
+                write(plot.left() - 22.0f, plot.bottom() - 12.0f, kDim, Type::resultGraph, "0");
+                write(plot.left(), plot.bottom() + 4.0f, kDim, Type::resultGraph, timeOf(0));
+                write(plot.right(), plot.bottom() + 4.0f, kDim, Type::resultGraph, timeOf(endTick));
             }
             for (const auto& [key, value] : kRows) {
                 y += kLineHeight;
-                write(left + kLabelWidth * 0.5f, y, kDim, 18, texts.text(key));
+                write(left + kLabelWidth * 0.5f, y, kDim, Type::resultText, texts.text(key));
                 for (std::size_t i = 0; i < columns.size(); ++i) {
-                    write(columnAt(i), y, kWhite, 18, std::to_string(columns[i].record.*value));
+                    write(columnAt(i), y, kWhite, Type::resultText, std::to_string(columns[i].record.*value));
                 }
             }
             y += kLineHeight * (hasGraph ? 2.5f : 1.5f);
         }
-        write(middle, y, kWhite, 20, texts.text(world.isReplayActive() ? "result.replay_hint" : "result.hint"));
+        write(middle, y, kWhite, Type::resultNote, texts.text(world.isReplayActive() ? "result.replay_hint" : "result.hint"));
+        render::scaleCommands(out, first, hudScale);
     }
 }

@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/app/SessionContext.hpp"
 #include "core/command/AudioCommand.hpp"
 #include "core/command/AudioCommandBus.hpp"
 #include "core/data/DataRegistry.hpp"
@@ -35,7 +36,7 @@ namespace rts::platform::interforyta {
             const render::UpdateHudSelection* selection = nullptr;
             const render::UpdateMinimap* minimap = nullptr;
             int idleWorkers = 0;
-            std::string notice;
+            render::UpdateHudNotice notice;
             const render::UpdateGameMenu* menu = nullptr;  // only while the match stands still
             std::optional<render::DrawSprite> liveSprite;
             std::string cursor = "default";
@@ -57,7 +58,7 @@ namespace rts::platform::interforyta {
                 } else if (const auto* idle = std::get_if<render::UpdateIdleWorkers>(&command.data)) {
                     state.idleWorkers = idle->count;
                 } else if (const auto* notice = std::get_if<render::UpdateHudNotice>(&command.data)) {
-                    state.notice = notice->text;
+                    state.notice = *notice;
                 } else if (const auto* menu = std::get_if<render::UpdateGameMenu>(&command.data)) {
                     state.menu = menu;
                 } else if (const auto* animation = std::get_if<render::SetAnimationSpeed>(&command.data)) {
@@ -171,10 +172,12 @@ namespace rts::platform::interforyta {
         m_scene.useScreenSpace();
         drawLayer(render::RenderLayer::UI);
 
+        const float scale = core::app::SessionContext::instance().settings().hudScale(screen);
         auto mouse = m_window->takeMouseFrame();
         const bool menuOpen = hud.menu && !hud.menu->buttons.empty();
         if (hud.menu) {
             hud::drawGameMenu(m_canvas, *hud.menu);
+            m_canvas.setScale(1.0f);
         }
         if (hud.visible()) {
             if (menuOpen) {
@@ -195,12 +198,13 @@ namespace rts::platform::interforyta {
                        hud.resources ? *hud.resources : render::UpdateHudResources{},
                        hud.selection ? *hud.selection : render::UpdateHudSelection{},
                        hud.minimap ? *hud.minimap : render::UpdateMinimap{}, hud.notice, portrait,
-                       hud.idleWorkers);
+                       hud.idleWorkers, scale);
             m_window->setHudAreas(menuOpen ? std::vector<core::model::Rect>{}
-                                           : HudOverlay::areas(screen, hud.idleWorkers));
+                                           : HudOverlay::areas(screen, scale, hud.idleWorkers));
         } else {
             m_window->setHudAreas({});
         }
+        m_canvas.setScale(1.0f);
         drawCursor(hud.cursor);
 
         m_scene.finish();

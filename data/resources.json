@@ -8,7 +8,8 @@
       "gatherDurationSeconds": 1.5,
       "maxGatherers": 2,
       "footprintWidth": 2,
-      "footprintHeight": 2
+      "footprintHeight": 2,
+      "clickBox": { "halfWidth": 58, "above": 70, "below": 29 }
     },
     {
       "id": "mana",
@@ -20,7 +21,8 @@
       "gatherAmountWhenDepleted": 2,
       "needsExtractor": true,
       "footprintWidth": 2,
-      "footprintHeight": 2
+      "footprintHeight": 2,
+      "clickBox": { "halfWidth": 48, "above": 72, "below": 24 }
     }
   ]
 }

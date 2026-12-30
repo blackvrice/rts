@@ -135,6 +135,8 @@ namespace rts::core::data {
         void seedSprites();
         bool loadResearch(const std::string& path);
         bool loadTerrain(const std::string& path);
+        // Enlarges the pictures of buildings and resources, and gives every building its own site and ruin.
+        bool loadVisualScale(const std::string& path);
         // None for a name that means nothing.
         static AttackLine attackLineFromString(const std::string& name);
         // Fills BuildingStaticData::sendsOnTo of the buildings of every race.
