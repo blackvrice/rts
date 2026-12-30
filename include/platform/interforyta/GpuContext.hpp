@@ -48,6 +48,8 @@ namespace rts::platform::interforyta {
         graphics_ui::sdk::Renderer& ui() { return *m_ui; }
 
         void resize(int width, int height);
+        // Before each frame: waits until the display has room for one more.
+        void waitForFrame();
         // Draws the list over the whole backbuffer and presents it.
         void present(const graphics_ui::core::DisplayList& list);
 

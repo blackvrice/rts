@@ -1,5 +1,7 @@
 #include "platform/interforyta/GpuContext.hpp"
 
+#include <chrono>
+
 #include <graphics-ui/sdk/external_context.hpp>
 
 namespace rts::platform::interforyta {
@@ -11,6 +13,10 @@ namespace rts::platform::interforyta {
         chain.width = static_cast<std::uint32_t>(width);
         chain.height = static_cast<std::uint32_t>(height);
         chain.vsync = true;
+        // Windows hands a window that fills the screen from the compositor to the display about half a
+        // second after it opens. With two buffers, or without waitForFrame, the GPU sometimes never got a
+        // buffer back from that and the game closed. See DEVELOPMENT_LOG.md, 2026-12-30.
+        chain.buffers = 3;
         m_swapChain = require(
             m_device->createSwapChain({graphoryta::SurfaceKind::Win32, window}, chain), "Create swapchain");
 
@@ -28,6 +34,16 @@ namespace rts::platform::interforyta {
     GpuContext::~GpuContext() {
         // Destruction cannot report an error; the resources are released either way.
         (void)m_device->queue().waitIdle();
+    }
+
+    void GpuContext::waitForFrame() {
+        // Longer than any display's frame. A display that is not ready by then costs a late frame, not the
+        // match, so running out of time is no error.
+        constexpr std::chrono::milliseconds kLongest { 100 };
+        if (const auto ready = m_swapChain->waitForNextFrame(kLongest);
+            !ready && ready.error().code != graphoryta::ErrorCode::Timeout) {
+            require(ready, "Wait for the display");
+        }
     }
 
     void GpuContext::resize(const int width, const int height) {
