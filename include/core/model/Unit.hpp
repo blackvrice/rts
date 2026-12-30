@@ -137,6 +137,7 @@ namespace rts::core::model {
             int hasteTicks { 0 };  // how long it still runs faster after a shot
             bool settling { false };  // sets itself up and stays for it (UnitStaticData::foldSeconds)
             int foldTicks { 0 };      // still packs up
+            int healTicks { 0 };   // since a zone or an effect last gave it HP, as long as one does
             int repairedHp { 0 };  // paid for only in part so far (RepairSystem)
         };
 
@@ -175,7 +176,6 @@ namespace rts::core::model {
         struct Effect {
             type::TypeId ability {};
             int ticks { 0 };
-            int beat { 0 };         // since it last gave HP
             float shield { 0.0f };  // HP that it still keeps off
             int idle { 0 };         // so many of the last ticks it only locks (AbilityData::idleSeconds)
 
@@ -218,6 +218,7 @@ namespace rts::core::model {
             float gatherProgressSeconds { 0.0f };
             GatherPhase gatherPhase { GatherPhase::None };
             bool deliveryReady { false };
+            int workedTicks { 0 };
             ecs::EntityId targetResourceId { ecs::InvalidEntityId };
             ecs::EntityId targetDropOffId { ecs::InvalidEntityId };
             AttackPhase attackPhase { AttackPhase::Ready };
@@ -456,14 +457,22 @@ namespace rts::core::model {
         }
         // Counts down the life of one that was raised. It is gone at the end of it.
         void spendLife();
-        // Flesh and blood that fights: what others drink from and what leaves remains.
+        // Flesh and blood that fights: what leaves remains.
         bool isLivingSoldier() const noexcept {
             return has(core::data::UnitTag::Living) && !has(core::data::UnitTag::Summoned) && !canGather();
         }
         bool leavesRemains() const noexcept { return isLivingSoldier() && !isFlying(); }
         const core::data::DrainData& drain() const noexcept { return m_drain; }
-        // It took so many HP from a living soldier with one blow.
-        void drinkFrom(float lostHp);
+        // One that fights, for however long: neither a worker nor a cart.
+        bool isFighter() const noexcept {
+            return (m_countsAsArmy || has(core::data::UnitTag::Summoned)) && !canGather();
+        }
+        // It took so many HP from fighters with one blow, all of them together.
+        void drinkFrom(sim::Fixed lostHp);
+        // Every way to give HP back to a unit ends here, so that those who cannot be healed never are.
+        // Returns how much it was. setHp is for making units and for loading them.
+        float heal(float amount);
+        bool canBeHealed() const noexcept { return m_canBeHealed; }
         const core::data::ScentData& scent() const noexcept { return m_scent; }
         // Remains are near. AuraSystem sets it anew in every tick.
         void setNearRemains(const bool value) noexcept { m_nearRemains = value; }
@@ -642,6 +651,12 @@ namespace rts::core::model {
         void holdEngage(IGameElement* target);
         void patrolEngage(IGameElement* target);
         std::optional<ResourceDelivery> takeReadyResourceDelivery();
+        // What came out of a resource and never got home since the last call: cargo it lost or left
+        // behind, and what was lost on the way of a transmission. For the record of the match only.
+        std::optional<ResourceDelivery> takeSpilledResource() noexcept { return std::exchange(m_spilled, std::nullopt); }
+        // Is one of those who work at that resource: at it, or on the way between it and home.
+        bool isInCrewOf(ecs::EntityId resource) const noexcept;
+        bool isWarmedUp() const;
         std::string displayName() const override;
 
         void update() override;
@@ -765,7 +780,6 @@ namespace rts::core::model {
         bool anyEffect(bool core::data::EffectData::* of) const;
         // The present swing goes on from the same part of it at another speed.
         void keepSwing(float secondsBefore);
-        bool drinks() const { return m_drain.any() || effectSum(&core::data::EffectData::drink) > 0.0f; }
         void recover();
         // It neither walks nor turns to anything else now.
         // Can do nothing but what it is in.
@@ -792,6 +806,9 @@ namespace rts::core::model {
         void breakOffSwing(float dt);
         void recoverFromSwing(float dt);
         // Without a grid transform the unit cannot follow a route and walks straight.
+        // Percent of the usual speed that it works at the resource with.
+        int gatherPercent(const ResourceNode& resource) const;
+        void spill(ResourceNode::ResourceType type, int amount);
         void updateGather(float dt, const world::GridTransform* tf);
         void updateBuild(float dt, const world::GridTransform* tf);
         // One tick on the way to a job; true once the unit is close enough to do it.
@@ -906,7 +923,8 @@ namespace rts::core::model {
         bool m_attacksGround = true;
         bool m_attacksAir = true;
         float m_healAmount = 0.f;
-        float m_healSpirits = -1.f;
+        bool m_canBeHealed = true;
+        std::optional<ResourceDelivery> m_spilled;
         core::data::RepairData m_repair {};
         bool m_repairStroke = false;
         bool m_atDock = false;

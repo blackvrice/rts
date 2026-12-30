@@ -28,6 +28,7 @@
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/systems/AbilitySystem.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
+#include "game/game/systems/BuildingMendSystem.hpp"
 #include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
@@ -254,6 +255,13 @@ namespace rts::core::manager {
             }
         });
 
+        onOrder<command::MendBuildingCommand>([this](const auto& own, const auto&) {
+            BuildingMendSystem::order(m_world, own);
+        });
+        onOrder<command::CallLaborerCommand>([this](const auto& own, const auto&) {
+            RemainsSystem::orderLaborer(m_world, own, m_economy);
+        });
+
         // Each order for production or construction goes to one building or worker of the selection.
         onOrder<command::TrainUnitCommand>([this](const auto&, const auto& cmd) {
             if (auto building = queries::nextToTrain(m_world, m_world.localPlayerId())) {
@@ -326,11 +334,12 @@ namespace rts::core::manager {
         world::updateRuntimeServices(m_world, dt);
         m_economy.refreshExtractors(m_world);
         ConversionSystem::refresh(m_world);
+        m_economy.countCrews(m_world);
         m_auras.update(m_world);
         SkillSystem::update(m_world);
         AbilitySystem::update(m_world, m_collision, !m_config.enemyAiPassive);
         m_movement.update(m_world, dt, m_collision);
-        ConstructionSystem::repairBuildings(m_world, dt);
+        BuildingMendSystem::update(m_world);
         RepairSystem::update(m_world);
         world::rebuildSpatialIndex(m_world);
         m_world.updateProjectiles(dt);
@@ -352,6 +361,7 @@ namespace rts::core::manager {
         m_economy.recomputeSupply(m_world);
         m_world.recordArmies();
         m_world.updateFog();
+        m_economy.recordSpilledResources(m_world);
         m_feedback.capture(m_world);
         // Destroy EntityIds of units/buildings that died this tick so handles to
         // them stop validating (and recycled slots bump generation).
@@ -359,6 +369,8 @@ namespace rts::core::manager {
         for (auto& ai : m_ais) {
             ai.update(m_world, m_movement, m_production, m_economy, dt, m_config.enemyAiPassive);
         }
+        // Again for the workers that the computer just called off, before the match can end.
+        m_economy.recordSpilledResources(m_world);
         MatchRules::checkVictoryDefeat(m_world);
         // A surrender decides the match between two ticks, so this asks for the result and
         // not for the change. The replay is saved only once.
@@ -540,7 +552,9 @@ namespace rts::core::manager {
     bool GameLogicManager::saveGame(const std::string& path) {
         nlohmann::json doc;
         {
-            auto lock = m_world.acquireReadLock();
+            auto lock = m_world.acquireWriteLock();
+            // What an order since the last tick made the workers drop is in no save yet.
+            m_economy.recordSpilledResources(m_world);
             nlohmann::json aiStates = nlohmann::json::array();
             for (const auto& ai : m_ais) {
                 auto state = ai.toJson();

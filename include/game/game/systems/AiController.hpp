@@ -77,7 +77,15 @@ namespace rts::core::manager {
         // Sends this player's idle workers to gather, two on gold for each one on mana, and moves
         // some of them over when one of the two piles up and the other runs out.
         // They stay around their base for as long as there is gold.
-        void updateWorkers(world::GameWorld& world, const EconomySystem& economy, float dt);
+        void updateWorkers(world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy, float dt);
+        // The worst hurt building, the hall first, in the way of its race: nobody is sent to one that heals
+        // by itself, and the button of the others is pressed only for what is really there.
+        void repairBuildings(world::GameWorld& world, MovementSystem& movement) const;
+        // With remains to spare and nobody at the gates.
+        void callLaborers(world::GameWorld& world, const EconomySystem& economy) const;
+        // Single soldiers in a fight: those who heal by themselves leave it in time and come back, and
+        // those who drink turn to somebody who has blood.
+        void minorTactics(world::GameWorld& world, MovementSystem& movement) const;
         void updateDefense(world::GameWorld& world, MovementSystem& movement, float dt);
         // Saves up pacts for its gate at the front and opens it, at once when an enemy is there.
         // With an attack elsewhere, or while the gate rests, the throne calls them in.

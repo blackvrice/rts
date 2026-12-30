@@ -162,7 +162,7 @@ namespace {
         const std::string humans = "human_capital human_muster human_quarters human_drill_yard human_academy "
                                    "human_armory human_quarters human_quarters human_post human_quarters "
                                    "human_citizen human_recruit human_javelineer human_knight human_mage human_pike "
-                                   "human_courier human_arbalest human_trebuchet human_alchemist human_skyguard ";
+                                   "human_courier human_arbalest human_trebuchet human_medic human_skyguard ";
         const std::string monsters = "monster_den monster_hunting_ground monster_larder monster_beast_lair monster_mire monster_rock_nest "
                                  "monster_larder monster_larder monster_wind_cliff monster_larder monster_burrower monster_herder monster_netter monster_boar "
                                  "monster_spider monster_herder monster_wolf monster_venom monster_ogre monster_venom monster_harpy ";
@@ -252,7 +252,7 @@ namespace {
             }
             // docs/19 chapters 3.1 to 3.3. The fairies' six others come of two spirits each.
             const std::size_t kinds = race.typeId == monster() ? 12 : race.typeId == fae() ? 9 : race.typeId == TypeId::intern("dwarf") ? 12
-                                    : race.typeId == TypeId::intern("undead") ? 11 : race.typeId == TypeId::intern("demon") ? 11 : 13;
+                                    : race.typeId == TypeId::intern("undead") ? 11 : race.typeId == TypeId::intern("demon") ? 11 : 14;
             expect(ordered.size() == kinds, race.displayName + " have " +
                    std::to_string(ordered.size()) + " kinds of units");
             sim.tick(SimHarness::secondsToTicks(longest + (recruits > 0 ? 15.0f : usesPacts ? 4.0f : 1.0f)));  // some have to walk there, others wait for the throne

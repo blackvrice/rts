@@ -65,6 +65,12 @@ namespace rts::core::sim {
         std::int32_t m_raw { 0 };
     };
 
+    // `percent` hundredths of `whole`. The product has 64 bits: 15 percent of 2500 HP would not fit a Fixed on the way.
+    constexpr Fixed percentOf(const Fixed whole, const Fixed percent) noexcept {
+        return Fixed::fromRaw(static_cast<std::int32_t>(
+            static_cast<std::int64_t>(whole.raw()) * percent.raw() / (static_cast<std::int64_t>(Fixed::kOne) * 100)));
+    }
+
     // Deterministic integer square root of a 64-bit value (binary digit-by-digit).
     constexpr std::uint64_t isqrt64(std::uint64_t n) noexcept {
         std::uint64_t result = 0;
@@ -152,6 +158,7 @@ namespace rts::core::sim {
     static_assert((Fixed::fromInt(3) * Fixed::fromInt(4)).toInt() == 12);
     static_assert((Fixed::fromInt(7) - Fixed::fromInt(10)).toInt() == -3);
     static_assert(Fixed::fromInt(-5).abs() == Fixed::fromInt(5));
+    static_assert(percentOf(Fixed::fromInt(2500), Fixed::fromInt(15)) == Fixed::fromInt(375));
     static_assert(isqrt64(144) == 12);
     static_assert((FixedVec2 { Fixed::fromInt(3), Fixed::fromInt(4) }).length() == Fixed::fromInt(5));
     // Partial step (2/8 == 0.25 is exact in 16.16), reach-and-snap, and diagonal snap.

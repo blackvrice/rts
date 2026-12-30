@@ -128,7 +128,8 @@ namespace {
             { "hasteTicks", skills.hasteTicks },
             { "settling", skills.settling },
             { "foldTicks", skills.foldTicks },
-            { "repairedHp", skills.repairedHp }
+            { "repairedHp", skills.repairedHp },
+            { "healTicks", skills.healTicks }
         };
     }
 
@@ -217,6 +218,7 @@ namespace {
             { "gatherProgressSeconds", state.gatherProgressSeconds },
             { "gatherPhase", static_cast<int>(state.gatherPhase) },
             { "deliveryReady", state.deliveryReady },
+            { "workedTicks", state.workedTicks },
             { "targetResourceId", entityRef(state.targetResourceId) },
             { "targetDropOffId", entityRef(state.targetDropOffId) },
             { "attackPhase", static_cast<int>(state.attackPhase) },
@@ -245,7 +247,7 @@ namespace {
                 nlohmann::json effects = nlohmann::json::array();
                 for (const auto& effect : state.effects) {
                     effects.push_back({ { "ability", rts::core::data::typeIdJson(effect.ability) }, { "ticks", effect.ticks },
-                                        { "beat", effect.beat }, { "shield", effect.shield }, { "idle", effect.idle } });
+                                        { "shield", effect.shield }, { "idle", effect.idle } });
                 }
                 return effects;
             }() },
@@ -286,6 +288,7 @@ namespace {
         state.gatherProgressSeconds = j.value("gatherProgressSeconds", 0.0f);
         state.gatherPhase = static_cast<rts::core::model::Unit::GatherPhase>(j.value("gatherPhase", 0));
         state.deliveryReady = j.value("deliveryReady", false);
+        state.workedTicks = j.value("workedTicks", 0);
         state.targetResourceId = remapEntityId(entityIdFromJson(j.value("targetResourceId", nlohmann::json::object())), remap);
         state.targetDropOffId = remapEntityId(entityIdFromJson(j.value("targetDropOffId", nlohmann::json::object())), remap);
         state.attackPhase = static_cast<rts::core::model::Unit::AttackPhase>(j.value("attackPhase", 0));
@@ -335,7 +338,7 @@ namespace {
         }
         for (const auto& effect : j.value("effects", nlohmann::json::array())) {
             state.effects.push_back({ .ability = nameFromJson(effect, "ability"), .ticks = effect.value("ticks", 0),
-                                      .beat = effect.value("beat", 0), .shield = effect.value("shield", 0.0f),
+                                      .shield = effect.value("shield", 0.0f),
                                       .idle = effect.value("idle", 0) });
         }
         if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
@@ -366,6 +369,7 @@ namespace {
             to.settling = skills->value("settling", false);
             to.foldTicks = skills->value("foldTicks", 0);
             to.repairedHp = skills->value("repairedHp", 0);
+            to.healTicks = skills->value("healTicks", 0);
         }
         for (const auto& cell : j.value("gridPath", nlohmann::json::array())) {
             if (cell.is_array() && cell.size() == 2) {
@@ -390,6 +394,10 @@ namespace {
             { "autoRepair", state.autoRepair },
             { "hurried", state.hurried }
         };
+        if (const auto& m = state.mend; m != rts::core::model::Building::Mend {}) {
+            out["mend"] = { { "calmTicks", m.calmTicks }, { "beat", m.beat }, { "work", m.work },
+                            { "paidHp", m.paidHp }, { "restTicks", m.restTicks } };
+        }
         if (state.rally) {
             out["rallyPoint"] = vecJson(state.rally->point);
             if (state.rally->gather) {
@@ -416,6 +424,11 @@ namespace {
         state.completed = j.value("completed", true);
         state.autoRepair = j.value("autoRepair", false);
         state.hurried = j.value("hurried", false);
+        if (const auto mend = j.find("mend"); mend != j.end() && mend->is_object()) {
+            state.mend = { .calmTicks = mend->value("calmTicks", 0), .beat = mend->value("beat", 0),
+                           .work = mend->value("work", 0), .paidHp = mend->value("paidHp", 0),
+                           .restTicks = mend->value("restTicks", 0) };
+        }
         state.buildTime = j.value("buildTime", 0.0f);
         state.buildProgress = j.value("buildProgress", 0.0f);
         return state;
@@ -433,7 +446,8 @@ namespace rts::core::manager::snapshot {
         for (const auto& p : saved.value("players", nlohmann::json::array())) {
             record.players[p.value("player", model::TeamId::Neutral)] = {
                 .goldGathered = p.value("gold", 0), .manaGathered = p.value("mana", 0),
-                .unitsTrained = p.value("trained", 0), .unitsLost = p.value("lost", 0)
+                .unitsTrained = p.value("trained", 0), .unitsLost = p.value("lost", 0),
+                .goldWasted = p.value("goldWasted", 0), .manaWasted = p.value("manaWasted", 0)
             };
         }
         for (const auto& a : saved.value("army", nlohmann::json::array())) {
@@ -523,7 +537,8 @@ namespace rts::core::manager::snapshot {
         for (const auto& [player, r] : world.record().players) {
             recorded.push_back({
                 { "player", player }, { "gold", r.goldGathered }, { "mana", r.manaGathered },
-                { "trained", r.unitsTrained }, { "lost", r.unitsLost }
+                { "trained", r.unitsTrained }, { "lost", r.unitsLost },
+                { "goldWasted", r.goldWasted }, { "manaWasted", r.manaWasted }
             });
         }
         json armies = json::array();

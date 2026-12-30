@@ -118,7 +118,11 @@ namespace rts::core::manager {
         const auto ownBuilding = std::dynamic_pointer_cast<model::Building>(target);
         if (ownBuilding && ownBuilding->getTeamId() == attackerTeam && ownBuilding->needsWork()) {
             const auto [builders, rest] = splitBuilders(selected);
-            if (!builders.empty()) {
+            const bool hasWork = std::ranges::any_of(builders, [&](const auto& weak) {
+                const auto worker = std::dynamic_pointer_cast<model::Unit>(weak.lock());
+                return worker && ConstructionSystem::hasWorkFor(*worker, *ownBuilding);
+            });
+            if (hasWork) {
                 workOn(world, builders, *ownBuilding, cmd.append());
                 const auto others = helpFriend(world, rest, *target, cmd.append());
                 if (cmd.append()) {

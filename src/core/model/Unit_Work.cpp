@@ -18,10 +18,20 @@ namespace rts::core::model {
         gather(dynamic_cast<ResourceNode*>(resource), nullptr);
     }
 
+    namespace {
+        // Rounded up, or a time that these steps fill exactly would take one more of them.
+        float shareOfTick(const float dt, const int percent) {
+            const auto raw = static_cast<std::int64_t>(sim::Fixed::fromFloat(dt).raw()) * percent;
+            return sim::Fixed::fromRaw(static_cast<std::int32_t>((raw + 99) / 100)).toFloat();
+        }
+    }
+
     void Unit::gather(ResourceNode* resource, Building* dropOff) {
         if (!takesOrders()) return;
 
         m_attackRetargetRequested = false;
+        // Its tools stay warm when it goes on at the same resource.
+        const int worked = resource && gatherState().targetResourceId == resource->entityId() ? gatherState().workedTicks : 0;
         clearGatherState(true);
         clearAttackMoveOrder();
         clearPatrolOrder();
@@ -48,7 +58,8 @@ namespace rts::core::model {
             .maxCarryAmount = resource->gatherAmountPerTrip(),
             .gatherProgressSeconds = 0.0f,
             .phase = resource->reserveGatherSlot(*this) ? GatherPhase::MoveToResource : GatherPhase::WaitForSlot,
-            .deliveryReady = false
+            .deliveryReady = false,
+            .workedTicks = worked
         };
         m_moveTarget = resource->getPosition();
         m_finalTargetWorld = m_moveTarget;
@@ -209,8 +220,29 @@ namespace rts::core::model {
 
             case GatherPhase::Gathering: {
                 m_animationAction = ActionType::Attack;
-                mutableGather().gatherProgressSeconds += dt;
-                if (gatherState().gatherProgressSeconds < resource->gatherDurationSeconds()) {
+                const auto& how = core::data::DataRegistry::global().unitOrDefault(m_typeId).gathering;
+                if (how.keepsTime()) ++mutableGather().workedTicks;
+                const int percent = gatherPercent(*resource);
+                mutableGather().gatherProgressSeconds += percent == 100 ? dt : shareOfTick(dt, percent);
+                if (gatherState().gatherProgressSeconds <
+                    (how.transmits() ? how.transmitSeconds : resource->gatherDurationSeconds())) {
+                    break;
+                }
+                if (how.transmits()) {
+                    const auto load = resource->draw(how.takes, how.gives);
+                    if (load.given <= 0 && load.lost <= 0) {
+                        endWork();
+                        return;
+                    }
+                    spill(resource->type(), load.lost);
+                    // It keeps its place. EconomySystem pays in this tick, as for what others carry home.
+                    mutableGather().carryingType = resource->type();
+                    mutableGather().carryingAmount = load.given;
+                    mutableGather().gatherProgressSeconds = 0.0f;
+                    if (load.given > 0) {
+                        mutableGather().phase = GatherPhase::DropResource;
+                        mutableGather().deliveryReady = true;
+                    }
                     break;
                 }
 
@@ -287,6 +319,7 @@ namespace rts::core::model {
         // 컴포넌트가 없으면 지울 것도 없다. 여기서 만들면 "유무 = 능력"이 깨진다 —
         // clearGatherState 는 전사의 이동/공격 전환에서도 불린다.
         if (m_gather) {
+            spill(m_gather->carryingType, m_gather->carryingAmount);
             *m_gather = GatherComponent {};
         }
         // The route led to the job. Callers that start a walk of their own set theirs later.
@@ -367,8 +400,40 @@ namespace rts::core::model {
 
     void Unit::setNextResource(const ResourceNode& resource) {
         if (isReturningCargo()) {
+            if (gatherState().targetResourceId != resource.entityId()) mutableGather().workedTicks = 0;
             mutableGather().targetResourceId = resource.entityId();
         }
+    }
+
+    bool Unit::isInCrewOf(const ecs::EntityId resource) const noexcept {
+        const auto& state = gatherState();
+        return m_action == ActionType::Gather && state.targetResourceId == resource && state.workedTicks > 0 &&
+               state.phase != GatherPhase::WaitForSlot && state.phase != GatherPhase::NeedNewResource;
+    }
+
+    bool Unit::isWarmedUp() const {
+        const auto& how = core::data::DataRegistry::global().unitOrDefault(m_typeId).gathering;
+        return how.warmUpSeconds > 0.0f &&
+               gatherState().workedTicks >= sim::ticksIn(how.warmUpSeconds);
+    }
+
+    int Unit::gatherPercent(const ResourceNode& resource) const {
+        const auto& how = core::data::DataRegistry::global().unitOrDefault(m_typeId).gathering;
+        int percent = isWarmedUp() ? how.warmPercent : 100;
+        if (how.worksInCrew()) {
+            const int crew = std::max(1, resource.crewOf(getTeamId()));
+            const auto last = how.crewPercent.size() - 1;
+            const auto step = crew >= resource.maxGatherers() ? last : std::min(last, static_cast<std::size_t>(crew - 1));
+            percent = percent * how.crewPercent[step] / 100;
+        }
+        return percent;
+    }
+
+    void Unit::spill(const ResourceNode::ResourceType type, const int amount) {
+        if (amount <= 0) return;
+        // Of both kinds within one tick only the last one is known: it would take two orders.
+        if (m_spilled && m_spilled->type == type) m_spilled->amount += amount;
+        else m_spilled = ResourceDelivery { type, amount };
     }
 
     void Unit::redirectToDropOff(Building* newDropOff) {

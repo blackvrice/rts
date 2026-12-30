@@ -134,7 +134,7 @@ data/
 | `poison` | object | 없음 | `{ "perSecond": 3, "seconds": 4 }`. 직접 맞은 생물에게 1초마다. 다시 맞으면 시간만 새로 센다 |
 | `slow` | object | 없음 | `{ "share": 0.35, "seconds": 2, "reuseSeconds": 7, "onlyAir": true }`. 맞은 유닛의 이동 속도를 줄인다. `onlyMarked`이면 표식이 있는 적만. 센 것 하나만 듣는다 |
 | `pursuit` | object | 없음 | `{ "hpShare": 0.35, "speed": 0.15 }`. 체력이 이 비율 아래인 적을 쫓을 때 빨라진다 |
-| `recovery` | object | 없음 | `{ "amount": 6, "everySeconds": 1, "afterSeconds": 6 }`. 이만큼 맞지 않고 때리지 않으면 스스로 낫는다 |
+| `recovery` | object | 없음 | `{ "amount": 6, "everySeconds": 1, "afterSeconds": 6 }`. 이만큼 맞지 않고 때리지 않으면 스스로 낫는다. `amount` 대신 `percent`를 적으면 최대 체력의 비율(%)이다 |
 | `wreckingHaste` | number | 0 | 건물을 이어서 칠 때 줄어드는 공격 주기의 비율 |
 | `unitsPerOrder` | int | 1 | 주문 하나에 나오는 수. 금, 마정석, 시간은 주문 하나의 값이고 **`foodCost`는 한 기의 값**이다 |
 | `fusedFrom` | string[2] | 없음 | 이 유닛은 서로 다른 두 유닛이 융합한 것이다. 값과 시간은 **추가분**만 적는다. `maxHp`와 `foodCost`는 두 재료의 합으로 적는다. 어느 건물의 `produces`에도 적지 않는다([ADR-0026](adr/0026-spirits-fuse-and-part.md)) |
@@ -151,7 +151,9 @@ data/
 | `hauls` | int | 0 | 0보다 크면 할 일이 없을 때 스스로 유해를 이만큼까지 모아 `storesRemains` 건물로 가져간다([ADR-0028](adr/0028-remains-belong-to-the-ground.md)) |
 | `summons` | object | 없음 | `{ "kind": "undead_echo", "radius": 215, "everySeconds": 8, "mostEach": 3, "mostInAll": 12 }`. 적이 가까우면 `radius` 안의 유해 하나를 `kind`로 일으킨다. `mostEach`는 한 기의, `mostInAll`은 한 플레이어의 상한. `kind`에는 `lifeSeconds`가 있어야 한다 |
 | `lifeSeconds` | number | 0 | 소환된 유닛이 이만큼 뒤에 사라진다 |
-| `drain` | object | 없음 | `{ "share": 0.25, "most": 5 }`. 생물 전투원이 실제로 잃은 체력의 이만큼을 돌려받는다(소수점 버림, 한 번에 `most`까지) |
+| `drain` | object | 없음 | `{ "share": 0.15, "most": 5 }`. 전투원이 실제로 잃은 체력의 이만큼을 돌려받는다. 한 번의 공격이 맞힌 것을 모두 합쳐 `most`까지 |
+| `canBeHealed` | bool | true | false면 무엇으로도 체력이 돌아오지 않는다(언데드) |
+| `gathering` | object | 없음 | 종족의 채집. `transmit` `{ "everySeconds": 5, "takes": 12, "gives": 10 }`(자원 옆에서 바로 보낸다), `crewPercent` `[90, 100, 110]`(같은 자원의 1, 2, 3명 이상), `warmUp` `{ "seconds": 10, "percent": 120 }`, `laborer` `{ "unit": "undead_laborer", "remains": 1, "most": 2 }`. `canGather`인 유닛에만. 없으면 그냥 나른다 |
 | `scent` | object | 없음 | `{ "radius": 215, "speed": 0.12 }`. 유해가 `radius` 안에 있으면 이만큼 빨라진다. 쓰지는 않는다 |
 | `lastStand` | object | 없음 | `{ "hpShare": 0.5, "armor": 2 }`. 체력이 이 비율 이하면 방어력이 는다 |
 | `ability` | string | 없음 | MP로 쓰는 기술의 id. 파일 맨 위의 `abilities`에 있어야 한다. 덮어쓰는 파일에서 `""`이면 뺀다 |
@@ -160,10 +162,10 @@ data/
 | `nearGate` | object | 없음 | `{ "radius": 155, "armor": 2 }`. 자기 균열문이 `radius` 안에 있으면 방어력이 는다. 문이 여럿이어도 한 번 |
 | `burst` | object | 없음 | `{ "radius": 100, "seconds": 3, "everySeconds": 6, "rangeCut": 0.2 }`. 공격하는 동안 표적 둘레의 적에게. `slowShare`는 이동 속도, `rangeCut`은 쏘는 적의 사거리(공성 제외) |
 | `breach` | object | 없음 | `{ "everyHits": 3, "bonus": 30 }`. 건물을 때리는 이 번째마다 배율과 방어 없이 더한다 |
-| `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
+| `heal` | object | 없음 | `{ "amount": 10 }`. 있으면 다친 아군(생물)을 치유한다. 한 번 휘두를 때 채우는 체력이고, 사거리와 주기는 `attackRange`와 `attackCooldown`이다. 0보다 커야 한다 |
 | `aura` | object | 없음 | `{ "radius": 160, "attack": 2 }`. 중심에서 `radius`(월드 단위) 안의 아군이 때릴 때마다 `attack`만큼 더 준다. 겹치지 않는다. 둘 다 0보다 커야 한다 |
 
-`slow.everyHits`는 이 번째 타격마다만 느리게 하고, `heal.spirits`는 정령에게 채우는 체력, `aura.pierceCut`은 둘레의 아군이 받는 관통 피해를 줄이는 비율, `aura.stillSeconds`는 오라가 서기까지 서 있어야 하는 시간입니다.
+`slow.everyHits`는 이 번째 타격마다만 느리게 하고, `aura.pierceCut`은 둘레의 아군이 받는 관통 피해를 줄이는 비율, `aura.stillSeconds`는 오라가 서기까지 서 있어야 하는 시간입니다.
 `attackDamage`가 0이면 무기가 없는 유닛입니다. 적의 유닛을 쫓을 수는 있지만 때리지 않습니다.
 
 파일 맨 위의 `"fusionRule": { "reach": 96, "splitSeconds": 2, "restSeconds": 10 }`은 융합과 분리의 숫자입니다.
@@ -183,11 +185,11 @@ data/
 | `reach`, `radius` | 0 | 사거리와 반경. `unit`에 `radius`가 있으면 그 둘레에도 걸린다 |
 | `most` | 0 | 가까운 순서로 이만큼만. 0이면 모두 |
 | `only`, `except`, `onlyGround` | 없음 | 걸리는 태그, 걸리지 않는 태그, 나는 유닛 제외 |
-| `seconds`, `effect` | 없음 | 걸리는 시간과 효과: `attackSpeed`, `moveSpeed`, `damageTaken`, `rangedTaken`, `drink`(비율), `armor`, `healPerSecond`, `shield`(값), `silences`, `roots`, `disarms`(참) |
+| `seconds`, `effect` | 없음 | 걸리는 시간과 효과: `attackSpeed`, `moveSpeed`, `damageTaken`, `rangedTaken`, `armor`, `healPerSecond`, `shield`(값), `silences`, `roots`, `disarms`(참) |
 | `isZone` | false | 효과를 걸지 않고 땅에 남긴다. 안에 있는 동안만 듣는다 |
 | `after` | 없음 | 효과가 끝난 뒤의 `{ "seconds", 효과... }`. 있으면 두 시간 내내 다시 걸거나 개조할 수 없고 정화되지 않는다 |
 | `omenSeconds` | 0 | 자리를 알리고 이만큼 뒤에 일어난다 |
-| `stunSeconds`, `cleanses`, `damage`, `drains`, `pull` | 없음 | 기절, 정화, 마법 피해, 준 만큼 회복, 가운데로 끄는 거리 |
+| `stunSeconds`, `cleanses`, `damage`, `heal`, `pull` | 없음 | 기절, 정화, 마법 피해, 그 자리에서 채우는 체력, 가운데로 끄는 거리 |
 | `restAfterArrival` | 0 | 강림한 뒤 쓰지 못하는 시간 |
 | `canRunItself` | false | 플레이어가 자동으로 맡길 수 있다 |
 | `worthFrom` | 1 | AI가 쓰는 대상의 수 |
@@ -364,6 +366,17 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 | `displayName` | string | 종족의 `id` | 로비가 영어라서 영어로 적는다 |
 | `buildings` | string[] | — | 일꾼이 지을 수 있는 건물. 메뉴와 AI가 이 차례를 따른다. 하나도 없는 종족은 건너뛴다 |
 | `standIns` | object | `{}` | 맵의 id → 이 종족의 id. 유닛은 유닛으로, 건물은 건물로만 바꾼다 |
+
+| `buildingRepair` | object | 없음 | 이 종족의 건물이 체력을 되돌리는 **하나뿐인** 방법. 아래 표 |
+
+| `buildingRepair.kind` | 필요한 값 | 뜻 |
+|---|---|---|
+| `workers` | `hpPerSecond`, `hpPerGold`, `maxHelpers` | 이 종족의 일꾼이 고친다 |
+| `regrow` | `percentPerSecond` | 언제나 저절로 |
+| `calm` | `percentPerSecond`, `calmSeconds` | 이만큼 맞지 않으면 저절로 |
+| `remains`, `mana` | `cost`, `percent`, `reuseSeconds` | 건물의 단추. 값은 유해나 마정석 |
+
+모르는 `kind`, 모자란 값, 그 `kind`가 쓰지 않는 값이 있으면 읽을 때 이유를 적고 거절합니다. `hpPerSecond`, `hpPerGold`, `maxHelpers`, `cost`는 1 이상의 정수입니다.
 
 - 뽑을 수 있는 유닛은 적지 않습니다. 종족의 건물이 `produces`로 정합니다.
 - 맵의 본진과 일꾼은 역할로 적으므로 `standIns`에 넣지 않아도 됩니다. 역할은 종족의 본진(`isMainBuilding`)과, 그 건물이 뽑는 일꾼(`canGather`)입니다.

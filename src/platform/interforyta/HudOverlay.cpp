@@ -572,6 +572,10 @@ namespace rts::platform::interforyta {
                     }
                 }
                 for (const auto& option : selection.researchOptions) commands.push_back(trainButton(option));
+                if (selection.mendOption) {
+                    commands.push_back(trainButton(*selection.mendOption, Kind::Action));
+                    commands.back().action = Action::MendBuilding;
+                }
                 if (selection.showsAutoRepair) {
                     commands.push_back({text(selection.autoRepairs ? "command.auto_repair_on" : "command.auto_repair_off"),
                                         "command.auto_repair", "", Kind::Action, Action::AutoRepair});
@@ -595,14 +599,20 @@ namespace rts::platform::interforyta {
                     }
                     commands.push_back({text("command.cancel"), "command.cancel", "Esc", Kind::CloseBuildMenu});
                 } else {
+                    // Those of a race whose buildings heal in another way only finish what is being built.
+                    const std::string repair = selection.canRepair ? "command.repair" : "command.finish";
                     commands = {move, stop, hold,
                                 {text("command.gather"), "command.gather", "G", Kind::Action, Action::Gather},
                                 {text("command.build"), "command.build", "B", Kind::OpenBuildMenu, Action::Build},
-                                {text("command.repair"), "command.repair", "R", Kind::Action, Action::Repair},
+                                {text(repair), repair, "R", Kind::Action, Action::Repair},
                                 attackMove};
                     // A race with more buildings than one page has room for keeps some apart.
                     if (std::ranges::contains(selection.buildOptions, true, &core::render::HudBuildOption::research)) {
                         commands.push_back({text("command.research_menu"), "command.research_menu", "", Kind::OpenResearchMenu});
+                    }
+                    if (selection.laborerOption) {
+                        commands.push_back(trainButton(*selection.laborerOption, Kind::Action));
+                        commands.back().action = Action::CallLaborer;
                     }
                 }
                 break;

@@ -78,10 +78,12 @@ UNITS = {
     "human_courier": Unit({"idle": ALL, "move": range(2, 9), "attack": (0, 1, 2, 2, 4, 5, 6, 7), "death": ALL}, 104),  # 3: white arcs
     "human_knight": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL, "death": ALL}, 104),
     "human_alchemist": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": ALL}),
+    "human_medic": Unit({"idle": ALL, "move": range(3, 13), "attack": (0, 2, 2, 3, 7, 3, 7, 8), "death": ALL}),  # 1: a smeared face, 4 and 5: a burst of light
     "human_mage": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 2, 3, 5, 6, 7, 7), "death": (0, 2, 3, 4, 5, 6, 7, 7)}),  # 4: a sun over the hat
     "human_glider": Unit({"fly": ALL, "attack": (0, 1, 2, 5, 5, 6, 7, 0), "death": (1, 1, 2, 2, 3, 5, 7, 7)}, None),
     # Frame 8 of an attack is the still again. Left out are the frames with a bright arc or a smear.
     "undead_digger": Unit({"idle": ALL, "move": range(2, 12), "attack": ALL, "death": ALL}),
+    "undead_laborer": Unit({"idle": ALL, "move": range(1, 9), "attack": (0, 1, 3, 4, 5, 7, 7, 8), "death": ALL}),  # 6: sparks
     "undead_cart": Unit({"idle": ALL, "move": ALL, "death": ALL}),
     "undead_bones": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL, "death": (0, 2, 3, 4, 5, 6, 7, 7)}),
     "undead_dart": Unit({"idle": ALL, "move": range(3, 12), "attack": ALL, "death": (0, 1, 2, 5, 5, 6, 7, 7)}, 104),
@@ -115,7 +117,7 @@ SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae
 CUTS = {"fae_longbow": (4, 74, 0, 95), "fae_stag": (5, 99, 0, 127), "fae_storm": (4, 108, 0, 127),
         "monster_venom": (4, 85, 0, 61), "monster_spider": (5, 86, 67, 95), "monster_harpy": (4, 108, 85, 127)}
 GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower", "human_citizen", "undead_digger",
-             "demon_scribe")
+             "undead_laborer", "demon_scribe")
 MACHINES = ("dwarf_chassis", "dwarf_flamer", "dwarf_flak", "dwarf_howitzer")
 # The four machines are one chassis, so their armor has to come out the same.
 MACHINE_BLUES = [(128,), (173,), (205,)]
@@ -400,6 +402,10 @@ BASKETS = {
     # The coffin stands upright on the back: the heap looks out over its upper end.
     "undead_digger": ((20, 49, 36, 60), (22, 44, ("....kkkk.....", "..kkmllmkk...", ".kmllkdmllkk.", "kmlmkkmllmkmk",
                                                   "kdmmkmllkdmmk", "kkddmmkmllkdk", ".kkkkddkmmkk."))),
+    # The basket leans back, so its heap slants down to the skull.
+    "undead_laborer": ((28, 57, 36, 72), (30, 49, ("...kkkk.......", ".kkmllmkk.....", "kmllmdmllkk...", "kmlmdmllmdlk..",
+                                                   "kdmdmllmdmllk.", ".kdmmmdmmlmdmk", "..kddmmdmmdmdk", "....kkddmmmdk.",
+                                                   "......kkkkkk.."))),
     "demon_scribe": ((22, 55, 38, 70), (24, 58, ("....mllm.....", "..mllmdmllm..", ".mllmdmllmdm.", "dmlmdmllmdmll",
                                                  "dmmdmllmdmllm", "ddmmdmmdmmlmd", ".ddmmddmmdmd.", "..ddddddddd.."))),
 }
@@ -422,6 +428,38 @@ def heaped(name, frames, still, cargo):
                 if c in ink:
                     put(f, heap_x + column + dx, heap_y + row + dy, ink[c] + (255,))
         out.append(f)
+    return out
+
+
+def with_steady_eye(frames, still, low=64):
+    """The glow of the eye flared up while it ran, and a spark hid the jaw when it hit: the face of the still,
+    down to the row low, is put where the skull is."""
+    skull = [(x, y, still.at(x, y)) for y in range(45, 56) for x in range(46, 65) if still.at(x, y)[3]]
+    eye = [(x, y, still.at(x, y)) for y in range(55, low + 1) for x in range(53, 67) if still.at(x, y)[3]]
+    out = []
+    for f in frames:
+        def misses(way):
+            return sum(far(p, f.at(x + way[0], y + way[1])) for x, y, p in skull), abs(way[0]) + abs(way[1])
+        dx, dy = min(((a, b) for a in range(-7, 8) for b in range(-7, 8)), key=misses)
+        f = copy(f)
+        for x, y in f.opaque():
+            r, g, b = f.at(x, y)[:3]
+            if g > r + 30 and g > b + 10:
+                put(f, x, y, CLEAR)
+        for x, y, p in eye:
+            put(f, x + dx, y + dy, p)
+        out.append(f)
+    return out
+
+
+def without_trail(frames):
+    """Only the body: the trail of the pickaxe and the splinters hang loose in the air."""
+    out = []
+    for f in frames:
+        g = Image(f.width, f.height)
+        for x, y in max(groups(f), key=len):
+            put(g, x, y, f.at(x, y))
+        out.append(g)
     return out
 
 
@@ -528,6 +566,15 @@ def build(name):
         clips[clip] = [without_specks(frames[i]) for i in picks]
     if "death" in clips:
         clips["death"] = lying(clips["death"], unit.ground, name in ("human_glider", "human_trebuchet", "dwarf_zeppelin"))
+
+    if name == "undead_laborer":
+        clips["move"] = without_trail(with_steady_eye(clips["move"], still))
+        for f in clips["attack"][5:7]:       # a spark on the ground that touches the foot
+            for x, y in f.opaque():
+                if x >= 58 and y >= 86:
+                    put(f, x, y, CLEAR)
+        clips["attack"][5:7] = with_steady_eye(clips["attack"][5:7], still, 67)
+        clips["attack"] = without_trail(clips["attack"])
 
     if name in MACHINES:
         clips["move"] = driving(still)

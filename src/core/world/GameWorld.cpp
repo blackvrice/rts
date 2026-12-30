@@ -106,7 +106,7 @@ namespace rts::core::world {
                                  data::SplashRadii radii, data::MovementDomain layer,
                                  const model::IGameElement* struck, const model::Vector2D& origin,
                                  const data::Blow& struckBy) {
-                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin, struckBy);
+                return applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin, struckBy);
             };
         }
         auto projectile = std::make_shared<model::Projectile>(
@@ -187,7 +187,7 @@ namespace rts::core::world {
                                  data::SplashRadii radii, data::MovementDomain layer,
                                  const model::IGameElement* struck, const model::Vector2D& origin,
                                  const data::Blow& struckBy) {
-                applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin, struckBy);
+                return applySplashDamage(center, dmg, wt, team, from, radii, layer, struck, origin, struckBy);
             };
         }
 
@@ -223,7 +223,7 @@ namespace rts::core::world {
             const bool wasExpired = projectile->expired();
             projectile->tick(dt);
             if (!wasExpired && projectile->expired()) {
-                if (projectile->bloodDrawn() > 0.0f) {
+                if (projectile->bloodDrawn() > sim::Fixed {}) {
                     if (const auto shooter = std::dynamic_pointer_cast<model::Unit>(resolve(projectile->shooter()))) {
                         shooter->drinkFrom(projectile->bloodDrawn());
                     }
@@ -253,7 +253,15 @@ namespace rts::core::world {
         }
     }
 
-    void GameWorld::applySplashDamage(const model::Vector2D& center, const float damage,
+    namespace {
+        // HP of one that others can drink from; 0 for everybody else.
+        sim::Fixed bloodOf(const model::IGameElement& element) {
+            const auto* unit = dynamic_cast<const model::Unit*>(&element);
+            return unit && unit->isFighter() ? sim::Fixed::fromFloat(unit->getHp()) : sim::Fixed {};
+        }
+    }
+
+    sim::Fixed GameWorld::applySplashDamage(const model::Vector2D& center, const float damage,
                                       const data::WeaponType weapon, const int ownerTeam,
                                       const ecs::EntityId shooter,
                                       const data::SplashRadii& splash,
@@ -261,9 +269,9 @@ namespace rts::core::world {
                                       const model::IGameElement* struck, const model::Vector2D& origin,
                                       const data::Blow& blow) {
         if (splash.sharesTheHit()) {
-            shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck, origin, blow);
-            return;
+            return shareHit(center, damage, weapon, ownerTeam, shooter, splash, layer, struck, origin, blow);
         }
+        sim::Fixed drawn;
         for (const auto& element : m_elements) {
             auto victim = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!victim || victim->getAction() == model::ActionType::Dead ||
@@ -282,14 +290,17 @@ namespace rts::core::world {
             if (falloff <= 0.0f) {
                 continue;
             }
+            const auto before = bloodOf(*victim);
             victim->sufferDamage(
                 damage * falloff * data::damageMultiplier(weapon, victim->armorType()),
                 nullptr, { .shot = weapon != data::WeaponType::Siege });
+            drawn += before - bloodOf(*victim);
             victim->noticeShot(shooter);
         }
+        return drawn;
     }
 
-    void GameWorld::shareHit(const model::Vector2D& center, const float damage, const data::WeaponType weapon,
+    sim::Fixed GameWorld::shareHit(const model::Vector2D& center, const float damage, const data::WeaponType weapon,
                              const int ownerTeam, const ecs::EntityId shooter, const data::SplashRadii& splash,
                              const data::MovementDomain layer, const model::IGameElement* struck,
                              const model::Vector2D& origin, const data::Blow& blow) {
@@ -328,18 +339,22 @@ namespace rts::core::world {
         if (splash.maxOthers > 0 && others.size() > static_cast<std::size_t>(splash.maxOthers)) {
             others.resize(static_cast<std::size_t>(splash.maxOthers));
         }
+        sim::Fixed drawn;
         for (const auto& other : others) {
+            const auto before = bloodOf(*other.element);
             const bool building = dynamic_cast<const model::Building*>(other.element.get()) != nullptr;
             const float share = splash.share * (building ? splash.buildingShare : 1.0f);
             other.element->sufferDamage(
                 damage * share * data::damageMultiplier(weapon, other.element->armorType()), nullptr,
                 { .shot = weapon != data::WeaponType::Siege });
+            drawn += before - bloodOf(*other.element);
             other.element->noticeShot(shooter);
             // Fire spreads to all it touches.
             if (auto* unit = kind && kind->burn.any() ? dynamic_cast<model::Unit*>(other.element.get()) : nullptr) {
                 unit->burn(kind->burn);
             }
         }
+        return drawn;
     }
 
     void GameWorld::initTileMap(const int width, const int height, const float tileSize) {
@@ -645,6 +660,7 @@ namespace rts::core::world {
                 mixF(state.gatherProgressSeconds);
                 mixSigned(static_cast<int>(state.gatherPhase));
                 mixBool(state.deliveryReady);
+                if (state.workedTicks != 0) mixSigned(state.workedTicks);
                 mixEntityId(state.targetResourceId);
                 mixEntityId(state.targetDropOffId);
                 mixSigned(static_cast<int>(state.attackPhase));
@@ -717,6 +733,7 @@ namespace rts::core::world {
                 }
                 if (skills.settling) mixBool(true);
                 if (skills.foldTicks != 0) mixSigned(skills.foldTicks);
+                if (skills.healTicks != 0) mixSigned(skills.healTicks);
                 if (skills.repairedHp != 0) mixSigned(skills.repairedHp);
                 if (const auto& grave = state.grave; grave.remains != 0 || grave.claim != 0 || grave.ticksLeft != 0) {
                     mixSigned(grave.remains);
@@ -746,7 +763,6 @@ namespace rts::core::world {
                 for (const auto& effect : state.effects) {
                     mixTypeId(effect.ability);
                     mixSigned(effect.ticks);
-                    mixSigned(effect.beat);
                     mixF(effect.shield);
                     mixSigned(effect.idle);
                 }
@@ -774,6 +790,9 @@ namespace rts::core::world {
                 mixF(state.buildProgress);
                 if (state.autoRepair) mixBool(true);
                 if (state.hurried) mixSigned(2);
+                if (const auto& m = state.mend; m != model::Building::Mend {}) {
+                    for (const int value : { m.calmTicks, m.beat, m.work, m.paidHp, m.restTicks }) mixSigned(value);
+                }
             } else if (resource) {
                 mixTypeId(resource->typeId());
                 mixSigned(resource->totalAmount());
@@ -1164,6 +1183,13 @@ namespace rts::core::world {
         auto& record = m_record.players[playerId];
         record.goldGathered += gold;
         record.manaGathered += mana;
+    }
+
+    void GameWorld::recordWasted(const int playerId, const int gold, const int mana) {
+        if (m_gameResult != GameResult::InProgress) return;
+        auto& record = m_record.players[playerId];
+        record.goldWasted += gold;
+        record.manaWasted += mana;
     }
 
     void GameWorld::recordArmies() {

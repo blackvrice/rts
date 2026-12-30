@@ -36,7 +36,7 @@ namespace rts::core::model {
         m_spriteKey = std::move(spriteKey);
         m_blow = blow;
         m_expired = false;
-        m_bloodDrawn = 0.f;
+        m_bloodDrawn = {};
         const float dx = m_lastKnownTargetPos.x - m_position.x;
         const float dy = m_lastKnownTargetPos.y - m_position.y;
         m_angleDeg = std::atan2(dy, dx) * (180.f / kPi);
@@ -51,7 +51,7 @@ namespace rts::core::model {
             m_fuseLeft -= dt;
             if (m_fuseLeft > 0.f) return;
             if (m_applySplash) {
-                m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType, m_ownerTeamId, m_shooter,
+                m_bloodDrawn = m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType, m_ownerTeamId, m_shooter,
                               m_splash, m_targetLayer, nullptr, m_origin, m_blow);
             }
             m_expired = true;
@@ -73,16 +73,17 @@ namespace rts::core::model {
             const bool shares = m_splash.sharesTheHit();
             if (m_splash.any() && !shares && m_applySplash) {
                 // Area shot: damage everyone in range around the impact point.
-                m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
+                m_bloodDrawn = m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
                               m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr, m_origin, m_blow);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
                 const auto* victim = dynamic_cast<const Unit*>(m_target);
-                const float hpBefore = victim && victim->isLivingSoldier() ? victim->getHp() : 0.f;
+                const bool bleeds = victim && victim->isFighter();
+                const auto hpBefore = bleeds ? sim::Fixed::fromFloat(victim->getHp()) : sim::Fixed {};
                 m_target->takeHit(m_damage, m_weaponType, m_origin, m_ownerTeamId, m_blow, nullptr);
-                if (hpBefore > 0.f) m_bloodDrawn = hpBefore - victim->getHp();
+                if (bleeds) m_bloodDrawn = hpBefore - sim::Fixed::fromFloat(victim->getHp());
                 m_target->noticeShot(m_shooter);
                 if (shares && m_applySplash) {
-                    m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
+                    m_bloodDrawn += m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
                                   m_ownerTeamId, m_shooter, m_splash, m_targetLayer, m_target, m_origin, m_blow);
                 }
             }

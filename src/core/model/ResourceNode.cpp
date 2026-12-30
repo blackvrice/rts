@@ -44,6 +44,27 @@ namespace rts::core::model {
         return true;
     }
 
+    ResourceNode::Drawn ResourceNode::draw(const int takes, const int gives) {
+        if (isDepleted()) return {};
+        const int taken = std::min(m_remaining, takes);
+        if (taken == 0) return { .given = m_depletedGatherAmount };
+        m_remaining -= taken;
+        if (isDepleted()) m_reservedGatherers.clear();
+        const int given = taken * gives / takes;
+        return { .given = given, .lost = taken - given };
+    }
+
+    void ResourceNode::addToCrew(const int teamId) {
+        const auto crew = std::ranges::find(m_crews, teamId, &std::pair<int, int>::first);
+        if (crew != m_crews.end()) ++crew->second;
+        else m_crews.emplace_back(teamId, 1);
+    }
+
+    int ResourceNode::crewOf(const int teamId) const noexcept {
+        const auto crew = std::ranges::find(m_crews, teamId, &std::pair<int, int>::first);
+        return crew == m_crews.end() ? 0 : crew->second;
+    }
+
     int ResourceNode::reservedGathererCount() const noexcept {
         return static_cast<int>(m_reservedGatherers.size());
     }

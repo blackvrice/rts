@@ -32,6 +32,17 @@ namespace rts::core::model {
         using UnitSpawnFn = std::function<void(type::TypeId, const Building& building)>;
         static constexpr int kMaxTrainQueue = 5;
 
+        // What BuildingMendSystem has to remember of it.
+        struct Mend {
+            int calmTicks { 0 };  // since it lost HP last, as long as it is hurt
+            int beat { 0 };       // to the next HP it gets by itself
+            int work { 0 };       // of its workers, in HP per tick of a second
+            int paidHp { 0 };     // HP that are paid for but not yet given
+            int restTicks { 0 };  // until its button can be used again
+
+            bool operator==(const Mend&) const = default;
+        };
+
         struct RuntimeState {
             std::vector<type::TypeId> trainQueue;
             float trainTimer { 0.0f };
@@ -41,6 +52,7 @@ namespace rts::core::model {
             float buildProgress { 0.0f };
             bool autoRepair { false };
             bool hurried { false };
+            Mend mend {};
         };
 
         // An id nobody registered gets the numbers of the barracks, since a constructor cannot
@@ -92,6 +104,9 @@ namespace rts::core::model {
         float getMaxHp() const { return m_maxHp; }
         // Restores HP (clamped to [0, maxHp]); used by save/load.
         void setHp(float hp) { m_hp = hp < 0.f ? 0.f : (hp > m_maxHp ? m_maxHp : hp); }
+
+        Mend& mend() noexcept { return m_mend; }
+        const Mend& mend() const noexcept { return m_mend; }
 
         // ===== Construction =====
         // Puts the building into an under-construction state: workers advance the
@@ -161,6 +176,7 @@ namespace rts::core::model {
         float m_buildProgress = 0.f;
         bool m_autoRepair = false;
         bool m_hurried = false;
+        Mend m_mend {};
         GameState m_state{};
     };
 

@@ -64,7 +64,7 @@ namespace rts::core::manager {
             }
             resources.pay(cost);
             world.setPlayerResources(unit.getTeamId(), resources);
-            unit.setHp(unit.getHp() + given);
+            unit.heal(given);
         }
 
         void finish(world::GameWorld& world, MovementSystem& movement, model::Unit& unit,

@@ -11,12 +11,14 @@
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/data/UnitStaticData.hpp"
+#include "core/map/FogOfWar.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
 #include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
+#include "game/game/systems/BuildingMendSystem.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/ConversionSystem.hpp"
 #include "game/game/systems/EconomySystem.hpp"
@@ -24,6 +26,7 @@
 #include "game/game/systems/GameplayQueries.hpp"
 #include "game/game/systems/MovementSystem.hpp"
 #include "game/game/systems/ProductionSystem.hpp"
+#include "game/game/systems/RemainsSystem.hpp"
 #include "game/game/systems/RiftSystem.hpp"
 #include "game/game/systems/WalkGeometry.hpp"
 
@@ -78,6 +81,17 @@ namespace rts::core::manager {
         constexpr int   kAiDescentFood = 8;
         // From the gate to where they come down: in front of it, and well within its reach.
         constexpr sim::Fixed kAiDescentDistance = sim::Fixed::fromInt(110);
+        // Buildings below this share of their HP are repaired, at home and with nobody armed beside them.
+        constexpr sim::Fixed kAiRepairBelow = sim::Fixed::fromInt(4) / sim::Fixed::fromInt(5);
+        // So many go on gathering while others repair.
+        constexpr int   kAiMinGatherers = 4;
+        // Remains it wants to have before some go for anything but the army: the hall comes first.
+        constexpr int   kAiRemainsForLaborer = 3;
+        // Those who heal by themselves leave a fight below the first share and come back above the second.
+        constexpr sim::Fixed kAiWithdrawBelow = sim::Fixed::fromInt(3) / sim::Fixed::fromInt(10);
+        constexpr sim::Fixed kAiReturnAbove = sim::Fixed::fromInt(3) / sim::Fixed::fromInt(4);
+        // Those who drink look for blood below this share.
+        constexpr sim::Fixed kAiThirstyBelow = sim::Fixed::fromInt(3) / sim::Fixed::fromInt(5);
         // Below this share of its HP a unit goes back to be mended, when there is a place for that.
         constexpr float kAiMendBelow = 0.6f;
 
@@ -111,6 +125,23 @@ namespace rts::core::manager {
         // What it is, or what it is becoming.
         type::TypeId kindOf(const model::Unit& unit) {
             return unit.isConverting() ? unit.conversion()->target : unit.typeId();
+        }
+
+        // The part of its HP that a unit or a building still has.
+        sim::Fixed hpShare(const auto& one) { return sim::Fixed::fromFloat(one.getHp()) / sim::Fixed::fromFloat(one.getMaxHp()); }
+
+        // Heals by itself when it is left alone, and has yet to.
+        bool isResting(const model::Unit& unit) {
+            const auto& data = data::DataRegistry::global().unitOrDefault(unit.typeId());
+            return data.recovery.any() && hpShare(unit) < kAiReturnAbove;
+        }
+
+        bool isArmedEnemyNear(const world::GameWorld& world, const int teamId, const model::Vector2D& at) {
+            return std::ranges::any_of(world::queryRadius(world, at, kAiDefenseRadius), [&](const auto& other) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(other);
+                return unit && unit->countsAsArmy() && unit->getAction() != model::ActionType::Dead &&
+                       world.areEnemies(teamId, unit->getTeamId());
+            });
         }
 
         // Calls `visit` with every soldier of the player that waits to be let out or is on its way.
@@ -223,7 +254,7 @@ namespace rts::core::manager {
                 unit->getTeamId() == teamId &&
                 unit->countsAsArmy() &&
                 unit->getAction() != model::ActionType::Dead &&
-                (!idleOnly || unit->isWaitingForOrders())) {
+                (!idleOnly || (unit->isWaitingForOrders() && !isResting(*unit)))) {
                 value += valueOf(kindOf(*unit));
             }
         }
@@ -366,13 +397,7 @@ namespace rts::core::manager {
                 continue;
             }
             // Not into the arms of the enemy, or it would send one worker after the other.
-            const auto near = world::queryRadius(world, at, kAiDefenseRadius);
-            const bool guarded = std::ranges::any_of(near, [&](const auto& other) {
-                const auto unit = std::dynamic_pointer_cast<model::Unit>(other);
-                return unit && unit->countsAsArmy() && unit->getAction() != model::ActionType::Dead &&
-                       world.areEnemies(m_playerId, unit->getTeamId());
-            });
-            if (guarded) continue;
+            if (isArmedEnemyNear(world, m_playerId, at)) continue;
             nearest = std::move(node);
             nearestSq = away;
         }
@@ -449,7 +474,7 @@ namespace rts::core::manager {
 
         updateBuildOrder(world);
         updateProduction(world, movement, production, dt);
-        updateWorkers(world, economy, dt);
+        updateWorkers(world, movement, economy, dt);
         // Passive mode (MatchConfig debug switch) skips the offensive passes so
         // the enemy never sorties or waves against the player.
         if (!passive) {
@@ -618,7 +643,8 @@ namespace rts::core::manager {
                 enemyAirValue += threat ? valueOf(unit->typeId()) : 0;
                 continue;
             }
-            workerCount += unit->canGather() ? 1 : 0;
+            // One that was called for a moment is no reason to train fewer.
+            workerCount += unit->canGather() && !unit->has(data::UnitTag::Summoned) ? 1 : 0;
             const auto kind = kindOf(*unit);
             machines += unit->has(data::UnitTag::Machine) ? 1 : 0;
             antiAirValue += hitsAir(kind) ? valueOf(kind) : 0;
@@ -734,7 +760,10 @@ namespace rts::core::manager {
                 // their turn. So a kind that is well ahead leaves enough for the rarest one, and
                 // so does one that is no help against the flyers over there.
                 const auto rarest = rarestOf(soldiers);
-                const bool ahead = rarest.valid() && have.at(unit) > have.at(rarest) + kAiMixSlack;
+                // A kind it has none of comes before the second one of any other. Else a dear one never came
+                // when the mana came in slowly.
+                const int slack = !spareMana && rarest.valid() && have.at(rarest) == 0 ? 0 : kAiMixSlack;
+                const bool ahead = rarest.valid() && have.at(unit) > have.at(rarest) + slack;
                 const bool noHelp = rarest.valid() && needsAntiAir && !hitsAir(unit) && hitsAir(rarest);
                 if (ahead || noHelp) {
                     const auto next = registry.fullCost(registry.unitOrDefault(rarest));
@@ -754,12 +783,85 @@ namespace rts::core::manager {
         }
     }
 
-    void AiController::updateWorkers(world::GameWorld& world, const EconomySystem& economy, const float dt) {
+    void AiController::repairBuildings(world::GameWorld& world, MovementSystem& movement) const {
+        const auto& registry = data::DataRegistry::global();
+        const auto& rule = queries::raceOf(world, m_playerId).buildingRepair;
+        // Those that heal by themselves need nobody.
+        if (rule.isByItself()) return;
+        std::shared_ptr<model::Building> worst;  // the hall before all others
+        int gatherers = 0, repairers = 0;
+        for (const auto& element : world.getElements()) {
+            if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                unit && unit->getTeamId() == m_playerId) {
+                gatherers += unit->getAction() == model::ActionType::Gather && !unit->has(data::UnitTag::Summoned) ? 1 : 0;
+                const auto site = std::dynamic_pointer_cast<model::Building>(world.resolve(unit->buildTargetId()));
+                repairers += unit->getAction() == model::ActionType::Build && site && site->isComplete() ? 1 : 0;
+                continue;
+            }
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (!building || building->getTeamId() != m_playerId || !building->isComplete() ||
+                building->getAction() == model::ActionType::Dead || hpShare(*building) >= kAiRepairBelow) {
+                continue;
+            }
+            const auto rank = [&](const model::Building& one) {
+                return std::pair { !registry.buildingOrDefault(one.typeId()).isMainBuilding, hpShare(one) };
+            };
+            if (!worst || rank(*building) < rank(*worst)) worst = building;
+        }
+        if (!worst) return;
+
+        if (rule.isByButton()) {
+            const auto have = world.playerResources(m_playerId);
+            const bool hall = registry.buildingOrDefault(worst->typeId()).isMainBuilding;
+            // The hall is worth the last remains and the last mana. Others leave some for the army.
+            const int stock = rule.kind == data::BuildingRepairKind::Mana ? have.mana : have.remains;
+            const int spare = hall ? 0 : rule.kind == data::BuildingRepairKind::Mana ? kAiShort : 1;
+            // Nothing of what it gives may go to waste.
+            const bool worthIt = BuildingMendSystem::mendGain(*worst) == sim::percentOf(sim::Fixed::fromFloat(worst->getMaxHp()), rule.percent);
+            if (worthIt && stock >= rule.cost + spare) BuildingMendSystem::mend(world, *worst);
+            return;
+        }
+        // Workers beside an armed enemy would only be killed.
+        if (isArmedEnemyNear(world, m_playerId, worst->getPosition()) ||
+            world.playerResources(m_playerId).gold < kAiShort) {
+            return;
+        }
+        for (; repairers < rule.maxHelpers && gatherers > kAiMinGatherers; ++repairers, --gatherers) {
+            const auto worker = findBuilder(world, m_playerId);
+            if (!worker) return;
+            worker->clearOrderQueue();
+            if (ConstructionSystem::orderWorkerTo(world, movement, *worker, *worst).refused()) return;
+        }
+    }
+
+    void AiController::callLaborers(world::GameWorld& world, const EconomySystem& economy) const {
+        const auto& registry = data::DataRegistry::global();
+        if (world.playerResources(m_playerId).remains < kAiRemainsForLaborer) return;
+        std::shared_ptr<model::Unit> caller;
+        for (const auto& element : world.getElements()) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (unit && unit->getTeamId() == m_playerId && !caller && unit->getAction() == model::ActionType::Gather &&
+                registry.unitOrDefault(unit->typeId()).gathering.laborer.valid()) {
+                caller = unit;
+            }
+            // Repairs and soldiers come first while somebody is at the gates.
+            const auto building = std::dynamic_pointer_cast<model::Building>(element);
+            if (building && building->getTeamId() == m_playerId && isArmedEnemyNear(world, m_playerId, building->getPosition())) {
+                return;
+            }
+        }
+        if (caller) RemainsSystem::callLaborer(world, *caller, economy);
+    }
+
+    void AiController::updateWorkers(world::GameWorld& world, MovementSystem& movement, const EconomySystem& economy,
+                                     const float dt) {
         m_gatherTimer += dt;
         if (m_gatherTimer < kAiGatherInterval) {
             return;
         }
         m_gatherTimer = 0.f;
+        repairBuildings(world, movement);
+        callLaborers(world, economy);
 
         int gathering = 0;
         int onMana = 0;
@@ -861,6 +963,7 @@ namespace rts::core::manager {
         }
 
         openRifts(world, walker || flyer);
+        minorTactics(world, movement);
         if (!walker && !flyer) {
             return;
         }
@@ -879,6 +982,49 @@ namespace rts::core::manager {
             }
         }
         world::emitSound(world, world::SoundCue::AttackOrder, (walker ? walker : flyer)->getPosition(), 34.0f);
+    }
+
+    void AiController::minorTactics(world::GameWorld& world, MovementSystem& movement) const {
+        const auto& registry = data::DataRegistry::global();
+        const auto rally = rallyPoint(world);
+        const auto withdraw = [&](model::Unit& unit) {
+            if ((walk::toFixed(unit.getPosition()) - walk::toFixed(rally)).length() > sim::Fixed::fromFloat(kAiRallyRadius)) {
+                movement.issueMove(world, unit, rally);
+            }
+        };
+        for (const auto& element : world.getElements()) {
+            const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+            if (!unit || unit->getTeamId() != m_playerId || !unit->countsAsArmy()) continue;
+            const auto* target = unit->attackTarget();
+            if (!target || unit->getAction() == model::ActionType::Dead) continue;
+            const auto& data = registry.unitOrDefault(unit->typeId());
+            const auto part = hpShare(*unit);
+            if (data.recovery.any() && part < kAiWithdrawBelow) {
+                withdraw(*unit);
+                continue;
+            }
+            // One that drinks gets nothing from walls and workers. Hurt, it turns to a soldier, unless there
+            // are too many of them: then it is better off elsewhere.
+            const auto* victim = dynamic_cast<const model::Unit*>(target);
+            if (!data.drain.any() || part >= kAiThirstyBelow || (victim && victim->isFighter())) continue;
+            std::shared_ptr<model::Unit> weakest;
+            int friends = 0, enemies = 0;
+            for (const auto& other : world::queryRadius(world, unit->getPosition(), data.acquisitionRange)) {
+                const auto near = std::dynamic_pointer_cast<model::Unit>(other);
+                if (!near || near->getAction() == model::ActionType::Dead || !near->isFighter()) continue;
+                if (near->getTeamId() == m_playerId) {
+                    friends += valueOf(near->typeId());
+                } else if (world.areEnemies(m_playerId, near->getTeamId())) {
+                    enemies += valueOf(near->typeId());
+                    const auto cell = world.gridTransform().worldToGrid(near->getPosition());
+                    const bool visible = world.fog(m_playerId).get(cell.x, cell.y) == map::FogOfWar::State::Visible;
+                    if (visible && unit->canAttackTarget(near.get()) && (!weakest || near->getHp() < weakest->getHp())) weakest = near;
+                }
+            }
+            if (!weakest) continue;
+            if (enemies > friends * 2) withdraw(*unit);
+            else unit->attack(weakest.get());
+        }
     }
 
     void AiController::openRifts(world::GameWorld& world, const bool threatened) const {
@@ -971,7 +1117,7 @@ namespace rts::core::manager {
             if (unit &&
                 unit->getTeamId() == m_playerId &&
                 unit->countsAsArmy() &&
-                unit->isWaitingForOrders()) {
+                unit->isWaitingForOrders() && !isResting(*unit)) {
                 movement.issueAttackMove(world, *unit, target->getPosition());
             }
         }

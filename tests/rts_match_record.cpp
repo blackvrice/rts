@@ -144,7 +144,10 @@ namespace {
             return match.sim.world().playerResources(TeamId::Player).mana - 300;
         }();
         expect(mana > 0, "the worker brings mana");
-        expectRecord(match.of(TeamId::Player), { .goldGathered = allGold, .manaGathered = mana }, "gold and mana");
+        // It had gold in its hands when it was sent to the mana. That is written down as lost.
+        const auto record = match.of(TeamId::Player);
+        expect(record.goldWasted == 0 || record.goldWasted == 10, "only one load can be lost, not " + std::to_string(record.goldWasted));
+        expectRecord(record, { .goldGathered = allGold, .manaGathered = mana, .goldWasted = record.goldWasted }, "gold and mana");
 
         rts::core::ecs::EntityId hall;
         {

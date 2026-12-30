@@ -168,7 +168,7 @@ namespace {
             const bool done = sim.tickUntil([&] {
                 ticks += hall->getHp() > before ? 1 : 0;
                 return isWhole();
-            }, SimHarness::secondsToTicks(70.0f));
+            }, SimHarness::secondsToTicks(160.0f));
             return done ? ticks : 0;
         }
         std::vector<rts::core::world::RefusalEvent> refusals() const {
@@ -189,26 +189,27 @@ namespace {
             expect(game.crew.front()->isWalkingToSite() && game.hall->getHp() == 750.0f,
                    how + "the worker has to get there first");
             const int ticks = game.ticksToRepair();
-            // Half of twice the 30 seconds it takes to build one.
-            expect(std::abs(ticks - 900) <= 5, how + "half a town hall takes 30 seconds (" + std::to_string(ticks) + " ticks)");
-            expect(game.bank() == 1000 - 70, how + "and half of 35% of its price (" + std::to_string(1000 - game.bank()) + ")");
+            // ADR-0033: 5 HP a second for one worker, and one gold for every 5 HP, whatever it cost to build.
+            expect(std::abs(ticks - 4500) <= 8, how + "750 HP take 150 seconds (" + std::to_string(ticks) + " ticks)");
+            expect(game.bank() == 1000 - 150, how + "and 150 gold (" + std::to_string(1000 - game.bank()) + ")");
             game.sim.tick(5);
             expect(game.idle() == 1 && game.refusals().empty(), how + "the worker is done then, with no older order left");
         }
         RepairCrew crew(3);
         crew.rightClick();
         const int ticks = crew.ticksToRepair();
-        expect(ticks > 295 && ticks < 450, "three workers are faster (" + std::to_string(ticks) + " ticks)");
-        expect(crew.bank() == 1000 - 70 && crew.idle() == 3, "but no dearer (" + std::to_string(1000 - crew.bank()) + ")");
+        expect(ticks > 2240 && ticks < 2500, "two of three workers are at it, twice as fast (" + std::to_string(ticks) + " ticks)");
+        expect(crew.bank() == 1000 - 150 && crew.idle() == 3, "but no dearer (" + std::to_string(1000 - crew.bank()) + ")");
 
         RepairCrew inSteps;
+        inSteps.setHealth(0.9f);
         for (int i = 0; i < 40 && !inSteps.isWhole(); ++i) {
             inSteps.repair();
             inSteps.sim.tick(37);
             inSteps.sim.send(command::StopCommand(-1));
             inSteps.sim.tick();
         }
-        expect(inSteps.isWhole() && inSteps.bank() == 1000 - 70,
+        expect(inSteps.isWhole() && inSteps.bank() == 1000 - 30,
                "stopping in between does not change the price (" + std::to_string(1000 - inSteps.bank()) + ")");
 
         RepairCrew scratch;
@@ -225,8 +226,8 @@ namespace {
             RepairCrew both;
             both.setGold(1000, 1000);
             both.repair();
-            expect(both.ticksToRepair() > 0 && both.bank() == 1000 - 70 &&
-                   both.sim.economy(TeamId::Player).mana == 1000 - 27, "a building that costs mana takes mana too");
+            expect(both.ticksToRepair() > 0 && both.bank() == 1000 - 150 &&
+                   both.sim.economy(TeamId::Player).mana == 1000, "a building that costs mana is still repaired for gold alone");
         }
         expect(registry.loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
         rts::test::loadOldRaces();
@@ -242,12 +243,11 @@ namespace {
             expect(game.sim.tickUntil([&] { return game.idle() == size; }, 900) && game.bank() == 0,
                    "workers stop when the gold is gone");
             const float health = game.hall->getHp();
-            // 20 of the 140 that a town hall costs from the ground up, and 70 were due.
-            expect(health > 960.0f && health < 966.0f, "20 gold pay for a seventh (" + std::to_string(health) + ")");
+            expect(health == 850.0f, "20 gold pay for 100 HP (" + std::to_string(health) + ")");
             const auto told = game.refusals();
             expect(!told.empty() && told.back().playerId == TeamId::Player &&
                    told.back().refusal.reason == RefusalReason::RepairStopped &&
-                   rts::core::manager::refusalText(told.back().refusal) == "수리를 멈췄습니다. 금이 50 부족합니다",
+                   rts::core::manager::refusalText(told.back().refusal) == "수리를 멈췄습니다. 금이 130 부족합니다",
                    "and the player hears why");
 
             game.sim.send(command::MoveCommand({ 700.0f, 800.0f }));
@@ -257,14 +257,14 @@ namespace {
             const auto again = game.refusals();
             expect(again.size() == told.size() + 1 &&
                    again.back().refusal.reason == RefusalReason::NotEnoughResources &&
-                   rts::core::manager::refusalText(again.back().refusal) == "금이 50 부족합니다",
+                   rts::core::manager::refusalText(again.back().refusal) == "금이 130 부족합니다",
                    "without any gold nobody starts");
             expect(std::ranges::all_of(game.crew, [](const auto& worker) {
                 return worker->getAction() == rts::core::model::ActionType::Move;
             }), "and everybody carries on");
         }
         RepairCrew enough;
-        enough.setGold(70);
+        enough.setGold(150);
         enough.repair();
         expect(enough.ticksToRepair() > 0 && enough.bank() == 0 && enough.refusals().empty(),
                "the exact price is enough");
@@ -400,7 +400,7 @@ namespace {
         const bool repaired = game.sim.tickUntil([&] {
             visited = visited || worker->getPosition().distanceTo(first) < 20.0f;
             return game.isWhole();
-        }, SimHarness::secondsToTicks(20.0f));
+        }, SimHarness::secondsToTicks(35.0f));
         expect(visited && repaired, "a repair given with Shift waits for the move before it");
         game.sim.tick(2);
         expect(gathersAt(*worker, *game.gold), "and the order behind it comes after it");
