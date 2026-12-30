@@ -66,6 +66,12 @@ namespace rts::core::data {
         return d->typeId;
     }
 
+    // 건물의 대기열에 있는 것: 유닛이거나 연구의 한 단계다.
+    inline type::TypeId queuedIdFromJson(const nlohmann::json& node) {
+        const auto id = node.is_string() ? type::TypeId::intern(node.get<std::string>()) : type::TypeId {};
+        return DataRegistry::global().researchStep(id) ? id : unitIdFromJson(node);
+    }
+
     // 건물도 같다.
     inline type::TypeId buildingIdFromJson(const nlohmann::json& node) {
         const auto& registry = DataRegistry::global();

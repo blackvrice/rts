@@ -387,7 +387,7 @@ namespace {
         select(isHut);
         const auto selection = shown();
         expect(selection.portraits.size() == 1 && selection.portraits.front().kind == rts::core::render::HudSelectionKind::Building &&
-               selection.primaryName == "Hut" && !selection.producesUnits, "selected it shows as what it is");
+               selection.primaryName == "Hut" && !selection.hasQueue, "selected it shows as what it is");
     }
 
     // A mistake in races.json costs what it names and nothing else.

@@ -47,7 +47,9 @@ namespace rts::core::manager::snapshot {
     //      a rift ("arrival"). Older saves have none of these.
     // v19: the MP, the cast and the "effects" of units, and the "zones" on the ground. The units of older
     //      saves begin with the MP that a new one has.
-    inline constexpr int kSaveVersion = 19;
+    // v20: the "research" that players have finished, and what was cast before it ("radius" of zones,
+    //      "idle" of effects). Nobody has researched anything in older saves.
+    inline constexpr int kSaveVersion = 20;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
     // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
     inline constexpr int kOldestSaveVersion = 16;

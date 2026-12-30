@@ -417,7 +417,7 @@ namespace rts::platform::interforyta {
             canvas.frame(box.min, box.max, hovered ? kWhite : (locked ? kTextDim : kPanelEdge), hovered ? 2.0f : 1.0f);
         };
 
-        if (selection.producesUnits && selection.takesOrders) {
+        if (!selection.trainOptions.empty() && selection.takesOrders) {
             const float producesY = info.y + 17.0f;
             canvas.hudText({listX, producesY - 17.0f}, kTextDim, text("hud.produces"));
             // What it only begins is in the command card and would not fit here.
@@ -455,7 +455,8 @@ namespace rts::platform::interforyta {
             drawLabeledProgress(canvas, bar, {listWidth, 12.0f}, text("hud.constructing"), selection.buildProgress01, kGas);
         } else if (selection.trainQueueCount > 0) {
             drawLabeledProgress(canvas, bar, {listWidth, 12.0f},
-                                text("hud.training", {{"{count}", std::to_string(selection.trainQueueCount)}}),
+                                selection.researching ? text("hud.researching", {{"{name}", selection.trainQueue.front().label}})
+                                    : text("hud.training", {{"{count}", std::to_string(selection.trainQueueCount)}}),
                                 selection.trainProgress01, kWarning);
         }
     }
@@ -498,11 +499,12 @@ namespace rts::platform::interforyta {
         switch (selection.kind) {
             case HudSelectionKind::Building:
                 // One button per trainable unit.
-                if (selection.producesUnits) {
+                if (selection.hasQueue) {
                     for (const auto& option : selection.trainOptions) {
                         commands.push_back(trainButton(option));
                     }
                 }
+                for (const auto& option : selection.researchOptions) commands.push_back(trainButton(option));
                 if (selection.showsAutoRepair) {
                     commands.push_back({text(selection.autoRepairs ? "command.auto_repair_on" : "command.auto_repair_off"),
                                         "command.auto_repair", "", Kind::Action, Action::AutoRepair});

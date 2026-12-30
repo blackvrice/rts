@@ -108,12 +108,12 @@ namespace rts::core::manager {
         // Those it reaches from there, the nearest first.
         std::vector<UnitPtr> reachedFrom(const world::GameWorld& world, const std::vector<UnitPtr>& units,
                                          const AbilityData& ability, const int team, const model::Unit& caster,
-                                         const model::Vector2D& spot) {
+                                         const model::Vector2D& spot, const float radius) {
             std::vector<std::tuple<sim::Fixed, std::uint32_t, UnitPtr>> near;
             for (const auto& unit : units) {
                 if (!isAlive(*unit) || !AbilitySystem::affects(world, ability, team, caster, *unit)) continue;
                 const auto distance = apart(unit->getPosition(), spot);
-                if (distance <= sim::Fixed::fromFloat(ability.radius)) {
+                if (distance <= sim::Fixed::fromFloat(radius)) {
                     near.emplace_back(distance, unit->entityId().index, unit);
                 }
             }
@@ -160,7 +160,7 @@ namespace rts::core::manager {
                 if (ability.damage > 0.0f) {
                     const float before = unit->getHp();
                     unit->sufferDamage(ability.damage * data::damageMultiplier(data::WeaponType::Magic, unit->armorType()),
-                                       nullptr, { .aimed = ability.target == AbilityTarget::Unit });
+                                       nullptr, { .aimed = ability.target == AbilityTarget::Unit, .skill = true });
                     unit->noticeShot(casterId);
                     if (ability.drains && caster && isAlive(*caster)) {
                         caster->setHp(caster->getHp() + before - unit->getHp());
@@ -189,12 +189,13 @@ namespace rts::core::manager {
             if (ability.isZone || ability.omenSeconds > 0.0f) {
                 world.zones().push_back({ .ability = ability.typeId, .team = caster.getTeamId(),
                                           .caster = caster.entityId(), .spot = spot,
-                                          .ticksLeft = ticksOf(ability.omenSeconds > 0.0f ? ability.omenSeconds : ability.seconds) });
+                                          .ticksLeft = ticksOf(ability.omenSeconds > 0.0f ? ability.omenSeconds : ability.seconds),
+                                          .radius = ability.radius });
                 return;
             }
             std::vector<UnitPtr> reached;
             if (ability.radius > 0.0f) {
-                reached = reachedFrom(world, units, ability, caster.getTeamId(), caster, spot);
+                reached = reachedFrom(world, units, ability, caster.getTeamId(), caster, spot, ability.radius);
             } else if (ability.target == AbilityTarget::Unit) {
                 reached = { target };
             } else {
@@ -238,7 +239,7 @@ namespace rts::core::manager {
                     // Friends and enemies are those of the one who cast it, dead or not.
                     if (isAlive(*unit) && !unit->isInZone(zone.ability) &&
                         AbilitySystem::affects(world, *ability, zone.team, *unit, *unit) &&
-                        isWithin(unit->getPosition(), zone.spot, ability->radius)) {
+                        isWithin(unit->getPosition(), zone.spot, zone.radius)) {
                         unit->enterZone(zone.ability);
                     }
                 }
@@ -249,10 +250,10 @@ namespace rts::core::manager {
                 const auto caster = std::dynamic_pointer_cast<model::Unit>(world.resolve(zone.caster));
                 std::vector<UnitPtr> reached;
                 if (!units.empty()) {
-                    reached = reachedFrom(world, units, *ability, zone.team, *units.front(), zone.spot);
+                    reached = reachedFrom(world, units, *ability, zone.team, *units.front(), zone.spot, zone.radius);
                 }
                 strike(world, collision, *ability, caster.get(), zone.caster, reached, zone.spot);
-                world::emitEffect(world, world::EffectType::ConstructionDust, zone.spot, ability->radius, 0.8f);
+                world::emitEffect(world, world::EffectType::ConstructionDust, zone.spot, zone.radius, 0.8f);
                 world::emitSound(world, world::SoundCue::Hit, zone.spot, 80.0f);
             }
         }
@@ -295,7 +296,7 @@ namespace rts::core::manager {
                          const model::Unit& unit) {
             return std::ranges::any_of(world.zones(), [&](const world::Zone& zone) {
                 return zone.ability == ability.typeId && zone.team == caster.getTeamId() &&
-                       isWithin(zone.spot, unit.getPosition(), ability.radius);
+                       isWithin(zone.spot, unit.getPosition(), zone.radius);
             });
         }
 

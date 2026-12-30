@@ -185,7 +185,7 @@ namespace rts::core::render {
 
     // One trainable unit shown in a production building's command card.
     struct HudTrainOption {
-        type::TypeId unit {};
+        type::TypeId unit {};              // or a line of research
         bool finishedElsewhere { false };  // made here only in part: it goes on to another building
         std::string label;
         bool locked { false };  // an order for it would be refused now
@@ -232,7 +232,7 @@ namespace rts::core::render {
         bool groundOnly {};  // cannot hit flyers
         HudSelectionKind kind { HudSelectionKind::None };
         bool takesOrders { false };  // the player's own: only then are there command buttons
-        bool producesUnits { false };  // building type can train units (even if not yet ready)
+        bool hasQueue { false };       // building type can train units or research (even if not yet ready)
         // Building progress overlays (0..1; <0 means not applicable).
         bool underConstruction { false };
         float buildProgress01 { 0.0f };   // construction completion
@@ -247,6 +247,9 @@ namespace rts::core::render {
         bool buildMenuResearch { false };  // its second page is the one that is open
         // Trainable units for a selected production building.
         std::vector<HudTrainOption> trainOptions {};
+        // The next step of every line that a selected building researches.
+        std::vector<HudTrainOption> researchOptions {};
+        bool researching { false };  // the front of the queue is a step of research
         // What the selected spirits can become together, and whether one of them can part.
         std::vector<HudTrainOption> fuseOptions {};
         std::vector<HudAbility> abilities {};

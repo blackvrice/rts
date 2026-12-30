@@ -177,6 +177,7 @@ namespace rts::core::model {
             int ticks { 0 };
             int beat { 0 };         // since it last gave HP
             float shield { 0.0f };  // HP that it still keeps off
+            int idle { 0 };         // so many of the last ticks it only locks (AbilityData::idleSeconds)
 
             bool isHarmful() const;
         };
@@ -479,6 +480,7 @@ namespace rts::core::model {
 
         // ===== Abilities that cost MP (AbilitySystem) =====
         // Null for one without any.
+        // With what its player has researched.
         const core::data::AbilityData* ability() const;
         type::TypeId abilityId() const noexcept { return m_ability; }
         const CastState& cast() const noexcept { return m_cast; }
@@ -549,6 +551,18 @@ namespace rts::core::model {
         // is no part of a save or of the WorldHash.
         void setAttackBonus(const float bonus) noexcept { m_attackBonus = bonus; }
         float attackBonus() const noexcept { return m_attackBonus; }
+        // What the research of its player does for it, whole percent of its own values. ResearchSystem sets it
+        // anew in every tick, so it is neither saved nor part of the hash.
+        struct Improvements {
+            int damagePercent { 0 };
+            int takenPercent { 0 };  // less
+            int speedPercent { 0 };
+            std::shared_ptr<const core::data::AbilityData> ability {};  // null: as in the data
+        };
+        void improve(Improvements by) { m_improvements = std::move(by); }
+        const Improvements& improvements() const noexcept { return m_improvements; }
+        // The part of its damage that comes from research.
+        float researchedDamage() const;
         // The part of pierce damage they keep off, set in the same way.
         void setPierceCut(const float cut) noexcept { m_pierceCut = cut; }
         float pierceCut() const noexcept { return m_pierceCut; }
@@ -898,6 +912,7 @@ namespace rts::core::model {
         bool m_atDock = false;
         core::data::AuraData m_aura {};
         float m_attackBonus = 0.f;
+        Improvements m_improvements;
         float m_pierceCut = 0.f;
         unsigned char m_tags = static_cast<unsigned char>(core::data::UnitTag::Living);
         float m_settleSeconds = 0.f;

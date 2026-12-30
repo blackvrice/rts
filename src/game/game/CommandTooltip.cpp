@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <set>
 #include <string>
 #include <string_view>
@@ -202,13 +203,61 @@ namespace rts::core::manager {
         tooltip.costs.push_back({ filledText("ability.cost", "{mp}", std::to_string(ability.mpCost)), mp < ability.mpCost });
         tooltip.costs.push_back({ filledText("ability.reuse", "{seconds}", number(ability.reuseSeconds)) });
         if (ability.reach > 0.0f) tooltip.costs.push_back({ filledText("ability.reach", "{reach}", number(ability.reach)) });
-        tooltip.lines.push_back({ registry.text("ability." + std::string { ability.typeId.str() } + ".about") });
+        // What research can change is filled in, so that the text stays true.
+        std::string about = registry.text("ability." + std::string { ability.typeId.str() } + ".about");
+        data::fillIn(about, "{radius}", number(ability.radius));
+        data::fillIn(about, "{seconds}", number(ability.seconds));
+        data::fillIn(about, "{after}", number(ability.afterSeconds - ability.idleSeconds));
+        data::fillIn(about, "{shield}", number(ability.effect.shield));
+        tooltip.lines.push_back({ std::move(about) });
         if (ability.target != data::AbilityTarget::Self) {
             tooltip.lines.push_back({ registry.text(ability.target == data::AbilityTarget::Unit
                                                         ? "ability.click_unit" : "ability.click_ground") });
         }
         if (ability.canRunItself) {
             tooltip.lines.push_back({ registry.text(runsItself ? "ability.runs_itself" : "ability.can_run_itself") });
+        }
+        if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });
+        return tooltip;
+    }
+
+    std::string researchName(const data::ResearchStep& step) {
+        const auto& registry = data::DataRegistry::global();
+        const auto* line = registry.researchLine(step.line);
+        auto name = registry.text("research." + std::string { step.line.str() });
+        if (!line || line->steps.size() < 2) return name;
+        auto text = registry.text("research.step");
+        data::fillIn(text, "{name}", name);
+        data::fillIn(text, "{level}", std::to_string(step.level));
+        return text;
+    }
+
+    render::HudTooltip researchTooltip(const world::GameWorld& world, const int teamId, const data::ResearchStep& step,
+                                       const world::OrderRefusal& refusal) {
+        const auto& registry = data::DataRegistry::global();
+        const auto& line = *registry.researchLine(step.line);
+        HudTooltip tooltip { .title = researchName(step) };
+        if (refusal.reason != world::RefusalReason::ResearchDone) {
+            tooltip.costs = costItems(step.cost, step.seconds, world.playerResources(teamId));
+        }
+        std::string about = registry.text("research." + std::string { step.line.str() } + ".about");
+        // "less" and "shorter" are in the words.
+        const auto number = [](const float value) { return std::format("{:g}", std::abs(value)); };
+        data::fillIn(about, "{percent}", std::to_string(std::max({ line.damagePercent, line.takenPercent, line.speedPercent })));
+        data::fillIn(about, "{mp}", std::to_string(line.mp));
+        data::fillIn(about, "{mpCost}", std::to_string(std::abs(line.change.mpCost)));
+        data::fillIn(about, "{reach}", number(line.change.reach));
+        data::fillIn(about, "{radius}", number(line.change.radius));
+        data::fillIn(about, "{seconds}", number(line.change.seconds));
+        data::fillIn(about, "{windupSeconds}", number(line.change.windupSeconds));
+        data::fillIn(about, "{shield}", number(line.change.shield));
+        data::fillIn(about, "{idleSeconds}", number(line.change.idleSeconds));
+        tooltip.lines.push_back({ std::move(about) });
+        if (line.steps.size() > 1) {
+            auto steps = registry.text("research.steps");
+            data::fillIn(steps, "{level}", std::to_string(step.level));
+            data::fillIn(steps, "{steps}", std::to_string(line.steps.size()));
+            tooltip.lines.push_back({ std::move(steps) });
         }
         if (refusal.refused()) tooltip.lines.push_back({ refusalText(refusal), true });
         return tooltip;

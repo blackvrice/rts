@@ -41,13 +41,15 @@ namespace rts::core::manager {
         // Player train order on a building. An invalid unit trains the building's
         // default unit. Checks tech, queue room and cost, then pays. A kind that is made of another
         // one calls a free unit of that kind in; at the building that trains those it joins the
-        // queue as what it will become (see ConversionSystem).
+        // queue as what it will become (see ConversionSystem). A line of research (DataRegistry::researchLine)
+        // is ordered in the same way and stands for its next step.
         void train(world::GameWorld& world, model::Building& building, type::TypeId ordered) const;
 
         // Carries out such an order that nothing stops (queries::trainRefusal).
         static void start(world::GameWorld& world, model::Building& building, type::TypeId unit);
 
-        // Removes the last queued unit, or else the last conversion, and refunds its cost to the owner.
+        // Removes the last queued unit or step of research, or else the last conversion, and refunds its
+        // cost to the owner.
         void cancelLast(world::GameWorld& world, model::Building& building) const;
 
         // True when a live opposing-team element sits near the point (rally on foe).

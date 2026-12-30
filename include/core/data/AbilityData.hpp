@@ -56,6 +56,7 @@ namespace rts::core::data {
         // After `seconds` this one takes over. All that time it cannot be given again or refitted.
         float afterSeconds { 0.0f };
         EffectData after {};
+        float idleSeconds { 0.0f };  // the last part of `afterSeconds`, in which it only locks
 
         float stunSeconds { 0.0f };
         bool cleanses { false };

@@ -10,6 +10,7 @@
 #include "core/data/AbilityData.hpp"
 #include "core/data/BuildingStaticData.hpp"
 #include "core/data/RaceStaticData.hpp"
+#include "core/data/ResearchData.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/data/SpriteData.hpp"
 #include "core/data/UnitStaticData.hpp"
@@ -25,7 +26,7 @@ namespace rts::core::data {
         // it is safe to query before any JSON has been loaded.
         static DataRegistry& global();
 
-        // Loads units.json / buildings.json / races.json / resources.json / animations.json
+        // Loads units.json / buildings.json / tech.json / races.json / resources.json / animations.json
         // and strings/ko.json from dir. Missing
         // or malformed files are logged and skipped (seeded defaults stay in
         // place); unknown string ids and out-of-range values are logged and the
@@ -71,6 +72,10 @@ namespace rts::core::data {
         const UnitStaticData* fusionOf(type::TypeId a, type::TypeId b) const;
         // The kinds that fusions make, in the order of their names.
         const std::vector<type::TypeId>& fusions() const noexcept { return m_fusions; }
+        // Null for an id that names none: a line of research, or one step of it.
+        const ResearchLine* researchLine(type::TypeId id) const;
+        const ResearchStep* researchStep(type::TypeId id) const;
+        std::vector<type::TypeId> researchLineIds() const;  // in the order of their names
         // Null for an id that names none, and so for a unit without one.
         const AbilityData* ability(type::TypeId id) const;
         const RepairRule& repairRule() const noexcept { return m_repairRule; }
@@ -120,6 +125,9 @@ namespace rts::core::data {
         DataRegistry();
         void seedDefaults();
         void seedSprites();
+        bool loadResearch(const std::string& path);
+        // None for a name that means nothing.
+        static AttackLine attackLineFromString(const std::string& name);
         // Fills BuildingStaticData::sendsOnTo of the buildings of every race.
         void linkConversions();
 
@@ -135,6 +143,8 @@ namespace rts::core::data {
         RemainsRule m_remainsRule {};
         std::vector<type::TypeId> m_fusions;
         std::unordered_map<std::uint32_t, AbilityData> m_abilities;
+        std::unordered_map<std::uint32_t, ResearchLine> m_researchLines;
+        std::unordered_map<std::uint32_t, ResearchStep> m_researchSteps;
 
         // TypeId::index() -> enum. enum 이 저장 키인 동안의 다리다.
         std::unordered_map<std::uint32_t, ::rts::UnitType> m_unitByTypeId;

@@ -1,5 +1,6 @@
 #include "game/game/systems/MatchSnapshot.hpp"
 #include "game/game/systems/EconomySystem.hpp"
+#include "game/game/systems/ResearchSystem.hpp"
 
 #include <memory>
 #include <optional>
@@ -244,7 +245,7 @@ namespace {
                 nlohmann::json effects = nlohmann::json::array();
                 for (const auto& effect : state.effects) {
                     effects.push_back({ { "ability", rts::core::data::typeIdJson(effect.ability) }, { "ticks", effect.ticks },
-                                        { "beat", effect.beat }, { "shield", effect.shield } });
+                                        { "beat", effect.beat }, { "shield", effect.shield }, { "idle", effect.idle } });
                 }
                 return effects;
             }() },
@@ -334,7 +335,8 @@ namespace {
         }
         for (const auto& effect : j.value("effects", nlohmann::json::array())) {
             state.effects.push_back({ .ability = nameFromJson(effect, "ability"), .ticks = effect.value("ticks", 0),
-                                      .beat = effect.value("beat", 0), .shield = effect.value("shield", 0.0f) });
+                                      .beat = effect.value("beat", 0), .shield = effect.value("shield", 0.0f),
+                                      .idle = effect.value("idle", 0) });
         }
         if (const auto reshaping = j.find("reshaping"); reshaping != j.end() && reshaping->is_object()) {
             state.reshaping = rts::core::model::Unit::Reshaping {
@@ -400,7 +402,7 @@ namespace {
     rts::core::model::Building::RuntimeState buildingRuntimeFromJson(const nlohmann::json& j) {
         rts::core::model::Building::RuntimeState state {};
         for (const auto& type : j.value("queue", nlohmann::json::array())) {
-            if (const auto unit = rts::core::data::unitIdFromJson(type); unit.valid()) {
+            if (const auto unit = rts::core::data::queuedIdFromJson(type); unit.valid()) {
                 state.trainQueue.push_back(unit);
             }
         }
@@ -499,11 +501,21 @@ namespace rts::core::manager::snapshot {
         }
         doc["pacts"] = pacts;
 
+        json research = json::array();
+        for (const auto& slot : world.players()) {
+            const auto& done = world.research(slot.id).done;
+            if (done.empty()) continue;
+            json steps = json::array();
+            for (const auto step : done) steps.push_back(data::typeIdJson(step));
+            research.push_back({ { "player", slot.id }, { "done", steps } });
+        }
+        doc["research"] = research;
+
         json zones = json::array();
         for (const auto& zone : world.zones()) {
             zones.push_back({ { "ability", data::typeIdJson(zone.ability) }, { "team", zone.team },
                               { "caster", entityRef(zone.caster) }, { "spot", vecJson(zone.spot) },
-                              { "ticksLeft", zone.ticksLeft } });
+                              { "ticksLeft", zone.ticksLeft }, { "radius", zone.radius } });
         }
         doc["zones"] = zones;
 
@@ -733,6 +745,15 @@ namespace rts::core::manager::snapshot {
                 }
             }
 
+            for (const auto& saved : doc.value("research", json::array())) {
+                auto& research = world.research(saved.value("player", model::TeamId::Neutral));
+                for (const auto& name : saved.value("done", json::array())) {
+                    const auto step = type::TypeId::intern(name.get<std::string>());
+                    if (data::DataRegistry::global().researchStep(step)) research.add(step);
+                }
+            }
+            ResearchSystem::restore(world);
+
             // Runtime state is restored after every entity exists so references
             // (attack/gather/build targets) can be remapped to the new ids.
             for (const auto& [building, runtime] : pendingBuildingRuntime) {
@@ -746,10 +767,12 @@ namespace rts::core::manager::snapshot {
                 unit->restoreRuntimeState(state);
             }
             for (const auto& saved : doc.value("zones", json::array())) {
+                const auto* ability = data::DataRegistry::global().ability(nameFromJson(saved, "ability"));
                 world.zones().push_back({ .ability = nameFromJson(saved, "ability"), .team = saved.value("team", 0),
                                           .caster = remapEntityId(entityIdFromJson(saved.value("caster", json::object())), entityRemap),
                                           .spot = vecFromJson(saved.value("spot", json::object())),
-                                          .ticksLeft = saved.value("ticksLeft", 0) });
+                                          .ticksLeft = saved.value("ticksLeft", 0),
+                                          .radius = saved.value("radius", ability ? ability->radius : 0.0f) });  // from before v20
             }
             for (const auto& saved : doc.value("pacts", json::array())) {
                 auto& p = world.pacts(saved.value("player", model::TeamId::Neutral));

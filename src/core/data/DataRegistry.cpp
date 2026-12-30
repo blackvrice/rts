@@ -562,6 +562,7 @@ namespace rts::core::data {
                 d.collisionRadius = e.value("collisionRadius", d.collisionRadius);
                 d.buildTimeSeconds= e.value("buildTimeSeconds", d.buildTimeSeconds);
                 d.weaponType    = weaponTypeFromString(e.value("weaponType", std::string{}), d.weaponType);
+                if (e.contains("attackLine")) d.attackLine = attackLineFromString(e.value("attackLine", std::string{}));
                 d.armorType     = armorTypeFromString(e.value("armorType", std::string{}), d.armorType);
                 d.domain        = movementDomainFromString(e.value("domain", std::string{}), d.domain);
                 d.attacksGround = e.value("attacksGround", d.attacksGround);
@@ -986,6 +987,9 @@ namespace rts::core::data {
         };
         for (const auto id : unitTypeIds()) dropUnknown("unit", id, m_units[id.index()].requirement.requiredBuildings);
         for (const auto id : buildingTypeIds()) dropUnknown("building", id, m_buildings[id.index()].requirements);
+
+        // ----- Research, which names units and buildings -----
+        allOk = loadResearch(base + "tech.json") && allOk;
 
         // ----- Races -----
         if (json doc; readJsonFile(base + "races.json", doc)) {

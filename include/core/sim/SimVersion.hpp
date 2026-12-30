@@ -151,7 +151,9 @@ namespace rts::core::sim {
     //                    그 유해를 놓는다. AI 가 강림할 자리와 수습차가 닿는 거리를 고정소수점으로 센다.
     //   v48 (2026-12-29) MP를 쓰는 기술 18개가 들어왔다(ADR-0030). 시전, 상태 효과, 장판, 보호막. AI 와 자동 시전을 켠 유닛은
     //                    스스로 쓴다. 저장은 v16 부터 읽는다.
-    inline constexpr std::uint32_t kSimVersion = 48;
+    //   v49 (2026-12-30) 연구가 들어왔다(ADR-0031). 진영마다 전투 강화 15단계와 특수 6단계, 유닛 훈련 4단계. 훈련과 같은
+    //                    대기열을 쓴다. AI 도 연구한다. 저장은 v16 부터 읽는다.
+    inline constexpr std::uint32_t kSimVersion = 49;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

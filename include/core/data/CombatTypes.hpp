@@ -10,10 +10,15 @@ namespace rts::core::data {
         bool special { false };             // the skill that has to rest between two uses was ready
     };
 
+    // The research that makes the blows of a unit stronger. Named for every kind in the data, since neither
+    // its range nor what it can hit tells.
+    enum class AttackLine : unsigned char { None, Melee, Ranged, Air };
+
     // How damage reached somebody, for what makes only some of it stronger or weaker.
     struct HitKind {
         bool aimed { false };  // at this one: neither a blast nor something that goes on hurting
         bool shot { false };   // from afar, but not by a siege weapon
+        bool skill { false };  // an ability or a descent, which no research keeps off
     };
 
     // What a unit is made of, one bit each. Skills ask for these instead of the armor type

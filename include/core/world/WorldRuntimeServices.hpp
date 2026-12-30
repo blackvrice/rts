@@ -64,7 +64,8 @@ namespace rts::core::world {
         SupplyFull,    // more houses help
         SupplyCapped,  // they do not: the most a player can have
         MissingBuilding,
-        MissingUpgrade,
+        ResearchDone,      // nothing is left of that line
+        ResearchUnderWay,  // a building works on it, or has it in its queue
         QueueFull,
         UnderConstruction,
         NotTrainedHere,

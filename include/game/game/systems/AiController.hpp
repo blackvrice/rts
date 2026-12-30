@@ -72,6 +72,8 @@ namespace rts::core::manager {
         void mendUnits(world::GameWorld& world) const;
         void fuseSpirits(world::GameWorld& world, const model::Cost& reserved) const;
         void trainUnits(world::GameWorld& world, const model::Cost& reserved) const;
+        // Begins the research that helps its army most, once there is money left over from the soldiers.
+        void research(world::GameWorld& world, const model::Cost& reserved) const;
         // Sends this player's idle workers to gather, two on gold for each one on mana, and moves
         // some of them over when one of the two piles up and the other runs out.
         // They stay around their base for as long as there is gold.

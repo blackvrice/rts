@@ -20,6 +20,12 @@ namespace rts::core::model {
         return static_cast<int>(std::lround(seconds * static_cast<float>(sim::kLogicTickHz)));
     }
 
+    // In integers, so that every machine rounds the same way.
+    inline float percentOf(const float value, const int percent) {
+        const std::int64_t raw = sim::Fixed::fromFloat(value).raw();
+        return sim::Fixed::fromRaw(static_cast<std::int32_t>(raw * percent / 100)).toFloat();
+    }
+
     // From one blow to the next when it strikes by that share faster (or slower, below 0). Whole ticks, rounded
     // up, or a little more speed would sometimes give nothing. In integers, since it decides the tick of a blow.
     constexpr int ticksAtSpeed(const sim::Fixed seconds, const sim::Fixed share) {

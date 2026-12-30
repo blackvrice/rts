@@ -158,6 +158,7 @@ namespace rts::core::world {
         m_remains.clear();
         m_nextRemainsId = 1;
         m_pacts.clear();
+        m_research.clear();
         m_zones.clear();
         m_entities = ecs::EntityManager{};
         m_entityByIndex.clear();
@@ -559,6 +560,10 @@ namespace rts::core::world {
                 mixSigned(p.omenTicks);
                 mixSigned(p.gateRest);
             }
+            if (const auto& done = research(team).done; !done.empty()) {
+                mix(static_cast<std::uint64_t>(done.size()));
+                for (const auto step : done) mixTypeId(step);
+            }
         }
         if (m_nextRemainsId != 1) {
             mix(m_nextRemainsId);
@@ -575,6 +580,7 @@ namespace rts::core::world {
             mixEntityId(resolve(zone.caster) ? zone.caster : ecs::InvalidEntityId);  // a save forgets the dead
             mixVec(zone.spot);
             mixSigned(zone.ticksLeft);
+            mixF(zone.radius);
         }
 
         // Entities in a stable order (by EntityId slot) so iteration order can't
@@ -741,6 +747,7 @@ namespace rts::core::world {
                     mixSigned(effect.ticks);
                     mixSigned(effect.beat);
                     mixF(effect.shield);
+                    mixSigned(effect.idle);
                 }
                 if (state.reshaping) {
                     mixTypeId(state.reshaping->target);
@@ -901,6 +908,12 @@ namespace rts::core::world {
         static const Pacts kNone {};
         const auto found = m_pacts.find(playerId);
         return found == m_pacts.end() ? kNone : found->second;
+    }
+
+    const Research& GameWorld::research(const int playerId) const {
+        static const Research kNone {};
+        const auto found = m_research.find(playerId);
+        return found == m_research.end() ? kNone : found->second;
     }
 
     const Remains* GameWorld::findRemains(const std::uint32_t id) const {

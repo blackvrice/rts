@@ -89,7 +89,8 @@ namespace rts::core::model {
     }
 
     const core::data::AbilityData* Unit::ability() const {
-        return core::data::DataRegistry::global().ability(m_ability);
+        const auto& own = m_improvements.ability;
+        return own && own->typeId == m_ability ? own.get() : core::data::DataRegistry::global().ability(m_ability);
     }
 
     void Unit::beginCast(const Vector2D& spot, const ecs::EntityId target, const bool byItself) {
@@ -122,7 +123,8 @@ namespace rts::core::model {
         const int ticks = ticksOf(ability.seconds + ability.afterSeconds);
         const auto known = std::ranges::find(m_effects, ability.typeId, &Effect::ability);
         if (known == m_effects.end()) {
-            m_effects.push_back({ .ability = ability.typeId, .ticks = ticks, .shield = ability.effect.shield });
+            m_effects.push_back({ .ability = ability.typeId, .ticks = ticks, .shield = ability.effect.shield,
+                                  .idle = ticksOf(ability.idleSeconds) });
         } else {
             known->ticks = std::max(known->ticks, ticks);
             known->shield = std::max(known->shield, ability.effect.shield);
@@ -141,7 +143,7 @@ namespace rts::core::model {
 
     const core::data::EffectData* Unit::partOf(const Effect& effect) {
         const auto* data = core::data::DataRegistry::global().ability(effect.ability);
-        if (!data) return nullptr;
+        if (!data || effect.ticks <= effect.idle) return nullptr;
         return data->locks() && effect.ticks <= ticksOf(data->afterSeconds) ? &data->after : &data->effect;
     }
 

@@ -149,9 +149,6 @@ namespace {
                == LockReason::UnknownBuilding, "A building nobody defined cannot be built");
         expect(TechTreeValidator::canProduce(withTownHall, rts::core::type::TypeId::intern("worker")).ok,
                "Worker production has no extra tech prerequisite");
-        expect(TechTreeValidator::canResearch(withTownHall, rts::core::data::UpgradeType::None).reason
-               == LockReason::UnknownUpgrade,
-               "Upgrade research reports UnknownUpgrade until upgrade content exists");
     }
 
     void testReplayLog() {
