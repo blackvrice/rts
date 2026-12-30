@@ -15,14 +15,14 @@ namespace {
     using model::Rect;
     using model::Vector2D;
 
-    constexpr std::uint32_t kText = 0xF0EAD8FFu, kDim = 0xAAA492FFu;
+    constexpr std::uint32_t kText = 0xF0EAD8FFu, kTextHover = 0xFFD54AFFu, kDim = 0xAAA492FFu;
     constexpr std::uint32_t kFill = 0x343F49FFu, kHover = 0x4E5C68FFu, kBorder = 0xAE7D35FFu;
-    constexpr std::uint32_t kChosenFill = 0x5E4722FFu, kChosenBorder = 0xFFD54AFFu;
+    constexpr std::uint32_t kChosenFill = 0x5E4722FFu, kChosenBorder = 0xFFD54AFFu, kPanel = 0x263038FFu;
 
     void box(render::RenderQueue& out, const Rect& rect, const std::uint32_t fill, const std::uint32_t border,
-             const int zOrder = -90) {
+             const int zOrder = -90, const render::BoxLook look = render::BoxLook::Plain) {
         out.emplace(render::RenderLayer::UI, zOrder, render::DrawRect {
-            .rect = rect, .border_color = border, .color = fill });
+            .rect = rect, .border_color = border, .color = fill, .look = look });
     }
 
     void write(render::RenderQueue& out, const float x, const float y, const std::uint32_t color, const int size,
@@ -136,13 +136,19 @@ namespace rts::core::manager {
                             const RaceLabels& races) const {
         const auto& texts = data::DataRegistry::global();
         const auto places = layout(screen);
+        using render::BoxLook;
+        const float side = 40.0f;
+        const float left = isEmpty() ? places.playerRace.left() : places.maps.front().left();
+        box(out, { { left - side, screen.y * 0.04f }, { places.picture.right() + side, places.start.bottom() + 30.0f } },
+            kPanel, kBorder, -95, BoxLook::Panel);
         write(out, screen.x * 0.5f, screen.y * 0.08f, kText, 48, texts.text("lobby.choose_map"));
 
         for (std::size_t i = 0; i < m_maps.size(); ++i) {
             const auto& rect = places.maps[i];
-            const bool chosen = i == m_chosen;
-            box(out, rect, chosen ? kChosenFill : rect.contains(mouse) ? kHover : kFill, chosen ? kChosenBorder : kBorder);
-            write(out, rect.left() + 20.0f, rect.top() + 17.0f, kText, 24, texts.text("map." + m_maps[i].entry.id), false);
+            const bool chosen = i == m_chosen, hovered = rect.contains(mouse);
+            box(out, rect, chosen ? kChosenFill : hovered ? kHover : kFill, chosen ? kChosenBorder : kBorder, -90,
+                chosen ? BoxLook::ButtonChosen : hovered ? BoxLook::ButtonHovered : BoxLook::Button);
+            write(out, rect.left() + 20.0f, rect.top() + 17.0f, hovered ? kTextHover : kText, 24, texts.text("map." + m_maps[i].entry.id), false);
             write(out, rect.right() - 50.0f, rect.top() + 20.0f, kDim, 18,
                   std::to_string(m_maps[i].data.playerIds().size()) + texts.text("lobby.players"));
         }
@@ -152,9 +158,10 @@ namespace rts::core::manager {
                   texts.text("map." + chosen().id + ".about"));
         }
         const auto button = [&](const model::Rect& rect, const std::string& label, const int size) {
-            box(out, rect, rect.contains(mouse) ? kHover : kFill, kBorder);
+            const bool hovered = rect.contains(mouse);
+            box(out, rect, hovered ? kHover : kFill, kBorder, -90, hovered ? BoxLook::ButtonHovered : BoxLook::Button);
             write(out, (rect.left() + rect.right()) * 0.5f,
-                  rect.top() + (rect.height() - static_cast<float>(size) * 1.35f) * 0.5f, kText, size, label);
+                  rect.top() + (rect.height() - static_cast<float>(size) * 1.35f) * 0.5f, hovered ? kTextHover : kText, size, label);
         };
         button(places.playerRace, races.player, 22);
         button(places.computerRace, races.computer, 22);
