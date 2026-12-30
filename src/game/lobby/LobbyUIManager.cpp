@@ -279,10 +279,12 @@ namespace rts::core::manager {
         std::vector<MenuButton> rows;
         const auto vp = screen();
         const float w = 560.0f;
-        const float h = 52.0f;
-        const float gap = 10.0f;
         const float cx = vp.x * 0.5f;
         const float top = vp.y * 0.30f;
+        // A full list ends above the way back, however little room a large UI leaves.
+        const float room = (backButton().rect.top() - top) / static_cast<float>(kMaxReplayRows);
+        const float step = std::min(62.0f, room);
+        const float gap = std::round(step * 0.16f), h = step - gap;
         for (std::size_t i = 0; i < m_replayFiles.size() && i < kMaxReplayRows; ++i) {
             const float y = top + static_cast<float>(i) * (h + gap);
             const std::string name = std::filesystem::path(m_replayFiles[i]).stem().string();
@@ -447,6 +449,7 @@ namespace rts::core::manager {
                     .color = kSubtitle, .fontId = 1u, .size = 22, .text = empty, .centered = true
                 });
         } else {
+            const float textSize = std::min(24.0f, std::floor(rows.front().rect.height() * 0.7f));
             for (const auto& row : rows) {
                 const bool hover = row.rect.contains(m_mouse);
                 m_renderQueue.emplace(RenderLayer::UI, -90,
@@ -458,8 +461,8 @@ namespace rts::core::manager {
                 m_renderQueue.emplace(RenderLayer::UI, -80,
                     core::render::DrawText{
                         .pos = { row.rect.left() + 20.0f,
-                                 row.rect.top() + (row.rect.height() - 24.0f) * 0.5f },
-                        .color = kBtnText, .fontId = 1u, .size = 24, .text = row.label
+                                 row.rect.top() + (row.rect.height() - textSize * 1.35f) * 0.5f },
+                        .color = kBtnText, .fontId = 1u, .size = static_cast<int>(textSize), .text = row.label
                     });
             }
         }
