@@ -266,6 +266,63 @@ float4 PS(VertexOutput input) : SV_Target0 {
         gridLines(left, top, right, bottom);
     }
 
+    template<typename Lies>
+    void SceneRenderer::layTheme(const core::render::TerrainGrid& grid, const std::size_t theme, const int row,
+                                 const TextureAsset* picture, const CellRange& cells, const Lies& lies) {
+        const auto& themes = core::data::DataRegistry::global().themes();
+        const float tile = grid.tileSize;
+        const auto isHere = [&](const int x, const int y) { return grid.themeAt(x, y) == theme && lies(x, y); };
+        if (picture) {
+            for (int y = cells.top; y < cells.bottom; ++y) {
+                for (int x = cells.left; x < cells.right; ++x) {
+                    const int start = x;
+                    while (x < cells.right && isHere(x, y)) {
+                        ++x;
+                    }
+                    if (x > start) {
+                        repeatTexture(static_cast<float>(start) * tile, static_cast<float>(y) * tile,
+                                      static_cast<float>(x) * tile, static_cast<float>(y + 1) * tile, *picture);
+                    }
+                }
+            }
+        }
+
+        const TextureAsset* edges = themes[theme].edges.empty() ? nullptr : m_textures.load(themes[theme].edges);
+        if (!edges) {
+            return;
+        }
+        // The sheet has one picture of kSheet for every side and corner of a cell of kArtCell. A larger cell takes
+        // several along its border. Each piece comes from its own place in the world, as the ground does.
+        constexpr float kArtCell = 16.0f, kSheet = 128.0f;
+        const int pieces = std::max(1, static_cast<int>(std::lround(tile / kArtCell)));
+        for (int y = cells.top; y < cells.bottom; ++y) {
+            for (int x = cells.left; x < cells.right; ++x) {
+                if (grid.themeAt(x, y) >= theme || !lies(x, y)) {
+                    continue;
+                }
+                const auto piece = [&](const int side, const int column, const int line) {
+                    const float left = static_cast<float>(x) * tile + static_cast<float>(column) * kArtCell;
+                    const float top = static_cast<float>(y) * tile + static_cast<float>(line) * kArtCell;
+                    texturedRect(left, top, kArtCell, kArtCell, *edges,
+                                 static_cast<float>(side) * kSheet + std::fmod(left, kSheet),
+                                 static_cast<float>(row) * kSheet + std::fmod(top, kSheet), kArtCell, kArtCell);
+                };
+                const int last = pieces - 1;
+                const bool above = isHere(x, y - 1), below = isHere(x, y + 1), before = isHere(x - 1, y), after = isHere(x + 1, y);
+                for (int i = 0; i < pieces; ++i) {
+                    if (above) piece(0, i, 0);
+                    if (below) piece(1, i, last);
+                    if (before) piece(2, 0, i);
+                    if (after) piece(3, last, i);
+                }
+                if (!above && !before && isHere(x - 1, y - 1)) piece(4, 0, 0);
+                if (!above && !after && isHere(x + 1, y - 1)) piece(5, last, 0);
+                if (!below && !before && isHere(x - 1, y + 1)) piece(6, 0, last);
+                if (!below && !after && isHere(x + 1, y + 1)) piece(7, last, last);
+            }
+        }
+    }
+
     void SceneRenderer::draw(const core::render::DrawTerrain& terrain) {
         if (!terrain.grid || terrain.grid->tileSize <= 0.0f) {
             return;
@@ -283,6 +340,24 @@ float4 PS(VertexOutput input) : SV_Target0 {
 
         const TextureAsset* water = worldTexture("world.water", kWorldWaterPath);
         const TextureAsset* tileset = worldTexture("world.tileset", kWorldTilesetPath);
+        const auto& themes = core::data::DataRegistry::global().themes();
+        const auto themeAt = [&](const int x, const int y) {
+            return std::min<std::size_t>(grid.themeAt(x, y), themes.size() - 1);
+        };
+        if (!grid.ground.empty()) {
+            const auto anywhere = [](int, int) { return true; };
+            for (std::size_t theme = 1; theme < themes.size(); ++theme) {
+                layTheme(grid, theme, 0, m_textures.load(themes[theme].ground), { minX, minY, endX, endY }, anywhere);
+            }
+            // The ground covered the grid of drawTileGrid().
+            for (int y = minY; y < endY; ++y) {
+                for (int x = minX; x < endX; ++x) {
+                    if (themeAt(x, y) == 0) continue;
+                    const float left = static_cast<float>(x) * tile, top = static_cast<float>(y) * tile;
+                    gridLines(left, top, left + tile, top + tile);
+                }
+            }
+        }
         const auto isShore = [&](const int x, const int y) {
             return !grid.isBlocked(x, y) && (grid.isBlocked(x - 1, y) || grid.isBlocked(x + 1, y) ||
                                              grid.isBlocked(x, y - 1) || grid.isBlocked(x, y + 1));
@@ -310,6 +385,11 @@ float4 PS(VertexOutput input) : SV_Target0 {
                 }
             }
         }
+        if (!grid.ground.empty()) {
+            for (std::size_t theme = 1; theme < themes.size(); ++theme) {
+                layTheme(grid, theme, 1, m_textures.load(themes[theme].liquid), { minX, minY, endX, endY }, isWet);
+            }
+        }
         if (!tileset) {
             return;
         }
@@ -322,6 +402,11 @@ float4 PS(VertexOutput input) : SV_Target0 {
                     continue;
                 }
                 const float left = static_cast<float>(x) * tile, top = static_cast<float>(y) * tile;
+                const std::size_t theme = themeAt(x, y);
+                const TextureAsset* own = theme == 0 ? tileset : m_textures.load(themes[theme].shore);
+                if (!own) {
+                    continue;
+                }
                 if (!isShore(x, y)) {
                     // Water that touches only a corner: the 2x2 tiles right of the grass block carry
                     // a piece of the bank in each corner, which joins the banks of the two neighbours.
@@ -329,7 +414,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
                     for (const int dy : {-1, 1}) {
                         for (const int dx : {-1, 1}) {
                             if (grid.isBlocked(x + dx, y + dy)) {
-                                texturedRect(left, top, tile, tile, *tileset,
+                                texturedRect(left, top, tile, tile, *own,
                                              kBlock + (dx < 0 ? 0.0f : kCorners - size),
                                              dy < 0 ? 0.0f : kCorners - size, size, size);
                             }
@@ -345,7 +430,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
                         const auto& column = columns.items[c];
                         texturedRect(left + column.offset * scale, top + row.offset * scale,
                                      column.length * scale, row.length * scale,
-                                     *tileset, column.source, row.source, column.length, row.length);
+                                     *own, column.source, row.source, column.length, row.length);
                     }
                 }
                 // The new grass covered the grid here.
@@ -513,7 +598,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
             triangle(a, b, c, &texture->gpu);
             triangle(a, c, d, &texture->gpu);
         };
-        quad(pack(255, 255, 255, 255), v0, v1);
+        quad(pack(255, 255, 255, static_cast<std::uint32_t>(std::clamp(r.opacity, 0.0f, 1.0f) * 255.0f)), v0, v1);
         if (r.whiteness > 0.0f) {
             // The colour can only darken a picture, so the white lies over it (see the shader).
             const auto alpha = static_cast<std::uint32_t>(std::min(r.whiteness, 1.0f) * 255.0f);

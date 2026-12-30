@@ -48,6 +48,7 @@
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/ResultScreen.hpp"
+#include "game/game/PropPictures.hpp"
 #include "game/game/WorldEffects.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
 #include "game/game/systems/FusionSystem.hpp"
@@ -1321,6 +1322,9 @@ namespace rts::core::manager {
             viewModel->buildRenderCommands(m_renderQueue);
         }
 
+        const auto corner = m_camera.position();
+        emitProps(m_renderQueue, m_world, { corner, corner + m_camera.viewportSize() }, hiddenByFog);
+
         for (const auto& [from, to] : rallies) {
             m_renderQueue.emplace(core::render::RenderLayer::World, 90, core::render::DrawFlag {
                 .foot = to,
@@ -1514,11 +1518,15 @@ namespace rts::core::manager {
         grid->width = m_world.gridWidth();
         grid->height = m_world.gridHeight();
         grid->blocked.reserve(static_cast<std::size_t>(grid->width) * grid->height);
+        const auto& scenery = m_world.scenery();
         for (int y = 0; y < grid->height; ++y) {
             for (int x = 0; x < grid->width; ++x) {
-                grid->blocked.push_back(m_world.isTileBlocked(x, y) ? 1 : 0);
+                // Under a tree is land. Without the exception it would stand in a pond.
+                const bool dry = !scenery.dry.empty() && scenery.dry[grid->blocked.size()] != 0;
+                grid->blocked.push_back(m_world.isTileBlocked(x, y) && !dry ? 1 : 0);
             }
         }
+        if (scenery.ground.size() == grid->blocked.size()) grid->ground = scenery.ground;
         m_terrain = std::move(grid);
         m_terrainRevision = m_world.terrainRevision();
     }

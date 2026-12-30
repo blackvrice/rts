@@ -156,7 +156,7 @@ namespace {
 
     void testTheList(const Folder& folder) {
         const auto maps = rts::core::map::loadMapList(kData);
-        expect(maps.size() == 2 && maps[0].id == "canyon" && maps[1].id == "field", "the game has two maps");
+        expect(maps.size() == 3 && maps[0].id == "canyon" && maps[1].id == "realms" && maps[2].id == "field", "the game has three maps");
         expect(!maps.empty() && maps[0].path == kData + "/maps/portfolio.tmx", "the first is the one there always was");
 
         folder.write("maps/a.json", "{}");
@@ -452,7 +452,7 @@ namespace {
         const float shown = area / (canyon.picture().width() * canyon.picture().height());
         const float real = static_cast<float>(walls.blockedTiles.size()) / static_cast<float>(walls.width * walls.height);
         expect(std::abs(shown - real) < real * 0.1f, "the walls: " + std::to_string(shown) + " instead of " + std::to_string(real));
-        expect(std::ranges::count_if(canyon.texts, [](const auto& t) { return t.text == "2명"; }) == 2, "both maps are for two");
+        expect(std::ranges::count_if(canyon.texts, [](const auto& t) { return t.text == "2명"; }) == 3, "all maps are for two");
     }
 }
 

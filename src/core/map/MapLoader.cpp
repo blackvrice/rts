@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 #include <tmxlite/Map.hpp>
@@ -14,6 +17,7 @@
 #include <tmxlite/ObjectGroup.hpp>
 #include <tmxlite/Object.hpp>
 #include <tmxlite/Property.hpp>
+#include <tmxlite/Tileset.hpp>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/model/IGameElement.hpp"
@@ -96,11 +100,73 @@ namespace rts::core::map {
             }
             return def;
         }
+
+        // The class of the tile in its tileset; empty for a tile without one.
+        std::string tmxTileClass(const tmx::Map& map, const std::uint32_t gid) {
+            for (const auto& tileset : map.getTilesets()) {
+                if (gid == 0 || tileset.getTileCount() == 0 || !tileset.hasTile(gid)) continue;
+                const auto* tile = tileset.getTile(gid);
+                return tile ? tile->className : std::string {};
+            }
+            return {};
+        }
+
+        std::uint8_t themeOrFirst(const std::string& id) {
+            if (const auto theme = data::DataRegistry::global().themeById(id)) return *theme;
+            std::cerr << "[MapLoader] unknown terrain theme '" << id << "' (using the first one)\n";
+            return 0;
+        }
+
+        // Which cells `length` units from `start` cover, first and one past the last. Whole units
+        // only, so every machine blocks the same cells. Where they cover less than half of any, the one
+        // with their middle.
+        std::pair<int, int> cellsAlong(const int start, const int length, const int tile) {
+            const auto nearestLine = [tile](const int at) { return (at + tile / 2 + tile * 1024) / tile - 1024; };
+            const int first = nearestLine(start), last = nearestLine(start + length);
+            if (last > first) return { first, last };
+            const int middle = (start + length / 2 + tile * 1024) / tile - 1024;
+            return { middle, middle + 1 };
+        }
+
+        // Puts the props in the order in which they are drawn, and blocks the feet of the solid ones.
+        void settleProps(MapData& m) {
+            constexpr int kFootCell = 16;
+            auto& scenery = m.scenery;
+            std::ranges::stable_sort(scenery.props, {}, [](const Scenery::Prop& prop) { return prop.position.y; });
+            const int tile = static_cast<int>(std::lround(m.tileSize));
+            if (m.width <= 0 || m.height <= 0 || tile <= 0) return;
+
+            const auto indexOf = [&m](const int x, const int y) {
+                return static_cast<std::size_t>(y) * static_cast<std::size_t>(m.width) + static_cast<std::size_t>(x);
+            };
+            std::vector<std::uint8_t> blocked(indexOf(0, m.height), 0);
+            for (const auto& cell : m.blockedTiles) {
+                if (cell.x >= 0 && cell.y >= 0 && cell.x < m.width && cell.y < m.height) blocked[indexOf(cell.x, cell.y)] = 1;
+            }
+            for (const auto& prop : scenery.props) {
+                const auto* data = data::DataRegistry::global().propById(prop.id);
+                if (!data || !data->isSolid()) continue;
+                const int wide = data->blocksWide * kFootCell, deep = data->blocksDeep * kFootCell;
+                const auto [left, right] = cellsAlong(static_cast<int>(std::lround(prop.position.x)) - wide / 2, wide, tile);
+                const auto [top, bottom] = cellsAlong(static_cast<int>(std::lround(prop.position.y)) - deep, deep, tile);
+                for (int y = std::max(0, top); y < std::min(m.height, bottom); ++y) {
+                    for (int x = std::max(0, left); x < std::min(m.width, right); ++x) {
+                        if (blocked[indexOf(x, y)]) continue;
+                        blocked[indexOf(x, y)] = 1;
+                        m.blockedTiles.push_back({ x, y });
+                        if (scenery.dry.empty()) scenery.dry.assign(blocked.size(), 0);
+                        scenery.dry[indexOf(x, y)] = 1;
+                    }
+                }
+            }
+        }
     }
 
     // Loads a Tiled .tmx map via tmxlite. Object layers carry the entities
     // (class = building/unit/resource, with "kind"/"team" properties); any tile
-    // layer whose name contains "collis" marks blocked tiles. Map-level int
+    // layer whose name contains "collis" marks blocked tiles, and one named
+    // "ground" says of what land each cell is, by the class of its tile. Tile objects are props if
+    // the class of their tile names one. Map-level int
     // properties playerGold/playerMana/enemyGold/enemyMana seed the economy.
     MapData loadTmxMap(const std::string& path) {
         tmx::Map map;
@@ -139,8 +205,21 @@ namespace rts::core::map {
 
         for (const auto& layer : map.getLayers()) {
             if (layer->getType() == tmx::Layer::Type::Tile) {
-                // Only a dedicated collision layer blocks; visual layers are ignored.
-                if (toLower(layer->getName()).find("collis") == std::string::npos) {
+                const auto name = toLower(layer->getName());
+                if (name == "ground") {
+                    const auto& tiles = layer->getLayerAs<tmx::TileLayer>().getTiles();
+                    m.scenery.ground.assign(tiles.size(), 0);
+                    std::map<std::uint32_t, std::uint8_t> themes;  // by tile, 0 for a cell left empty
+                    themes[0] = 0;
+                    for (std::size_t i = 0; i < tiles.size(); ++i) {
+                        const auto known = themes.find(tiles[i].ID);
+                        m.scenery.ground[i] = known != themes.end() ? known->second
+                            : (themes[tiles[i].ID] = themeOrFirst(tmxTileClass(map, tiles[i].ID)));
+                    }
+                    continue;
+                }
+                // Only a dedicated collision layer blocks; other visual layers are ignored.
+                if (name.find("collis") == std::string::npos) {
                     continue;
                 }
                 const auto& tiles = layer->getLayerAs<tmx::TileLayer>().getTiles();
@@ -153,6 +232,18 @@ namespace rts::core::map {
                 }
             } else if (layer->getType() == tmx::Layer::Type::Object) {
                 for (const auto& obj : layer->getLayerAs<tmx::ObjectGroup>().getObjects()) {
+                    if (obj.getTileID() != 0) {
+                        // A picture placed on the map. Tiled turns it around with the highest bit.
+                        constexpr std::uint8_t kFlippedAcross = 8;
+                        auto id = obj.getClass().empty() ? tmxTileClass(map, obj.getTileID()) : obj.getClass();
+                        if (registry.propById(id)) {
+                            m.scenery.props.push_back({ std::move(id), { obj.getPosition().x, obj.getPosition().y },
+                                                        (obj.getFlipFlags() & kFlippedAcross) != 0 });
+                        } else {
+                            std::cerr << "[MapLoader] TMX unknown prop '" << id << "'\n";
+                        }
+                        continue;
+                    }
                     const std::string cls = toLower(obj.getClass());
                     const auto& props = obj.getProperties();
                     const std::string kind = tmxPropString(props, "kind", obj.getName());
@@ -185,6 +276,7 @@ namespace rts::core::map {
             }
         }
 
+        settleProps(m);
         std::cout << "[MapLoader] loaded TMX " << path << " (" << m.width << "x" << m.height
                   << ", " << m.buildings.size() << " buildings, " << m.units.size()
                   << " units, " << m.resources.size() << " resources)" << std::endl;
@@ -305,6 +397,31 @@ namespace rts::core::map {
                 m.blockedTiles.push_back(path::GridPos{ e[0].get<int>(), e[1].get<int>() });
             }
         }
+
+        // One theme for the whole map, then rectangles of cells with another, later ones over earlier ones.
+        const auto areas = doc.value("ground", json::array());
+        if (doc.contains("theme") || !areas.empty()) {
+            const auto first = doc.contains("theme") ? themeOrFirst(doc.value("theme", std::string{})) : std::uint8_t { 0 };
+            m.scenery.ground.assign(static_cast<std::size_t>(std::max(0, m.width)) * std::max(0, m.height), first);
+            for (const auto& e : areas) {
+                const auto theme = themeOrFirst(e.value("theme", std::string{}));
+                const int left = std::clamp(e.value("x", 0), 0, m.width), top = std::clamp(e.value("y", 0), 0, m.height);
+                const int right = left + std::clamp(e.value("w", 0), 0, m.width - left);
+                const int bottom = top + std::clamp(e.value("h", 0), 0, m.height - top);
+                for (int y = top; y < bottom; ++y) {
+                    std::fill_n(m.scenery.ground.begin() + static_cast<std::ptrdiff_t>(y) * m.width + left, right - left, theme);
+                }
+            }
+        }
+        for (const auto& e : doc.value("decor", json::array())) {
+            auto id = e.value("prop", std::string{});
+            if (!registry.propById(id)) {
+                std::cerr << "[MapLoader] unknown prop '" << id << "'\n";
+                continue;
+            }
+            m.scenery.props.push_back({ std::move(id), readPos(e), e.value("flip", false) });
+        }
+        settleProps(m);
 
         std::cout << "[MapLoader] loaded map " << path << " (" << m.width << "x" << m.height
                   << ", " << m.buildings.size() << " buildings, " << m.units.size()

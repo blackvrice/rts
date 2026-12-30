@@ -1154,6 +1154,9 @@ namespace rts::core::data {
             allOk = false;
         }
 
+        // ----- Land and props -----
+        allOk = loadTerrain(base + "terrain.json") && allOk;
+
         // ----- On-screen text -----
         if (json doc; readJsonFile(base + "strings/ko.json", doc)) {
             const json strings = doc.value("strings", json::object());

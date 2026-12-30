@@ -73,6 +73,8 @@ LobbyScene ─┬─> GameScene
 
 ### 4.1 지형 (Terrain)
 
+> 땅 여덟 가지와 부속품의 목록은 이미 `data/terrain.json`에 있고 게임이 그립니다. 에디터가 나올 때까지는 Tiled로 칠합니다([04](04-MAP-FORMAT.md) 9장).
+
 ```text
 도구:  브러시 (사각 1~9칸, 원)
        채우기 (flood fill)

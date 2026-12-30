@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/map/Scenery.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/type/TypeId.hpp"
@@ -52,7 +53,8 @@ namespace rts::core::map {
         std::vector<BuildingSpawn> buildings;
         std::vector<UnitSpawn> units;
         std::vector<ResourceSpawn> resources;
-        std::vector<path::GridPos> blockedTiles;  // tiles forced to non-walkable
+        std::vector<path::GridPos> blockedTiles;  // tiles forced to non-walkable, also those of solid props
+        Scenery scenery;
     };
 
     // Built-in fallback scenario (used when the JSON map is missing/invalid).

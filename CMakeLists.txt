@@ -137,12 +137,14 @@ add_executable(RTS
         include/core/data/ResourceStaticData.hpp
         include/core/data/SpriteData.hpp
         include/core/data/ResearchData.hpp
+        include/core/data/TerrainData.hpp
         include/core/data/DataRegistry.hpp
         include/core/data/TypeIdJson.hpp
         include/core/data/DataPaths.hpp.in
         src/core/app/UserSettings.cpp
         src/core/data/DataRegistry.cpp
         src/core/data/DataRegistry_Research.cpp
+        src/core/data/DataRegistry_Terrain.cpp
         include/core/factory/BuildingFactory.hpp
         include/core/data/TileStaticData.hpp
         include/core/command/UICommandBus.hpp
@@ -217,6 +219,7 @@ add_executable(RTS
         src/game/game/systems/MatchSnapshot.cpp
         include/game/game/GameUIManager.hpp
         include/game/game/WorldEffects.hpp
+        include/game/game/PropPictures.hpp
         include/game/game/AttackAlerts.hpp
         include/game/game/GameMenu.hpp
         include/game/game/OrderNotice.hpp
@@ -265,6 +268,7 @@ add_executable(RTS
         src/game/game/GameUIManager_Research.cpp
         src/game/game/GameUIManager_Menu.cpp
         src/game/game/WorldEffects.cpp
+        src/game/game/PropPictures.cpp
         src/game/game/AttackAlerts.cpp
         src/game/game/GameMenu.cpp
         src/game/game/OrderNotice.cpp
@@ -331,6 +335,7 @@ add_executable(RTS
         src/core/viewmodel/ResourceNodeViewModel.cpp
         include/core/map/FogOfWar.hpp
         include/core/map/MapData.hpp
+        include/core/map/Scenery.hpp
         include/core/map/MapList.hpp
         src/core/map/MapLoader.cpp
         src/core/map/MapList.cpp
@@ -384,6 +389,7 @@ if(BUILD_TESTING)
                 src/core/app/UserSettings.cpp
                 src/core/data/DataRegistry.cpp
                 src/core/data/DataRegistry_Research.cpp
+                src/core/data/DataRegistry_Terrain.cpp
                 src/core/manager/CameraManager.cpp
                 src/core/manager/PathManager.cpp
                 src/core/map/FogOfWar.cpp
@@ -412,6 +418,7 @@ if(BUILD_TESTING)
                 src/game/game/GameUIManager_Research.cpp
                 src/game/game/GameUIManager_Menu.cpp
                 src/game/game/WorldEffects.cpp
+                src/game/game/PropPictures.cpp
                 src/game/game/AttackAlerts.cpp
                 src/game/game/GameMenu.cpp
                 src/game/game/OrderNotice.cpp
@@ -614,6 +621,11 @@ if(BUILD_TESTING)
         target_link_libraries(rts_lobby PRIVATE rts_sim)
         add_test(NAME rts_lobby COMMAND rts_lobby)
 
+        # The kinds of land and the props of a map.
+        add_executable(rts_terrain tests/rts_terrain.cpp)
+        target_link_libraries(rts_terrain PRIVATE rts_sim)
+        add_test(NAME rts_terrain COMMAND rts_terrain)
+
         # What the command card says about its buttons.
         add_executable(rts_command_card tests/rts_command_card.cpp)
         target_include_directories(rts_command_card PRIVATE tests)
@@ -677,7 +689,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

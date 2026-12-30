@@ -13,6 +13,7 @@
 #include "core/data/ResearchData.hpp"
 #include "core/data/ResourceStaticData.hpp"
 #include "core/data/SpriteData.hpp"
+#include "core/data/TerrainData.hpp"
 #include "core/data/UnitStaticData.hpp"
 #include "core/type/TypeId.hpp"
 
@@ -27,7 +28,7 @@ namespace rts::core::data {
         static DataRegistry& global();
 
         // Loads units.json / buildings.json / tech.json / races.json / resources.json / animations.json
-        // and strings/ko.json from dir. Missing
+        // / terrain.json and strings/ko.json from dir. Missing
         // or malformed files are logged and skipped (seeded defaults stay in
         // place); unknown string ids and out-of-range values are logged and the
         // offending entry is skipped. Returns true only if every file parsed
@@ -115,6 +116,11 @@ namespace rts::core::data {
         // Sprite/animation clip by key (e.g. "unit.warrior.blue.move",
         // "building.barracks.red", "resource.gold.3"); nullptr when unknown.
         const SpriteClip* sprite(const std::string& key) const;
+        // The kinds of land, never empty. A later one lies over an earlier one where they meet.
+        const std::vector<TerrainTheme>& themes() const noexcept { return m_themes; }
+        std::optional<std::uint8_t> themeById(const std::string& id) const;  // its place in themes()
+        const std::vector<PropData>& props() const noexcept { return m_props; }
+        const PropData* propById(const std::string& id) const;  // null for an id that names none
         // Maps a unit string id to its sprite-set name (e.g. "lancer" -> "lancer");
         // returns the id itself when no mapping is defined.
         std::string unitSpriteSet(const std::string& unitId) const;
@@ -128,6 +134,7 @@ namespace rts::core::data {
         void seedDefaults();
         void seedSprites();
         bool loadResearch(const std::string& path);
+        bool loadTerrain(const std::string& path);
         // None for a name that means nothing.
         static AttackLine attackLineFromString(const std::string& name);
         // Fills BuildingStaticData::sendsOnTo of the buildings of every race.
@@ -158,6 +165,10 @@ namespace rts::core::data {
         std::unordered_map<std::string, ::rts::UnitType> m_unitIds;
         std::unordered_map<std::string, ResourceType> m_resourceIds;
 
+        std::vector<TerrainTheme> m_themes { { .id = "meadow", .name = "meadow",
+            .ground = "../../art/terrain/ground.png", .liquid = "../../art/terrain/water.png",
+            .shore = "../../art/terrain/grass_block.png", .edges = {} } };
+        std::vector<PropData> m_props;
         std::unordered_map<std::string, SpriteClip> m_sprites;
         std::unordered_map<std::string, std::string> m_unitSpriteSets;
         std::unordered_map<std::string, std::string> m_texts;

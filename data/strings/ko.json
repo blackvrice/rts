@@ -371,6 +371,8 @@
     "state.life_left": "{state}, {seconds}초 남음",
     "map.canyon": "숲과 협곡",
     "map.canyon.about": "본진이 서로 멀고 길목이 좁습니다. 오래 준비해서 크게 싸웁니다",
+    "map.realms": "여덟 땅",
+    "map.realms.about": "종족마다의 땅이 한 맵에 모였습니다. 숲과 호수를 돌아 싸웁니다",
     "map.field": "가까운 들판",
     "map.field.about": "막힌 곳이 없고 본진이 가깝습니다. 싸움이 일찍 시작됩니다",
     "lobby.replays": "리플레이",

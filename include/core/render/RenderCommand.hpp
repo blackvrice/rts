@@ -59,6 +59,7 @@ namespace rts::core::render {
         float rotation { 0.0f };
         bool flipX { false };  // mirror horizontally (unit facing left)
         float whiteness { 0.0f };  // 0 the picture, 1 its shape in white
+        float opacity { 1.0f };
     };
 
     struct DrawCircle {
@@ -88,13 +89,21 @@ namespace rts::core::render {
         uint32_t color { 0xFFFFFFFFu };  // 0xRRGGBBAA
     };
 
-    // Cells the map itself blocks (water, walls). They change only when a map is loaded, so
+    // Cells the map itself covers with water, and the land of all cells. They change only when a map is loaded, so
     // the commands of every frame share one immutable grid instead of copying it.
     struct TerrainGrid {
         float tileSize { 0.0f };
         int width { 0 };
         int height { 0 };
-        std::vector<uint8_t> blocked {};  // row-major width*height, 1 = blocked
+        std::vector<uint8_t> blocked {};  // row-major width*height, 1 = water
+        std::vector<uint8_t> ground {};   // the same, a place in DataRegistry::themes(); empty = all the first
+
+        // The nearest cell of the map for one outside it, so that no edge runs along the border.
+        uint8_t themeAt(const int x, const int y) const {
+            if (ground.empty()) return 0;
+            const int column = x < 0 ? 0 : x >= width ? width - 1 : x, row = y < 0 ? 0 : y >= height ? height - 1 : y;
+            return ground[static_cast<std::size_t>(row) * width + column];
+        }
 
         // False outside the map, so the map border is not drawn as a shore.
         bool isBlocked(const int x, const int y) const {
@@ -379,6 +388,7 @@ namespace rts::core::render {
         RenderLayer layer;
         int zOrder;
         RenderCommandData data;
+        float depth { 0.0f };  // among those of one zOrder: the larger, the nearer
     };
 
 

@@ -17,6 +17,7 @@
 #include "core/data/CombatTypes.hpp"
 #include "core/ecs/EntityManager.hpp"
 #include "core/map/FogOfWar.hpp"
+#include "core/map/Scenery.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/PlayerSlot.hpp"
 #include "core/sim/SimClock.hpp"
@@ -126,6 +127,9 @@ namespace rts::core::world {
         void setTileBlocked(int x, int y, bool blocked = true);
         // Blocks many tiles at once; setTileBlocked rebuilds the lookup grids every time.
         void blockTiles(const std::vector<path::GridPos>& tiles);
+        // For the view alone: how the land looks and what stands on it. initTileMap forgets it.
+        void setScenery(map::Scenery scenery);
+        const map::Scenery& scenery() const noexcept { return m_scenery; }
 
         // Ranged attacks spawn projectiles here; the logic tick advances them and
         // drops the ones that hit/expire. Caller holds the write lock.
@@ -151,8 +155,8 @@ namespace rts::core::world {
         bool isUnitCellOccupied(int x, int y) const noexcept;
         bool isCellOccupied(int x, int y) const noexcept;
         uint64_t collisionVersion() const noexcept;
-        // Moves only when blocked tiles may have changed (initTileMap, setTileBlocked,
-        // blockTiles), while collisionVersion() also moves with every building. Lets the view
+        // Moves only when blocked tiles or the scenery may have changed (initTileMap, setTileBlocked,
+        // blockTiles, setScenery), while collisionVersion() also moves with every building. Lets the view
         // keep one terrain copy. No game rule reads it, so it stays out of worldHash and saves.
         uint64_t terrainRevision() const noexcept { return m_terrainRevision; }
         const path::IGridQuery& gridQuery() const noexcept;
@@ -318,6 +322,7 @@ namespace rts::core::world {
         GridTransform m_gridTransform;
         uint64_t m_collisionVersion { 0 };
         uint64_t m_terrainRevision { 0 };
+        map::Scenery m_scenery;
         sim::TickCount m_currentTick { 0 };
         GameResult m_gameResult { GameResult::InProgress };
         MatchRecord m_record;

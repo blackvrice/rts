@@ -22,6 +22,7 @@ namespace rts::core::render {
     struct DrawShadow;
     struct DrawSprite;
     struct DrawTerrain;
+    struct TerrainGrid;
 }
 
 namespace rts::platform::interforyta {
@@ -101,6 +102,14 @@ namespace rts::platform::interforyta {
         // world origin, so separately filled neighbours line up.
         void repeatTexture(float left, float top, float right, float bottom, const TextureAsset& texture);
         TextureAsset* worldTexture(const char* key, const char* fallbackPath);
+        struct CellRange {
+            int left, top, right, bottom;  // the last two are one past the end
+        };
+        // Lays the land of one theme, or its liquid with `row` 1, over the cells where `lies` says so, and
+        // its ragged edge over the cells of earlier themes next to it.
+        template<typename Lies>
+        void layTheme(const core::render::TerrainGrid& grid, std::size_t theme, int row, const TextureAsset* picture,
+                      const CellRange& cells, const Lies& lies);
         void ring(float cx, float cy, float inner, float outer, Color innerColor, Color outerColor, int segments);
         void recordPass(Frame& frame, std::size_t& listIndex, Pass pass, const graphoryta::TexturePtr& target);
 

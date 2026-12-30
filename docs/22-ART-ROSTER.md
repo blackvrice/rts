@@ -521,7 +521,7 @@ PixelLab **47회**(금 16, 물가 타일 1, 땅과 물 무늬 30)를 썼습니�
 
 ### 11.2 남은 것
 
-- 물은 움직이지 않는다. 나무와 바위 같은 장식은 없다.
+- 물은 움직이지 않는다. 다른 땅과 나무, 바위는 20장에 있다.
 - 땅 위의 격자선은 디버그용으로 늘 그려진다(`SceneRenderer::gridLines`).
 
 ---
@@ -1037,3 +1037,51 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 
 - 옛 종족(빌린 그림)의 유닛은 먼지만 난다.
 - 철갑멧돼지, 갈퀴늑대, 고대 지룡, 성벽포식자는 옆으로 넘어지지 않고 엎드려 잠든 모습이다.
+
+---
+
+## 20. 땅의 종류와 부속품
+
+PixelLab **181회**(땅과 용암 8장 120, 부속품 61)를 썼습니다. `scripts/theme_sheets.py`가 `art/themes/*_raw.png`와 `art/props/*_raw.png`에서 게임이 읽는 그림과 Tiled 팔레트를 만듭니다. 맵에서 쓰는 법은 [04](04-MAP-FORMAT.md) 9장.
+
+### 20.1 땅
+
+`create_texture` 64×64, 시드 없음. 문장은 `<아래의 땅> seen from above, calm and very low contrast, mostly one flat color, <아래의 무늬>`. 첫 색이 바탕색입니다.
+
+| 땅 | 문장의 핵심 | 색 |
+|---|---|---|
+| 바위산 `rock` | bare mountain rock ground, small scattered pebbles and a few short thin cracks | `A09686 958B7B ACA292 857B6D` |
+| 요정 숲 `glade` | soft magic forest moss ground, small scattered clover tufts and very few tiny pale pink petals far apart | `74B07E 68A473 84BF8C E3C6E0` |
+| 늪 `swamp` | muddy swamp ground, small scattered moss tufts and a few small mud ripples | `8A8150 7D7547 979060 6E7A3E` |
+| 묘지 `grave` | ashen graveyard soil, small scattered dry grass blades and a few tiny pebbles | `8E8A98 827E8D 9B97A4 726E7D` |
+| 화산 `ember` | scorched volcanic ground, small scattered basalt pebbles and a few short thin cracks | `6B5550 5F4A46 786059 4F3D3B` |
+| 설원 `snow` | smooth snow field, a few small soft snow drifts and tiny dimples far apart | `DDE6EC CFDAE3 EAF1F5 BFCDD9` |
+| 사막 `sand` | desert sand, a few short thin wind ripples and tiny pebbles far apart | `DDBE82 D2B176 E7CB93 C2A067` |
+| 용암 `ember_liquid` | slow flowing lava, a few small dark crust plates and thin bright yellow glowing lines far apart | `E0642A C94A22 F29A3C 8E2F1E` |
+
+- 용암이 아닌 액체는 초원의 물(`water_raw.png`)을, 물가는 초원의 물가를 색만 바꿔 씁니다. 색은 `theme_sheets.py`의 `COLORS`에 있습니다.
+- 두 땅이 만나는 가장자리(`*_edges.png`)는 코드가 땅 그림을 들쭉날쭉하게 오려 만듭니다. 가장자리의 너비는 1~4도트입니다.
+
+### 20.2 부속품
+
+Pixen, 투명 배경, `outline: single color outline`, `view: side`. `lava_crack`만 `lineless`에 `high top-down`입니다. 문장은 `one <이름과 생김새>, chunky pixel art game prop, isolated, no soil, no base`. 크기와 시드:
+
+- **초원:** oak 56×64 2101, pine 44×64 2102, bush 32×32 2103, flowers 28×28 2104, boulder 40×36 2119, haystack 40×40 2106, fence 48×32 2107, signpost 36×40 2108
+- **바위산:** spire 48×64 2311, rubble 32×32 2112, mine_gate 56×52 2113, mine_cart 44×36 2114, stone_lantern 32×52 2115, cairn 32×36 2216
+- **요정 숲:** giant_mushroom 56×64 2121, glow_mushrooms 32×32 2122, bell_flower 40×56 2123, spiral_stone 36×52 2124, ferns 32×32 2125, blossom_tree 60×64 2126
+- **늪:** swamp_tree 60×64 2131, reeds 32×40 2132, totem 32×56 2133, horned_skull 52×40 2234, mossy_log 56×32 2135
+- **묘지:** dead_tree 56×64 2141, tombstone 32×36 2242, mourner 36×56 2143, iron_fence 48×36 2144, bones 32×32 2245, crypt 56×60 2146
+- **화산:** obsidian 48×56 2151, burnt_tree 52×64 2152, brazier 32×44 2253, chained_stone 36×60 2254, lava_crack 48×40 2355, ember_rock 44×40 2256
+- **설원:** snowy_pine 48×64 2161, ice_block 44×40 2262, snowy_stump 32×32 2163, snowman 36×44 2164
+- **사막:** cactus 36×52 2171, palm 60×64 2172, mesa 52×44 2373, cattle_skull 32×32 2174, dry_grass 32×32 2375
+
+### 20.3 알게 된 것
+
+- 문장에 `cute`를 넣으면 화로, 얼음, 용암 바위에 **눈과 입**이 생긴다. 빼고 `rugged`, `natural stone`이라고 하면 사라진다.
+- `no grass`를 넣어도 잔디나 흙의 받침이 자주 붙는다. `flat stone foot`, `rubble at the foot`처럼 무엇이 있는지를 말하는 편이 낫다. 남은 것은 `theme_sheets.py`의 `FEET`가 아래 몇 줄을 자른다.
+- 정육면체로 나오는 돌은 `irregular`, `mesa with vertical cliffs`처럼 생김새를 말한다.
+- 부속품은 팀의 색을 쓰지 않는다. `palette_map`은 파랑을 팀의 색으로 바꾸므로 얼음과 빛버섯에는 쓰지 않았다.
+
+### 20.4 남은 것
+
+- 액체는 움직이지 않는다. 화로의 불도 멈춰 있다.

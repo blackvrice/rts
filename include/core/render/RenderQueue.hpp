@@ -26,15 +26,16 @@ namespace rts::core::render {
         }
 
         template<typename T>
-        void emplace(RenderLayer layer, int z, T&& data) {
+        void emplace(RenderLayer layer, int z, T&& data, float depth = 0.0f) {
             m_commands.push_back(RenderCommand{
                 layer,
                 z,
-                std::forward<T>(data)
+                std::forward<T>(data),
+                depth
             });
         }
 
-        // By layer, then zOrder. Commands of one order keep their place, or units that overlap
+        // By layer, then zOrder, then depth. Commands of one depth keep their place, or units that overlap
         // would swap from frame to frame.
         void sort() {
             std::stable_sort(
@@ -43,7 +44,9 @@ namespace rts::core::render {
                 [](const RenderCommand& a, const RenderCommand& b) {
                     if (a.layer != b.layer)
                         return a.layer < b.layer;
-                    return a.zOrder < b.zOrder;
+                    if (a.zOrder != b.zOrder)
+                        return a.zOrder < b.zOrder;
+                    return a.depth < b.depth;
                 }
             );
         }

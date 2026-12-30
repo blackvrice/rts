@@ -18,6 +18,7 @@ data/
   animations.json   스프라이트 클립 + 유닛→스프라이트셋 매핑
   strings/ko.json   화면 문구
   maps.json         로비에 나오는 맵의 목록
+  terrain.json      땅의 종류와 부속품
   maps/*.json       레거시 시나리오
   maps/*.tmx        레거시 Tiled 맵
 
@@ -550,6 +551,28 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 - 없는 키는 키 그대로 화면에 나옵니다. 유닛과 건물의 이름만 `displayName`(영어)으로 대신합니다. 유닛을 추가하면 `unit.<id>`와 `unit.<id>.about`, 건물을 추가하면 `building.<id>`와 `building.<id>.about`도 추가합니다. `.about`은 선택 패널에 나오는 한 줄 설명입니다. 유닛은 한글 30자, 생산 목록이 옆에 있는 건물은 18자 안팎까지 씁니다. 상성은 적지 않습니다. 코드가 배율표에서 계산합니다. `--validate-data`가 빠진 문구를 잡고, `rts_command_card`가 `src/`의 코드에 적힌 키를 모두 찾아 문구가 있는지 봅니다.
 - 명령 버튼의 이름은 한글 여섯 자까지 들어갑니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
+
+### `terrain.json`
+
+맵에 칠하는 땅과 맵에 놓는 부속품입니다 `[code: loadTerrain]`. 맵에서 쓰는 법은 [04](04-MAP-FORMAT.md) 9장에 있습니다.
+
+```jsonc
+{
+  "themes": [
+    { "id": "rock", "name": "바위산", "mapLand": "#7A7265", "mapLiquid": "#4C6E8C",   // 미니맵과 로비 그림의 색
+      "ground": "…", "liquid": "…", "shore": "…", "edges": "…" }                       // 그림 네 장
+  ],
+  "props": [
+    { "id": "spire", "theme": "rock", "name": "돌기둥", "texture": "…", "w": 92, "h": 120, "blocks": [5, 2] }
+  ]
+}
+```
+
+- 땅의 차례가 겹치는 차례입니다. 뒤의 땅이 앞의 땅 위로 넘어옵니다. 첫째는 땅을 적지 않은 맵의 땅이고 `edges`가 없습니다.
+- `blocks`는 막는 칸의 가로와 세로입니다. 한 칸은 16이고, 자리에서 위로 셉니다. 없으면 밟고 지나갑니다. **이 값은 경기의 결과를 바꿉니다.**
+- `w`와 `h`는 `scripts/theme_sheets.py`가 그림을 만들며 적습니다. Tiled 팔레트(`data/maps/tilesets/`)도 이 스크립트가 함께 만듭니다.
+- 땅과 부속품은 끝에만 더합니다. 이미 만든 Tiled 맵이 차례를 번호로 적어 두기 때문입니다.
+- 땅은 256가지까지입니다.
 
 ### `maps.json`
 

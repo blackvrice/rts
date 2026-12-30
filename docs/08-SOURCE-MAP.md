@@ -16,7 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/, undead_*/, demon_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/, monster_buildings/, undead_buildings/, demon_buildings/는 scripts/building_sheets.py가 만든다. terrain/(금광, 땅, 물, 물가)은 scripts/terrain_sheets.py가, ui/(HUD)는 scripts/ui_sheets.py가, effects/(효과와 유해)는 scripts/effect_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/, undead_*/, demon_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/, monster_buildings/, undead_buildings/, demon_buildings/는 scripts/building_sheets.py가 만든다. terrain/(금광, 땅, 물, 물가)은 scripts/terrain_sheets.py가, ui/(HUD)는 scripts/ui_sheets.py가, effects/(효과와 유해)는 scripts/effect_sheets.py가, themes/(땅의 종류)와 props/(부속품)는 scripts/theme_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -77,13 +77,13 @@ CMakeLists.txt       빌드 정의
 |---|---|---|
 | `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
-| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `RaceStaticData`(종족이 짓는 건물, 맵의 id를 바꾸는 표), `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `DataPaths` | [06](06-DATA-SCHEMA.md) |
+| `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `RaceStaticData`(종족이 짓는 건물, 맵의 id를 바꾸는 표), `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `TerrainData`(땅의 종류와 부속품), `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
 | `ecs/` | `EntityId`(index+generation), `EntityManager` | 죽은 스텁은 Phase 1.1에서 제거됨 |
 | `factory/` | `UnitFactory`, `BuildingFactory` | |
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
-| `map/` | `MapData`, `MapLoader`, `MapList`(로비에 나오는 맵, `data/maps.json`), `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
+| `map/` | `MapData`, `MapLoader`, `MapList`(로비에 나오는 맵, `data/maps.json`), `Scenery`(칸마다의 땅과 부속품. 그림에만 쓴다), `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
 | `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`. 건물의 `BuildingType`도 같다), `WorkArea`(일꾼이 일할 수 있는 거리), `Flight`(비행 유닛의 높이와 화면에 보이는 자리. 클릭과 드래그도 이것을 쓴다), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
@@ -103,7 +103,7 @@ CMakeLists.txt       빌드 정의
 ```text
 core/world/GameWorld.cpp          27 KB   시뮬레이션 상태의 단일 소유자
 core/model/Unit.cpp               71 KB   ⚠️ 분해 진행 중. 걸린 효과와 기술은 Unit_Effects.cpp, 채집과 건설은 Unit_Work.cpp
-core/data/DataRegistry.cpp        75 KB   기본값 시드 + JSON 오버레이. 연구(tech.json)는 DataRegistry_Research.cpp
+core/data/DataRegistry.cpp        75 KB   기본값 시드 + JSON 오버레이. 연구(tech.json)는 DataRegistry_Research.cpp, 땅과 부속품(terrain.json)은 DataRegistry_Terrain.cpp
 core/map/MapLoader.cpp            11 KB   JSON / .tmx 분기
 core/replay/ReplayLog.cpp          9 KB
 ```
@@ -191,6 +191,10 @@ data/strings/ko.json             화면 문구
 data/maps/skirmish.json          레거시 JSON 시나리오
 data/maps/tiled_skirmish.tmx     레거시 Tiled 맵
 data/maps/portfolio.json/.tmx    256x256 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
+data/terrain.json                땅의 종류와 부속품
+data/maps/realms.tmx             여덟 땅이 모두 나오는 192x192 맵 (scripts/gen_realms_map.py 생성)
+data/maps/template.tmx           새 맵을 시작할 빈 맵 (같은 스크립트)
+data/maps/tilesets/              Tiled 팔레트 (scripts/theme_sheets.py 생성)
 ```
 
 ---
@@ -309,6 +313,10 @@ tests/rts_lobby.cpp
     로비: 첫 화면의 버튼, 저장한 판 이어 하기, 소리 크기, maps.json 읽기, 맵 고르기와 뒤로,
     settings.json 에 남기기, RTS_MAP, 맵 그림.
 
+tests/rts_terrain.cpp
+    땅과 부속품: terrain.json 과 그림이 다 있는지, JSON 과 Tiled 에서 읽기, 막는 칸, 팔레트의 차례,
+    realms.tmx 가 두 편에 같은지, 나무 뒤의 유닛이 비치고 안개 속의 적은 비치지 않는지.
+
 tests/sim/SimHarness.hpp
     맵 하나로 GameWorld + GameLogicManager 를 만들고 명령을 보내며 틱을 돌린다.
     월드 잠금을 쥔 채 send / tick 을 부르면 안 된다 (핸들러가 쓰기 잠금을 잡는다).
@@ -326,6 +334,13 @@ scripts/gen_portfolio_map.py
 
 scripts/draw_mana_art.py
     지맥과 채취소의 도트 그림을 코드로 그려 art/mana/ 에 쓴다. 표준 라이브러리만 쓴다.
+
+scripts/theme_sheets.py
+    땅 일곱 가지의 땅, 액체, 물가, 가장자리와 부속품의 그림을 만들고, terrain.json 에 크기를 적고,
+    data/maps/tilesets/ 의 Tiled 팔레트를 쓴다. 물가는 terrain_sheets.py 가 만든 초원의 것을 색만 바꾼다.
+
+scripts/gen_realms_map.py
+    realms.tmx 와 template.tmx 를 쓴다. 막힌 칸이 점대칭인지, 모든 자원에 길이 있는지 보고 나서 쓴다.
 
 scripts/terrain_sheets.py
     받은 땅, 물, 물가, 금광 그림을 게임이 읽는 그림으로 바꾼다 (art/terrain/). -> 22-ART-ROSTER 11장
