@@ -26,6 +26,8 @@ namespace rts::core::manager {
             float hp { 0.0f };
             bool complete { false };
             type::TypeId kind {};
+            model::Vector2D position {};
+            bool facesLeft { false };
             int hunts { 0 };  // of how many players it was the prey just now
             model::ActionType action { model::ActionType::Idle };
         };

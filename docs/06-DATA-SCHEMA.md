@@ -473,6 +473,8 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 ```text
 unit.<set>.<team색>.<action>      예: unit.warrior.blue.move
 unit.<set>.<team색>.projectile    그 유닛이 쏘거나 던지는 것. 예: unit.pegasus.blue.projectile
+unit.<set>.<team색>.death         쓰러지는 동작. 한 번 돌고 마지막 장이 누워 있다가 땅으로 가라앉는다. 그림의 정확히 두 배로
+                                  그려야 한다. 없으면 먼지만 난다
 building.<id>.<team색>            예: building.barracks.red
 site.<종족>.<칸>.<team색>         짓는 중의 그림. 한 종족의 건물이 크기(footprintWidth)마다 함께 쓴다. 예: site.human.3.blue
 ruin.<종족>.<칸>.<team색>         무너진 자리의 그림. 나누는 방법은 site 와 같다. 둘 다 그림의 정확히 두 배로 그려야 한다.
@@ -512,6 +514,9 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 기계처럼 그림이 한 장뿐이면 공격 클립도 한 프레임으로 두고 `0`을 적습니다.
 없으면 다른 동작처럼 화면 시계로 돕니다. 유닛의 공격 클립에는 꼭 적습니다(일꾼은 `attack.knife`).
 `rts_sim_scenarios`가 모든 유닛을 확인합니다.
+
+`death` 클립의 `hitFrame`은 땅에 닿는 프레임입니다. 이 클립은 `fps`대로 돕니다. 공중 유닛은 그때까지 하늘에서 떨어지고,
+그림자(`shadowW`)는 그때까지만 그립니다.
 
 **`animations.json`은 시드를 대체합니다** (오버레이가 아님).
 파일이 있으면 그것이 전부이고, 없으면 코드 시드를 씁니다.

@@ -26,6 +26,7 @@
 #include "core/data/DataRegistry.hpp"
 #include "core/manager/CameraManager.hpp"
 #include "core/model/Building.hpp"
+#include "core/model/Flight.hpp"
 #include "core/model/PlayerSlot.hpp"
 #include "core/model/Projectile.hpp"
 #include "core/model/ResourceNode.hpp"
@@ -448,6 +449,92 @@ namespace {
     }
 
     // Of what a race built there stays a ruin, until it sinks into the ground or someone builds on it.
+    void testTheFallen() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        command::LogicCommandBus bus;
+        command::LogicCommandRouter router;
+        world_ns::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = testMap("sim_economy.json");
+        rts::core::manager::GameLogicManager logic(bus, router, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue queue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, bus, queue, world, camera);
+        const auto add = [&](const char* id, const model::Vector2D& place) {
+            const auto unit = std::make_shared<model::Unit>(rts::test::unitId(id));
+            unit->setPosition(place);
+            unit->setTeamId(world.localPlayerId());
+            world.addElement(unit);
+            return unit;
+        };
+        constexpr int kSecond = rts::core::sim::kLogicTickHz;
+        const auto run = [&](const int ticks) {
+            for (int i = 0; i < ticks; ++i) logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        };
+        const auto fallen = [&] {
+            ui.syncWithWorld();
+            ui.render();
+            std::vector<std::pair<render::DrawSprite, int>> sprites;
+            for (const auto& item : queue.commands()) {
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (sprite && sprite->texturePath.find("_death") != std::string::npos) sprites.emplace_back(*sprite, item.zOrder);
+            }
+            return sprites;
+        };
+        const auto kill = [&](const std::shared_ptr<model::Unit>& unit) { unit->takeDamage(100000.0f, nullptr); };
+        const model::Vector2D place { 1900.0f, 1900.0f };
+
+        const auto recruit = add("human_recruit", place);
+        run(3);
+        recruit->moveTo({ place.x - 300.0f, place.y });
+        run(kSecond / 2);
+        expect(fallen().empty(), "nobody lies there while the unit lives");
+        kill(recruit);
+        run(2);
+        auto seen = fallen();
+        expect(seen.size() == 1 && seen[0].first.flipX && seen[0].first.frame <= 1, "it falls the way it looked");
+        expect(world_ns::activeEffects(world).size() == 1, "without the puff of dust");
+        const float stood = seen.empty() ? 0.0f : seen[0].first.y;
+        run(2 * kSecond);
+        seen = fallen();
+        expect(seen.size() == 1 && seen[0].first.frame == 7 && seen[0].second < 0 && seen[0].first.y == stood,
+               "then it lies there, below everybody who stands");
+        const float whole = seen.empty() ? 0.0f : seen[0].first.h;
+        run(5 * kSecond);
+        seen = fallen();
+        expect(seen.size() == 1 && seen[0].first.h < whole && seen[0].first.y > stood, "it sinks into the ground");
+        run(kSecond);
+        expect(fallen().empty(), "and is gone");
+
+        const auto glider = add("human_glider", place);
+        run(3);
+        kill(glider);
+        run(1);
+        seen = fallen();
+        const float high = seen.empty() ? 0.0f : seen[0].first.y;
+        run(kSecond);
+        seen = fallen();
+        expect(seen.size() == 1 && seen[0].first.y - high > 50.0f && seen[0].first.y - high <= model::kFlyingAltitude,
+               "a flyer comes down from its height");
+        run(8 * kSecond);
+
+        // Those of a large fight leave room for its sparks.
+        std::vector<std::shared_ptr<model::Unit>> crowd;
+        for (int i = 0; i < 90; ++i) crowd.push_back(add("human_recruit", { 1500.0f + 40.0f * static_cast<float>(i % 15), 1700.0f + 40.0f * static_cast<float>(i / 15) }));
+        run(3);
+        for (const auto& unit : crowd) kill(unit);
+        run(3);
+        expect(fallen().size() == 64, "no more than 64 lie there at once");
+        for (int i = 0; i < 400; ++i) world_ns::emitEffect(world, world_ns::EffectType::HitSpark, place, 34.0f, 0.3f);
+        expect(fallen().size() == 64, "and sparks do not clear them away");
+    }
+
     void testRuins() {
         namespace model = rts::core::model;
         namespace render = rts::core::render;
@@ -609,6 +696,7 @@ int main() {
     }
     testBuildingsGoUp();
     testRuins();
+    testTheFallen();
     rts::test::loadOldRaces();
     testWhatLiesOverWhat();
     testShotsFlyAtTheHeightOfTheBow();

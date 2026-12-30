@@ -204,4 +204,4 @@ py scripts/sprite_sheet.py make attack art/pegasus/pegasus_attack_raw.png attack
 ## 6. 다음
 
 - 팀 색을 늘릴지 정한다. 세 그림이 모두 12~15%다. 싸움에서는 파랑과 빨강이 구별된다.
-- 죽는 동작과 전용 효과음은 없다. 다른 유닛도 그렇다.
+- 전용 효과음은 없다. 다른 유닛도 그렇다. 죽는 동작은 `22-ART-ROSTER.md` 19장에 있다.

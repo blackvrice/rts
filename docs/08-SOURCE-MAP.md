@@ -60,7 +60,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_demons.cpp` | 마족의 검사(계약의 값과 인구, 왕좌의 부름, 강림과 취소, 좁은 자리, 강림 효과, 수인, 세이브) |
 | `tests/rts_ai.cpp` | AI 의 병력이 받은 명령을 끝까지 따르는지, AI 가 쉬지 않고 뽑는지의 검사 |
 | `tests/rts_buildings.cpp` | 건물 수리와 이어 짓기, 건물 막대 · 배치 자리의 색과 불, 불러온 뒤 남는 그림이 없는지 검사 |
-| `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이, 맞은 것이 하얘지는지, 건물이 어떻게 무너지는지 검사 |
+| `tests/rts_drawing.cpp` | 무엇이 무엇 위에 그려지는지, 화살과 불꽃의 높이, 맞은 것이 하얘지는지, 건물이 어떻게 무너지는지, 유닛이 어떻게 쓰러지는지 검사 |
 | `tests/rts_command_card.cpp` | 명령 버튼의 설명 창이 하는 말과, 여럿을 골랐을 때 화면에 나온 것이 명령을 받고 같은 건물끼리 훈련을 나누는지, 화면의 이름과 문구가 한국어로 나오는지 검사 |
 | `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
 | `tests/rts_game_speed.cpp` | 게임 속도: 틱 스레드의 실제 간격, 키와 메뉴, 화면 표시 검사 |
@@ -143,7 +143,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |
 | `AiController` | AI 플레이어 한 명의 건설(`nextBuilding`: 병력 건물, 집, 채취소, 다음 단계) · 생산(`trainUnits`: 건물이 비기 전에 예약, 가장 적은 유닛, 상대가 날면 대공 먼저, 마정석이 남으면 마정석을 쓰는 유닛 먼저) · 방어 · 공격. 종족의 목록만 보고, 종족마다의 코드는 없다 |
 | `MatchRules` | 탈락과 승패 (로컬 플레이어의 동맹 기준) |
-| `FeedbackSystem` | 피격 · 치유 · 사망 · 완공 연출 이벤트 |
+| `FeedbackSystem` | 피격 · 치유 · 사망(쓰러짐, 폐허) · 완공 연출 이벤트 |
 | `MatchSnapshot` | 세이브 JSON 형식 (v13). **새 시뮬레이션 상태는 반드시 여기에 추가한다** |
 | `AttackRoutePlanner` | 공격자가 돌아갈 길 찾기: 건물 앞의 빈자리, 물 · 벽 · 건물과 서 있는 유닛 뒤의 대상. `MovementSystem::update` 가 부르고, `CombatSystem` 은 지형이나 건물 뒤의 적이 걸어갈 만한 거리인지 물을 때 쓴다 |
 | `WorkRoutePlanner` | 일꾼이 자원 · 반납소 · 건설 현장까지 돌아갈 길 찾기. 물 · 벽과 다른 건물을 피한다. `canReach` 는 걸어서 갈 수 있는지만 빠르게 답하고(`GameWorld::terrainRegion`), 자원 선택과 건설 위치 검사가 쓴다 |

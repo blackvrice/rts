@@ -10,6 +10,7 @@
 #include "core/model/Flight.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/model/Unit.hpp"
+#include "core/viewmodel/UnitViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 
@@ -45,7 +46,7 @@ namespace {
             }
             world::emitEffect(world, world::ActiveEffect {
                 .type = Ruin, .position = center, .duration = 30.0f, .ownerId = building.getTeamId(),
-                .building = building.typeId() });
+                .kind = building.typeId() });
             // Fainter patches around a dark middle, so that it does not look like a disc.
             emit(ScorchDecal, 0.0f, 10.0f * scale, 30.0f * scale, 0.0f, 10.0f, 0x24160DA0u);
             constexpr Blast kPatches[] { { -30.0f, 4.0f, 26.0f, 0.0f }, { 28.0f, 0.0f, 28.0f, 0.0f },
@@ -60,6 +61,24 @@ namespace {
         emit(ConstructionDust, 0.0f, 0.0f, 92.0f, dust, 1.0f);
         emit(DeathBurst, -44.0f, 14.0f, 56.0f, dust + 0.1f, 0.9f);
         emit(DeathBurst, 44.0f, 14.0f, 56.0f, dust + 0.2f, 0.9f);
+    }
+
+    // Whoever has a picture of it falls down and lies there. The others vanish in a puff of dust.
+    void emitDeath(world::GameWorld& world, const model::Unit& unit, const bool facesLeft) {
+        const auto* fall = viewmodel::fallenSprite(unit.typeId(), unit.getTeamId());
+        if (!fall) {
+            world::emitEffect(world, world::EffectType::DeathBurst, model::shownPosition(unit), 52.0f, 0.6f);
+            return;
+        }
+        world::emitEffect(world, world::ActiveEffect {
+            .type = world::EffectType::Fallen, .position = unit.getPosition(), .duration = 8.0f,
+            .ownerId = unit.getTeamId(), .kind = unit.typeId(), .facesLeft = facesLeft, .falls = unit.isFlying() });
+        // What is heavy raises dust where it comes down.
+        if (unit.isFlying() || unit.has(data::UnitTag::Machine)) {
+            world::emitEffect(world, world::ActiveEffect {
+                .type = world::EffectType::DeathBurst, .position = unit.getPosition(), .radius = 52.0f,
+                .age = -viewmodel::secondsToGround(*fall), .duration = 0.6f, .ownerId = unit.getTeamId() });
+        }
     }
 }
 
@@ -76,6 +95,8 @@ namespace rts::core::manager {
             bool isBuilding = false;
             bool isResource = false;
             int hunts = 0;
+            bool facesLeft = false;
+            const auto position = gameElement->getPosition();
             type::TypeId kind {};
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 if (unit->isAbsorbed()) continue;  // it lives on in another one
@@ -98,6 +119,8 @@ namespace rts::core::manager {
             const auto action = gameElement->getAction();
             if (const auto it = m_snapshots.find(id); it != m_snapshots.end()) {
                 auto prev = it->second;
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                if (unit) facesLeft = viewmodel::facesLeft(*unit, position.x - prev.position.x, prev.facesLeft);
                 // The same unit as another kind: what it has now is neither lost nor healed.
                 if (kind != prev.kind) prev.hp = hp;
                 // The last hit counts too. A resource only loses what is gathered from it.
@@ -122,15 +145,12 @@ namespace rts::core::manager {
                 }
                 if (prev.action != model::ActionType::Dead &&
                     action == model::ActionType::Dead) {
-                    const auto pos = gameElement->getPosition();
                     if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
-                        world::emitSound(world, world::SoundCue::Explosion, pos, 82.0f, building->getTeamId());
+                        world::emitSound(world, world::SoundCue::Explosion, position, 82.0f, building->getTeamId());
                         emitCollapse(world, *building);
                     } else {
-                        world::emitSound(world, world::SoundCue::Death, pos, 58.0f);
-                        // Brief death puff only; no lingering blood/scorch decal at the spot.
-                        world::emitEffect(world, world::EffectType::DeathBurst,
-                                          model::shownPosition(*gameElement), 52.0f, 0.6f);
+                        world::emitSound(world, world::SoundCue::Death, position, 58.0f);
+                        if (unit) emitDeath(world, *unit, facesLeft);
                     }
                 }
                 if (!prev.complete && complete) {
@@ -147,6 +167,8 @@ namespace rts::core::manager {
                     .hp = hp,
                     .complete = complete,
                     .kind = kind,
+                    .position = position,
+                    .facesLeft = facesLeft,
                     .hunts = hunts,
                     .action = action
                 };
