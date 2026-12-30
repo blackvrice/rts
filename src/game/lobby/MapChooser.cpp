@@ -15,9 +15,9 @@ namespace {
     using model::Rect;
     using model::Vector2D;
 
-    constexpr std::uint32_t kText = 0xEAF6F2FFu, kDim = 0x8FA6B4FFu;
-    constexpr std::uint32_t kFill = 0x244C46FFu, kHover = 0x3A7E72FFu, kBorder = 0x8FE0D8FFu;
-    constexpr std::uint32_t kChosenFill = 0x4A6A2CFFu, kChosenBorder = 0xFFD54AFFu;
+    constexpr std::uint32_t kText = 0xF0EAD8FFu, kDim = 0xAAA492FFu;
+    constexpr std::uint32_t kFill = 0x343F49FFu, kHover = 0x4E5C68FFu, kBorder = 0xAE7D35FFu;
+    constexpr std::uint32_t kChosenFill = 0x5E4722FFu, kChosenBorder = 0xFFD54AFFu;
 
     void box(render::RenderQueue& out, const Rect& rect, const std::uint32_t fill, const std::uint32_t border,
              const int zOrder = -90) {

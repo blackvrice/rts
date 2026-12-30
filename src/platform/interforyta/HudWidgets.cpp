@@ -12,6 +12,10 @@
 
 namespace rts::platform::interforyta::hud {
     namespace {
+        // Pixels of the corners in the pictures of scripts/ui_sheets.py, drawn in their own size.
+        constexpr int kPanelCorner = 20;
+        constexpr int kButtonCorner = 8;
+
         void drawSource(UiCanvas& canvas, TextureAsset* texture, const SourceRect& source, const Box& box,
                         const UiColor tint) {
             canvas.image(texture, static_cast<float>(source.x), static_cast<float>(source.y),
@@ -71,7 +75,7 @@ namespace rts::platform::interforyta::hud {
                 if (sourceW[column] <= 0 || sourceH[row] <= 0) {
                     continue;
                 }
-                // Tiny Swords pieces carry transparent padding that would open gaps between slices.
+                // Transparent padding in a picture would open gaps between slices.
                 const SourceRect source = TextureStore::trim(
                     *texture, {sourceX[column], sourceY[row], sourceW[column], sourceH[row]});
                 // Edges and centre repeat along their free axis; corners fill their cell once.
@@ -82,20 +86,20 @@ namespace rts::platform::interforyta::hud {
         }
     }
 
-    void drawPanelFrame(UiCanvas& canvas, const Box& box, const std::string_view title,
-                        TextureAsset* texture, const int sourceEdge, const float targetEdge) {
+    void drawPanelFrame(UiCanvas& canvas, const Box& box, const std::string_view title, TextureAsset* texture) {
         if (texture) {
-            drawNineSlice(canvas, texture, box, sourceEdge, targetEdge, {255, 255, 255, 238});
-            canvas.fill(box.min, box.max, {12, 11, 8, 72});
+            drawNineSlice(canvas, texture, box, kPanelCorner, static_cast<float>(kPanelCorner), kWhite);
         } else {
             canvas.fill(box.min, box.max, kPanelFill);
+            canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
         }
-        canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
-        const Box inner = box.inset(4.0f);
-        canvas.frame(inner.min, inner.max, kPanelHigh);
         // Clear of the ornament in the corner.
-        canvas.hudText({box.min.x + targetEdge + 4.0f, box.min.y + 8.0f}, kTextDim, title);
-        canvas.horizontalLine(box.min.x + 8.0f, box.max.x - 8.0f, box.min.y + 30.0f, {70, 120, 132, 180});
+        canvas.hudText({box.min.x + static_cast<float>(kPanelCorner) + 4.0f, box.min.y + 13.0f}, kTextDim, title);
+        canvas.horizontalLine(box.min.x + 14.0f, box.max.x - 14.0f, box.min.y + 33.0f, kPanelHigh);
+    }
+
+    void drawButton(UiCanvas& canvas, TextureAsset* texture, const Box& box, const UiColor tint) {
+        drawNineSlice(canvas, texture, box, kButtonCorner, static_cast<float>(kButtonCorner), tint);
     }
 
     void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomLeft,
@@ -161,7 +165,7 @@ namespace rts::platform::interforyta::hud {
         canvas.hudText({centerX, panel.min.y + 72.0f}, kWarning, menu.hint, UiCanvas::Align::Center, kHintSize);
         for (const auto& button : menu.buttons) {
             const Box box = boxOf(button.rect);
-            canvas.fill(box.min, box.max, button.hovered ? UiColor{58, 126, 114, 255} : UiColor{36, 76, 70, 255});
+            canvas.fill(box.min, box.max, button.hovered ? UiColor{78, 92, 104, 255} : UiColor{52, 63, 73, 255});
             canvas.frame(box.min, box.max, button.hovered ? kWhite : kPanelEdge);
             canvas.hudText({(box.min.x + box.max.x) * 0.5f, box.min.y + (box.height() - kButtonSize) * 0.5f},
                            kTextMain, button.label, UiCanvas::Align::Center, kButtonSize);
@@ -172,7 +176,7 @@ namespace rts::platform::interforyta::hud {
                           const std::string_view value, const UiColor color, const core::data::SpriteClip* icon,
                           const UiColor valueColor) {
         canvas.fill(box.min, box.max, {8, 16, 22, 232});
-        canvas.frame(box.min, box.max, {70, 126, 138, 210});
+        canvas.frame(box.min, box.max, kPanelEdge);
         const Box iconBox{{box.min.x + 8.0f, box.min.y + 5.0f}, {box.min.x + 30.0f, box.min.y + 27.0f}};
         if (icon && canvas.textures().load(icon->texture)) {
             drawSpriteClip(canvas, *icon, iconBox);
@@ -189,7 +193,13 @@ namespace rts::platform::interforyta::hud {
         canvas.frame(box.min, box.max, kPanelHigh, 2.0f);
         if (art) {
             const Box inner = box.inset(10.0f);
-            canvas.image(art, inner.min, inner.max);
+            const float w = static_cast<float>(art->width), h = static_cast<float>(art->height);
+            const float fits = std::min(inner.width() / w, inner.height() / h);
+            // Enlarged by whole steps only, so the dots stay square.
+            const float scale = fits > 1.0f ? std::floor(fits) : fits;
+            const Vector2D min{inner.min.x + std::round((inner.width() - w * scale) * 0.5f),
+                               inner.min.y + std::round((inner.height() - h * scale) * 0.5f)};
+            canvas.image(art, min, {min.x + w * scale, min.y + h * scale});
         }
     }
 
@@ -204,7 +214,7 @@ namespace rts::platform::interforyta::hud {
         const Vector2D max = position + size;
         canvas.fill(position, max, {12, 18, 22, 230});
         canvas.fill(position, {position.x + size.x * std::clamp(ratio, 0.0f, 1.0f), max.y}, color);
-        canvas.frame(position, max, {70, 126, 138, 210});
+        canvas.frame(position, max, kPanelHigh);
     }
 
     void drawLabeledProgress(UiCanvas& canvas, const Vector2D& position, const Vector2D& size,

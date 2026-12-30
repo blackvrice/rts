@@ -39,13 +39,13 @@ namespace rts::core::manager {
 
     namespace {
         // 0xRRGGBBAA (R in the top byte).
-        constexpr std::uint32_t kBg        = 0x10141Affu;
-        constexpr std::uint32_t kTitle     = 0xE6F2FFFFu;
-        constexpr std::uint32_t kSubtitle  = 0x8FA6B4FFu;
-        constexpr std::uint32_t kBtnFill   = 0x244C46FFu;
-        constexpr std::uint32_t kBtnHover  = 0x3A7E72FFu;
-        constexpr std::uint32_t kBtnBorder = 0x8FE0D8FFu;
-        constexpr std::uint32_t kBtnText   = 0xEAF6F2FFu;
+        constexpr std::uint32_t kBg        = 0x0E1216FFu;
+        constexpr std::uint32_t kTitle     = 0xF0EAD8FFu;
+        constexpr std::uint32_t kSubtitle  = 0xAAA492FFu;
+        constexpr std::uint32_t kBtnFill   = 0x343F49FFu;
+        constexpr std::uint32_t kBtnHover  = 0x4E5C68FFu;
+        constexpr std::uint32_t kBtnBorder = 0xAE7D35FFu;
+        constexpr std::uint32_t kBtnText   = 0xF0EAD8FFu;
 
         constexpr std::uint32_t kBtnOff    = 0x4A5A62FFu;  // a button that does nothing now
         constexpr std::uint32_t kWarning   = 0xFFB454FFu;

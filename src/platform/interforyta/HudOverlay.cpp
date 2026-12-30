@@ -17,18 +17,16 @@ namespace rts::platform::interforyta {
     using core::render::HudSelectionKind;
 
     namespace {
-        // HUD ADJUST: swap these paths when testing different Tiny Swords HUD png pieces.
-        constexpr const char* kWoodTable = "UI Elements/UI Elements/Wood Table/WoodTable.png";
-        constexpr const char* kWoodSlots = "UI Elements/UI Elements/Wood Table/WoodTable_Slots.png";
-        constexpr const char* kBannerSlots = "UI Elements/UI Elements/Banners/Banner_Slots.png";
-        constexpr const char* kButtonRegular = "UI Elements/UI Elements/Buttons/SmallBlueSquareButton_Regular.png";
-        constexpr const char* kButtonPressed = "UI Elements/UI Elements/Buttons/SmallBlueSquareButton_Pressed.png";
-        constexpr const char* kAvatar = "UI Elements/UI Elements/Human Avatars/Avatars_01.png";
-        constexpr const char* kSwords = "UI Elements/UI Elements/Swords/Swords.png";
-        constexpr const char* kAttackIcon = "UI Elements/UI Elements/Icons/Icon_05.png";
-        constexpr const char* kArmorIcon = "UI Elements/UI Elements/Icons/Icon_06.png";
+        // Made by scripts/ui_sheets.py. Texture paths start in the folder of the borrowed set.
+        constexpr const char* kPanel = "../../art/ui/panel.png";
+        constexpr const char* kButtonRegular = "../../art/ui/button.png";
+        constexpr const char* kButtonHeld = "../../art/ui/button_held.png";
+        constexpr const char* kEmblem = "../../art/ui/emblem.png";
+        constexpr const char* kArmyIcon = "../../art/ui/army.png";
+        constexpr const char* kAttackIcon = "../../art/ui/attack.png";
+        constexpr const char* kArmorIcon = "../../art/ui/armor.png";
         constexpr const char* kDefaultCommandIcon = "command.default";
-        constexpr const char* kIdleWorkerSprite = "unit.pawn.blue.idle";
+        constexpr const char* kIdleWorkerIcon = "command.gather";
         constexpr float kMargin = 16.0f;
         constexpr float kNoticeTextSize = 24.0f;
 
@@ -68,13 +66,11 @@ namespace rts::platform::interforyta {
             if (TextureAsset* icon = textures.load(portrait.iconPath)) {
                 return icon;
             }
-            if (portrait.unit.valid()) {
-                // One of the 25 Human Avatars, picked deterministically per unit type.
-                const int index = static_cast<int>(portrait.unit.stableHash() % 25) + 1;
-                return textures.load("UI Elements/UI Elements/Human Avatars/Avatars_" +
-                                     std::string(index < 10 ? "0" : "") + std::to_string(index) + ".png");
-            }
-            return nullptr;
+            return portrait.unit.valid() ? textures.load(kEmblem) : nullptr;
+        }
+
+        UiColor buttonTint(const bool locked, const bool hovered) {
+            return locked ? UiColor{120, 130, 134, 200} : hovered ? kWhite : UiColor{205, 210, 215, 255};
         }
 
         UiColor kindColor(const HudSelectionKind kind) {
@@ -179,10 +175,10 @@ namespace rts::platform::interforyta {
         canvas.hudText(noticeAt + Vector2D{2.0f, 2.0f}, {0, 0, 0, 220}, notice, UiCanvas::Align::Center, kNoticeTextSize);
         canvas.hudText(noticeAt, kWarning, notice, UiCanvas::Align::Center, kNoticeTextSize);
 
-        // HUD ADJUST: last two numbers are the source and on-screen corner size of each png.
-        drawPanelFrame(canvas, panels.minimap, text("hud.minimap"), canvas.textures().load(kBannerSlots), 64, 32.0f);
-        drawPanelFrame(canvas, panels.status, text("hud.selection"), canvas.textures().load(kWoodTable), 128, 56.0f);
-        drawPanelFrame(canvas, panels.command, text("hud.commands"), canvas.textures().load(kWoodSlots), 64, 32.0f);
+        TextureAsset* frame = canvas.textures().load(kPanel);
+        drawPanelFrame(canvas, panels.minimap, text("hud.minimap"), frame);
+        drawPanelFrame(canvas, panels.status, text("hud.selection"), frame);
+        drawPanelFrame(canvas, panels.command, text("hud.commands"), frame);
 
         drawMinimapPanel(canvas, panels.minimap, minimap);
         if (selection.selectedCount > 1) {
@@ -222,10 +218,7 @@ namespace rts::platform::interforyta {
         const auto& registry = core::data::DataRegistry::global();
         // Population at/over capacity blocks new production: flag it red.
         const bool supplyCapped = resources.foodUsed >= resources.foodCapacity;
-        core::data::SpriteClip sword;
-        sword.texture = kSwords;
-        sword.sourceW = 96;
-        sword.sourceH = 128;
+        const core::data::SpriteClip army{.texture = kArmyIcon};
         if (showsRemains) {
             pill(text("hud.remains"), std::to_string(resources.remains) + "/" + std::to_string(shown.mostRemains), kPanelHigh,
                  registry.sprite("world.remains"));
@@ -237,22 +230,14 @@ namespace rts::platform::interforyta {
         pill(text("hud.mana"), formatNumber(resources.mana), kGas, registry.sprite("resource.mana"));
         pill(text("hud.supply"), std::to_string(resources.foodUsed) + "/" + std::to_string(resources.foodCapacity), kWarning,
              registry.sprite("resource.meat"), supplyCapped ? kDanger : kTextMain);
-        pill(text("hud.army"), formatNumber(resources.army), kPanelHigh, &sword);
+        pill(text("hud.army"), formatNumber(resources.army), kPanelHigh, &army);
     }
 
     void HudOverlay::drawIdleWorkers(UiCanvas& canvas, const Box& box, const int count) {
         const Button state = button("idle_workers", box);
-        // HUD ADJUST: the button in the 128 px picture is 90 px wide and starts at (19, 17).
-        const float scale = box.width() / 90.0f;
-        const Vector2D artMin{box.min.x - 19.0f * scale, box.min.y - 17.0f * scale};
-        canvas.image(canvas.textures().load(state.held ? kButtonPressed : kButtonRegular), artMin,
-                     {artMin.x + 128.0f * scale, artMin.y + 128.0f * scale},
-                     state.hovered ? kWhite : UiColor{225, 235, 240, 245});
-        if (const auto* worker = core::data::DataRegistry::global().sprite(kIdleWorkerSprite)) {
-            if (auto* texture = canvas.textures().load(worker->texture)) {
-                const SourceRect frame{worker->sourceX, worker->sourceY, worker->sourceW, worker->sourceH};
-                drawStanding(canvas, box.inset(9.0f), {texture, TextureStore::trim(*texture, frame)});
-            }
+        drawButton(canvas, canvas.textures().load(state.held ? kButtonHeld : kButtonRegular), box, buttonTint(false, state.hovered));
+        if (const auto* icon = core::data::DataRegistry::global().sprite(kIdleWorkerIcon)) {
+            drawSpriteClip(canvas, *icon, box.inset(8.0f));  // 48 px: the 24 dots doubled
         }
         // On the picture, so with a dark edge like the notice.
         const auto label = [&](const Vector2D& at, const UiColor color, const std::string& text,
@@ -342,12 +327,12 @@ namespace rts::platform::interforyta {
                                          const core::render::UpdateHudSelection& selection,
                                          const TextureRegion& liveSprite) {
         auto& textures = canvas.textures();
-        const Box portrait{{status.min.x + 18.0f, status.min.y + 44.0f}, {status.min.x + 150.0f, status.max.y - 18.0f}};
+        const Box portrait{{status.min.x + 18.0f, status.min.y + 44.0f}, {status.min.x + 150.0f, status.max.y - 32.0f}};
         // Only one of the two pictures: they differ in size, so the lower one would look out behind the other.
         const bool live = selection.selectedCount == 1 && liveSprite.texture &&
                           liveSprite.source.w > 0 && liveSprite.source.h > 0;
         drawPortrait(canvas, portrait, live ? nullptr : selection.portraits.empty()
-            ? textures.load(kAvatar) : portraitArt(textures, selection.portraits.front()));
+            ? textures.load(kEmblem) : portraitArt(textures, selection.portraits.front()));
         if (live) {
             drawLivePortrait(canvas, portrait, liveSprite);
         }
@@ -591,7 +576,7 @@ namespace rts::platform::interforyta {
         const float cellW = (panel.width() - 28.0f - kGap * 2.0f) / 3.0f;
         const float cellH = (panel.max.y - gridTop - 16.0f - kGap * 2.0f) / 3.0f;
         TextureAsset* regular = canvas.textures().load(kButtonRegular);
-        TextureAsset* pressed = canvas.textures().load(kButtonPressed);
+        TextureAsset* pressed = canvas.textures().load(kButtonHeld);
 
         const auto commands = commandButtons(selection);
         for (std::size_t i = 0; i < commands.size(); ++i) {
@@ -601,13 +586,8 @@ namespace rts::platform::interforyta {
             const Box box{min, {min.x + cellW, min.y + cellH}};
             const Button state = button("command" + std::to_string(i), box);
 
-            const UiColor tint = command.locked ? UiColor{120, 130, 134, 200}
-                : state.hovered ? kWhite : UiColor{225, 235, 240, 245};
-            // HUD ADJUST: the button in the 128 px picture is 90 x 94 px and starts at (19, 17).
-            const Vector2D scale{cellW / 90.0f, cellH / 94.0f};
-            const Vector2D artMin{min.x - 19.0f * scale.x, min.y - 17.0f * scale.y};
-            canvas.image(state.held && !command.locked ? pressed : regular, artMin,
-                         {artMin.x + 128.0f * scale.x, artMin.y + 128.0f * scale.y}, tint);
+            drawButton(canvas, state.held && !command.locked ? pressed : regular, box,
+                       buttonTint(command.locked, state.hovered));
             if (const auto* clip = commandIcon(command.iconKey)) {
                 // Above the name, which takes the lower 22 px.
                 const float size = std::max(cellH - 26.0f, 16.0f);
