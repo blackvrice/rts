@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -30,7 +31,11 @@ namespace rts::platform::interforyta {
         void begin(int width, int height);
         graphics_ui::core::DisplayList finish();
 
-        Vector2D size() const { return {static_cast<float>(m_width), static_cast<float>(m_height)}; }
+        // Everything drawn from now on is this much larger, away from the upper left corner. begin() takes it back.
+        // Text keeps whole pixels as its size and place, so that small Hangul stays sharp.
+        void setScale(const float scale) { m_scale = scale; }
+        // In the units that are drawn in.
+        Vector2D size() const { return {static_cast<float>(m_width) / m_scale, static_cast<float>(m_height) / m_scale}; }
         TextureStore& textures() { return m_textures; }
 
         void fill(const Vector2D& min, const Vector2D& max, UiColor color);
@@ -47,16 +52,18 @@ namespace rts::platform::interforyta {
         // Text of a font registered in FontManager. The baseline lies one em below `position`.
         void text(core::font::FontId font, float size, const Vector2D& position, UiColor color, std::string_view utf8,
                   Align align = Align::Left);
-        static constexpr float kHudTextSize = 13.0f;
-        // HUD text, small unless `size` says otherwise. `position` is the left, centre or right end of the line.
-        void hudText(const Vector2D& position, UiColor color, std::string_view utf8, Align align = Align::Left,
-                     float size = kHudTextSize);
-        // Small HUD text that goes on in the next line, and is cut where the box ends.
-        void hudParagraph(const Vector2D& min, const Vector2D& max, UiColor color, std::string_view utf8);
+        // HUD text in one of the sizes of HudTypography. `position` is the left, centre or right end of the line, at
+        // the top of its letters. Text wider than `maxWidth` gets a little smaller, and is cut if that is not enough.
+        void hudText(const Vector2D& position, UiColor color, std::string_view utf8, float size,
+                     Align align = Align::Left, float maxWidth = 0.0f);
+        // HUD text that goes on in the next line, and is cut where the box ends.
+        void hudParagraph(const Vector2D& min, const Vector2D& max, UiColor color, std::string_view utf8, float size);
+        // How wide a line of HUD text comes out.
+        float hudTextWidth(std::string_view utf8, float size) const;
 
     private:
         void addText(graphics_ui::core::FontId font, double size, double x, double y, UiColor color,
-                     std::string_view utf8, Align align);
+                     std::string_view utf8, Align align, double width = 0.0);
 
         GpuContext& m_gpu;
         TextureStore& m_textures;
@@ -67,5 +74,8 @@ namespace rts::platform::interforyta {
         std::unordered_set<core::font::FontId> m_registeredFonts;
         int m_width = 0;
         int m_height = 0;
+        float m_scale = 1.0f;
+        core::font::FontId m_measuredFont{};
+        mutable std::unordered_map<char32_t, float> m_advances;  // of the HUD font, in ems
     };
 }

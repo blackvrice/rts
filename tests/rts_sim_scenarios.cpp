@@ -1760,7 +1760,9 @@ namespace {
             expect(isSelected(*hall), "a click on the town hall selects it (" +
                    std::to_string(dx) + ", " + std::to_string(dy) + ")");
         }
-        clickAt(hall->getPosition(), 80.0f, 0.0f);
+        // Its picture ends at the click box (rts_readability).
+        const auto& hallBox = rts::core::data::DataRegistry::global().buildingOrDefault(hall->typeId()).clickBox;
+        clickAt(hall->getPosition(), hallBox.halfWidth + 18.0f, 0.0f);
         expect(!isSelected(*hall), "a click beside the town hall does not select it");
         clickAt(warrior->getPosition(), 0.0f, -80.0f);
         expect(isSelected(*warrior), "a click on a warrior's head selects it");

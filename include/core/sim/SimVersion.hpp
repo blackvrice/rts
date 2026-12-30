@@ -153,7 +153,9 @@ namespace rts::core::sim {
     //                    스스로 쓴다. 저장은 v16 부터 읽는다.
     //   v49 (2026-12-30) 연구가 들어왔다(ADR-0031). 진영마다 전투 강화 15단계와 특수 6단계, 유닛 훈련 4단계. 훈련과 같은
     //                    대기열을 쓴다. AI 도 연구한다. 저장은 v16 부터 읽는다.
-    inline constexpr std::uint32_t kSimVersion = 49;
+    //   v50 (2026-12-30) 건물과 자원을 누르는 범위가 데이터(clickBox)에서 온다. 그림이 커져 범위도 커졌다. 커서 아래의
+    //                    적 유닛은 뒤의 건물보다 먼저 골라진다. 규칙과 수치는 그대로다. 저장은 v16 부터 읽는다.
+    inline constexpr std::uint32_t kSimVersion = 50;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

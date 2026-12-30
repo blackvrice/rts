@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "core/data/ClickBox.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/type/TypeId.hpp"
 
@@ -25,6 +26,7 @@ namespace rts::core::data {
         // route around the node instead of through it.
         int footprintWidth { 1 };
         int footprintHeight { 1 };
+        ClickBox clickBox { .halfWidth = 32.0f, .above = 48.0f, .below = 30.0f };
 
         // 이 데이터의 문자열 id 핸들. DataRegistry 가 시드·로드 시에 채운다.
         // 모델이 enum 대신 이것을 들게 되는 것이 Phase 1.6c 다.

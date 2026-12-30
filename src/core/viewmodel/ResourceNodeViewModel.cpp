@@ -1,4 +1,5 @@
 #include "core/viewmodel/ResourceNodeViewModel.hpp"
+#include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/model/ResourceNode.hpp"
 #include "core/data/DataRegistry.hpp"
 #include "core/render/RenderCommand.hpp"
@@ -42,11 +43,15 @@ namespace rts::core::viewmodel {
         // The building on it is drawn instead, and only the amount stays.
         const bool hidden = m_node->isBuiltOver();
 
-        // 선택 링. 그림(5) 위에 두면 원의 색이 덮인다.
+        const auto& registry = core::data::DataRegistry::global();
+        // Marks and the number go by the full pile, so that they stay in place while it shrinks.
+        const auto* full = registry.sprite(isGold ? "resource.gold.6" : "resource.mana");
+
+        // 선택 링. 그림 위에 두면 원의 색이 덮인다.
         if (m_node->state().selected && !hidden) {
             out.emplace(core::render::RenderLayer::World, 4,
                 core::render::DrawCircle{
-                    .cx = pos.x, .cy = pos.y, .radius = 38.f,
+                    .cx = pos.x, .cy = pos.y, .radius = full ? full->displayW * 0.5f : 38.f,
                     .border_color = 0xFFFFD700u,
                     .color        = 0x20FFD700u
                 });
@@ -60,31 +65,43 @@ namespace rts::core::viewmodel {
         } else {
             spriteKey = "resource.mana";
         }
-        if (const auto* clip = core::data::DataRegistry::global().sprite(spriteKey); clip && !hidden) {
-            out.emplace(core::render::RenderLayer::World, 5,
-                core::render::DrawSprite{
-                    .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,
-                    .w = clip->displayW,         .h = clip->displayH,
-                    .texturePath = clip->texture,
-                    .sourceX = clip->sourceX, .sourceY = clip->sourceY,
-                    .sourceW = clip->sourceW, .sourceH = clip->sourceH,
-                    .frameCount = clip->frameCount,
-                    .framesPerSecond = clip->fps,
-                    .trimTransparent = clip->trim,
-                    .showInHud = m_node->state().selected
-                });
+        if (const auto* clip = registry.sprite(spriteKey); clip && !hidden) {
+            auto pile = pictureOf(*clip, pos);
+            pile.showInHud = m_node->state().selected;
+            // Among the units (10), as buildings are.
+            out.emplace(core::render::RenderLayer::World, 10, std::move(pile), pos.y - kGivesWay);
         }
 
         // 남은 자원 텍스트
         const std::string label = std::to_string(m_node->remaining());
-        out.emplace(core::render::RenderLayer::World, 6,
+        // Above the full pile, and above the bars over the roof of a mine on a vein. Which mine it is only the world
+        // knows, so there is room for the highest.
+        float top = full ? full->anchorY : 48.f;
+        if (hidden) {
+            for (const auto id : registry.buildingTypeIds()) {
+                if (registry.buildingOrDefault(id).extracts != m_node->type()) continue;
+                if (const auto* mine = registry.sprite("building." + std::string { id.str() } + ".blue")) {
+                    top = std::max(top, mine->anchorY + 14.f);
+                }
+            }
+        }
+        constexpr int kSize = 16;
+        const float line = std::round(pos.y - top - static_cast<float>(kSize) - 6.f);
+        // Yellow on the pile behind it could not be read.
+        const float half = static_cast<float>(label.size()) * 4.5f + 5.f;
+        out.emplace(core::render::RenderLayer::World, 12,
+            core::render::DrawRect{
+                .rect = model::Rect{ model::Vector2D{pos.x - half, line}, model::Vector2D{pos.x + half, line + kSize + 4.f} },
+                .border_color = 0u, .color = 0x0A0E1290u
+            });
+        out.emplace(core::render::RenderLayer::World, 13,
             core::render::DrawText{
-                // Above a full pile of gold, and above the roof of a mine on a vein.
-                .pos = {pos.x - 12.f, pos.y - (isGold ? 62.f : 76.f)},
+                .pos = {pos.x, line + 1.f},
                 .color = isGold ? 0xFFD700FFu : 0xE4DAFFFFu,  // RGBA
                 .fontId = 1u,
-                .size = 14,
-                .text = label
+                .size = kSize,
+                .text = label,
+                .centered = true
             });
     }
 }

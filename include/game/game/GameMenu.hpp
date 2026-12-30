@@ -7,6 +7,7 @@
 
 #include "core/model/Rect.hpp"
 #include "core/model/Vector2D.hpp"
+#include "core/ui/HudMetrics.hpp"
 
 namespace rts::core::render {
     struct UpdateGameMenu;
@@ -30,10 +31,22 @@ namespace rts::core::manager {
             VolumeUp,
             Slower,
             Faster,
+            UiSmaller,
+            UiLarger,
+            UiFitsScreen,  // on or off
+            UiReset,
             Back
         };
         // What there is to choose depends on whether the match can still be played.
         enum class Match : std::uint8_t { Playing, Decided, Replay };
+
+        // What the settings page shows. The size of the HUD is that of the menu too.
+        struct Settings {
+            int volume { 0 };
+            int speed { 100 };  // in percent
+            int uiPercent { ui::kNormalUiPercent };
+            bool uiFitsScreen { true };
+        };
 
         bool isOpen() const noexcept { return m_page != Page::Closed; }
         void open() noexcept { m_page = Page::Main; }
@@ -44,11 +57,15 @@ namespace rts::core::manager {
         void askToSurrender() noexcept { m_page = Page::ConfirmSurrender; }
 
         std::optional<Choice> choiceAt(const model::Vector2D& point, Match match,
-                                       const model::Vector2D& viewport) const;
-        // Everything the renderer needs. `volume` and `speed` (in percent) are shown on the settings page.
+                                       const model::Vector2D& viewport, const Settings& settings) const;
+        // Everything the renderer needs.
         render::UpdateGameMenu view(Match match, const model::Vector2D& viewport,
-                                    const model::Vector2D& mouse, int volume, int speed) const;
+                                    const model::Vector2D& mouse, const Settings& settings) const;
 
+        // "화면 글자 100% (화면에 맞춤)"
+        static std::string uiSizeText(int percent, bool fitsScreen);
+        // "화면에 맞춤: 켬"
+        static std::string uiFitsText(bool fitsScreen);
         // "게임 속도 1.5배"
         static std::string speedText(int percent);
 
@@ -62,10 +79,11 @@ namespace rts::core::manager {
             model::Rect rect;
         };
         struct Layout {
-            model::Rect panel;
+            model::Rect panel;  // in pixels
+            float scale { 1.0f };
             std::vector<Button> buttons;
         };
-        Layout layout(Match match, const model::Vector2D& viewport) const;
+        Layout layout(Match match, const model::Vector2D& viewport, const Settings& settings) const;
 
         Page m_page { Page::Closed };
     };

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <memory>
+#include <string>
 #include <utility>
 
 #include "core/font/FontManager.hpp"
@@ -13,9 +16,12 @@ namespace rts::platform::interforyta {
     namespace {
         // Outside the range FontManager hands out, so ids never collide.
         constexpr ui::FontId kHudFont = 1'000'000;
-        // Segoe UI leaves more room above its capitals than the 13px bitmap font the HUD
-        // was laid out for; lifting the line keeps labels centred in their boxes.
-        constexpr double kHudTextLift = 3.0;
+        constexpr const char* kHudFamily = "Segoe UI";
+        // Segoe UI leaves this much of the text size free above its letters; lifting the line puts them
+        // where the layout wants them.
+        constexpr double kHudTextLift = 0.23;
+        // Text that is too wide gets no smaller than this share before it is cut.
+        constexpr float kSmallest = 0.8f;
 
         // DirectWrite rejects a whole frame over one malformed byte, so replace those.
         std::string validUtf8(const std::string_view text) {
@@ -44,11 +50,13 @@ namespace rts::platform::interforyta {
         : m_gpu(gpu), m_textures(textures),
           m_tree(require(ui::ComponentTree::create(), "Create UI tree")) {
         require(m_tree->commit(std::array{ui::ComponentSpec{std::nullopt, 1, 0}}), "Mount UI root");
-        require(gpu.ui().registerFont(kHudFont, "Segoe UI"), "Register HUD font");
+        require(gpu.ui().registerFont(kHudFont, kHudFamily), "Register HUD font");
+        m_measuredFont = core::font::FontManager::instance().registerFont("HUD", std::make_shared<std::string>(kHudFamily));
     }
 
     void UiCanvas::begin(const int width, const int height) {
         m_draws.clear();
+        m_scale = 1.0f;
         if (width == m_width && height == m_height) {
             return;
         }
@@ -70,21 +78,29 @@ namespace rts::platform::interforyta {
     }
 
     void UiCanvas::fill(const Vector2D& min, const Vector2D& max, const UiColor color) {
-        if (color.alpha != 0 && max.x > min.x && max.y > min.y) {
-            m_draws.emplace_back(ui::FillRect{{min.x, min.y, max.x - min.x, max.y - min.y}, color});
+        // Whole pixels: half a pixel would make lines pale and leave gaps between neighbours.
+        const float left = std::round(min.x * m_scale), top = std::round(min.y * m_scale);
+        const float right = std::round(max.x * m_scale), bottom = std::round(max.y * m_scale);
+        if (color.alpha != 0 && right > left && bottom > top) {
+            m_draws.emplace_back(ui::FillRect{{left, top, right - left, bottom - top}, color});
         }
     }
 
     void UiCanvas::frame(const Vector2D& min, const Vector2D& max, const UiColor color, const float thickness) {
-        fill(min, {max.x, min.y + thickness}, color);
-        fill({min.x, max.y - thickness}, max, color);
-        fill({min.x, min.y + thickness}, {min.x + thickness, max.y - thickness}, color);
-        fill({max.x - thickness, min.y + thickness}, {max.x, max.y - thickness}, color);
+        // As thick on all sides, wherever the corners lie between two pixels.
+        const float line = std::max(1.0f, std::round(thickness * m_scale)) / m_scale;
+        const auto whole = [this](const float at) { return std::round(at * m_scale) / m_scale; };
+        const Vector2D from{whole(min.x), whole(min.y)}, to{whole(max.x), whole(max.y)};
+        fill(from, {to.x, from.y + line}, color);
+        fill({from.x, to.y - line}, to, color);
+        fill({from.x, from.y + line}, {from.x + line, to.y - line}, color);
+        fill({to.x - line, from.y + line}, {to.x, to.y - line}, color);
     }
 
     void UiCanvas::horizontalLine(const float left, const float right, const float y, const UiColor color,
                                   const float thickness) {
-        fill({left, y}, {right, y + thickness}, color);
+        const float at = std::round(y * m_scale) / m_scale;
+        fill({left, at}, {right, at + std::max(1.0f, std::round(thickness * m_scale)) / m_scale}, color);
     }
 
     void UiCanvas::image(const ui::ImageHandle image, const Vector2D& min, const Vector2D& max) {
@@ -109,7 +125,10 @@ namespace rts::platform::interforyta {
         const double u1 = std::clamp((static_cast<double>(x) + w) / texture->width, 0.0, 1.0);
         const double v1 = std::clamp((static_cast<double>(y) + h) / texture->height, 0.0, 1.0);
         if (u1 > u0 && v1 > v0) {
-            m_draws.emplace_back(ui::DrawImage{{min.x, min.y, max.x - min.x, max.y - min.y},
+            const float left = std::round(min.x * m_scale), top = std::round(min.y * m_scale);
+            const float right = std::max(left + 1.0f, std::round(max.x * m_scale));
+            const float bottom = std::max(top + 1.0f, std::round(max.y * m_scale));
+            m_draws.emplace_back(ui::DrawImage{{left, top, right - left, bottom - top},
                                                m_textures.image(*texture), {u0, v0, u1 - u0, v1 - v0}, tint});
         }
     }
@@ -129,30 +148,64 @@ namespace rts::platform::interforyta {
     }
 
     void UiCanvas::hudText(const Vector2D& position, const UiColor color, const std::string_view utf8,
-                           const Align align, const float size) {
-        addText(kHudFont, size, position.x, position.y - kHudTextLift, color, utf8, align);
+                           const float size, const Align align, const float maxWidth) {
+        double pixels = std::round(size * m_scale), room = 0.0;
+        if (maxWidth > 0.0f) {
+            if (const float width = hudTextWidth(utf8, size); width > maxWidth) {
+                pixels = std::max(1.0, std::floor(pixels * std::max(kSmallest, maxWidth / width)));
+                if (maxWidth / width < kSmallest) room = std::floor(maxWidth * m_scale);
+            }
+        }
+        // Smaller text stands on the same line as its neighbours.
+        const double top = position.y * m_scale + (std::round(size * m_scale) - pixels) * 0.8;
+        addText(kHudFont, pixels, std::round(position.x * m_scale), std::round(top - pixels * kHudTextLift), color, utf8,
+                align, room);
     }
 
     void UiCanvas::hudParagraph(const Vector2D& min, const Vector2D& max, const UiColor color,
-                                const std::string_view utf8) {
+                                const std::string_view utf8, const float size) {
         if (utf8.empty() || max.x <= min.x || max.y <= min.y) {
             return;
         }
-        ui::DrawText draw{{min.x, min.y - kHudTextLift, max.x - min.x, max.y - min.y}, kHudFont, kHudTextSize,
+        const double pixels = std::round(size * m_scale);
+        ui::DrawText draw{{std::round(min.x * m_scale), std::round(min.y * m_scale - pixels * kHudTextLift),
+                           (max.x - min.x) * m_scale, (max.y - min.y) * m_scale}, kHudFont, pixels,
                           validUtf8(utf8), color, {}};
         draw.style.wrapping = ui::TextWrapping::word_wrap;
         draw.style.trimming = ui::TextTrimming::character_ellipsis;
         m_draws.emplace_back(std::move(draw));
     }
 
+    float UiCanvas::hudTextWidth(const std::string_view utf8, const float size) const {
+        constexpr int kMeasured = 64;
+        const auto& metrics = core::font::FontManager::instance().metrics();
+        float ems = 0.0f;
+        const std::string text = validUtf8(utf8);
+        for (std::size_t i = 0; i < text.size();) {
+            const auto lead = static_cast<unsigned char>(text[i]);
+            const std::size_t length = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+            char32_t code = length == 1 ? lead : lead & (0xFFu >> (length + 1));
+            for (std::size_t k = 1; k < length; ++k) code = code << 6 | (static_cast<unsigned char>(text[i + k]) & 0x3Fu);
+            auto it = m_advances.find(code);
+            if (it == m_advances.end()) {
+                it = m_advances.emplace(code, metrics.advance(code, m_measuredFont, kMeasured) / kMeasured).first;
+            }
+            ems += it->second;
+            i += length;
+        }
+        return ems * size;
+    }
+
     void UiCanvas::addText(const ui::FontId font, const double size, const double x, const double y,
-                           const UiColor color, const std::string_view utf8, const Align align) {
+                           const UiColor color, const std::string_view utf8, const Align align,
+                           const double width) {
         if (utf8.empty() || color.alpha == 0 || size <= 0.0) {
             return;
         }
         // DirectWrite aligns inside the box, so give it one that is wide enough either way.
-        constexpr double kBox = 4096.0;
+        const double kBox = width > 0.0 ? width : 4096.0;
         ui::DrawText draw{{x, y, kBox, size * 2.0}, font, size, validUtf8(utf8), color, {}};
+        if (width > 0.0) draw.style.trimming = ui::TextTrimming::character_ellipsis;
         if (align == Align::Center) {
             draw.bounds.x = x - kBox * 0.5;
             draw.style.alignment = ui::TextAlignment::center;

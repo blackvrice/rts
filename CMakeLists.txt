@@ -235,6 +235,7 @@ add_executable(RTS
         include/core/ui/Signal.hpp
         src/core/ui/TextBox.cpp
         include/core/command/UIRenderCommand.hpp
+        include/core/ui/HudMetrics.hpp
         include/core/ui/UIRenderType.hpp
         include/core/builder/GameViewModelBuilder.hpp
         include/core/viewmodel/ViewModel.hpp
@@ -267,6 +268,7 @@ add_executable(RTS
         src/game/game/GameUIManager_Abilities.cpp
         src/game/game/GameUIManager_Research.cpp
         src/game/game/GameUIManager_Menu.cpp
+        src/game/game/HiddenUnits.cpp
         src/game/game/WorldEffects.cpp
         src/game/game/PropPictures.cpp
         src/game/game/AttackAlerts.cpp
@@ -417,6 +419,7 @@ if(BUILD_TESTING)
                 src/game/game/GameUIManager_Abilities.cpp
                 src/game/game/GameUIManager_Research.cpp
                 src/game/game/GameUIManager_Menu.cpp
+                src/game/game/HiddenUnits.cpp
                 src/game/game/WorldEffects.cpp
                 src/game/game/PropPictures.cpp
                 src/game/game/AttackAlerts.cpp
@@ -601,6 +604,14 @@ if(BUILD_TESTING)
         target_link_libraries(rts_drawing PRIVATE rts_sim)
         add_test(NAME rts_drawing COMMAND rts_drawing)
 
+        # How large buildings, resources and the HUD are, and that the rules do not notice.
+        add_executable(rts_readability tests/rts_readability.cpp)
+        target_include_directories(rts_readability PRIVATE tests)
+        target_compile_definitions(rts_readability PRIVATE
+                RTS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+        target_link_libraries(rts_readability PRIVATE rts_sim)
+        add_test(NAME rts_readability COMMAND rts_readability)
+
         # What the result screen says about the match.
         add_executable(rts_match_record tests/rts_match_record.cpp)
         target_include_directories(rts_match_record PRIVATE tests)
@@ -689,7 +700,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_readability rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

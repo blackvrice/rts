@@ -37,6 +37,9 @@ namespace rts::core::render {
         bool centered { false };  // pos.x is the middle of the text, not its left end
     };
 
+    // What a sprite of the world is, for those who stand behind a building (showHiddenUnits).
+    enum class SpriteRole : std::uint8_t { Other, Unit, Structure };
+
     struct DrawSprite {
         float x;
         float y;
@@ -60,6 +63,7 @@ namespace rts::core::render {
         bool flipX { false };  // mirror horizontally (unit facing left)
         float whiteness { 0.0f };  // 0 the picture, 1 its shape in white
         float opacity { 1.0f };
+        SpriteRole role { SpriteRole::Other };
     };
 
     struct DrawCircle {
@@ -284,6 +288,7 @@ namespace rts::core::render {
     // frame it is to be seen.
     struct UpdateHudNotice {
         std::string text {};
+        bool important { false };  // an attack rather than an answer
     };
 
     // Sent on every frame while the match stands still. Without buttons the player paused it
@@ -296,7 +301,9 @@ namespace rts::core::render {
         };
         std::string title {};
         std::string hint {};
-        model::Rect panel {};
+        std::string secondHint {};
+        model::Rect panel {};     // in pixels, as the buttons
+        float scale { 1.0f };     // that its texts are drawn in (HudMetrics.hpp)
         std::vector<Button> buttons {};
     };
 

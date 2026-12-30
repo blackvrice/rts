@@ -154,7 +154,7 @@ namespace rts::core::manager {
         const auto button = [&](const model::Rect& rect, const std::string& label, const int size) {
             box(out, rect, rect.contains(mouse) ? kHover : kFill, kBorder);
             write(out, (rect.left() + rect.right()) * 0.5f,
-                  rect.top() + (rect.height() - static_cast<float>(size)) * 0.5f, kText, size, label);
+                  rect.top() + (rect.height() - static_cast<float>(size) * 1.35f) * 0.5f, kText, size, label);
         };
         button(places.playerRace, races.player, 22);
         button(places.computerRace, races.computer, 22);

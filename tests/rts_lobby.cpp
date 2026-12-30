@@ -103,7 +103,8 @@ namespace {
             Rect picture() const {
                 Rect found { { 0.0f, 0.0f }, { 0.0f, 0.0f } };
                 for (const auto& r : rects) {
-                    if (std::abs(r.rect.width() - r.rect.height()) < 1.0f && r.rect.width() > found.width()) found = r.rect;
+                    // Its edges are rounded to pixels one by one.
+                    if (std::abs(r.rect.width() - r.rect.height()) < 1.5f && r.rect.width() > found.width()) found = r.rect;
                 }
                 return found;
             }
@@ -122,7 +123,7 @@ namespace {
         bool click(const std::string& label) {
             const auto now = frame();
             const auto* box = now.boxOf(label);
-            if (!box || box->rect.width() > 700.0f) return false;  // the ground is no button
+            if (!box || box->rect.width() > m_camera.viewportSize().x * 0.65f) return false;  // the ground is no button
             m_router.dispatch(command::MouseLeftPressedCommand(Vector2D {
                 (box->rect.left() + box->rect.right()) * 0.5f, (box->rect.top() + box->rect.bottom()) * 0.5f }));
             return true;
@@ -454,6 +455,42 @@ namespace {
         expect(std::abs(shown - real) < real * 0.1f, "the walls: " + std::to_string(shown) + " instead of " + std::to_string(real));
         expect(std::ranges::count_if(canyon.texts, [](const auto& t) { return t.text == "2명"; }) == 3, "all maps are for two");
     }
+
+    // However large the UI is, every replay of the list can be seen and played.
+    void testReplays(const Folder& folder) {
+        auto& session = SessionContext::instance();
+        session.useSettingsFile(folder.settings());
+        const std::filesystem::path replays { SessionContext::replaysDir() };
+        std::filesystem::remove_all(replays);  // what the matches before have left
+        std::filesystem::create_directories(replays);
+        for (int i = 10; i < 22; ++i) std::ofstream(replays / ("match_" + std::to_string(i) + ".json")) << "{}";
+        for (const Vector2D size : { Vector2D { 1280.0f, 720.0f }, Vector2D { 1920.0f, 1080.0f }, Vector2D { 3840.0f, 2160.0f } }) {
+            for (const int percent : { 80, 100, 150 }) {
+                const std::string at = std::to_string(static_cast<int>(size.y)) + " at " + std::to_string(percent) + "%: ";
+                auto settings = session.settings();
+                settings.uiPercent = percent;
+                session.changeSettings(settings);
+                Lobby lobby { size };
+                lobby.click("리플레이");
+                const auto frame = lobby.frame();
+                const auto* back = frame.boxOf("뒤로");
+                expect(back, at + "there is a way back");
+                float above = 0.0f;
+                for (int i = 21; i >= 12; --i) {
+                    const auto* row = frame.boxOf("match_" + std::to_string(i));
+                    expect(row && back && row->rect.width() < size.x && row->rect.top() > above && row->rect.bottom() <= back->rect.top(),
+                           at + "replay " + std::to_string(i) + " has its own place above the way back");
+                    if (row) above = row->rect.bottom();
+                }
+                expect(!frame.has("match_11"), at + "the ten newest");
+                expect(lobby.click("match_12") && lobby.started(), at + "the last one plays");
+                const auto played = session.takeReplayToPlay();
+                expect(played && std::filesystem::path(*played).stem() == "match_12", at + "and not another");
+            }
+        }
+        std::filesystem::remove_all(replays);
+        session.changeSettings({});
+    }
 }
 
 int main() {
@@ -471,6 +508,7 @@ int main() {
         testThePicture();
         testContinuing(folder);
         testTheMenu(folder);
+        testReplays(folder);
     }
 
     if (g_failures != 0) {

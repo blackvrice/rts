@@ -49,9 +49,12 @@ namespace rts::core::manager {
             int textSize { 34 };
         };
 
-        core::model::Rect menuRect(std::size_t row) const;  // laid out from the current viewport size
+        // The pages are laid out in units of the design (core/ui/HudMetrics.hpp) and made larger at the end.
+        float scale() const;
+        core::model::Vector2D screen() const;
+        core::model::Rect menuRect(std::size_t row) const;  // from the top
         std::optional<Choice> menuChoiceAt(const core::model::Vector2D& point) const;
-        core::model::Rect volumeButton(bool louder) const;  // on the settings page
+        core::model::Rect settingButton(float row, bool second) const;  // on the settings page
         MenuButton backButton() const;     // returns to the menu from the other pages
         // Buttons for each saved replay (one row per file, most recent first).
         std::vector<MenuButton> replayListButtons() const;

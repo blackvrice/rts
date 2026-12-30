@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "platform/interforyta/UiCanvas.hpp"
 
@@ -52,12 +53,16 @@ namespace rts::platform::interforyta::hud {
 
     // A framed panel with its title. `texture` may be null.
     void drawPanelFrame(UiCanvas& canvas, const Box& box, std::string_view title, TextureAsset* texture);
+    // What the title takes from the top of a panel.
+    inline constexpr float kPanelHead = 40.0f;
 
     void drawButton(UiCanvas& canvas, TextureAsset* texture, const Box& box, UiColor tint);
 
     // Black value box with an icon, label and right-aligned value. `icon` may be null.
     void drawResourcePill(UiCanvas& canvas, const Box& box, std::string_view label, std::string_view value,
-                          UiColor color, const core::data::SpriteClip* icon, UiColor valueColor = kTextMain);
+                          float valueSize, UiColor color, const core::data::SpriteClip* icon, UiColor valueColor = kTextMain);
+    // How wide it has to be for its words.
+    float resourcePillWidth(const UiCanvas& canvas, std::string_view label, std::string_view value, float valueSize);
 
     void drawPortrait(UiCanvas& canvas, const Box& box, TextureAsset* art);
 
@@ -71,8 +76,11 @@ namespace rts::platform::interforyta::hud {
     // A small stat icon, or a coloured swatch when the texture is missing.
     void drawStatIcon(UiCanvas& canvas, const Vector2D& position, TextureAsset* icon, UiColor fallback);
 
-    // As tall as its lines need, up from `bottomLeft`.
-    void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomLeft, float width);
+    // The words in lines of at most this width. A word that is too long on its own is broken.
+    std::vector<std::string> wrapped(const UiCanvas& canvas, std::string_view utf8, float size, float width);
+
+    // As tall as its lines need, up from `bottomRight`.
+    void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomRight, float width);
 
     // The menu over a match, or the title alone while the match is only paused.
     void drawGameMenu(UiCanvas& canvas, const core::render::UpdateGameMenu& menu);

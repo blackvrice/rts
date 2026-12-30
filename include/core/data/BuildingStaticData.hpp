@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/data/ClickBox.hpp"
 #include "core/data/CombatTypes.hpp"
 #include "core/type/TypeId.hpp"
 #include "core/data/TechTree.hpp"
@@ -73,6 +74,7 @@ namespace rts::core::data {
         // Footprint measured in grid tiles (square placement region).
         int footprintWidth { 3 };
         int footprintHeight { 3 };
+        ClickBox clickBox {};
         // Reveal radius authored in map tiles. A non-positive value keeps the
         // legacy footprint-derived vision fallback for old or partial data files.
         float sightRange { 0.0f };

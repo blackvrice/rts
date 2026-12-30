@@ -307,7 +307,9 @@ namespace rts::core::viewmodel {
                 .trimTransparent = clip->trim,
                 .showInHud = unit->state().selected,
                 .flipX = m_facingLeft,
-                .whiteness = m_flash.strength() * 0.85f
+                .whiteness = m_flash.strength() * 0.85f,
+                // A flyer is above every roof.
+                .role = unit->isFlying() ? render::SpriteRole::Other : render::SpriteRole::Unit
             },
             foot.y);  // who stands nearer to the player covers who is behind
     }

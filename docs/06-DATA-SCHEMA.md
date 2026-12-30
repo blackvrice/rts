@@ -19,6 +19,7 @@ data/
   strings/ko.json   화면 문구
   maps.json         로비에 나오는 맵의 목록
   terrain.json      땅의 종류와 부속품
+  visual_scale.json 건물과 자원의 그림을 얼마나 크게 그리는가
   maps/*.json       레거시 시나리오
   maps/*.tmx        레거시 Tiled 맵
 
@@ -551,6 +552,27 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 - 없는 키는 키 그대로 화면에 나옵니다. 유닛과 건물의 이름만 `displayName`(영어)으로 대신합니다. 유닛을 추가하면 `unit.<id>`와 `unit.<id>.about`, 건물을 추가하면 `building.<id>`와 `building.<id>.about`도 추가합니다. `.about`은 선택 패널에 나오는 한 줄 설명입니다. 유닛은 한글 30자, 생산 목록이 옆에 있는 건물은 18자 안팎까지 씁니다. 상성은 적지 않습니다. 코드가 배율표에서 계산합니다. `--validate-data`가 빠진 문구를 잡고, `rts_command_card`가 `src/`의 코드에 적힌 키를 모두 찾아 문구가 있는지 봅니다.
 - 명령 버튼의 이름은 한글 여섯 자까지 들어갑니다.
 - 시뮬레이션은 이 파일을 읽지 않습니다. 바꿔도 결정론과 상관없습니다.
+
+### `visual_scale.json`
+
+건물과 자원의 **그림**을 `animations.json`의 크기보다 얼마나 크게 그리는지 적습니다 `[code: loadVisualScale]`. 시뮬레이션은 읽지 않습니다([ADR-0032](adr/0032-hud-and-picture-sizes.md)).
+
+```jsonc
+{
+  "categories": { "main": 1.70, "production": 1.50 },
+  "buildings": { "human_capital": "main",                                   // 분류의 배율
+                 "human_spire": { "category": "research", "scale": 1.6 } }, // 자기 배율이 먼저
+  "resources": { "gold": "gold" }
+}
+```
+
+- 크기와 앵커에 함께 곱합니다. 공사장, 폐허, 미리보기, 막대도 따라옵니다. 적지 않은 건물은 원래 크기입니다.
+- 없는 분류나 건물, 0 이하이거나 너무 큰 배율은 읽을 때 거절합니다.
+- 새 건물을 넣거나 배율을 바꾸면 `clickBox`도 고칩니다.
+
+### `clickBox` (`buildings.json`, `resources.json`)
+
+`{ "halfWidth": 143, "above": 136, "below": 61 }`. 자리에서 어디까지를 눌러야 그 건물이나 자원인지입니다. 240까지입니다. **클릭은 시뮬레이션이 답하므로 이 값은 규칙입니다.** 바꾸면 `kSimVersion`을 올립니다. 그림과 1px 넘게 다르면 `rts_readability`가 실패합니다.
 
 ### `terrain.json`
 

@@ -5,7 +5,9 @@
 #include "core/render/RenderQueue.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
 #include <span>
 #include <string>
@@ -54,17 +56,26 @@ namespace rts::core::viewmodel {
     const data::SpriteClip* buildingStageSprite(const std::string_view stage, const type::TypeId building,
                                                 const int teamId) {
         const auto& registry = data::DataRegistry::global();
-        const auto* race = registry.raceBuilding(building);
-        if (!race) return nullptr;
-        return registry.sprite(std::string(stage) + "." + std::string(race->typeId.str()) + "." +
-            std::to_string(registry.buildingOrDefault(building).footprintWidth) + "." +
+        return registry.sprite(std::string(stage) + "." + std::string(building.str()) + "." +
             (model::usesBlueSprites(teamId) ? "blue" : "red"));
+    }
+
+    render::DrawSprite pictureOf(const data::SpriteClip& clip, const model::Vector2D position) {
+        return render::DrawSprite {
+            .x = position.x - clip.anchorX, .y = position.y - clip.anchorY,
+            .w = clip.displayW, .h = clip.displayH,
+            .texturePath = clip.texture,
+            .sourceX = clip.sourceX, .sourceY = clip.sourceY, .sourceW = clip.sourceW, .sourceH = clip.sourceH,
+            .frameCount = clip.frameCount, .framesPerSecond = clip.fps,
+            .trimTransparent = clip.trim, .role = render::SpriteRole::Structure
+        };
     }
 
     render::DrawSprite partOfBuilding(const data::SpriteClip& clip, const model::Vector2D position,
                                       const float share, const bool top) {
-        constexpr float kDot = 2.f;  // buildings with these stages are drawn at twice their size
-        const int rows = static_cast<int>(clip.displayH / kDot);
+        // Buildings with these stages have dots of two pixels before they are enlarged.
+        const float kDot = 2.f * clip.visualScale;
+        const int rows = static_cast<int>(std::lround(clip.displayH / kDot));
         // Whole rows, or the dots would change their size.
         const int shown = std::clamp(static_cast<int>(static_cast<float>(rows) * share), 1, rows);
         const int hidden = rows - shown;
@@ -74,7 +85,8 @@ namespace rts::core::viewmodel {
             .w = clip.displayW, .h = static_cast<float>(shown) * kDot,
             .texturePath = clip.texture,
             .sourceX = clip.sourceX, .sourceY = clip.sourceY + (top ? 0 : hidden),
-            .sourceW = static_cast<int>(clip.displayW / kDot), .sourceH = shown
+            .sourceW = static_cast<int>(std::lround(clip.displayW / kDot)), .sourceH = shown,
+            .role = render::SpriteRole::Structure
         };
     }
 
@@ -100,11 +112,17 @@ namespace rts::core::viewmodel {
         const float health = m_building->getMaxHp() > 0.f
             ? m_building->getHp() / m_building->getMaxHp() : 0.f;
 
-        // Selection ring, below the picture (5): its disc would tint it.
+        const auto* picture = core::data::DataRegistry::global().sprite(buildingSpriteKey(*m_building));
+        // Among the units (10): who stands nearer to the player covers who is behind.
+        constexpr int kStanding = 10;
+        // By the near edge of the ground it takes up: whoever stands beside or behind that is behind the walls.
+        const float depth = pos.y + m_building->bodyHalfExtents().y.toFloat() - kGivesWay;
+
+        // Selection ring, below the picture: its disc would tint it.
         if (m_building->state().selected) {
             out.emplace(render::RenderLayer::World, 4,
                 render::DrawCircle{
-                    .cx = pos.x, .cy = pos.y, .radius = 60.f,
+                    .cx = pos.x, .cy = pos.y, .radius = picture ? std::clamp(picture->displayW * 0.42f, 44.f, 120.f) : 60.f,
                     .border_color = 0xFF00FFFFu,
                     .color        = 0x2000FFFFu
                 });
@@ -113,31 +131,22 @@ namespace rts::core::viewmodel {
         const auto* site = m_building->isComplete() ? nullptr
             : buildingStageSprite("site", m_building->typeId(), m_building->getTeamId());
         // Building sprite resolved from data (data/animations.json).
-        if (const auto* clip = core::data::DataRegistry::global().sprite(buildingSpriteKey(*m_building)); clip && site) {
+        if (const auto* clip = picture; clip && site) {
             auto ground = partOfBuilding(*site, pos, 1.f, false);
             ground.showInHud = m_building->state().selected;
             ground.whiteness = m_flash.strength() * 0.45f;
-            out.emplace(render::RenderLayer::World, 5, std::move(ground));
+            out.emplace(render::RenderLayer::World, kStanding, std::move(ground), depth);
             // For the second half of the work the building itself grows in front of its site.
             if (const float grown = m_building->buildProgress01() * 2.f - 1.f; grown > 0.f) {
                 auto wall = partOfBuilding(*clip, pos, grown, false);
                 wall.whiteness = m_flash.strength() * 0.45f;
-                out.emplace(render::RenderLayer::World, 5, std::move(wall));
+                out.emplace(render::RenderLayer::World, kStanding, std::move(wall), depth);
             }
         } else if (clip) {
-            out.emplace(render::RenderLayer::World, 5,
-                render::DrawSprite{
-                    .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,
-                    .w = clip->displayW,         .h = clip->displayH,
-                    .texturePath  = clip->texture,
-                    .sourceX = clip->sourceX, .sourceY = clip->sourceY,
-                    .sourceW = clip->sourceW, .sourceH = clip->sourceH,
-                    .frameCount   = clip->frameCount,
-                    .framesPerSecond = clip->fps,
-                    .trimTransparent = clip->trim,
-                    .showInHud = m_building->state().selected,
-                    .whiteness = m_flash.strength() * 0.45f  // it is large: more would dazzle
-                });
+            auto whole = pictureOf(*clip, pos);
+            whole.showInHud = m_building->state().selected;
+            whole.whiteness = m_flash.strength() * 0.45f;  // it is large: more would dazzle
+            out.emplace(render::RenderLayer::World, kStanding, std::move(whole), depth);
 
             // Buildings next to each other must not flicker as one.
             float ahead = static_cast<float>(m_building->entityId().index % 16) * 0.23f;
@@ -147,19 +156,11 @@ namespace rts::core::viewmodel {
                 // A clip is one puff that goes out: a second one, half a clip later, keeps the fire burning.
                 const float halfClip = static_cast<float>(flame->frameCount) / flame->fps * 0.5f;
                 for (const float offset : { ahead, ahead + halfClip }) {
-                    out.emplace(render::RenderLayer::World, 6,
-                        render::DrawSprite{
-                            .x = pos.x - clip->anchorX + clip->displayW * fire.x - flame->anchorX,
-                            .y = pos.y - clip->anchorY + clip->displayH * fire.y - flame->anchorY,
-                            .w = flame->displayW, .h = flame->displayH,
-                            .texturePath = flame->texture,
-                            .sourceX = flame->sourceX, .sourceY = flame->sourceY,
-                            .sourceW = flame->sourceW, .sourceH = flame->sourceH,
-                            .frameCount = flame->frameCount,
-                            .framesPerSecond = flame->fps,
-                            .clockOffset = offset,
-                            .trimTransparent = flame->trim
-                        });
+                    auto burning = pictureOf(flame->scaledTo(clip->visualScale),
+                        { pos.x - clip->anchorX + clip->displayW * fire.x, pos.y - clip->anchorY + clip->displayH * fire.y });
+                    burning.clockOffset = offset;
+                    burning.role = render::SpriteRole::Other;
+                    out.emplace(render::RenderLayer::World, kStanding, std::move(burning), depth);
                 }
                 ahead += 0.37f;
             }
@@ -179,87 +180,33 @@ namespace rts::core::viewmodel {
                 });
         }
 
-        // HP bar background. The bars lie above the units (10) and shots (11) in front of them, and below flyers (21).
-        const float barW = 84.f;
-        const float barH = 7.f;
-        const float barX = pos.x - barW * 0.5f;
-        const float barY = pos.y - 98.f;
-        out.emplace(render::RenderLayer::World, 12,
-            render::DrawRect{
-                .rect = model::Rect{
-                    model::Vector2D{barX, barY},
-                    model::Vector2D{barX + barW, barY + barH}
-                },
-                .border_color = 0x000000FFu,
-                .color        = 0x222222FFu
-            });
+        // The bars stand over the roof. They lie above the units (10) and shots (11) in front of them, and below flyers (21).
+        const auto bar = [&](const float x, const float y, const float width, const float height, const float share,
+                             const std::uint32_t ground, const std::uint32_t fill) {
+            const auto part = [&](const int z, const float w, const std::uint32_t border, const std::uint32_t color) {
+                out.emplace(render::RenderLayer::World, z,
+                    render::DrawRect{
+                        .rect = model::Rect{ model::Vector2D{x, y}, model::Vector2D{x + w, y + height} },
+                        .border_color = border, .color = color
+                    });
+            };
+            part(12, width, 0x000000FFu, ground);
+            if (share > 0.f) part(13, width * share, 0x00000000u, fill);
+        };
+        constexpr float kBarH = 7.f, kProgressH = 5.f, kOverRoof = 14.f;
+        const float barW = picture ? std::clamp(std::round(picture->displayW * 0.6f), 84.f, 150.f) : 84.f;
+        const float barX = std::round(pos.x - barW * 0.5f);
+        // Of the finished building from the start: the bar must not climb with the walls.
+        const float barY = std::round(pos.y - (picture ? picture->anchorY : 84.f) - kOverRoof);
+        bar(barX, barY, barW, kBarH, health, 0x222222FFu,
+            health > kDamaged ? 0x44EE44FFu : health > kCritical ? 0xFFAA00FFu : 0xEE2222FFu);
 
-        // HP bar fill
-        const uint32_t fillColor = health > kDamaged ? 0x44EE44FFu
-                                 : health > kCritical ? 0xFFAA00FFu
-                                 :                      0xEE2222FFu;
-        if (health > 0.f) {
-            out.emplace(render::RenderLayer::World, 13,
-                render::DrawRect{
-                    .rect = model::Rect{
-                        model::Vector2D{barX, barY},
-                        model::Vector2D{barX + barW * health, barY + barH}
-                    },
-                    .border_color = 0x00000000u,
-                    .color        = fillColor
-                });
-        }
-
-        // Construction progress bar (shown while the building is being built).
+        // A building cannot train while it is being built, so one place does for both.
+        const float progressY = barY + kBarH + 2.f;
         if (!m_building->isComplete()) {
-            const float progY = barY + barH + 2.f;
-            out.emplace(render::RenderLayer::World, 12,
-                render::DrawRect{
-                    .rect = model::Rect{
-                        model::Vector2D{barX, progY},
-                        model::Vector2D{barX + barW, progY + 4.f}
-                    },
-                    .border_color = 0x000000FFu,
-                    .color        = 0x1A1A1AFFu
-                });
-            const float buildW = barW * m_building->buildProgress01();
-            if (buildW > 0.f) {
-                out.emplace(render::RenderLayer::World, 13,
-                    render::DrawRect{
-                        .rect = model::Rect{
-                            model::Vector2D{barX, progY},
-                            model::Vector2D{barX + buildW, progY + 4.f}
-                        },
-                        .border_color = 0x00000000u,
-                        .color        = 0x33CCFFFFu  // cyan = construction
-                    });
-            }
-        }
-
-        // Train progress bar (shown when queue is non-empty)
-        if (m_building->trainQueueSize() > 0) {
-            const float progW = barW * m_building->trainProgress();
-            const float progY = barY + barH + 2.f;
-            out.emplace(render::RenderLayer::World, 12,
-                render::DrawRect{
-                    .rect = model::Rect{
-                        model::Vector2D{barX, progY},
-                        model::Vector2D{barX + barW, progY + 4.f}
-                    },
-                    .border_color = 0x000000FFu,
-                    .color        = 0x1A1A1AFFu
-                });
-            if (progW > 0.f) {
-                out.emplace(render::RenderLayer::World, 13,
-                    render::DrawRect{
-                        .rect = model::Rect{
-                            model::Vector2D{barX, progY},
-                            model::Vector2D{barX + progW, progY + 4.f}
-                        },
-                        .border_color = 0x00000000u,
-                        .color        = 0xFFD700FFu
-                    });
-            }
+            bar(barX, progressY, barW, kProgressH, m_building->buildProgress01(), 0x1A1A1AFFu, 0x33CCFFFFu);
+        } else if (m_building->trainQueueSize() > 0) {
+            bar(barX, progressY, barW, kProgressH, m_building->trainProgress(), 0x1A1A1AFFu, 0xFFD700FFu);
         }
     }
 

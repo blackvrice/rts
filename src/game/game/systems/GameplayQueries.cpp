@@ -23,21 +23,43 @@
 namespace rts::core::manager::queries {
     namespace {
         // The middle of a picture relative to the position. With kPictureMargin around it this
-        // covers the sprite sizes and anchors in data/animations.json. It is a rule of its own
-        // because replays must not depend on artwork.
+        // covers the picture on the screen; the margin rounds its corners, where pictures are empty.
+        // Buildings and resources have theirs in the data (ClickBox), never in the artwork:
+        // replays must not depend on that.
         struct PictureCore { float halfWidth, top, bottom; };
         constexpr PictureCore kUnitPicture { 0.0f, -60.0f, 0.0f };
-        constexpr PictureCore kBuildingPicture { 32.0f, -54.0f, 10.0f };
-        constexpr PictureCore kResourcePicture { 2.0f, -18.0f, 0.0f };
         constexpr float kPictureMargin = 30.0f;
-        // No picture reaches farther from its position (a unit's: 60 up and the margin).
-        constexpr float kFarthestPicture = 96.0f + model::kFlyingAltitude;
+        // No picture reaches farther from its position: the corner of the largest box, or a flyer.
+        constexpr float kFarthestPicture = data::ClickBox::kMost * 1.5f;
+        static_assert(kFarthestPicture > 90.0f + model::kFlyingAltitude);
+
+        PictureCore coreOf(const data::ClickBox& box) {
+            // A box smaller than the margin keeps a middle of no size.
+            const float half = std::max(0.0f, box.halfWidth - kPictureMargin);
+            const float top = std::min(0.0f, -box.above + kPictureMargin);
+            return { half, top, std::max(top, box.below - kPictureMargin) };
+        }
 
         PictureCore pictureOf(const model::IGameElement& element) {
             if (dynamic_cast<const model::Unit*>(&element)) return kUnitPicture;
-            if (dynamic_cast<const model::Building*>(&element)) return kBuildingPicture;
-            return kResourcePicture;
+            const auto& registry = data::DataRegistry::global();
+            if (const auto* building = dynamic_cast<const model::Building*>(&element)) {
+                return coreOf(registry.buildingOrDefault(building->typeId()).clickBox);
+            }
+            if (const auto* node = dynamic_cast<const model::ResourceNode*>(&element)) {
+                return coreOf(registry.resource(node->type()).clickBox);
+            }
+            return coreOf({});
         }
+
+        // The smaller one is meant. An enemy in front of a large building could hardly be attacked if
+        // the building around the cursor counted as much.
+        auto orderOf(const world::GameWorld& world, const model::IGameElement& element, const ClickHit& hit) {
+            const bool enemy = dynamic_cast<const model::Unit*>(&element) &&
+                               world.areEnemies(world.localPlayerId(), element.getTeamId());
+            return std::pair { enemy && hit.isOnPicture() ? 0 : 1, hit };
+        }
+        using ClickOrder = std::pair<int, ClickHit>;
     }
 
     bool ClickHit::isOnPicture() const noexcept {
@@ -87,15 +109,15 @@ namespace rts::core::manager::queries {
     std::shared_ptr<model::IGameElement> clickedElement(
         const world::GameWorld& world, const model::Vector2D& point) {
         std::shared_ptr<model::IGameElement> best;
-        std::optional<ClickHit> bestHit;
+        std::optional<ClickOrder> bestHit;
         for (const auto& element : world.getElements()) {
             auto candidate = std::dynamic_pointer_cast<model::IGameElement>(element);
             if (!candidate || candidate->getAction() == model::ActionType::Dead || isBuiltOver(*candidate)) {
                 continue;
             }
             const auto hit = clickHit(*candidate, point);
-            if (hit.isCommandTarget() && (!bestHit || hit < *bestHit)) {
-                bestHit = hit;
+            if (hit.isCommandTarget() && (!bestHit || orderOf(world, *candidate, hit) < *bestHit)) {
+                bestHit = orderOf(world, *candidate, hit);
                 best = std::move(candidate);
             }
         }
@@ -118,7 +140,7 @@ namespace rts::core::manager::queries {
         const model::Vector2D& target,
         const SelectionSystem::SelectedList& selected) {
         std::shared_ptr<model::IGameElement> bestTarget;
-        std::optional<ClickHit> bestHit;
+        std::optional<ClickOrder> bestHit;
 
         for (auto candidate : world::queryRadius(world, target, kFarthestPicture)) {
             if (!candidate ||
@@ -135,8 +157,8 @@ namespace rts::core::manager::queries {
             }
 
             const auto hit = clickHit(*candidate, target);
-            if (hit.isCommandTarget() && (!bestHit || hit < *bestHit)) {
-                bestHit = hit;
+            if (hit.isCommandTarget() && (!bestHit || orderOf(world, *candidate, hit) < *bestHit)) {
+                bestHit = orderOf(world, *candidate, hit);
                 bestTarget = std::move(candidate);
             }
         }

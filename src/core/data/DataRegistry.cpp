@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <filesystem>
 #include <optional>
 #include <vector>
 #include <string>
@@ -172,6 +173,20 @@ namespace rts::core::data {
                           << " must be > 0 (was " << value << "), entry skipped\n";
                 return false;
             }
+            return true;
+        }
+
+        // One that makes no sense is left out and the old one stays.
+        bool readClickBox(const json& entry, const std::string& id, ClickBox& box) {
+            const auto it = entry.find("clickBox");
+            if (it == entry.end()) return true;
+            const ClickBox read { it->value("halfWidth", box.halfWidth), it->value("above", box.above),
+                                  it->value("below", box.below) };
+            if (!read.valid()) {
+                std::cerr << "[DataRegistry] '" << id << "': clickBox needs sizes up to " << ClickBox::kMost << ", ignored\n";
+                return false;
+            }
+            box = read;
             return true;
         }
     }
@@ -865,6 +880,7 @@ namespace rts::core::data {
                 d.maxHp           = e.value("maxHp", d.maxHp);
                 d.footprintWidth  = e.value("footprintWidth", d.footprintWidth);
                 d.footprintHeight = e.value("footprintHeight", d.footprintHeight);
+                allOk = readClickBox(e, id, d.clickBox) && allOk;
                 d.sightRange      = e.value("sightRange", d.sightRange);
                 d.buildTimeSeconds= e.value("buildTimeSeconds", d.buildTimeSeconds);
                 d.goldCost        = e.value("goldCost", d.goldCost);
@@ -1083,6 +1099,7 @@ namespace rts::core::data {
                 d.needsExtractor       = e.value("needsExtractor", d.needsExtractor);
                 d.footprintWidth       = e.value("footprintWidth", d.footprintWidth);
                 d.footprintHeight      = e.value("footprintHeight", d.footprintHeight);
+                allOk = readClickBox(e, id, d.clickBox) && allOk;
                 if (!requirePositive("initialAmount", id, d.initialAmount)) { allOk = false; continue; }
                 if (!requirePositive("footprintWidth", id, d.footprintWidth)) { allOk = false; continue; }
                 if (!requirePositive("footprintHeight", id, d.footprintHeight)) { allOk = false; continue; }
@@ -1154,6 +1171,8 @@ namespace rts::core::data {
             allOk = false;
         }
 
+        allOk = loadVisualScale(base + "visual_scale.json") && allOk;
+
         // ----- Land and props -----
         allOk = loadTerrain(base + "terrain.json") && allOk;
 
@@ -1177,6 +1196,85 @@ namespace rts::core::data {
                   << " resources, " << spriteCount << " sprites from " << dir
                   << (allOk ? "" : " (with warnings)") << std::endl;
         return allOk;
+    }
+
+    bool DataRegistry::loadVisualScale(const std::string& path) {
+        constexpr float kLeast = 0.5f, kMost = 3.0f;
+        bool ok = true;
+        json doc = json::object();
+        // Without the file everything keeps the size of animations.json.
+        if (std::filesystem::exists(path) && !readJsonFile(path, doc)) ok = false;
+        const auto warn = [&](const std::string& id, const std::string& what) {
+            std::cerr << "[DataRegistry] visual_scale '" << id << "': " << what << ", ignored\n";
+            ok = false;
+        };
+        const auto readScale = [&](const std::string& id, const json& value) -> std::optional<float> {
+            // Written so that NaN is refused too.
+            if (value.is_number() && value.get<float>() >= kLeast && value.get<float>() <= kMost) return value.get<float>();
+            warn(id, "a scale is a number from 0.5 to 3");
+            return std::nullopt;
+        };
+        std::unordered_map<std::string, float> categories;
+        const json named = doc.value("categories", json::object());
+        for (const auto& [name, value] : named.items()) {
+            if (const auto scale = readScale(name, value)) categories[name] = *scale;
+        }
+        const auto scaleOf = [&](const std::string& id, const json& entry) {
+            if (entry.is_object() && entry.contains("scale")) {
+                if (const auto own = readScale(id, entry["scale"])) return *own;
+            }
+            const std::string category = entry.is_string() ? entry.get<std::string>()
+                : entry.is_object() ? entry.value("category", std::string {}) : std::string {};
+            const auto it = categories.find(category);
+            if (it != categories.end()) return it->second;
+            if (!(entry.is_object() && entry.contains("scale"))) warn(id, "there is no category '" + category + "'");
+            return 1.0f;
+        };
+        const auto enlarge = [&](const std::string& key, const float scale) {
+            const auto it = m_sprites.find(key);
+            if (it != m_sprites.end()) it->second = it->second.scaledTo(scale);
+        };
+
+        const json buildings = doc.value("buildings", json::object());
+        for (const auto& [id, entry] : buildings.items()) {
+            if (!building(type::TypeId::intern(id))) warn(id, "there is no such building");
+        }
+        for (const auto type : buildingTypeIds()) {
+            const std::string id { type.str() };
+            const auto entry = buildings.find(id);
+            // Data on top of other data keeps the scale that is there.
+            const auto* drawn = sprite("building." + id + ".blue");
+            const float scale = entry != buildings.end() ? scaleOf(id, *entry) : drawn ? drawn->visualScale : 1.0f;
+            const auto* race = raceBuilding(type);
+            for (const std::string team : { "blue", "red" }) {
+                enlarge("building." + id + "." + team, scale);
+                if (!race) continue;
+                // A race has one site and one ruin for each size. Every building takes them in its own scale, or they
+                // would change their size when it is finished or falls.
+                for (const std::string stage : { "site.", "ruin." }) {
+                    const auto shared = m_sprites.find(stage + std::string(race->typeId.str()) + "." +
+                        std::to_string(buildingOrDefault(type).footprintWidth) + "." + team);
+                    if (shared == m_sprites.end()) continue;
+                    auto own = shared->second.scaledTo(scale);  // first: the insertion moves what `shared` points to
+                    m_sprites.insert_or_assign(stage + id + "." + team, std::move(own));
+                }
+            }
+        }
+
+        const json resources = doc.value("resources", json::object());
+        for (const auto& [id, entry] : resources.items()) {
+            if (!resource(type::TypeId::intern(id))) {
+                warn(id, "there is no such resource");
+                continue;
+            }
+            // All stages of a pile alike, or it would jump when it shrinks.
+            const float scale = scaleOf(id, entry);
+            const std::string key = "resource." + id;
+            for (auto& [name, clip] : m_sprites) {
+                if (name == key || name.starts_with(key + ".")) clip = clip.scaledTo(scale);
+            }
+        }
+        return ok;
     }
 
     const UnitStaticData& DataRegistry::unit(const ::rts::UnitType type) const {

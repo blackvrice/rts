@@ -131,7 +131,7 @@ namespace rts::core::manager {
         // the tick that waits for the first.
         core::type::TypeId hotkeyBuilding() const;
         // Shows a line of text for a while. A problem also makes a sound.
-        void showNotice(std::string text, bool problem);
+        void showNotice(std::string text, bool problem, bool important = false);
         void renderNotice();
         // Sounds the alarm for the player's units and buildings hit out of view.
         void renderAttackAlarm();
@@ -146,6 +146,8 @@ namespace rts::core::manager {
         std::vector<ShownRally> shownRallies() const;
         // The speed for the pictures, and a sign while the match does not run at its normal speed.
         void renderSpeed();
+        GameMenu::Settings menuSettings() const;
+        float hudScale() const;
         void renderMenu();
         void syncTerrain();
 
@@ -180,6 +182,7 @@ namespace rts::core::manager {
         std::uint64_t m_lastFeedbackSerial { 0 };
         std::uint64_t m_lastRefusalSerial { 0 };
         std::string m_notice;
+        bool m_noticeImportant { false };
         std::chrono::steady_clock::time_point m_noticeUntil {};
         bool m_noticeSoundPending { false };
         std::uint64_t m_lastSaveSerial { 0 };

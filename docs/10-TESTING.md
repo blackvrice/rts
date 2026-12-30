@@ -95,6 +95,9 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        CTest: rts_buildings
        tests/rts_drawing.cpp        그리는 순서, 화살과 불꽃의 높이, 공사장과 폐허, 쓰러지는 유닛
        CTest: rts_drawing
+       tests/rts_readability.cpp    HUD의 글자 크기와 7개 해상도 × 4개 배율의 배치, 설정의 저장, 그림의 배율이 한 번만
+                                    곱해지는가, 클릭 범위가 그림과 같은가, 배율이 규칙을 바꾸지 않는가, 미리보기, 가려진 유닛
+       CTest: rts_readability
        tests/rts_command_card.cpp   명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것,
                                     화면의 이름과 문구
        CTest: rts_command_card

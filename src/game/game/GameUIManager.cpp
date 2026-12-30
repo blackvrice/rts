@@ -31,6 +31,8 @@
 #include "core/map/FogOfWar.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/render/ScaleCommands.hpp"
+#include "core/ui/HudMetrics.hpp"
 #include "core/sim/SimClock.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "core/ui/IUIElement.hpp"
@@ -48,6 +50,7 @@
 #include "game/game/GameLogicManager.hpp"
 #include "game/game/OrderNotice.hpp"
 #include "game/game/ResultScreen.hpp"
+#include "game/game/HiddenUnits.hpp"
 #include "game/game/PropPictures.hpp"
 #include "game/game/WorldEffects.hpp"
 #include "game/game/systems/ConstructionSystem.hpp"
@@ -65,8 +68,6 @@ namespace rts::core::manager {
         // 멈췄던 프레임(최소화, 창 끌기) 뒤에 카메라가 한 번에 멀리 튀지 않게 하는 상한.
         constexpr float kMaxScrollFrameSeconds = 0.1f;
         constexpr std::chrono::seconds kNoticeDuration { 2 };
-        // The most the console covers of the screen (HudOverlay::layout).
-        constexpr float kConsoleHeight = 270.0f;
 
         model::Vector2D mapWorldSize(const world::GameWorld& world) {
             const float tile = std::max(world.gridTransform().tileSize, 1.0f);
@@ -232,7 +233,7 @@ namespace rts::core::manager {
             [this](const command::MouseLeftPressedCommand &cmd) {
                 const core::model::Vector2D &pos = cmd.position();
                 if (m_menu.isOpen()) {
-                    if (const auto choice = m_menu.choiceAt(pos, menuMatch(), m_camera.viewportSize())) {
+                    if (const auto choice = m_menu.choiceAt(pos, menuMatch(), m_camera.viewportSize(), menuSettings())) {
                         choose(*choice);
                     }
                     return;
@@ -642,7 +643,8 @@ namespace rts::core::manager {
         return true;
     }
 
-    void GameUIManager::showNotice(std::string text, const bool problem) {
+    void GameUIManager::showNotice(std::string text, const bool problem, const bool important) {
+        m_noticeImportant = important;
         m_notice = std::move(text);
         m_noticeUntil = std::chrono::steady_clock::now() + kNoticeDuration;
         m_noticeSoundPending = problem;
@@ -684,7 +686,7 @@ namespace rts::core::manager {
         }
         if (std::chrono::steady_clock::now() < m_noticeUntil) {
             m_renderQueue.emplace(
-                core::render::RenderLayer::UI, -95, core::render::UpdateHudNotice { m_notice });
+                core::render::RenderLayer::UI, -95, core::render::UpdateHudNotice { m_notice, m_noticeImportant });
         }
     }
 
@@ -705,7 +707,7 @@ namespace rts::core::manager {
                 continue;
             }
             showNotice(core::data::DataRegistry::global().text(
-                event.building ? "alert.building" : "alert.unit"), false);
+                event.building ? "alert.building" : "alert.unit"), false, true);
             m_renderQueue.emplace(core::render::RenderLayer::UI, -96, core::render::PlaySound {
                 .cue = core::world::soundCueKey(core::world::SoundCue::UnderAttack),
                 .volume = 80.0f
@@ -730,7 +732,7 @@ namespace rts::core::manager {
     bool GameUIManager::isInView(const core::model::Vector2D& worldPos) const {
         const auto screen = m_camera.worldToScreen(worldPos);
         const auto& vp = m_camera.viewportSize();
-        return screen.x >= 0.0f && screen.x <= vp.x && screen.y >= 0.0f && screen.y <= vp.y - kConsoleHeight;
+        return screen.x >= 0.0f && screen.x <= vp.x && screen.y >= 0.0f && screen.y <= vp.y - core::ui::consoleHeight(vp, hudScale());
     }
 
     void GameUIManager::centerCameraOn(const core::model::Vector2D& worldPos) {
@@ -1183,6 +1185,17 @@ namespace rts::core::manager {
             const core::model::Vector2D topLeft { center.x - half.x, center.y - half.y };
             const core::model::Vector2D bottomRight { center.x + half.x, center.y + half.y };
 
+            // The building as it will stand there. Its picture is larger than the ground it takes, so the
+            // rectangle over it tells which tiles have to be free.
+            const std::string key = "building." + std::string { m_pendingBuilding.str() } +
+                (core::model::usesBlueSprites(m_world.localPlayerId()) ? ".blue" : ".red");
+            if (const auto* clip = core::data::DataRegistry::global().sprite(key)) {
+                auto picture = core::viewmodel::pictureOf(*clip, center);
+                picture.opacity = placeable ? 0.65f : 0.35f;
+                picture.role = core::render::SpriteRole::Other;  // it hides nobody
+                m_renderQueue.emplace(core::render::RenderLayer::World, 49, std::move(picture));
+            }
+
             m_renderQueue.emplace(
                 core::render::RenderLayer::World,
                 50,  // above world sprites so the ghost reads clearly
@@ -1413,6 +1426,7 @@ namespace rts::core::manager {
                 const auto at = primary->getPosition();
                 std::snprintf(buf + written, sizeof(buf) - static_cast<std::size_t>(written), "   at %.0f, %.0f", at.x, at.y);
             }
+            const std::size_t first = m_renderQueue.commands().size();
             m_renderQueue.emplace(
                 core::render::RenderLayer::UI,
                 -60,
@@ -1423,9 +1437,12 @@ namespace rts::core::manager {
                     .size = 18,
                     .text = buf
                 });
+            core::render::scaleCommands(m_renderQueue, first, hudScale());
         }
 
-        renderResultScreen(m_renderQueue, m_world, m_camera.viewportSize());
+        showHiddenUnits(m_renderQueue, { corner, corner + m_camera.viewportSize() });
+
+        renderResultScreen(m_renderQueue, m_world, m_camera.viewportSize(), hudScale());
 
         // Shadows lie below every unit and flashes above, whoever emitted them first.
         m_renderQueue.sort();

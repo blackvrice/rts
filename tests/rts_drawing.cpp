@@ -129,7 +129,8 @@ namespace {
             gold->setSelected(true);
             hall->setHp(hall->getMaxHp() * 0.2f);
             hall->setRally({ .point = at });
-            worker->setPosition(at);
+            // In front of the hall, whose ground ends that far from its middle.
+            worker->setPosition({ at.x, at.y + hall->bodyHalfExtents().y.toFloat() + 4.0f });
             world_ns::emitEffect(world, world_ns::EffectType::HitSpark, at, 34.0f, 0.3f);
             world_ns::emitEffect(world, world_ns::EffectType::ScorchDecal, at, 26.0f, 7.0f, 0x24160D66u);
             world.spawnProjectile(std::make_shared<model::Projectile>(
@@ -169,19 +170,32 @@ namespace {
         const auto rect = [&](const bool ghost) {
             return spanOf([&](const auto& data) {
                 const auto* drawn = std::get_if<render::DrawRect>(&data);
-                return drawn && ((drawn->color & 0xFF) != 0xFF) == ghost;  // only the footprint is see-through
+                // Only the footprint is see-through, and the plate under the number of a resource, which has no border.
+                return drawn && (!ghost || drawn->border_color != 0u) && ((drawn->color & 0xFF) != 0xFF) == ghost;
             });
         };
         const auto kind = [&]<typename T>(std::type_identity<T>) {
             return spanOf([](const auto& data) { return std::holds_alternative<T>(data); });
         };
+        const auto& registry = rts::core::data::DataRegistry::global();
+        const auto widthOf = [&](const std::string& key) { return registry.sprite(key)->displayW; };
+        const float hallRing = std::clamp(widthOf(rts::core::viewmodel::buildingSpriteKey(*hall)) * 0.42f, 44.0f, 120.0f);
+        // The unit stands before the hall, so its ring is drawn once more over it.
+        const auto unitRing = circle(34.0f);
+        expect(unitRing.last > sprite("art/effects/fire_").last && unitRing.last < sprite("Blue Units/Pawn/").first,
+               "the ring of a unit in front of a building can be seen");
+        const float goldRing = widthOf("resource.gold.6") * 0.5f;
+        // Not the pale one that shows where the new building goes.
+        const auto hallPicture = spanOf([](const auto& data) {
+            const auto* drawn = std::get_if<render::DrawSprite>(&data);
+            return drawn && drawn->opacity == 1.0f && drawn->texturePath.find("Buildings/") != std::string::npos;
+        });
         const std::pair<const char*, Span> fromTheGroundUp[] {
             { "the water", kind(std::type_identity<render::DrawTerrain> {}) },
             { "a scorch mark", circle(26.0f) },
-            { "the ring of a building", circle(60.0f) },
-            { "a building", sprite("Buildings/") },
+            { "the ring of a building", circle(hallRing) },
+            { "a building", hallPicture },
             { "its fire", sprite("art/effects/fire_") },
-            { "the ring of a unit", circle(34.0f) },
             { "a unit", sprite("Blue Units/Pawn/") },
             { "a shot", sprite("Archer/Arrow.png") },
             { "the bars of a building", rect(false) },
@@ -197,7 +211,7 @@ namespace {
             const auto& [below, under] = fromTheGroundUp[i - 1];
             expect(under.last < span.first, std::string(name) + " lies over " + below);
         }
-        expect(circle(38.0f).first >= 0 && circle(38.0f).last < sprite("terrain/gold_").first,
+        expect(circle(goldRing).first >= 0 && circle(goldRing).last < sprite("terrain/gold_").first,
                "the ring of a resource does not tint its picture");
     }
 
@@ -433,11 +447,12 @@ namespace {
                     if (late.size() != 2) continue;
                     const auto& wall = late[1];
                     const auto* clip = registry.sprite(viewmodel::buildingSpriteKey(*building));
-                    expect(wall.h == static_cast<float>(wall.sourceH) * 2.0f && wall.w == static_cast<float>(wall.sourceW) * 2.0f,
+                    expect(std::abs(wall.h - static_cast<float>(wall.sourceH) * 2.0f * clip->visualScale) < 0.01f &&
+                           std::abs(wall.w - static_cast<float>(wall.sourceW) * 2.0f * clip->visualScale) < 0.01f,
                            name + " keeps the size of its dots");
-                    expect(std::abs(wall.h - clip->displayH * 0.5f) <= 2.0f &&
-                           wall.y + wall.h == 500.0f - clip->anchorY + clip->displayH &&
-                           wall.sourceY + wall.sourceH == static_cast<int>(clip->displayH) / 2,
+                    expect(std::abs(wall.h - clip->displayH * 0.5f) <= 2.0f * clip->visualScale &&
+                           std::abs(wall.y + wall.h - (500.0f - clip->anchorY + clip->displayH)) < 0.01f &&
+                           wall.sourceY + wall.sourceH == static_cast<int>(std::lround(clip->originalH())) / 2,
                            name + " shows its lower half on the ground");
                     building->advanceConstruction(6.0f);
                     const auto done = pictures(building);

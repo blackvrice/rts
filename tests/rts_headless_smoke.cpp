@@ -919,9 +919,10 @@ namespace {
                                                        { 1920.0f, 1080.0f }, { 3840.0f, 2160.0f } }) {
             rts::core::manager::GameMenu menu;
             menu.open();
-            const auto panel = menu.view(rts::core::manager::GameMenu::Match::Playing, size, {}, 0, 100).panel;
-            // The console's height (HudOverlay::layout) and the notice above it.
-            const float free = size.y - std::clamp(size.y * 0.24f, 220.0f, 270.0f) - 52.0f;
+            const auto panel = menu.view(rts::core::manager::GameMenu::Match::Playing, size, {}, {}).panel;
+            // The console's height (core/ui/HudMetrics.hpp) and the notice above it.
+            const float scale = rts::core::ui::hudScale(size);
+            const float free = size.y - rts::core::ui::consoleHeight(size, scale) - 52.0f * scale;
             expect(panel.top() > 0.0f && panel.bottom() < free, "the menu leaves the console and the notice free");
         }
 

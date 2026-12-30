@@ -11,6 +11,7 @@
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/render/ScaleCommands.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 
@@ -98,10 +99,36 @@ namespace rts::core::manager {
             case Choice::Faster:
                 changeSpeed(core::sim::fasterThan(m_speedPercent));
                 break;
+            case Choice::UiSmaller:
+            case Choice::UiLarger:
+            case Choice::UiFitsScreen:
+            case Choice::UiReset: {
+                auto& session = core::app::SessionContext::instance();
+                auto settings = session.settings();
+                if (choice == Choice::UiFitsScreen) {
+                    settings.uiFitsScreen = !settings.uiFitsScreen;
+                } else if (choice == Choice::UiReset) {
+                    settings.resetUiSize();
+                } else {
+                    settings.changeUiSize(choice == Choice::UiLarger ? 1 : -1);
+                }
+                session.changeSettings(settings);
+                break;
+            }
             case Choice::Back:
                 m_menu.back();
                 break;
         }
+    }
+
+    GameMenu::Settings GameUIManager::menuSettings() const {
+        const auto& settings = core::app::SessionContext::instance().settings();
+        return { .volume = settings.volume, .speed = m_speedPercent,
+                 .uiPercent = settings.uiPercent, .uiFitsScreen = settings.uiFitsScreen };
+    }
+
+    float GameUIManager::hudScale() const {
+        return core::app::SessionContext::instance().settings().hudScale(m_camera.viewportSize());
     }
 
     void GameUIManager::changeVolume(const int by) {
@@ -125,12 +152,14 @@ namespace rts::core::manager {
         if (m_speedPercent == core::sim::kNormalSpeed) {
             return;
         }
+        const std::size_t first = m_renderQueue.commands().size();
         // Under the debug line, which has the corner.
         m_renderQueue.emplace(core::render::RenderLayer::UI, -61, core::render::DrawRect {
             .rect = { { 12.0f, 40.0f }, { 152.0f, 68.0f } }, .border_color = 0x467E8AD2u, .color = 0x081016E8u });
         m_renderQueue.emplace(core::render::RenderLayer::UI, -60, core::render::DrawText {
             .pos = { 82.0f, 43.0f }, .color = 0xFFD54AFFu, .fontId = 1u, .size = 16,
             .text = GameMenu::speedText(m_speedPercent), .centered = true });
+        core::render::scaleCommands(m_renderQueue, first, hudScale());
     }
 
     void GameUIManager::renderMenu() {
@@ -148,7 +177,7 @@ namespace rts::core::manager {
         }
         if (m_menu.isOpen()) {
             m_renderQueue.emplace(core::render::RenderLayer::UI, -94,
-                                  m_menu.view(menuMatch(), m_camera.viewportSize(), m_mousePos, volume, m_speedPercent));
+                                  m_menu.view(menuMatch(), m_camera.viewportSize(), m_mousePos, menuSettings()));
         } else if (m_pausedByKey) {
             const auto& registry = core::data::DataRegistry::global();
             m_renderQueue.emplace(core::render::RenderLayer::UI, -94, core::render::UpdateGameMenu {

@@ -12,9 +12,14 @@ namespace rts::core::viewmodel {
 
     // The key in data/animations.json of the picture of a building, in the colour of its owner.
     std::string buildingSpriteKey(const model::Building& building);
-    // The picture of a stage ("site" or "ruin") that all buildings of a race and size share.
+    // The picture of a stage ("site" or "ruin") of a building. Those of a race and size share it, each in its own scale.
     // Null when there is none.
     const data::SpriteClip* buildingStageSprite(std::string_view stage, type::TypeId building, int teamId);
+    // Who stands exactly beside a building or a pile is drawn over it.
+    inline constexpr float kGivesWay = 0.5f;
+
+    // The whole picture of something that stands at `position`. The place where a building is to go shows the same one.
+    render::DrawSprite pictureOf(const data::SpriteClip& clip, model::Vector2D position);
     // `share` of the clip's rows, standing on its ground line. The bottom ones: it is still growing.
     // The top ones: it has sunk into the ground.
     render::DrawSprite partOfBuilding(const data::SpriteClip& clip, model::Vector2D position, float share, bool top);

@@ -51,6 +51,12 @@ namespace rts::core::render {
             );
         }
 
+        // Lets the caller change every command from this one on.
+        template<typename F>
+        void changeFrom(const std::size_t first, F&& change) {
+            for (std::size_t i = first; i < m_commands.size(); ++i) change(m_commands[i]);
+        }
+
         const Container& commands() const {
             return m_commands;
         }

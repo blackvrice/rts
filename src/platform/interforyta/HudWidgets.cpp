@@ -5,12 +5,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/data/SpriteData.hpp"
 #include "core/render/RenderCommand.hpp"
+#include "core/ui/HudMetrics.hpp"
 
 namespace rts::platform::interforyta::hud {
+    using Type = core::ui::HudTypography;
+
     namespace {
         // Pixels of the corners in the pictures of scripts/ui_sheets.py, drawn in their own size.
         constexpr int kPanelCorner = 20;
@@ -94,98 +100,168 @@ namespace rts::platform::interforyta::hud {
             canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
         }
         // Clear of the ornament in the corner.
-        canvas.hudText({box.min.x + static_cast<float>(kPanelCorner) + 4.0f, box.min.y + 13.0f}, kTextDim, title);
-        canvas.horizontalLine(box.min.x + 14.0f, box.max.x - 14.0f, box.min.y + 33.0f, kPanelHigh);
+        const float left = box.min.x + static_cast<float>(kPanelCorner) + 4.0f;
+        canvas.hudText({left, box.min.y + 11.0f}, kTextDim, title, Type::panelTitle, UiCanvas::Align::Left,
+                       box.max.x - 24.0f - left);
+        canvas.horizontalLine(box.min.x + 14.0f, box.max.x - 14.0f, box.min.y + kPanelHead - 5.0f, kPanelHigh);
     }
 
     void drawButton(UiCanvas& canvas, TextureAsset* texture, const Box& box, const UiColor tint) {
         drawNineSlice(canvas, texture, box, kButtonCorner, static_cast<float>(kButtonCorner), tint);
     }
 
-    void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomLeft,
+    std::vector<std::string> wrapped(const UiCanvas& canvas, const std::string_view utf8, const float size,
+                                     const float width) {
+        std::vector<std::string> lines;
+        std::string line;
+        const auto fits = [&](const std::string& words) { return canvas.hudTextWidth(words, size) <= width; };
+        for (std::size_t at = 0; at < utf8.size();) {
+            const std::size_t end = std::min(utf8.find(' ', at), utf8.size());
+            std::string word{utf8.substr(at, end - at)};
+            at = end + 1;
+            if (const std::string longer = line.empty() ? word : line + " " + word; fits(longer)) {
+                line = longer;
+                continue;
+            }
+            if (!line.empty()) lines.push_back(std::exchange(line, {}));
+            while (!fits(word)) {
+                std::size_t taken = 0;
+                for (std::size_t next = 1; next <= word.size(); ++next) {
+                    // Only between two letters, never inside the bytes of one.
+                    if (next < word.size() && (static_cast<unsigned char>(word[next]) & 0xC0u) == 0x80u) continue;
+                    if (taken > 0 && !fits(word.substr(0, next))) break;
+                    taken = next;
+                }
+                if (taken == word.size()) break;
+                lines.push_back(word.substr(0, taken));
+                word.erase(0, taken);
+            }
+            line = std::move(word);
+        }
+        if (!line.empty() || lines.empty()) lines.push_back(std::move(line));
+        return lines;
+    }
+
+    void drawTooltip(UiCanvas& canvas, const core::render::HudTooltip& tooltip, const Vector2D& bottomRight,
                      const float width) {
-        constexpr float kPadding = 14.0f, kTitleSize = 18.0f, kTextSize = 15.0f;
-        constexpr float kTitleRow = 30.0f, kCostRow = 28.0f, kLineRow = 22.0f, kIcon = 28.0f;
-        constexpr float kCostColumns = 4.0f;
+        constexpr float kPadding = 14.0f, kTitleRow = 32.0f, kCostRow = 30.0f, kIcon = 28.0f, kCostGap = 16.0f;
+        const float lineRow = Type::lineHeight(Type::tooltipText), inner = width - kPadding * 2.0f;
         const auto& registry = core::data::DataRegistry::global();
-        const float height = kPadding * 2.0f + kTitleRow + (tooltip.costs.empty() ? 0.0f : kCostRow) +
-                             kLineRow * static_cast<float>(tooltip.lines.size());
-        const Box box{{bottomLeft.x, bottomLeft.y - height}, {bottomLeft.x + width, bottomLeft.y}};
+
+        std::vector<std::pair<std::string, bool>> lines;
+        for (const auto& line : tooltip.lines) {
+            for (auto& part : wrapped(canvas, line.text, Type::tooltipText, inner)) lines.emplace_back(std::move(part), line.missing);
+        }
+        const auto costWidth = [&](const auto& cost) {
+            return (registry.sprite(cost.iconKey) ? kIcon : 0.0f) + canvas.hudTextWidth(cost.text, Type::tooltipText);
+        };
+        // The costs go on in another row where they do not fit.
+        int costRows = tooltip.costs.empty() ? 0 : 1;
+        float used = 0.0f;
+        for (const auto& cost : tooltip.costs) {
+            if (used > 0.0f && used + costWidth(cost) > inner) {
+                ++costRows;
+                used = 0.0f;
+            }
+            used += costWidth(cost) + kCostGap;
+        }
+
+        const float height = kPadding * 2.0f + kTitleRow + kCostRow * static_cast<float>(costRows) +
+                             lineRow * static_cast<float>(lines.size());
+        const Box box{{bottomRight.x - width, bottomRight.y - height}, bottomRight};
         canvas.fill(box.min, box.max, kPanelDark);
         canvas.frame(box.min, box.max, kPanelEdge, 2.0f);
 
         const float left = box.min.x + kPadding;
         float y = box.min.y + kPadding;
-        canvas.hudText({left, y}, kTextMain, tooltip.title, UiCanvas::Align::Left, kTitleSize);
+        float titleRoom = inner;
         if (!tooltip.hotkey.empty()) {
             std::string hotkey = registry.text("tooltip.hotkey");
             core::data::fillIn(hotkey, "{key}", tooltip.hotkey);
-            canvas.hudText({box.max.x - kPadding, y + 2.0f}, kWarning, hotkey, UiCanvas::Align::Right, kTextSize);
+            canvas.hudText({box.max.x - kPadding, y + 2.0f}, kWarning, hotkey, Type::tooltipText, UiCanvas::Align::Right);
+            titleRoom -= canvas.hudTextWidth(hotkey, Type::tooltipText) + 12.0f;
         }
+        canvas.hudText({left, y}, kTextMain, tooltip.title, Type::tooltipTitle, UiCanvas::Align::Left, titleRoom);
         y += kTitleRow;
 
         float x = left;
         for (const auto& cost : tooltip.costs) {
+            if (x > left && x + costWidth(cost) > left + inner) {
+                x = left;
+                y += kCostRow;
+            }
             const auto* icon = registry.sprite(cost.iconKey);
             if (icon) {
                 // The art fills the middle three quarters of its frame, so the frame reaches into the padding.
-                const Vector2D min{x - 4.0f, y - 4.0f};
+                const Vector2D min{x - 4.0f, y - 5.0f};
                 drawSpriteClip(canvas, *icon, {min, {min.x + kIcon, min.y + kIcon}});
             }
-            canvas.hudText({icon ? x + kIcon : x, y + 3.0f}, cost.missing ? kDanger : kTextMain, cost.text,
-                           UiCanvas::Align::Left, kTextSize);
-            x += (width - kPadding * 2.0f) / kCostColumns;
+            canvas.hudText({icon ? x + kIcon : x, y}, cost.missing ? kDanger : kTextMain, cost.text, Type::tooltipText);
+            x += costWidth(cost) + kCostGap;
         }
         y += tooltip.costs.empty() ? 0.0f : kCostRow;
 
-        for (const auto& line : tooltip.lines) {
-            canvas.hudText({left, y}, line.missing ? kDanger : kTextDim, line.text, UiCanvas::Align::Left, kTextSize);
-            y += kLineRow;
+        for (const auto& [text, missing] : lines) {
+            canvas.hudText({left, y}, missing ? kDanger : kTextDim, text, Type::tooltipText, UiCanvas::Align::Left, inner);
+            y += lineRow;
         }
     }
 
     void drawGameMenu(UiCanvas& canvas, const core::render::UpdateGameMenu& menu) {
-        constexpr float kTitleSize = 28.0f, kHintSize = 18.0f, kButtonSize = 20.0f;
         const float centerX = canvas.size().x * 0.5f;
         if (menu.buttons.empty()) {
             // The match stays in view, so only the words get a dark ground.
             const float top = canvas.size().y * 0.12f;
             canvas.fill({centerX - 170.0f, top - 14.0f}, {centerX + 170.0f, top + 72.0f}, {0, 0, 0, 150});
-            canvas.hudText({centerX, top}, kTextMain, menu.title, UiCanvas::Align::Center, kTitleSize);
-            canvas.hudText({centerX, top + 40.0f}, kWarning, menu.hint, UiCanvas::Align::Center, kHintSize);
+            canvas.hudText({centerX, top}, kTextMain, menu.title, Type::menuTitle, UiCanvas::Align::Center);
+            canvas.hudText({centerX, top + 42.0f}, kWarning, menu.hint, Type::menuHint, UiCanvas::Align::Center, 320.0f);
             return;
         }
 
-        const auto boxOf = [](const core::model::Rect& rect) { return Box{rect.min(), rect.max()}; };
+        // The game laid it out in pixels, and in its own scale if the screen has no room for this one.
+        canvas.setScale(menu.scale);
+        const auto boxOf = [&](const core::model::Rect& rect) { return Box{rect.min() / menu.scale, rect.max() / menu.scale}; };
+        const float middle = canvas.size().x * 0.5f;
         const Box panel = boxOf(menu.panel);
         canvas.fill({0.0f, 0.0f}, canvas.size(), {0, 0, 0, 130});
         canvas.fill(panel.min, panel.max, kPanelDark);
         canvas.frame(panel.min, panel.max, kPanelEdge, 2.0f);
-        canvas.hudText({centerX, panel.min.y + 20.0f}, kTextMain, menu.title, UiCanvas::Align::Center, kTitleSize);
-        canvas.hudText({centerX, panel.min.y + 72.0f}, kWarning, menu.hint, UiCanvas::Align::Center, kHintSize);
+        const float room = panel.width() - 32.0f;
+        canvas.hudText({middle, panel.min.y + 22.0f}, kTextMain, menu.title, Type::menuTitle, UiCanvas::Align::Center, room);
+        canvas.hudText({middle, panel.min.y + 74.0f}, kWarning, menu.hint, Type::menuHint, UiCanvas::Align::Center, room);
+        canvas.hudText({middle, panel.min.y + 102.0f}, kWarning, menu.secondHint, Type::menuHint, UiCanvas::Align::Center, room);
         for (const auto& button : menu.buttons) {
             const Box box = boxOf(button.rect);
             canvas.fill(box.min, box.max, button.hovered ? UiColor{78, 92, 104, 255} : UiColor{52, 63, 73, 255});
             canvas.frame(box.min, box.max, button.hovered ? kWhite : kPanelEdge);
-            canvas.hudText({(box.min.x + box.max.x) * 0.5f, box.min.y + (box.height() - kButtonSize) * 0.5f},
-                           kTextMain, button.label, UiCanvas::Align::Center, kButtonSize);
+            canvas.hudText({(box.min.x + box.max.x) * 0.5f, box.min.y + (box.height() - Type::menuButton) * 0.5f},
+                           kTextMain, button.label, Type::menuButton, UiCanvas::Align::Center, box.width() - 12.0f);
         }
     }
 
     void drawResourcePill(UiCanvas& canvas, const Box& box, const std::string_view label,
-                          const std::string_view value, const UiColor color, const core::data::SpriteClip* icon,
+                          const std::string_view value, const float valueSize, const UiColor color,
+                          const core::data::SpriteClip* icon,
                           const UiColor valueColor) {
         canvas.fill(box.min, box.max, {8, 16, 22, 232});
         canvas.frame(box.min, box.max, kPanelEdge);
-        const Box iconBox{{box.min.x + 8.0f, box.min.y + 5.0f}, {box.min.x + 30.0f, box.min.y + 27.0f}};
+        constexpr float kIcon = 26.0f;
+        const float iconTop = box.min.y + (box.height() - kIcon) * 0.5f;
+        const Box iconBox{{box.min.x + 8.0f, iconTop}, {box.min.x + 8.0f + kIcon, iconTop + kIcon}};
         if (icon && canvas.textures().load(icon->texture)) {
             drawSpriteClip(canvas, *icon, iconBox);
         } else {
             const Box swatch = iconBox.inset(5.0f);
             canvas.fill(swatch.min, swatch.max, color);
         }
-        canvas.hudText({box.min.x + 34.0f, box.min.y + 10.0f}, kTextDim, label);
-        canvas.hudText({box.max.x - 12.0f, box.min.y + 10.0f}, valueColor, value, UiCanvas::Align::Right);
+        const auto lineTop = [&](const float size) { return box.min.y + (box.height() - size) * 0.5f; };
+        canvas.hudText({box.min.x + 40.0f, lineTop(Type::resourceName)}, kTextDim, label, Type::resourceName);
+        canvas.hudText({box.max.x - 12.0f, lineTop(valueSize)}, valueColor, value, valueSize, UiCanvas::Align::Right);
+    }
+
+    float resourcePillWidth(const UiCanvas& canvas, const std::string_view label, const std::string_view value,
+                            const float valueSize) {
+        return 40.0f + canvas.hudTextWidth(label, Type::resourceName) + 14.0f + canvas.hudTextWidth(value, valueSize) + 12.0f;
     }
 
     void drawPortrait(UiCanvas& canvas, const Box& box, TextureAsset* art) {
@@ -219,11 +295,13 @@ namespace rts::platform::interforyta::hud {
 
     void drawLabeledProgress(UiCanvas& canvas, const Vector2D& position, const Vector2D& size,
                              const std::string_view label, const float ratio, const UiColor color) {
-        canvas.hudText({position.x, position.y - 16.0f}, kTextDim, label);
+        const float top = position.y - Type::progress - 5.0f;
+        const float percentWidth = canvas.hudTextWidth("100%", Type::progress);
+        canvas.hudText({position.x, top}, kTextDim, label, Type::progress, UiCanvas::Align::Left, size.x - percentWidth - 8.0f);
         drawBar(canvas, position, size, ratio, color);
         const int percent = static_cast<int>(std::lround(std::clamp(ratio, 0.0f, 1.0f) * 100.0f));
-        canvas.hudText({position.x + size.x - 4.0f, position.y - 16.0f}, kTextMain,
-                       std::to_string(percent) + "%", UiCanvas::Align::Right);
+        canvas.hudText({position.x + size.x, top}, kTextMain, std::to_string(percent) + "%", Type::progress,
+                       UiCanvas::Align::Right);
     }
 
     void drawStatIcon(UiCanvas& canvas, const Vector2D& position, TextureAsset* icon, const UiColor fallback) {
@@ -236,7 +314,7 @@ namespace rts::platform::interforyta::hud {
     }
 
     Box minimapArea(const Box& panel, const core::render::UpdateMinimap& minimap) {
-        const Box inner{{panel.min.x + 14.0f, panel.min.y + 38.0f}, {panel.max.x - 14.0f, panel.max.y - 14.0f}};
+        const Box inner{{panel.min.x + 14.0f, panel.min.y + kPanelHead}, {panel.max.x - 14.0f, panel.max.y - 14.0f}};
         float aspect = 1.0f;
         if (minimap.worldW > 0.0f && minimap.worldH > 0.0f &&
             std::isfinite(minimap.worldW) && std::isfinite(minimap.worldH)) {
@@ -253,7 +331,7 @@ namespace rts::platform::interforyta::hud {
 
     void drawMinimap(UiCanvas& canvas, const Box& panel, const core::render::UpdateMinimap& minimap) {
         const Box area = minimapArea(panel, minimap);
-        canvas.fill({panel.min.x + 14.0f, panel.min.y + 38.0f}, {panel.max.x - 14.0f, panel.max.y - 14.0f}, {3, 8, 10, 255});
+        canvas.fill({panel.min.x + 14.0f, panel.min.y + kPanelHead}, {panel.max.x - 14.0f, panel.max.y - 14.0f}, {3, 8, 10, 255});
         canvas.fill(area.min, area.max, {6, 14, 16, 255});
 
         // Terrain tinted by the fog, one cell per tile. Equal neighbours merge into runs, which turns
