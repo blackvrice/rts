@@ -110,6 +110,29 @@ namespace rts::platform::interforyta::hud {
         drawNineSlice(canvas, texture, box, kButtonCorner, static_cast<float>(kButtonCorner), tint);
     }
 
+    void draw(UiCanvas& canvas, const core::render::DrawRect& rect) {
+        using core::render::BoxLook;
+        const Box box{rect.rect.min(), rect.rect.max()};
+        const bool panel = rect.look == BoxLook::Panel;
+        if (rect.look != BoxLook::Plain) {
+            if (TextureAsset* texture = canvas.textures().load(panel ? kPanel : kButtonRegular)) {
+                const int corner = panel ? kPanelCorner : kButtonCorner;
+                drawNineSlice(canvas, texture, box, corner, static_cast<float>(corner) * rect.frameScale,
+                              panel ? kWhite : buttonTint(rect.look == BoxLook::ButtonOff, rect.look == BoxLook::ButtonHovered));
+                return;
+            }
+        }
+        canvas.fill(box.min, box.max, fromRgba(rect.color));
+        // The 1px outline lies outside the rect.
+        canvas.frame({box.min.x - 1.0f, box.min.y - 1.0f}, {box.max.x + 1.0f, box.max.y + 1.0f}, fromRgba(rect.border_color));
+    }
+
+    void draw(UiCanvas& canvas, const core::render::DrawIcon& icon) {
+        if (const auto* clip = core::data::DataRegistry::global().sprite(icon.spriteKey)) {
+            drawSpriteClip(canvas, *clip, {icon.rect.min(), icon.rect.max()}, icon.dimmed ? UiColor{120, 130, 134, 110} : kWhite);
+        }
+    }
+
     std::vector<std::string> wrapped(const UiCanvas& canvas, const std::string_view utf8, const float size,
                                      const float width) {
         std::vector<std::string> lines;

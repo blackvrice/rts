@@ -30,16 +30,21 @@
 #include "game/game/GameMenu.hpp"
 
 namespace rts::core::manager {
-    // Top to bottom, with the keys of their texts.
-    constexpr std::array<std::pair<LobbyUIManager::Choice, const char*>, 5> kMenu { {
-        { LobbyUIManager::Choice::Start, "lobby.start" },
-        { LobbyUIManager::Choice::Continue, "menu.load" },
-        { LobbyUIManager::Choice::Replays, "lobby.replays" },
-        { LobbyUIManager::Choice::Settings, "menu.settings" },
-        { LobbyUIManager::Choice::Exit, "lobby.exit" },
-    } };
-
     namespace {
+        struct MenuEntry {
+            LobbyUIManager::Choice choice;
+            const char* text;  // the key in data/strings
+            const char* icon;  // the key in data/animations.json
+        };
+        // Top to bottom.
+        constexpr std::array<MenuEntry, 5> kMenu { {
+            { LobbyUIManager::Choice::Start, "lobby.start", "lobby.start" },
+            { LobbyUIManager::Choice::Continue, "menu.load", "lobby.load" },
+            { LobbyUIManager::Choice::Replays, "lobby.replays", "lobby.replays" },
+            { LobbyUIManager::Choice::Settings, "menu.settings", "lobby.settings" },
+            { LobbyUIManager::Choice::Exit, "lobby.exit", "lobby.exit" },
+        } };
+
         // 0xRRGGBBAA (R in the top byte).
         constexpr std::uint32_t kBg        = 0x0E1216FFu;
         constexpr std::uint32_t kTitle     = 0xF0EAD8FFu;
@@ -49,6 +54,8 @@ namespace rts::core::manager {
         constexpr std::uint32_t kBtnBorder = 0xAE7D35FFu;
         constexpr std::uint32_t kBtnText   = 0xF0EAD8FFu;
 
+        constexpr std::uint32_t kTextHover = 0xFFD54AFFu;
+        constexpr std::uint32_t kPanelFill = 0x263038FFu;
         constexpr std::uint32_t kBtnOff    = 0x4A5A62FFu;  // a button that does nothing now
         constexpr std::uint32_t kWarning   = 0xFFB454FFu;
 
@@ -240,7 +247,7 @@ namespace rts::core::manager {
 
     std::optional<LobbyUIManager::Choice> LobbyUIManager::menuChoiceAt(const core::model::Vector2D& point) const {
         for (std::size_t i = 0; i < kMenu.size(); ++i) {
-            if (menuRect(i).contains(point)) return kMenu[i].first;
+            if (menuRect(i).contains(point)) return kMenu[i].choice;
         }
         return std::nullopt;
     }
@@ -357,9 +364,12 @@ namespace rts::core::manager {
                 .color = kSubtitle, .fontId = 1u, .size = 22, .text = subtitle, .centered = true
             });
 
+        // Less room above and below than at the sides: the hint is close on a low screen.
+        const auto first = menuRect(0), last = menuRect(kMenu.size() - 1);
+        drawPanel({ { first.left() - 30.0f, first.top() - 18.0f }, { last.right() + 30.0f, last.bottom() + 18.0f } });
         for (std::size_t i = 0; i < kMenu.size(); ++i) {
-            const auto [choice, key] = kMenu[i];
-            drawButton(menuRect(i), text(key), choice != Choice::Continue || m_hasSave);
+            const auto& [choice, key, icon] = kMenu[i];
+            drawButton(menuRect(i), text(key), choice != Choice::Continue || m_hasSave, icon);
         }
 
         // Footer: what went wrong, or a hint.
@@ -371,7 +381,17 @@ namespace rts::core::manager {
             });
     }
 
-    void LobbyUIManager::drawButton(const core::model::Rect& rect, const std::string& label, const bool enabled) {
+    void LobbyUIManager::drawPanel(const core::model::Rect& rect) {
+        m_renderQueue.emplace(core::render::RenderLayer::UI, -95,
+            core::render::DrawRect{
+                .rect = rect, .border_color = kBtnBorder, .color = kPanelFill, .look = core::render::BoxLook::Panel
+            });
+    }
+
+    void LobbyUIManager::drawButton(const core::model::Rect& rect, const std::string& label, const bool enabled,
+                                    const std::string& icon) {
+        using core::render::BoxLook;
+        const bool hovered = enabled && rect.contains(m_mouse);
         constexpr int kSize = 28;
         constexpr float kLine = kSize * 1.35f;  // with the room over the letters
         using core::render::RenderLayer;
@@ -379,12 +399,21 @@ namespace rts::core::manager {
             core::render::DrawRect{
                 .rect = rect,
                 .border_color = enabled ? kBtnBorder : kBtnOff,
-                .color = !enabled ? kBg : rect.contains(m_mouse) ? kBtnHover : kBtnFill
+                .color = !enabled ? kBg : hovered ? kBtnHover : kBtnFill,
+                .look = !enabled ? BoxLook::ButtonOff : hovered ? BoxLook::ButtonHovered : BoxLook::Button
             });
+        if (!icon.empty()) {
+            constexpr float kIcon = 48.0f;  // 24 dots, doubled
+            const float top = rect.top() + (rect.height() - kIcon) * 0.5f, left = rect.left() + 14.0f;
+            m_renderQueue.emplace(RenderLayer::UI, -85,
+                core::render::DrawIcon{
+                    .rect = { { left, top }, { left + kIcon, top + kIcon } }, .spriteKey = icon, .dimmed = !enabled
+                });
+        }
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
                 .pos = { (rect.left() + rect.right()) * 0.5f, rect.top() + (rect.height() - kLine) * 0.5f },
-                .color = enabled ? kBtnText : kBtnOff, .fontId = 1u, .size = kSize, .text = label, .centered = true
+                .color = !enabled ? kBtnOff : hovered ? kTextHover : kBtnText, .fontId = 1u, .size = kSize, .text = label, .centered = true
             });
     }
 
@@ -393,6 +422,7 @@ namespace rts::core::manager {
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
         const int volume = core::app::SessionContext::instance().settings().volume;
+        drawPanel({ { cx - 290.0f, vp.y * 0.12f }, { cx + 290.0f, backButton().rect.bottom() + 30.0f } });
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
                 .pos = { cx, vp.y * 0.16f },

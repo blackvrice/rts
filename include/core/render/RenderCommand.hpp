@@ -23,10 +23,22 @@ namespace rts::core::render {
         UI    = 1
     };
 
+    // The picture that a box of the UI is drawn with. Without its file the box has its plain colors.
+    enum class BoxLook : std::uint8_t { Plain, Panel, Button, ButtonHovered, ButtonOff };
+
     struct DrawRect {
         model::Rect rect;
         uint32_t border_color;  // 0xRRGGBBAA
         uint32_t color;         // 0xRRGGBBAA
+        BoxLook look { BoxLook::Plain };  // in the UI layer only
+        float frameScale { 1.0f };        // of the frame in that picture
+    };
+
+    // A picture of data/animations.json in the UI, over all boxes with a lower z-order.
+    struct DrawIcon {
+        model::Rect rect;
+        std::string spriteKey;
+        bool dimmed { false };  // its button does nothing now
     };
 
     struct DrawText {
@@ -374,6 +386,7 @@ namespace rts::core::render {
 
     using RenderCommandData = std::variant<
         DrawRect,
+        DrawIcon,
         DrawText,
         DrawSprite,
         DrawCircle,

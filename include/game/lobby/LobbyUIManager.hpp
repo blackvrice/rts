@@ -74,7 +74,10 @@ namespace rts::core::manager {
         void renderMenu();
         void renderReplays();
         void renderSettings();
-        void drawButton(const core::model::Rect& rect, const std::string& label, bool enabled = true);
+        void drawPanel(const core::model::Rect& rect);
+        // The icon is a key of data/animations.json; none if it is empty.
+        void drawButton(const core::model::Rect& rect, const std::string& label, bool enabled = true,
+                        const std::string& icon = {});
 
         CameraManager& m_camera;
         core::model::Vector2D m_mouse {};
