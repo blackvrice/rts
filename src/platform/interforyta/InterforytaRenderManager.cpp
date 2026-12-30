@@ -106,6 +106,7 @@ namespace rts::platform::interforyta {
             m_height = m_window->height();
             m_gpu.resize(m_width, m_height);
         }
+        m_gpu.waitForFrame();
         const Vector2D screen{static_cast<float>(m_width), static_cast<float>(m_height)};
         auto& camera = context.camera();
         camera.setViewportSize(screen);

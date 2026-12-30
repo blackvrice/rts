@@ -171,7 +171,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `win32/Win32Window` | 창, OS 메시지 → UICommand. HUD 영역의 마우스는 `takeMouseFrame()` 으로 따로 전달 |
 | `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
 | `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
-| `interforyta/GpuContext` | D3D12 장치 · 스왑체인 · Interforyta 렌더러 소유 (Graphoryta) |
+| `interforyta/GpuContext` | D3D12 장치 · 스왑체인(버퍼 3장, 프레임마다 화면을 기다림) · Interforyta 렌더러 소유 (Graphoryta) |
 | `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다 |
 | `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
 | `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
