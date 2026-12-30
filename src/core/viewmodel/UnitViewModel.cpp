@@ -308,6 +308,7 @@ namespace rts::core::viewmodel {
                 .showInHud = unit->state().selected,
                 .flipX = m_facingLeft,
                 .whiteness = m_flash.strength() * 0.85f
-            });
+            },
+            foot.y);  // who stands nearer to the player covers who is behind
     }
 }

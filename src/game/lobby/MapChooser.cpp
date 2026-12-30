@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <set>
 #include <utility>
+#include <vector>
 
 #include "core/data/DataRegistry.hpp"
 #include "core/render/RenderCommand.hpp"
@@ -31,10 +31,16 @@ namespace {
             .pos = { x, y }, .color = color, .fontId = 1u, .size = size, .text = std::move(text), .centered = centered });
     }
 
+    // What stands on the land shows as a darker spot of it.
+    std::uint32_t darker(const std::uint32_t color) {
+        return (color >> 24) * 3 / 5 << 24 | (color >> 16 & 0xFF) * 3 / 5 << 16 | (color >> 8 & 0xFF) * 3 / 5 << 8 | 0xFFu;
+    }
+
     // The map from above: land, what is blocked, resources and buildings.
     void drawMap(render::RenderQueue& out, const map::MapData& land, const Rect& picture) {
-        constexpr std::uint32_t kLand = 0x5E7F3CFFu, kBlocked = 0x3C7F93FFu, kGold = 0xFFD54AFFu, kMana = 0xA66BE8FFu;
-        box(out, picture, kLand, kBorder);
+        constexpr std::uint32_t kGold = 0xFFD54AFFu, kMana = 0xA66BE8FFu;
+        const auto& themes = data::DataRegistry::global().themes();
+        box(out, picture, themes.front().mapLand, kBorder);
         if (land.width <= 0 || land.height <= 0 || land.tileSize <= 0.0f) return;
 
         const float cellWidth = picture.width() / static_cast<float>(land.width);
@@ -42,16 +48,27 @@ namespace {
         // Whole pixels, or lines of land would show between the cells.
         const auto xAt = [&](const int column) { return std::round(picture.left() + cellWidth * static_cast<float>(column)); };
         const auto yAt = [&](const int row) { return std::round(picture.top() + cellHeight * static_cast<float>(row)); };
-        std::set<std::pair<int, int>> blocked;  // row, column
+        const auto cells = static_cast<std::size_t>(land.width) * static_cast<std::size_t>(land.height);
+        const auto& scenery = land.scenery;
+        std::vector<std::uint32_t> colors(cells);
+        const auto themeOf = [&](const std::size_t cell) -> const data::TerrainTheme& {
+            return themes[scenery.ground.size() == cells ? std::min<std::size_t>(scenery.ground[cell], themes.size() - 1) : 0];
+        };
+        for (std::size_t cell = 0; cell < cells; ++cell) colors[cell] = themeOf(cell).mapLand;
         for (const auto& tile : land.blockedTiles) {
-            if (tile.x >= 0 && tile.y >= 0 && tile.x < land.width && tile.y < land.height) blocked.emplace(tile.y, tile.x);
+            if (tile.x < 0 || tile.y < 0 || tile.x >= land.width || tile.y >= land.height) continue;
+            const auto cell = static_cast<std::size_t>(tile.y) * land.width + tile.x;
+            const bool dry = scenery.dry.size() == cells && scenery.dry[cell] != 0;
+            colors[cell] = dry ? darker(themeOf(cell).mapLand) : themeOf(cell).mapLiquid;
         }
-        // One rectangle for neighbours in a row.
-        for (auto it = blocked.begin(); it != blocked.end();) {
-            const auto [row, first] = *it;
-            int last = first;
-            while (++it != blocked.end() && it->first == row && it->second == last + 1) ++last;
-            box(out, { { xAt(first), yAt(row) }, { xAt(last + 1), yAt(row + 1) } }, kBlocked, 0u, -89);
+        // One rectangle for neighbours in a row. The first land is there already.
+        for (int row = 0; row < land.height; ++row) {
+            const auto* line = colors.data() + static_cast<std::size_t>(row) * land.width;
+            for (int first = 0, end = 0; first < land.width; first = end) {
+                while (end < land.width && line[end] == line[first]) ++end;
+                if (line[first] == themes.front().mapLand) continue;
+                box(out, { { xAt(first), yAt(row) }, { xAt(end), yAt(row + 1) } }, line[first], 0u, -89);
+            }
         }
 
         const auto dot = [&](const Vector2D& position, const float half, const std::uint32_t color, const std::uint32_t border) {

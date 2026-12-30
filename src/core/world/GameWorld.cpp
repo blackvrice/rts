@@ -349,6 +349,7 @@ namespace rts::core::world {
             fog.init(width, height);
         }
         m_gridTransform.tileSize = tileSize;
+        m_scenery = {};
         rebuildTerrainRegions();
         onCollisionChanged();
     }
@@ -843,6 +844,11 @@ namespace rts::core::world {
         }
         rebuildTerrainRegions();
         onCollisionChanged();
+    }
+
+    void GameWorld::setScenery(map::Scenery scenery) {
+        m_scenery = std::move(scenery);
+        ++m_terrainRevision;
     }
 
     void GameWorld::rebuildTerrainRegions() {

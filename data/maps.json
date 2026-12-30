@@ -2,6 +2,7 @@
   "_comment": "The maps the lobby offers, in this order; the first is chosen until the player picks another. 'file' is relative to data/. The name and the description are map.<id> and map.<id>.about in strings/ko.json.",
   "maps": [
     { "id": "canyon", "file": "maps/portfolio.tmx" },
+    { "id": "realms", "file": "maps/realms.tmx" },
     { "id": "field", "file": "maps/skirmish.json" }
   ]
 }

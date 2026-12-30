@@ -262,20 +262,30 @@ namespace rts::platform::interforyta::hud {
             minimap.fog.size() >= static_cast<std::size_t>(minimap.fogW) * static_cast<std::size_t>(minimap.fogH)) {
             const float cellW = area.width() / static_cast<float>(minimap.fogW);
             const float cellH = area.height() / static_cast<float>(minimap.fogH);
-            // Explored and visible cells each have a land and a water colour. Unexplored cells look
+            // Explored and visible cells each have a land and a water colour of their theme. Unexplored cells look
             // the same either way, so the map gives nothing away.
-            constexpr std::array<UiColor, 5> kTerrainColors{{
-                {8, 16, 18, 255},                         // unexplored
-                {20, 48, 44, 255}, {24, 66, 98, 255},     // explored land, water
-                {36, 92, 70, 255}, {44, 122, 168, 255},   // visible land, water
-            }};
+            constexpr UiColor kUnexplored{8, 16, 18, 255};
+            const auto& themes = core::data::DataRegistry::global().themes();
+            // 0 for unexplored cells, then four of every theme.
+            const auto colorOf = [&](const std::size_t index) {
+                if (index == 0) {
+                    return kUnexplored;
+                }
+                const auto& theme = themes[(index - 1) / 4];
+                const std::uint32_t c = (index - 1) % 2 ? theme.mapLiquid : theme.mapLand;
+                // What is out of sight now is darker.
+                const std::uint32_t share = (index - 1) % 4 < 2 ? 55 : 100;
+                const auto part = [&](const int shift) { return static_cast<std::uint8_t>((c >> shift & 0xFF) * share / 100); };
+                return UiColor{part(24), part(16), part(8), 255};
+            };
             const auto colorIndex = [&](const int x, const int y) -> std::size_t {
                 const std::size_t state = minimap.fog[static_cast<std::size_t>(y) * minimap.fogW + x];
                 if (state == 0) {
                     return 0;
                 }
                 const bool water = minimap.terrain && minimap.terrain->isBlocked(x, y);
-                return state * 2 - (water ? 0 : 1);
+                const std::size_t theme = minimap.terrain ? std::min<std::size_t>(minimap.terrain->themeAt(x, y), themes.size() - 1) : 0;
+                return theme * 4 + state * 2 - (water ? 0 : 1);
             };
             for (int y = 0; y < minimap.fogH; ++y) {
                 for (int x = 0; x < minimap.fogW;) {
@@ -286,7 +296,7 @@ namespace rts::platform::interforyta::hud {
                     }
                     canvas.fill({area.min.x + static_cast<float>(x) * cellW, area.min.y + static_cast<float>(y) * cellH},
                                 {area.min.x + static_cast<float>(end) * cellW,
-                                 area.min.y + static_cast<float>(y + 1) * cellH}, kTerrainColors[index]);
+                                 area.min.y + static_cast<float>(y + 1) * cellH}, colorOf(index));
                     x = end;
                 }
             }
