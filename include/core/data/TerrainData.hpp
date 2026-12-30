@@ -14,6 +14,7 @@ namespace rts::core::data {
         std::string liquid;
         std::string shore;
         std::string edges;
+        std::string cliff;  // the rock below its high ground, and its ramps
         std::uint32_t mapLand { 0x5E7F3CFFu };  // on the small maps, 0xRRGGBBAA
         std::uint32_t mapLiquid { 0x3C7F93FFu };
     };

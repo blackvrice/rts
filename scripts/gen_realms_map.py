@@ -28,6 +28,7 @@ GROUND_COLUMNS = BLOCK * 4
 FIRST_GROUND = 1
 FIRST_COLLISION = FIRST_GROUND + GROUND_COLUMNS * BLOCK * ((len(THEMES) + 3) // 4)
 FIRST_PROP = FIRST_COLLISION + 1
+FIRST_HEIGHT = 10001                                    # far behind the props, so that more of them fit in
 
 CENTERS = {"meadow": (36, 154), "ember": (155, 37), "snow": (38, 40), "sand": (153, 151), "glade": (54, 98),
            "grave": (137, 93), "rock": (98, 38), "swamp": (93, 153)}
@@ -60,7 +61,8 @@ def rows_of(values, side):
     return ",\n".join(",".join(str(v) for v in values[y * side:(y + 1) * side]) for y in range(side))
 
 
-def write_map(name, side, ground, water, things, props, about, script="scripts/gen_realms_map.py", players=2):
+def write_map(name, side, ground, water, things, props, about, script="scripts/gen_realms_map.py", players=2,
+              levels=None):
     owners = ["player", "enemy"] + [f"p{i}" for i in range(3, players + 1)]
     purses = "\n".join(f'  <property name="{owner}{kind}" type="int" value="{amount}"/>'
                        for owner in owners for kind, amount in (("Gold", 500), ("Mana", 0)))
@@ -76,16 +78,24 @@ def write_map(name, side, ground, water, things, props, about, script="scripts/g
         gid = FIRST_PROP + list(PROPS).index(kind) + (0x80000000 if flipped else 0)
         decor.append(f'  <object id="{next(numbers)}" gid="{gid}" x="{x}" y="{y}" '
                      f'width="{PROPS[kind]["w"]}" height="{PROPS[kind]["h"]}"/>')
+    # `levels` says of high cells "high" and of ramps "ramp". Tiled numbers its tiles after all the props.
+    height_set = height_layer = ""
+    if levels:
+        height_set = f'\n <tileset firstgid="{FIRST_HEIGHT}" source="tilesets/height.tsx"/>'
+        tiles = [FIRST_HEIGHT + ("high", "ramp").index(levels[x, y]) if (x, y) in levels else 0
+                 for y in range(side) for x in range(side)]
+        height_layer = (f'\n <layer id="5" name="height" width="{side}" height="{side}" opacity="0.5">\n  <data encoding="csv">\n'
+                        f'{rows_of(tiles, side)}\n</data>\n </layer>')
     text = f'''<?xml version="1.0" encoding="UTF-8"?>
 <!-- {about}
      Written by {script}. The layers are explained in docs/04-MAP-FORMAT.md chapter 9. -->
-<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="{side}" height="{side}" tilewidth="{TILE}" tileheight="{TILE}" infinite="0" nextlayerid="5" nextobjectid="{next(numbers)}">
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="{side}" height="{side}" tilewidth="{TILE}" tileheight="{TILE}" infinite="0" nextlayerid="{6 if levels else 5}" nextobjectid="{next(numbers)}">
  <properties>
 {purses}
  </properties>
  <tileset firstgid="{FIRST_GROUND}" source="tilesets/ground.tsx"/>
  <tileset firstgid="{FIRST_COLLISION}" source="tilesets/collision.tsx"/>
- <tileset firstgid="{FIRST_PROP}" source="tilesets/props.tsx"/>
+ <tileset firstgid="{FIRST_PROP}" source="tilesets/props.tsx"/>{height_set}
  <layer id="1" name="ground" width="{side}" height="{side}">
   <data encoding="csv">
 {rows_of(tiled_ground(ground, side), side)}
@@ -95,7 +105,7 @@ def write_map(name, side, ground, water, things, props, about, script="scripts/g
   <data encoding="csv">
 {rows_of([FIRST_COLLISION if (x, y) in water else 0 for y in range(side) for x in range(side)], side)}
 </data>
- </layer>
+ </layer>{height_layer}
  <objectgroup id="3" name="decor">
 {chr(10).join(decor)}
  </objectgroup>

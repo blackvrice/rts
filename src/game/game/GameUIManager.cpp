@@ -1359,8 +1359,9 @@ namespace rts::core::manager {
             const auto& sources = m_world.visionSources();
             df.sources.reserve(sources.size());
             for (const auto& vs : sources) {
-                df.sources.push_back({ vs.center.x, vs.center.y, vs.radius });
+                df.sources.push_back({ vs.center.x, vs.center.y, vs.radius, vs.looksUp });
             }
+            df.terrain = m_terrain;
             m_renderQueue.emplace(core::render::RenderLayer::World, 100, std::move(df));
         }
 
@@ -1544,6 +1545,7 @@ namespace rts::core::manager {
             }
         }
         if (scenery.ground.size() == grid->blocked.size()) grid->ground = scenery.ground;
+        grid->levels = m_world.levels();
         m_terrain = std::move(grid);
         m_terrainRevision = m_world.terrainRevision();
     }

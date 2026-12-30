@@ -57,3 +57,4 @@
 | [0031](0031-research-shares-the-queue.md) | 연구는 훈련과 같은 대기열을 쓰고, 끝난 것은 플레이어가 갖는다 | Accepted | 2026-12-30 |
 | [0032](0032-hud-and-picture-sizes.md) | HUD는 설계 단위로 그리고, 그림의 배율은 규칙과 떨어진 데이터에 둔다 | Accepted | 2026-12-30 |
 | [0034](0034-who-plays-is-an-alliance-per-place.md) | 누구와 싸우는지는 맵의 자리마다 적은 동맹 번호다. 0이면 자리가 빈다 | Accepted | 2026-12-30 |
+| [0035](0035-high-ground-is-a-level-per-cell.md) | 언덕은 칸마다 적은 층이고, 절벽은 로더가 세운다. 아래에서는 위가 보이지 않는다 | Accepted | 2026-12-30 |

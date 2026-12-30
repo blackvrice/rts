@@ -411,6 +411,11 @@ float4 PS(VertexOutput input) : SV_Target0 {
                 layTheme(grid, theme, 1, m_textures.load(themes[theme].liquid), { minX, minY, endX, endY }, isWet);
             }
         }
+        if (tile == kSmallCell) {
+            drawShores(grid, {minX, minY, endX, endY});
+            drawCliffs(grid, {minX, minY, endX, endY});
+            return;
+        }
         if (!tileset) {
             return;
         }
@@ -683,18 +688,44 @@ float4 PS(VertexOutput input) : SV_Target0 {
 
         // Punch the visible circles out: fully clear up to the core radius, then a
         // feather to the rim, so the boundary is smooth instead of tile-blocky.
-        m_blend = Blend::Erase;
         constexpr int kSegments = 48;
         constexpr float kCoreFraction = 0.78f;
         constexpr Color kOpaque = pack(255, 255, 255, 255), kClear = pack(255, 255, 255, 0);
-        for (const auto& source : fog.sources) {
-            if (source.radius <= 0.0f) {
-                continue;
+        const auto clearCircles = [&](const bool looksUp) {
+            m_blend = Blend::Erase;
+            for (const auto& source : fog.sources) {
+                if (source.radius <= 0.0f || source.looksUp != looksUp) {
+                    continue;
+                }
+                const float core = source.radius * kCoreFraction;
+                ring(source.cx, source.cy, 0.0f, core, kOpaque, kOpaque, kSegments);
+                ring(source.cx, source.cy, core, source.radius, kOpaque, kClear, kSegments);
             }
-            const float core = source.radius * kCoreFraction;
-            ring(source.cx, source.cy, 0.0f, core, kOpaque, kOpaque, kSegments);
-            ring(source.cx, source.cy, core, source.radius, kOpaque, kClear, kSegments);
+        };
+
+        // Those below clear their circles first. High ground gets its shroud back, up to the rock, which is seen from
+        // below. Then it is the turn of those who see up there.
+        clearCircles(false);
+        if (fog.terrain && fog.terrain->levels.size() == fog.states.size()) {
+            const auto shroudOf = [&](const int x, const int y) {
+                const auto cell = static_cast<std::size_t>(y) * fog.fogW + x;
+                if (fog.terrain->levels[cell] != core::map::Level::High || fog.terrain->isCliff(x, y)) return Color {0};
+                return fromRgba(fog.states[cell] == 0 ? fog.unexploredColor : fog.exploredColor);
+            };
+            for (const auto pass : {Blend::Erase, Blend::Alpha}) {
+                m_blend = pass;
+                for (int y = minY; y <= maxY; ++y) {
+                    for (int x = minX, end; x <= maxX; x = end) {
+                        const Color shroud = shroudOf(x, y);
+                        for (end = x + 1; end <= maxX && shroudOf(end, y) == shroud;) ++end;
+                        if (shroud == 0) continue;
+                        solidRect(static_cast<float>(x) * tile, static_cast<float>(y) * tile,
+                                  static_cast<float>(end - x) * tile, tile, pass == Blend::Alpha ? shroud : kOpaque);
+                    }
+                }
+            }
         }
+        clearCircles(true);
 
         m_pass = Pass::World;
         m_blend = Blend::Alpha;

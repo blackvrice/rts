@@ -45,6 +45,7 @@ namespace {
         const rts::core::map::MapData& map) {
         world.initTileMap(map.width, map.height, map.tileSize);
         world.blockTiles(map.blockedTiles);
+        world.setLevels(map.levels);
         world.setScenery(map.scenery);
     }
 

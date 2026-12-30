@@ -344,16 +344,23 @@ namespace rts::platform::interforyta::hud {
             // the same either way, so the map gives nothing away.
             constexpr UiColor kUnexplored{8, 16, 18, 255};
             const auto& themes = core::data::DataRegistry::global().themes();
-            // 0 for unexplored cells, then four of every theme.
-            const auto colorOf = [&](const std::size_t index) {
+            // 0 for unexplored cells, then four of every theme, and the same again for each kind of height.
+            enum Height : std::size_t { Low, High, Cliff };
+            const std::size_t perHeight = themes.size() * 4;
+            const auto colorOf = [&](std::size_t index) {
                 if (index == 0) {
                     return kUnexplored;
                 }
+                const auto height = static_cast<Height>((index - 1) / perHeight);
+                index = (index - 1) % perHeight + 1;
                 const auto& theme = themes[(index - 1) / 4];
                 const std::uint32_t c = (index - 1) % 2 ? theme.mapLiquid : theme.mapLand;
                 // What is out of sight now is darker.
-                const std::uint32_t share = (index - 1) % 4 < 2 ? 55 : 100;
-                const auto part = [&](const int shift) { return static_cast<std::uint8_t>((c >> shift & 0xFF) * share / 100); };
+                const std::uint32_t seen = (index - 1) % 4 < 2 ? 55 : 100;
+                const std::uint32_t share = seen * (height == High ? 122 : height == Cliff ? 45 : 100) / 100;
+                const auto part = [&](const int shift) {
+                    return static_cast<std::uint8_t>(std::min<std::uint32_t>(255, (c >> shift & 0xFF) * share / 100));
+                };
                 return UiColor{part(24), part(16), part(8), 255};
             };
             const auto colorIndex = [&](const int x, const int y) -> std::size_t {
@@ -363,7 +370,9 @@ namespace rts::platform::interforyta::hud {
                 }
                 const bool water = minimap.terrain && minimap.terrain->isBlocked(x, y);
                 const std::size_t theme = minimap.terrain ? std::min<std::size_t>(minimap.terrain->themeAt(x, y), themes.size() - 1) : 0;
-                return theme * 4 + state * 2 - (water ? 0 : 1);
+                const Height height = !minimap.terrain || water ? Low : minimap.terrain->isCliff(x, y) ? Cliff
+                    : minimap.terrain->levelAt(x, y) == core::map::Level::High ? High : Low;
+                return height * perHeight + theme * 4 + state * 2 - (water ? 0 : 1);
             };
             for (int y = 0; y < minimap.fogH; ++y) {
                 for (int x = 0; x < minimap.fogW;) {

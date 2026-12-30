@@ -69,11 +69,17 @@ namespace rts::core::manager {
 
     bool ConstructionSystem::canPlaceBuilding(
         const world::GameWorld& world, const int originX, const int originY, const int w, const int h) {
+        const auto& levels = world.levels();
         for (int dy = 0; dy < h; ++dy) {
             for (int dx = 0; dx < w; ++dx) {
                 const int gx = originX + dx;
                 const int gy = originY + dy;
                 if (world.isTileBlocked(gx, gy) || world.isCellOccupied(gx, gy)) {
+                    return false;
+                }
+                // A house on the ramp would close the only way up.
+                if (!levels.empty() &&
+                    levels[static_cast<std::size_t>(gy) * world.gridWidth() + gx] == map::Level::Ramp) {
                     return false;
                 }
             }

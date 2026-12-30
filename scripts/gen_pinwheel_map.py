@@ -4,8 +4,8 @@
   py scripts/gen_pinwheel_map.py [picture.png]
 
 Everything is drawn for the top left corner and turned by a quarter circle three times, so all four places are the same:
-a main base behind a moat with one narrow way out, a second base before it, a third one along the edge, and a small one at
-the plateau in the middle. The script writes nothing if the turned map is not the same or a way is too narrow.
+a main base on high ground with one ramp down, a second base below it, a third one along the edge, and a small one before
+the hill in the middle. The script writes nothing if the turned map is not the same or a way is too narrow.
 With a path it also saves a picture of the whole map.
 """
 import collections
@@ -30,16 +30,21 @@ SECOND = ((32, 102), [(12, 90), (12, 98), (12, 106), (12, 114)], [(28, 120)])
 THIRD = ((98, 30), [(88, 10), (96, 10), (104, 10)], [(112, 24)])
 OUTPOST = ((112, 88), [(106, 74), (114, 74)], [(124, 78)])
 
-# Water as boxes (left, top, right, bottom; the last two outside) and as ovals.
-MOATS = [(72, -9, 80, 78), (-9, 70, 44, 78), (56, 68, 80, 79),        # around the main base, with the way out to the south
-         (61, 72, 71, 95)]                                             # the north side of the mouth of the second base
-LAKES = [(89, 98, 8, 10)]
+# High ground: the main base, by the corners of its edge, and a hill with eight sides in the middle of the map. The edges
+# run straight or at 45 degrees, for which there are pictures.
+MAIN = [(-1, -1), (80, -1), (80, 14), (74, 20), (74, 36), (78, 40), (78, 50), (54, 74), (42, 74), (37, 79), (22, 79), (14, 71),
+        (-1, 71)]
+MAIN_REACH = 80
+RAMP_SHIFT, RAMP_HALF, RAMP = 8, 10, (122, 136)                        # y - x of its middle, half its width, from and to x + y
+HILL_SIDE, HILL_CORNER, HILL_RAMP, HILL_RAMP_HALF = 22, 32, (17, 27), 7
+# Water along lines, this far to each side.
+STREAMS = [(4, [(76, 51), (84, 59), (84, 90)])]                        # between the second base and the third
 # Woods as (left, top, blocks across, blocks down). A block is 3 by 3 cells, so it can be turned.
-WOODS = [(0, 130, 16, 2), (48, 127, 4, 2), (57, 118, 3, 3),            # south of the second base
+WOODS = [(0, 130, 16, 2), (48, 127, 4, 2), (57, 118, 6, 3),            # south of the second base
          (100, 47, 6, 2),                                              # the narrow side of the third base
          (103, 65, 8, 2)]                                              # behind the outpost
 # Pairs of 4 by 2 props, a block of 4 by 4, by their top left cell.
-ROCKS = [(110, 110), (84, 66)]
+ROCKS = [(94, 116)]
 MAIN_GAP = 12                                                          # cells across the narrowest way
 
 
@@ -68,17 +73,50 @@ def draw_water():
     def wet(x, y):
         # The banks move by two cells or so; check() sees to it that the ways stay wide enough.
         wave = shore(x, y) * 1.5 + shore(x * 3, y * 3) * 1.1
-        for left, top, right, bottom in MOATS:
-            # The distance to a box that is smaller by the rounding of its corners.
-            round_by = 3
-            across = max(left + round_by - x - 0.5, x + 0.5 - right + round_by, 0)
-            along = max(top + round_by - y - 0.5, y + 0.5 - bottom + round_by, 0)
-            if math.hypot(across, along) < round_by + wave:
-                return True
-        return any(math.hypot((x + 0.5 - cx) / w, (y + 0.5 - cy) / h) < 1 + shore(x, y) * 0.22 for cx, cy, w, h in LAKES)
+        for reach, line in STREAMS:
+            for (ax, ay), (bx, by) in zip(line, line[1:]):
+                dx, dy = bx - ax, by - ay
+                share = min(1, max(0, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / (dx * dx + dy * dy)))
+                if math.hypot(x + 0.5 - ax - dx * share, y + 0.5 - ay - dy * share) < reach + wave * 0.5:
+                    return True
+        return False
 
     water = {(x, y) for x in range(SIZE) for y in range(SIZE) if wet(x, y)}
     return {turn(x, y, times, SIZE - 1) for x, y in water for times in range(4)}
+
+
+def inside(corners, x, y):
+    crossed = False
+    for (ax, ay), (bx, by) in zip(corners, corners[1:] + corners[:1]):
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            crossed = not crossed
+    return crossed
+
+
+def draw_levels():
+    """What is high and what is a ramp; every other cell is low."""
+    def level(x, y):
+        along, across = x + y + 1, y - x                               # in the direction of the ramp, and to its side
+        if RAMP[0] <= along < RAMP[1] and abs(across - RAMP_SHIFT) <= RAMP_HALF:
+            return "ramp"
+        if inside(MAIN, x + 0.5, y + 0.5):
+            return "high"
+        far, near = sorted((abs(x + 0.5 - SIZE / 2), abs(y + 0.5 - SIZE / 2)), reverse=True)
+        if near < HILL_RAMP_HALF and HILL_RAMP[0] < far < HILL_RAMP[1]:
+            return "ramp"
+        return "high" if far < HILL_SIDE and far + near < HILL_CORNER else None
+
+    return {cell: name for y in range(SIZE) for x in range(SIZE)
+            if (name := next(filter(None, (level(*c) for c in turned_back(x, y))), None)) for cell in [(x, y)]}
+
+
+def cliffs(levels):
+    """The cells MapLoader.cpp raiseCliffs blocks: high ones beside low ones and the other way round."""
+    def beside(x, y, wanted):
+        return any(levels.get((x + i, y + j)) == wanted for i in (-1, 0, 1) for j in (-1, 0, 1)
+                   if 0 <= x + i < SIZE and 0 <= y + j < SIZE)
+    return {(x, y) for x in range(SIZE) for y in range(SIZE)
+            if levels.get((x, y)) != "ramp" and beside(x, y, None if (x, y) in levels else "high")}
 
 
 def draw_ground():
@@ -91,14 +129,16 @@ def draw_ground():
         wave = bump(*cell) * 7
         if math.hypot(x + 0.5 - SIZE / 2, y + 0.5 - SIZE / 2) < 62 + wave:
             return rock
-        at_home = any(cx < 76 and cy < 74 for cx, cy in turned_back(x, y))
+        at_home = any(cx < 80 and cy < 79 for cx, cy in turned_back(x, y))
         return glade if not at_home and any(math.hypot(cx - 98, cy - 24) < 34 + wave for cx, cy in turned_back(x, y)) else meadow
 
     return [[land(x, y) for x in range(SIZE)] for y in range(SIZE)]
 
 
 def main():
-    ground, water = draw_ground(), draw_water()
+    ground, levels = draw_ground(), draw_levels()
+    rocks, ramps = cliffs(levels), {cell for cell, name in levels.items() if name == "ramp"}
+    water = {cell for cell in draw_water() if cell not in levels and cell not in rocks}
     things, resources, halls, bases = [], [], [], []
     starts = {}
     for times, corner in enumerate(CORNERS):
@@ -149,8 +189,8 @@ def main():
             for row in (0, 2):
                 stand(dice.choice(stones[theme_at(x + 1, y + row)]), x, y + row)
             solid |= set(cells)
-    if solid & water:
-        raise SystemExit(f"props stand in the water, such as at {sorted(solid & water)[:4]}")
+    if solid & (water | rocks | set(levels)):
+        raise SystemExit(f"props stand in the water or on a cliff, such as at {sorted(solid & (water | rocks | set(levels)))[:4]}")
 
     # Flowers and rubble change nothing, so they lie anywhere.
     lying = {"meadow": ["flowers"], "glade": ["ferns", "glow_mushrooms"], "rock": ["rubble"]}
@@ -160,7 +200,7 @@ def main():
         for _ in range(dice.choice((1, 1, 2, 3))):
             a, b = x + dice.randrange(-4, 5), y + dice.randrange(-3, 4)
             if theme_at(a, b) == PROPS[kind]["theme"] and \
-                    all((a + i, b + j) not in water | solid for i in range(-2, 3) for j in range(-2, 3)) and \
+                    all((a + i, b + j) not in water | solid | rocks | ramps for i in range(-2, 3) for j in range(-2, 3)) and \
                     all(math.hypot(a - c, b - d) > 5 for c, d in resources + halls):
                 props.append((kind, a * TILE + dice.randrange(TILE), b * TILE + dice.randrange(TILE), dice.random() < 0.5))
 
@@ -170,27 +210,29 @@ def main():
             blocked |= foot(kind, x, y)
     if blocked != water | solid:
         raise SystemExit("the feet of the props are not where they were meant to be")
-    check(blocked, resources, halls, bases)
+    check(blocked | rocks, resources, halls, bases, levels)
     write_map("pinwheel.tmx", SIZE, ground, water, things, props, "Pinwheel plateau: four players, each corner the last one turned.",
-              "scripts/gen_pinwheel_map.py", players=4)
-    print(f"pinwheel.tmx: {len(water)} cells of water, {len(solid)} under {len(props)} props, {len(resources)} resources")
+              "scripts/gen_pinwheel_map.py", players=4, levels=levels)
+    print(f"pinwheel.tmx: {len(water)} cells of water, {len(rocks)} of cliff, {len(solid)} under {len(props)} props, {len(resources)} resources")
     if len(sys.argv) > 1:
-        picture(sys.argv[1], ground, water, solid, resources, halls)
+        picture(sys.argv[1], ground, water, solid, resources, halls, levels, rocks)
 
 
 def room(blocked, resources):
-    """For every cell the distance to the nearest thing in the way, in cells (straight or diagonal steps count the same)."""
+    """For every cell the distance to the nearest thing in the way, in cells."""
     taken = blocked | {(x + i, y + j) for x, y in resources for i in (-1, 0) for j in (-1, 0)}
     taken |= {(x, y) for x in range(-1, SIZE + 1) for y in (-1, SIZE)} | {(x, y) for y in range(-1, SIZE + 1) for x in (-1, SIZE)}
-    space, line = {cell: 0 for cell in taken}, collections.deque(sorted(taken))
+    # Every cell passes on which of the taken ones is nearest to it. A slanting way is as wide as it looks.
+    space, line = {cell: 0 for cell in taken}, collections.deque((cell, cell) for cell in sorted(taken))
     while line:
-        x, y = line.popleft()
+        (x, y), nearest = line.popleft()
         for i in (-1, 0, 1):
             for j in (-1, 0, 1):
                 cell = x + i, y + j
-                if cell not in space and 0 <= cell[0] < SIZE and 0 <= cell[1] < SIZE:
-                    space[cell] = space[x, y] + 1
-                    line.append(cell)
+                away = math.dist(cell, nearest)
+                if 0 <= cell[0] < SIZE and 0 <= cell[1] < SIZE and away < space.get(cell, SIZE):
+                    space[cell] = away
+                    line.append((cell, nearest))
     return space
 
 
@@ -206,7 +248,10 @@ def steps(space, start, wide):
     return far
 
 
-def check(blocked, resources, halls, bases):
+def check(blocked, resources, halls, bases, levels):
+    for (x, y), name in levels.items():
+        if any(levels.get(cell) != name for cell in turned_back(x, y)):
+            raise SystemExit(f"cell {x}, {y} is not as high in every corner")
     for x, y in blocked:
         if not all(cell in blocked for cell in turned_back(x, y)):
             raise SystemExit(f"cell {x}, {y} is not blocked in every corner")
@@ -216,12 +261,12 @@ def check(blocked, resources, halls, bases):
             raise SystemExit(f"{x}, {y} is blocked")
     # An army needs more than the four cells of a single unit. The way out of the main base is the narrowest.
     out = steps(space, halls[0], MAIN_GAP // 2 - 1)
-    lost = [site for site in halls + [site for _, site in bases] if site not in out]
+    lost = [site for site in halls + [site for _, site in bases] + [(SIZE // 2, SIZE // 2)] if site not in out]
     if lost:
         raise SystemExit(f"no way {MAIN_GAP - 1} cells wide to {lost}")
-    # There is no second way out, not even for one cell: with the gap closed nobody leaves.
-    closed = {cell: 0 if cell[1] == 74 and 40 <= cell[0] <= 60 else free for cell, free in space.items()}
-    if any(x > 80 or y > 80 for x, y in steps(closed, halls[0], 0)):
+    # There is no second way out, not even for one cell: with the ramp closed nobody leaves.
+    closed = {cell: 0 if levels.get(cell) == "ramp" else free for cell, free in space.items()}
+    if any(x > MAIN_REACH or y > MAIN_REACH for x, y in steps(closed, halls[0], 0)):
         raise SystemExit("the main base has a second way out")
     walk = steps(space, halls[0], 1)
     print("steps from hall to hall, clockwise:", [walk[hall] for hall in halls[1:]])
@@ -229,7 +274,7 @@ def check(blocked, resources, halls, bases):
         print(f"  to its {name} base: {walk[site]}")
 
 
-def picture(path, ground, water, solid, resources, halls):
+def picture(path, ground, water, solid, resources, halls, levels, rocks):
     colors = {"meadow": (94, 127, 60), "glade": (78, 138, 92), "rock": (122, 114, 101)}
     marks = {(x + i, y + j): (255, 213, 74) for x, y in resources for i in (-1, 0) for j in (-1, 0)}
     marks |= {(x + i, y + j): (230, 60, 60) for x, y in halls for i in range(-2, 2) for j in range(-2, 2)}
@@ -238,7 +283,9 @@ def picture(path, ground, water, solid, resources, halls):
         row = b"\0"                                       # no filter
         for x in range(SIZE):
             land = colors[THEMES[ground[y][x]]]
-            color = (50, 110, 150) if (x, y) in water else tuple(c // 2 for c in land) if (x, y) in solid else land
+            level = levels.get((x, y))
+            land = (196, 160, 104) if level == "ramp" else tuple(min(255, c * 5 // 4) for c in land) if level else land
+            color = (72, 50, 42) if (x, y) in rocks else (50, 110, 150) if (x, y) in water else tuple(c // 2 for c in land) if (x, y) in solid else land
             row += bytes(marks.get((x, y), color)) * zoom
         rows += row * zoom
 

@@ -49,7 +49,7 @@ namespace rts::core::manager {
             for (auto candidate : world::queryRadius(
                      world, unit.getPosition(), radius + kMaxTargetBodyRadius)) {
                 if (!candidate || !unit.canAttackTarget(candidate.get()) ||
-                    unit.distanceToBody(*candidate) > noticeDistance) {
+                    unit.distanceToBody(*candidate) > noticeDistance || world.isOutOfSightAbove(unit, *candidate)) {
                     continue;
                 }
 
@@ -117,6 +117,28 @@ namespace rts::core::manager {
                    healer.distanceToBody(ally) <= sim::Fixed::fromFloat(healer.getAcquisitionRange());
         }
 
+        // On a map with high ground: who shoots from up there shows itself to those it hits, and who still aims
+        // at a place its side no longer sees lets go of it.
+        void lookUp(const world::GameWorld& world) {
+            constexpr float kRevealSeconds = 2.0f;
+            if (world.levels().empty()) return;
+            for (const auto& element : world.getElements()) {
+                const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
+                if (!unit || unit->getAction() == model::ActionType::Dead) continue;
+                const auto shooter = std::dynamic_pointer_cast<model::Unit>(world.resolve(unit->shotBy()));
+                const bool justHit = shooter && world.areEnemies(unit->getTeamId(), shooter->getTeamId());
+                if (justHit && world.isOutOfSightAbove(*unit, *shooter)) {
+                    shooter->reveal(unit->getTeamId(), kRevealSeconds);
+                }
+                const auto* target = unit->getAction() == model::ActionType::Attack ? unit->attackTarget() : nullptr;
+                if (target && target != shooter.get() && unit->canAttackTarget(target) && unit->isBetweenSwings() &&
+                    unit->isInWeaponRange(*target) && world.isOutOfSightAbove(*unit, *target)) {
+                    // Not from farther away: whoever is on the way up the ramp will see it again.
+                    unit->endAttack();
+                }
+            }
+        }
+
         void forgetShots(const world::GameWorld& world) {
             for (const auto& element : world.getElements()) {
                 if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
@@ -129,6 +151,7 @@ namespace rts::core::manager {
     void CombatSystem::update(
         world::GameWorld& world, MovementSystem& movement, const CollisionSystem& collision,
         const bool enemyAiPassive) const {
+        lookUp(world);
         handleHealers(world);
         handleAttackRetargets(world, collision);
         handleAttackMoveOrders(world, movement, collision);
@@ -295,7 +318,7 @@ namespace rts::core::manager {
         const float queryRadius = unit.getAttackRange() + kMaxTargetBodyRadius;
 
         for (auto candidate : world::queryRadius(world, unit.getPosition(), queryRadius)) {
-            if (!candidate || !unit.canAttackTarget(candidate.get())) {
+            if (!candidate || !unit.canAttackTarget(candidate.get()) || world.isOutOfSightAbove(unit, *candidate)) {
                 continue;
             }
 

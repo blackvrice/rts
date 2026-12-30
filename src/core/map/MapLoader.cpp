@@ -128,6 +128,48 @@ namespace rts::core::map {
             return { middle, middle + 1 };
         }
 
+        // Blocks both sides of every line where high ground meets low ground, corners too. Two cells deep, the same
+        // on all four sides, so a turned map stays the same. There is rock, not water.
+        void raiseCliffs(MapData& m) {
+            const auto cells = static_cast<std::size_t>(std::max(0, m.width)) * static_cast<std::size_t>(std::max(0, m.height));
+            if (m.levels.size() != cells || std::ranges::count(m.levels, Level::Low) == static_cast<std::ptrdiff_t>(cells)) {
+                m.levels.clear();
+                return;
+            }
+            std::vector<std::uint8_t> blocked(cells, 0);
+            const auto indexOf = [&m](const int x, const int y) {
+                return static_cast<std::size_t>(y) * static_cast<std::size_t>(m.width) + static_cast<std::size_t>(x);
+            };
+            for (const auto& cell : m.blockedTiles) {
+                if (cell.x >= 0 && cell.y >= 0 && cell.x < m.width && cell.y < m.height) blocked[indexOf(cell.x, cell.y)] = 1;
+            }
+            if (m.scenery.dry.empty()) m.scenery.dry.assign(cells, 0);
+            for (int y = 0; y < m.height; ++y) {
+                for (int x = 0; x < m.width; ++x) {
+                    const Level own = m.levels[indexOf(x, y)];
+                    if (own == Level::Ramp || blocked[indexOf(x, y)]) continue;
+                    const Level other = own == Level::High ? Level::Low : Level::High;
+                    bool edge = false;
+                    for (int ny = std::max(0, y - 1); ny <= std::min(m.height - 1, y + 1); ++ny) {
+                        for (int nx = std::max(0, x - 1); nx <= std::min(m.width - 1, x + 1); ++nx) {
+                            edge = edge || m.levels[indexOf(nx, ny)] == other;
+                        }
+                    }
+                    if (!edge) continue;
+                    m.blockedTiles.push_back({ x, y });
+                    m.scenery.dry[indexOf(x, y)] = 1;
+                }
+            }
+        }
+
+        std::optional<Level> levelNamed(const std::string& name) {
+            if (name == "low") return Level::Low;
+            if (name == "high") return Level::High;
+            if (name == "ramp") return Level::Ramp;
+            std::cerr << "[MapLoader] unknown level '" << name << "' (low, high or ramp)\n";
+            return std::nullopt;
+        }
+
         // Puts the props in the order in which they are drawn, and blocks the feet of the solid ones.
         void settleProps(MapData& m) {
             constexpr int kFootCell = 16;
@@ -218,6 +260,14 @@ namespace rts::core::map {
                     }
                     continue;
                 }
+                if (name == "height") {
+                    const auto& tiles = layer->getLayerAs<tmx::TileLayer>().getTiles();
+                    m.levels.assign(tiles.size(), Level::Low);
+                    for (std::size_t i = 0; i < tiles.size(); ++i) {
+                        if (tiles[i].ID != 0) m.levels[i] = levelNamed(tmxTileClass(map, tiles[i].ID)).value_or(Level::Low);
+                    }
+                    continue;
+                }
                 // Only a dedicated collision layer blocks; other visual layers are ignored.
                 if (name.find("collis") == std::string::npos) {
                     continue;
@@ -276,6 +326,7 @@ namespace rts::core::map {
             }
         }
 
+        raiseCliffs(m);
         settleProps(m);
         std::cout << "[MapLoader] loaded TMX " << path << " (" << m.width << "x" << m.height
                   << ", " << m.buildings.size() << " buildings, " << m.units.size()
@@ -398,6 +449,21 @@ namespace rts::core::map {
             }
         }
 
+        // Rectangles of cells that are high or a ramp, later ones over earlier ones.
+        if (const auto areas = doc.value("levels", json::array()); !areas.empty()) {
+            m.levels.assign(static_cast<std::size_t>(std::max(0, m.width)) * std::max(0, m.height), Level::Low);
+            for (const auto& e : areas) {
+                const auto level = levelNamed(e.value("level", std::string{}));
+                if (!level) continue;
+                const int left = std::clamp(e.value("x", 0), 0, m.width), top = std::clamp(e.value("y", 0), 0, m.height);
+                const int right = left + std::clamp(e.value("w", 0), 0, m.width - left);
+                const int bottom = top + std::clamp(e.value("h", 0), 0, m.height - top);
+                for (int y = top; y < bottom; ++y) {
+                    std::fill_n(m.levels.begin() + static_cast<std::ptrdiff_t>(y) * m.width + left, right - left, *level);
+                }
+            }
+        }
+
         // One theme for the whole map, then rectangles of cells with another, later ones over earlier ones.
         const auto areas = doc.value("ground", json::array());
         if (doc.contains("theme") || !areas.empty()) {
@@ -421,6 +487,7 @@ namespace rts::core::map {
             }
             m.scenery.props.push_back({ std::move(id), readPos(e), e.value("flip", false) });
         }
+        raiseCliffs(m);
         settleProps(m);
 
         std::cout << "[MapLoader] loaded map " << path << " (" << m.width << "x" << m.height

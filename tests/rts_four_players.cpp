@@ -47,13 +47,13 @@ namespace {
 
     using Cells = std::set<std::pair<int, int>>;
 
-    // The fewest steps from cell to cell for something that is `2 * room + 1` cells wide. -1: no way.
+    // The fewest steps from cell to cell for something round that is `2 * room + 1` cells wide. -1: no way.
     int stepsBetween(const MapData& map, const Cells& taken, const std::pair<int, int> from, const std::pair<int, int> to, const int room) {
         const auto isFree = [&](const int x, const int y) {
             if (x < room || y < room || x >= map.width - room || y >= map.height - room) return false;
             for (int dy = -room; dy <= room; ++dy) {
                 for (int dx = -room; dx <= room; ++dx) {
-                    if (taken.contains({ x + dx, y + dy })) return false;
+                    if (dx * dx + dy * dy <= room * room && taken.contains({ x + dx, y + dy })) return false;
                 }
             }
             return true;
@@ -84,6 +84,13 @@ namespace {
         expect(!blocked.empty() && std::ranges::all_of(blocked, [&](const auto& cell) {
             return blocked.contains({ map.height - 1 - cell.second, cell.first });
         }), "the same cells are blocked in every corner");
+
+        const auto levelAt = [&](const int x, const int y) { return map.levels[static_cast<std::size_t>(y) * map.width + x]; };
+        bool sameHills = map.levels.size() == static_cast<std::size_t>(map.width) * map.height;
+        for (int y = 0; sameHills && y < map.height; ++y) {
+            for (int x = 0; x < map.width; ++x) sameHills = sameHills && levelAt(x, y) == levelAt(map.height - 1 - y, x);
+        }
+        expect(sameHills && std::ranges::contains(map.levels, rts::core::map::Level::Ramp), "and the same are high");
 
         const float side = static_cast<float>(map.width) * map.tileSize;
         const auto turned = [side](const Vector2D& p) { return std::pair { side - p.y, p.x }; };

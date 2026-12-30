@@ -249,6 +249,7 @@ add_executable(RTS
         src/platform/interforyta/TextureStore.cpp
         include/platform/interforyta/SceneRenderer.hpp
         src/platform/interforyta/SceneRenderer.cpp
+        src/platform/interforyta/SceneRenderer_Terrain.cpp
         include/platform/interforyta/UiCanvas.hpp
         src/platform/interforyta/UiCanvas.cpp
         include/platform/interforyta/HudWidgets.hpp
@@ -633,6 +634,11 @@ if(BUILD_TESTING)
         add_test(NAME rts_lobby COMMAND rts_lobby)
 
         # A map with four places, and who plays against whom on it.
+        add_executable(rts_hills tests/rts_hills.cpp)
+        target_include_directories(rts_hills PRIVATE tests)
+        target_link_libraries(rts_hills PRIVATE rts_sim)
+        add_test(NAME rts_hills COMMAND rts_hills)
+
         add_executable(rts_four_players tests/rts_four_players.cpp)
         target_include_directories(rts_four_players PRIVATE tests)
         target_link_libraries(rts_four_players PRIVATE rts_sim)
@@ -706,7 +712,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_readability rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_four_players rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_readability rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_hills rts_four_players rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

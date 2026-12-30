@@ -36,6 +36,12 @@ namespace {
         return (color >> 24) * 3 / 5 << 24 | (color >> 16 & 0xFF) * 3 / 5 << 16 | (color >> 8 & 0xFF) * 3 / 5 << 8 | 0xFFu;
     }
 
+    // High ground.
+    std::uint32_t lighter(const std::uint32_t color) {
+        const auto part = [&](const int shift) { return std::min(255u, (color >> shift & 0xFF) * 6 / 5) << shift; };
+        return part(24) | part(16) | part(8) | 0xFFu;
+    }
+
     // The map from above: land, what is blocked, resources and buildings.
     void drawMap(render::RenderQueue& out, const map::MapData& land, const Rect& picture) {
         constexpr std::uint32_t kGold = 0xFFD54AFFu, kMana = 0xA66BE8FFu;
@@ -54,7 +60,10 @@ namespace {
         const auto themeOf = [&](const std::size_t cell) -> const data::TerrainTheme& {
             return themes[scenery.ground.size() == cells ? std::min<std::size_t>(scenery.ground[cell], themes.size() - 1) : 0];
         };
-        for (std::size_t cell = 0; cell < cells; ++cell) colors[cell] = themeOf(cell).mapLand;
+        for (std::size_t cell = 0; cell < cells; ++cell) {
+            colors[cell] = themeOf(cell).mapLand;
+            if (land.levels.size() == cells && land.levels[cell] == map::Level::High) colors[cell] = lighter(colors[cell]);
+        }
         for (const auto& tile : land.blockedTiles) {
             if (tile.x < 0 || tile.y < 0 || tile.x >= land.width || tile.y >= land.height) continue;
             const auto cell = static_cast<std::size_t>(tile.y) * land.width + tile.x;

@@ -582,7 +582,8 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 {
   "themes": [
     { "id": "rock", "name": "바위산", "mapLand": "#7A7265", "mapLiquid": "#4C6E8C",   // 미니맵과 로비 그림의 색
-      "ground": "…", "liquid": "…", "shore": "…", "edges": "…" }                       // 그림 네 장
+      "ground": "…", "liquid": "…", "shore": "…", "edges": "…",
+      "cliff": "…" }                                                                   // 그림 다섯 장
   ],
   "props": [
     { "id": "spire", "theme": "rock", "name": "돌기둥", "texture": "…", "w": 92, "h": 120, "blocks": [5, 2] }
@@ -594,6 +595,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 - `blocks`는 막는 칸의 가로와 세로입니다. 한 칸은 16이고, 자리에서 위로 셉니다. 없으면 밟고 지나갑니다. **이 값은 경기의 결과를 바꿉니다.**
 - `w`와 `h`는 `scripts/theme_sheets.py`가 그림을 만들며 적습니다. Tiled 팔레트(`data/maps/tilesets/`)도 이 스크립트가 함께 만듭니다.
 - 땅과 부속품은 끝에만 더합니다. 이미 만든 Tiled 맵이 차례를 번호로 적어 두기 때문입니다.
+- `cliff`는 그 땅의 절벽과 비탈길이고 `scripts/cliff_sheets.py`가 만듭니다. 위 28px이 바위, 32px부터 128px이 비탈길입니다.
 - 땅은 256가지까지입니다.
 
 ### `maps.json`

@@ -110,6 +110,10 @@ namespace rts::platform::interforyta {
         template<typename Lies>
         void layTheme(const core::render::TerrainGrid& grid, std::size_t theme, int row, const TextureAsset* picture,
                       const CellRange& cells, const Lies& lies);
+        // Maps with cells of this size have banks and cliffs that slant where the cells go down like stairs.
+        static constexpr float kSmallCell = 16.0f;
+        void drawShores(const core::render::TerrainGrid& grid, const CellRange& cells);
+        void drawCliffs(const core::render::TerrainGrid& grid, const CellRange& cells);
         void ring(float cx, float cy, float inner, float outer, Color innerColor, Color outerColor, int segments);
         void recordPass(Frame& frame, std::size_t& listIndex, Pass pass, const graphoryta::TexturePtr& target);
 

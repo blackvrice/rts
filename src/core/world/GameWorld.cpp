@@ -350,6 +350,7 @@ namespace rts::core::world {
         }
         m_gridTransform.tileSize = tileSize;
         m_scenery = {};
+        m_levels.clear();
         rebuildTerrainRegions();
         onCollisionChanged();
     }
@@ -436,9 +437,11 @@ namespace rts::core::world {
                 continue;
             }
             const int owner = ge->getTeamId();
+            bool looksUp = m_levels.empty() || levelAt(ge->getPosition()) != map::Level::Low;
             float worldRange = 0.f;  // vision radius in world pixels
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 worldRange = std::max(0.0f, unit->getSightRange()) * kVisualTilePixels;
+                looksUp = looksUp || unit->isFlying();
             } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
                 const auto& d = data::DataRegistry::global().buildingOrDefault(building->typeId());
                 worldRange = d.sightRange > 0.f
@@ -457,18 +460,18 @@ namespace rts::core::world {
                     if (areAllies(unit->revealedTo(), playerId)) fog.revealCircle(cell.x, cell.y, spot);
                 }
                 if (areAllies(unit->revealedTo(), m_localPlayerId)) {
-                    m_visionSources.push_back({ ge->getPosition(), kVisualTilePixels });
+                    m_visionSources.push_back({ ge->getPosition(), kVisualTilePixels, true });
                 }
             }
             for (auto& [playerId, fog] : m_fogs) {
-                if (areAllies(owner, playerId)) {
-                    fog.revealCircle(cell.x, cell.y, radiusTiles);
-                }
+                if (!areAllies(owner, playerId)) continue;
+                if (looksUp) fog.revealCircle(cell.x, cell.y, radiusTiles);
+                else fog.revealLowInCircle(cell.x, cell.y, radiusTiles, m_levels);
             }
             // Exact world-space circle for the renderer's smooth reveal (the tile
             // grid above is intentionally coarser for gameplay/explored memory).
             if (areAllies(owner, m_localPlayerId)) {
-                m_visionSources.push_back({ ge->getPosition(), worldRange });
+                m_visionSources.push_back({ ge->getPosition(), worldRange, looksUp });
             }
         }
     }
@@ -844,6 +847,30 @@ namespace rts::core::world {
         }
         rebuildTerrainRegions();
         onCollisionChanged();
+    }
+
+    void GameWorld::setLevels(std::vector<map::Level> levels) {
+        const auto cells = static_cast<std::size_t>(gridWidth()) * static_cast<std::size_t>(gridHeight());
+        m_levels = levels.size() == cells ? std::move(levels) : std::vector<map::Level> {};
+        ++m_terrainRevision;
+    }
+
+    map::Level GameWorld::levelAt(const model::Vector2D& position) const {
+        const auto cell = m_gridTransform.worldToGrid(position);
+        if (m_levels.empty() || cell.x < 0 || cell.y < 0 || cell.x >= gridWidth() || cell.y >= gridHeight()) {
+            return map::Level::Low;
+        }
+        return m_levels[static_cast<std::size_t>(cell.y) * static_cast<std::size_t>(gridWidth()) +
+                        static_cast<std::size_t>(cell.x)];
+    }
+
+    bool GameWorld::isOutOfSightAbove(const model::Unit& viewer, const model::IGameElement& target) const {
+        if (m_levels.empty() || viewer.isFlying() || levelAt(target.getPosition()) != map::Level::High ||
+            levelAt(viewer.getPosition()) != map::Level::Low) {
+            return false;
+        }
+        const auto cell = m_gridTransform.worldToGrid(target.getPosition());
+        return fog(viewer.getTeamId()).get(cell.x, cell.y) != map::FogOfWar::State::Visible;
     }
 
     void GameWorld::setScenery(map::Scenery scenery) {

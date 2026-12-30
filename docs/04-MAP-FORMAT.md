@@ -413,7 +413,9 @@ contentHash = SHA-256( canonical(map.json) || terrain.bin || canonical(entities.
 {
   "theme": "snow",                                                   // 맵 전체의 땅. 없으면 meadow
   "ground": [ { "theme": "ember", "x": 40, "y": 10, "w": 30, "h": 20 } ],  // 칸. 뒤의 것이 앞의 것을 덮는다
-  "decor": [ { "prop": "snowy_pine", "x": 640, "y": 480, "flip": true } ]  // 월드 좌표, 발밑의 가운데
+  "decor": [ { "prop": "snowy_pine", "x": 640, "y": 480, "flip": true } ], // 월드 좌표, 발밑의 가운데
+  "levels": [ { "level": "high", "x": 0, "y": 0, "w": 40, "h": 60 },       // 칸. low, high, ramp. 뒤의 것이 앞의 것을 덮는다
+              { "level": "ramp", "x": 36, "y": 40, "w": 8, "h": 12 } ]
 }
 ```
 
@@ -432,3 +434,12 @@ contentHash = SHA-256( canonical(map.json) || terrain.bin || canonical(entities.
 - 본진 둘레 15칸은 비워 둡니다. AI가 그 안에 짓습니다.
 
 예는 `pinwheel.tmx`이고, `scripts/gen_pinwheel_map.py`가 위의 것을 확인한 뒤에만 씁니다.
+
+### 9.5 언덕과 비탈길
+
+- **Tiled:** 타일셋 `tilesets/height.tsx`를 맵에 더하고, 이름이 `height`인 타일 레이어에 `high`(2층)와 `ramp`(비탈길)를 칠합니다. 비운 칸은 낮은 땅입니다. 레이어의 불투명도를 낮추면 아래의 땅이 보입니다.
+- **절벽은 칠하지 않습니다.** 높은 칸과 낮은 칸이 닿으면(모서리도) 양쪽 한 칸씩을 로더가 막습니다. 그래서 언덕에서 쓸 수 있는 땅은 칠한 것보다 한 칸 안쪽입니다.
+- 비탈길은 절벽을 **안팎으로 두 칸 넘게** 가로질러야 합니다. 너비는 11칸보다 좁게 하지 않습니다. 양옆 한 칸은 절벽의 끝과 닿습니다.
+- 가장자리가 한 칸씩 계단으로 내려가면 게임에서는 45도의 곧은 선으로 보입니다. 다른 기울기는 꺾인 선이 되니, 곧은 변과 45도만 씁니다. 물도 같습니다.
+- 언덕 위의 물과 부속품은 낮은 땅에서처럼 놓습니다. 절벽의 두 칸에는 놓지 않습니다.
+- 규칙은 [01](01-GAME-DESIGN.md) 6장, 까닭은 [ADR-0035](adr/0035-high-ground-is-a-level-per-cell.md)에 있습니다. 예는 `pinwheel.tmx`입니다.
