@@ -23,6 +23,7 @@
 #include "core/manager/CameraManager.hpp"
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
+#include "core/sim/Fixed.hpp"
 #include "game/game/CommandTooltip.hpp"
 #include "game/game/GameUIManager.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
@@ -357,6 +358,15 @@ namespace {
                    near(now.windupSeconds, usual.windupSeconds + by.windupSeconds) && now.windupSeconds > 0.0f &&
                    near(now.effect.shield, usual.effect.shield + by.shield) && near(now.idleSeconds, by.idleSeconds),
                    std::string { line.str() } + " changes what it says");
+            // Added up in 1/65536, not in floats: exactly the same on every machine.
+            const auto sum = [](const float a, const float b) { return rts::core::sim::Fixed::fromFloat(a) + rts::core::sim::Fixed::fromFloat(b); };
+            const auto isExact = [&sum](const float value, const float a, const float b) {
+                return rts::core::sim::Fixed::fromFloat(value) == sum(a, b) && (b == 0.0f || value == sum(a, b).toFloat());
+            };
+            expect(isExact(now.reach, usual.reach, by.reach) && isExact(now.radius, usual.radius, by.radius) &&
+                   isExact(now.seconds, usual.seconds, by.seconds) && isExact(now.windupSeconds, usual.windupSeconds, by.windupSeconds) &&
+                   isExact(now.effect.shield, usual.effect.shield, by.shield) && isExact(now.idleSeconds, usual.idleSeconds, by.idleSeconds),
+                   std::string { line.str() } + " is added up in fixed point");
             // What it changes has to be something that the ability has.
             expect((by.reach == 0 || usual.reach > 0) && (by.radius == 0 || usual.radius > 0) && (by.seconds == 0 || usual.seconds > 0) &&
                    (by.shield == 0 || usual.effect.shield > 0) && (by.idleSeconds == 0 || usual.afterSeconds > by.idleSeconds),

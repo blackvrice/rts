@@ -91,17 +91,29 @@ UNITS = {
     "undead_duelist": Unit({"idle": ALL, "move": range(3, 11), "attack": ALL}, 104),
     "undead_bats": Unit({"fly": ALL, "attack": ALL}, None),
     "undead_nightcount": Unit({"fly": ALL, "attack": (0, 1, 2, 3, 5, 6, 7, 8)}, None),
+    "demon_scribe": Unit({"idle": ALL, "move": range(2, 11), "attack": (0, 1, 2, 3, 4, 6, 7, 8)}),    # 5: a burst of sparks
+    "demon_chain": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "demon_riftbow": Unit({"idle": ALL, "move": range(3, 10), "attack": (0, 1, 2, 3, 4, 7, 7, 8)}),
+    "demon_lancer": Unit({"idle": ALL, "move": range(2, 12), "attack": (0, 1, 2, 2, 4, 5, 6, 7)}, 104),
+    "demon_binder": Unit({"idle": ALL, "move": range(4, 12), "attack": ALL}),
+    "demon_maw": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
+    "demon_ashray": Unit({"fly": ALL, "attack": (0, 1, 1, 2, 5, 6, 7, 8)}, None),                     # 3 and 4: fire
+    "demon_eclipse": Unit({"idle": ALL, "move": range(2, 12), "attack": (0, 1, 2, 3, 4, 5, 6, 8)}, 104),
+    "demon_wolfkin": Unit({"idle": ALL, "move": range(1, 12), "attack": (0, 1, 2, 3, 6, 6, 7, 8)}, 104),
+    "demon_bearkin": Unit({"idle": ALL, "move": range(1, 12), "attack": ALL}, 104),
+    "demon_hawkkin": Unit({"fly": ALL, "attack": ALL}, None),
 }
 # What leaves these is drawn by the game (SHOTS), so it goes out of the frames.
 SHOOTERS = ("fae_longbow", "fae_stag", "fae_fire", "fae_water", "fae_wind", "fae_steam", "fae_cinder",
             "fae_storm", "fae_silt", "fae_sand", "monster_venom", "monster_spider", "monster_harpy", "monster_wyvern",
             "human_javelineer", "human_arbalest", "human_alchemist", "human_mage", "undead_dart", "undead_cantor",
-            "undead_nightcount")
+            "undead_nightcount", "demon_scribe", "demon_binder", "demon_ashray", "demon_eclipse", "demon_hawkkin")
 # Shots that touch the shooter, so they are no loose group: the frame, and from which column on it is
 # emptied between two rows.
 CUTS = {"fae_longbow": (4, 74, 0, 95), "fae_stag": (5, 99, 0, 127), "fae_storm": (4, 108, 0, 127),
         "monster_venom": (4, 85, 0, 61), "monster_spider": (5, 86, 67, 95), "monster_harpy": (4, 108, 85, 127)}
-GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower", "human_citizen", "undead_digger")
+GATHERERS = ("dwarf_miner", "fae_keeper", "monster_burrower", "human_citizen", "undead_digger",
+             "demon_scribe")
 MACHINES = ("dwarf_chassis", "dwarf_flamer", "dwarf_flak", "dwarf_howitzer")
 # The four machines are one chassis, so their armor has to come out the same.
 MACHINE_BLUES = [(128,), (173,), (205,)]
@@ -208,7 +220,7 @@ def is_fae_blue(rgb, water):
 
 def palette_map(name, frames, blues=None):
     counts = collections.Counter(p[:3] for f in frames for p in f.pixels if p[3])
-    fae = name.startswith(("fae_", "monster_", "human_", "undead_"))  # these peoples came with cyan cloth
+    fae = name.startswith(("fae_", "monster_", "human_", "undead_", "demon_"))  # these peoples came with cyan cloth
     blue = {c: n for c, n in counts.items() if (is_fae_blue(c, name == "fae_water") if fae else is_team_blue(c))}
     dark = {c for c in counts if oklab(c)[0] < 0.24 and c not in blue}
     if fae:                                               # navy lines around the cloth are outline too
@@ -368,6 +380,8 @@ BASKETS = {
     # The coffin stands upright on the back: the heap looks out over its upper end.
     "undead_digger": ((20, 49, 36, 60), (22, 44, ("....kkkk.....", "..kkmllmkk...", ".kmllkdmllkk.", "kmlmkkmllmkmk",
                                                   "kdmmkmllkdmmk", "kkddmmkmllkdk", ".kkkkddkmmkk."))),
+    "demon_scribe": ((22, 55, 38, 70), (24, 58, ("....mllm.....", "..mllmdmllm..", ".mllmdmllmdm.", "dmlmdmllmdmll",
+                                                 "dmmdmllmdmllm", "ddmmdmmdmmlmd", ".ddmmddmmdmd.", "..ddddddddd.."))),
 }
 
 
@@ -387,6 +401,20 @@ def heaped(name, frames, still, cargo):
             for column, c in enumerate(dots):
                 if c in ink:
                     put(f, heap_x + column + dx, heap_y + row + dy, ink[c] + (255,))
+        out.append(f)
+    return out
+
+
+def gray_skin(frames):
+    """Two demons came with crimson hands and faces, which look like the cloth of the red team: gray skin instead."""
+    out = []
+    for f in frames:
+        f = copy(f)
+        for x, y in f.opaque():
+            r, g, b = f.at(x, y)[:3]
+            if r > 85 and g < 70 and r - g > 60:
+                v = 40 + r // 3
+                put(f, x, y, (v, v - 8, v - 4, 255))
         out.append(f)
     return out
 
@@ -441,6 +469,13 @@ SHOTS = {
     "undead_screech": ("..k...kii..", ".....k..kvi", "..k.i.k..kv", "...k.i.k.kv", "...k.i.k.kv",
                      "..k.i.k..kv", ".....k..kvi", "..k...kii.."),
     "undead_blood": ("..x..xxxx..", ".x.xxxPPxx.", "x..xxPPvPxx", ".xxxxPvvvPx", "x..xxPPvPxx", ".x.xxxPPxx.", "..x..xxxx.."),
+    "demon_arrow": ("kk...............", ".kkkkkkkkkkkkro..", "kaaaaaaaaaaakoyYo", ".kkkkkkkkkkkkro..", "kk..............."),
+    "demon_rune": ("..oooo..", ".oy..yo.", "oy.rr.yo", "o.r..r.o", "o.r..r.o", "oy.rr.yo", ".oy..yo.", "..oooo.."),
+    "demon_ash": ("..s.kkkk...", ".s.kssrrk..", "s.kssroook.", ".sksroyyYok", "s.ksroyYYok", ".sksroyyYok", "s.kssroook.",
+                  ".s.kssrrk..", "..s.kkkk..."),
+    "demon_sun": ("...r.rr...", ".rrooooor.", ".rokkkkoor", "rokkkkkkor", ".okkkkkkoy", "rokkkkkkoy", "rokkkkkkor", ".rokkkkoor",
+                  ".rrooooor.", "...r.rr..."),
+    "demon_knife": (".kk.........", "kbnkkkkkkk..", "kbnkWvvvvWkk", "kbnkSWWWWkk.", ".kk.kkkkk..."),
     "dwarf_bomb": ("...yo..", "...kk..", ".kkkkk.", "kksskkk", "kkskkkk", "kkkkkkk", ".kkkkk."),
 }
 INK = {"k": OUTLINE, "y": (0xFF, 0xE0, 0x7A), "o": (0xF0, 0x8A, 0x30), "W": (0xC4, 0xC1, 0xBA),
@@ -497,6 +532,9 @@ def build(name):
         for clip in ("idle", "move"):
             for cargo in CARGO:
                 clips[f"{clip}_{cargo}"] = heaped(name, clips[clip], still, cargo)
+    if name in ("demon_binder", "demon_chain"):
+        still = gray_skin([still])[0]
+        clips = {clip: gray_skin(frames) for clip, frames in clips.items()}
     if name in SHOOTERS:
         clips["attack"] = without_shot(clips["attack"], still)
     if name in CUTS:

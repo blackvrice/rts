@@ -909,7 +909,9 @@ namespace rts::core::model {
 
     float Unit::strikeDamage(const IGameElement& target) const {
         const bool air = target.movementDomain() == core::data::MovementDomain::Air;
-        return attackDamage + researchedDamage() + m_attackBonus + (air ? m_bonusVsAir : 0.0f) + (isCharging() ? m_charge.bonus : 0.0f);
+        // In one step, so that research adds no floats up.
+        const float own = m_improvements.damagePercent == 0 ? attackDamage : percentOf(attackDamage, 100 + m_improvements.damagePercent);
+        return own + m_attackBonus + (air ? m_bonusVsAir : 0.0f) + (isCharging() ? m_charge.bonus : 0.0f);
     }
 
     float Unit::researchedDamage() const {

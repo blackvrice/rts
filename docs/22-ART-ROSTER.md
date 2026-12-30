@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종의 유닛과 다섯 종족의 건물 49종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 마족이 다음이고, 나머지는 1장의 순서대로 만든다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 여섯 종족의 건물 59종이 게임에 들어갔다.** 금광과 땅, 물도 우리 그림이다. 종족의 유닛과 건물은 모두 끝났고, 남은 것은 1장의 8이다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -20,7 +20,8 @@
 | 5 | **건물 40** (인간 7장, 드워프 8장, 요정족 9장, 몬스터 10장) | ✅ 40 | 0 |
 | 6 | **언데드 유닛 12** (12장) | ✅ 12 | 0 |
 | 6-1 | **언데드 건물 9** (13장) | ✅ 9 | 0 |
-| 6-2 | 마족 유닛과 건물 | 없음 | 전부 |
+| 6-2 | **마족 유닛 11** (14장) | ✅ 11 | 0 |
+| 6-3 | **마족 건물 10** (15장) | ✅ 10 | 0 |
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
 | 8 | UI, 명령 단추, 효과 | 유닛과 건물의 아이콘만 | 나머지 (자원 표시의 고기와 채집 단추의 도구 포함) |
 
@@ -619,5 +620,115 @@ PixelLab **9회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 7
 - 영혼 추출정의 결정은 다른 종족의 정제소처럼 게임의 마정석 색으로 바꾼다.
 
 ### 13.3 남은 것
+
+- 7.4와 같다. 짓는 중과 무너진 그림이 없다.
+
+---
+
+## 14. 마족 유닛
+
+숯빛 살과 상아색 뿔, 주황 불빛입니다. 셋은 마족이 아니라 수인(늑대, 곰, 매)이라 제 털 색을 지닙니다. 파란 옷과 날개막, 방패가 팀 색입니다.
+쇄도자, 성벽포식자, 검은 태양, 늑대, 곰, 가오리, 매는 128×128(발이 104), 나머지는 96×96(88)입니다. 가오리와 매는 대기와 이동이 같은 시트(`_fly`)입니다.
+PixelLab **68회**입니다(만들기 15, 고치기 6, 동작 47).
+
+| 유닛 | 받은 캔버스 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
+|---|---|---|---|---|
+| 봉인공 `demon_scribe` | 56×48 | 1701 · 1841 · 1821 · 1801 | 5 | 16~19% |
+| 사슬병 `demon_chain` | 56×48 | 1702 · 1842 · 1822 · 1862 | 4 | 12~16% |
+| 균열궁수 `demon_riftbow` | 64×48 | 1703 · 1843 · 1823 · 1803 | 5 | 31~34% |
+| 쇄도자 `demon_lancer` | 84×52 | 1704 · 1844 · 1824 · 1804 | 4 | 21~24% |
+| 속박관 `demon_binder` | 56×56 | 1705 · 1845 · 1825 · 1805 | 5 | 20~22% |
+| 성벽포식자 `demon_maw` | 84×64 | 1706, 고침 1738 · 1906 · 1896 · 1886 | 4 | 27~28% |
+| 재폭풍 가오리 `demon_ashray` | 96×72 | 1707, 고침 1731 · 비행 1827 · 1807 | 4 | 24~25% |
+| 검은 태양 `demon_eclipse` | 76×76 | 1722 · 1848 · 1828 · 1808 | 4 | 9~12% |
+| 늑대 수인 추적자 `demon_wolfkin` | 60×48 | 1709 · 1849 · 1829 · 1809 | 4 | 16~17% |
+| 곰 수인 문지기 `demon_bearkin` | 72×64 | 1710, 고침 1737 · 1900 · 1890 · 1880 | 4 | 36~38% |
+| 매 수인 척후대 `demon_hawkkin` | 72×64 | 1711 · 비행 1831 · 1811 | 4 | 20~20% |
+
+### 14.1 기준 그림의 문장
+
+앞뒤 문장은 6.1과 같습니다.
+
+| 유닛 | 문장의 핵심 |
+|---|---|
+| 봉인공 | demon seal scribe worker. Charcoal gray skin, two short curled ivory horns, small glowing orange eyes, round brass glasses. A small iron hammer low in front, a big open black iron box on the back. Wide bright blue robe and apron with gold trim |
+| 사슬병 | demon chain soldier. A closed black iron helmet with two ivory bull horns and glowing orange eye slits, black iron armor. A big round black iron shield with a bright blue painted face, a short thick iron chain with a spiky ball. Wide bright blue skirt and scarf |
+| 균열궁수 | demon archer. Charcoal gray skin, long pointed ears, one long horn swept back, glowing orange eyes. A big curved black bow with glowing orange cracks, no arrow on it, a quiver. Wide bright blue hooded short cape and skirt |
+| 쇄도자 | demon charger with a lance, lean body with black goat legs and hooves. Two long ivory horns pointing forward, a wild mane of orange fire. Both hands hold one long black iron lance level at waist height, pointing right. Bright blue tattered half cape and waist cloth |
+| 속박관 | demon binding warlock. A white bone mask with one glowing orange eye, tall ivory antler horns. One hand stretched out with a small floating ring of glowing orange runes, black iron chains around the arms. Very wide long bright blue robe with gold trim and a high collar |
+| 성벽포식자 | wall eater demon beast, a huge fat four-legged monster with a gigantic open mouth full of big blunt ivory teeth that takes half of the body. Charcoal gray rocky hide with glowing orange cracks, two thick ivory horns, short thick legs. A bright blue saddle cloth with gold trim |
+| 재폭풍 가오리 | flying demon manta ray, one single creature in flight. A flat charcoal gray body with glowing orange cracks, two very big wide wing fins raised up with bright blue membranes, a long thin tail with an ember at the tip |
+| 검은 태양 | demon king, big broad body. A closed black iron helmet with glowing orange eye slits and two very big curved ivory horns, no hat. Black armor with gold trim. One clawed hand holds a small black ball with an orange rim. Very wide long bright blue cape and tabard |
+| 늑대 수인 | wolf beastkin hunter, a wolf person standing on two legs. Light gray and white fur, yellow eyes, a big bushy tail, crouching ready to run. Wide bright blue scarf and loincloth, brown leather straps |
+| 곰 수인 | bear beastkin gatekeeper, a big fat brown bear person standing on two legs. Warm brown fur with a cream muzzle, a black iron ring collar, a huge black iron door plate as a shield. Bright blue tabard and shoulder cloth with gold trim |
+| 매 수인 | hawk beastkin scout, one hawk person in flight. Huge tan and white hawk head with a hooked yellow beak, two big wings raised up with bright blue feathers, yellow bird feet. A short throwing knife in the right hand. Bright blue scarf |
+
+고친 문장 셋입니다.
+
+- 성벽포식자(1738): `The small blue saddle cloth becomes a wider bright blue horse blanket with a gold hem: it covers the back from the neck to the tail and hangs down only to the middle of the belly. All four gray legs with the orange cracks stay fully visible below it.`
+- 곰(1737): `Dress the bear in a long wide bright blue tabard with a gold hem that covers the whole belly and hips down to the knees. Paint a bright blue panel with a gold rim on the black iron shield.`
+- 가오리(1731): `Give the ray an evil demon face: angry narrow glowing orange eyes with dark brows, a wide jaw full of sharp ivory teeth, two long ivory horns pointing forward instead of the orange ears.`
+
+### 14.2 알게 된 것
+
+- **팀 색의 넓이는 동작을 뽑기 전에 잰다.** 성벽포식자는 5%, 곰은 7%뿐이라 편을 알아볼 수 없었다. 천을 넓혀 고치고 동작을 모두 다시 뽑았다(8회).
+- **종족의 이름보다 몸을 쓴다.** 가오리를 `stingray monster ... bat-like wing fins`로 다시 뽑으니 용이 되었다. 처음 그림의 몸을 두고 얼굴만 고치는 편이 맞았다.
+- **관을 쓴 투구는 실크해트가 된다**(1708). `no hat`과 닫힌 투구로 바꿨다.
+- **머리 뒤의 원반은 말로 되지 않는다.** `behind the head`가 머리 위의 접시가 되었다. 검은 태양의 해는 받은 그림(1722)에서 접시를 지우고 손으로 찍은 것이다. 동작을 뽑을 때는 그대로 따라왔고, 이동의 몇 장에서는 해 안에 불꽃이 인다.
+- **먼지를 막으려면 먼지를 말하지 않는다.** `no dust`를 넣은 포식자와 곰의 공격에 먼지가 꼈다. `clean empty background`와 `the body and all four legs stay perfectly still`이 맞았다.
+- **멀리 뻗는 무기는 뻗은 모습을 쓴다.** 사슬병의 첫 공격(1802)은 철퇴가 앞으로 나가지 않았다. `the chain is stretched out straight and level to the right past the shield`를 넣은 1862가 맞았다.
+- 속박관의 손과 사슬병의 팔은 진홍색으로 나와 빨강 팀으로 보였다. 스크립트가 회색 살로 바꾼다(`gray_skin`).
+- 봉인공의 짐은 등에 진 상자 안에 보인다(`BASKETS`).
+- 투사체 5종(화살, 고리, 재, 검은 공, 칼)은 `art/demon_shots/`에 스크립트가 찍는다.
+
+### 14.3 남은 것
+
+- 강림하는 효과는 빌린 그림이다.
+- 죽는 동작의 그림은 없다.
+
+---
+
+## 15. 마족 건물
+
+검은 현무암과 검은 쇠에 상아색 뿔, 주황 불빛입니다. 지붕과 깃발이 팀 색입니다. 야성의 회관만 수인의 집이라 통나무로 짓습니다.
+PixelLab **10회**이고 다시 뽑은 것은 없습니다. 만드는 방법은 7.1과 같습니다. `anchorY`의 바닥은 3×3과 심연 왕좌가 36, 2×2가 24, 심연의 성전이 28입니다.
+
+| 건물 | 받은 캔버스 | 그림 크기 | 시드 | 팀 색 |
+|---|---|---|---|---|
+| 심연 왕좌 `demon_throne` | 88×64 | 84×62 | 1911 | 13% |
+| 서약 비석 `demon_oath_stele` | 48×48 | 42×44 | 1912 | 39% |
+| 심연 채굴단 `demon_abyss_mine` | 48×48 | 42×38 | 1913 | 30% |
+| 계약 서고 `demon_pact_archive` | 64×64 | 62×53 | 1914 | 25% |
+| 균열문 `demon_rift_gate` | 48×48 | 46×42 | 1915 | 17% |
+| 야성의 회관 `demon_wild_hall` | 64×64 | 56×47 | 1916 | 19% |
+| 가시 법정 `demon_thorn_court` | 64×64 | 62×53 | 1917 | 12% |
+| 파멸 제단 `demon_ruin_altar` | 64×64 | 62×57 | 1918 | 18% |
+| 지옥의 용광로 `demon_hell_furnace` | 48×48 | 46×46 | 1919 | 10% |
+| 심연의 성전 `demon_cathedral` | 44×60 | 34×56 | 1920 | 22% |
+
+### 15.1 문장
+
+처음과 끝은 9.1과 같습니다.
+
+| 건물 | 문장의 핵심 |
+|---|---|
+| 심연 왕좌 | demon abyss throne fortress, very wide and massive. A huge black iron and dark basalt castle with glowing orange cracks, in the middle a giant black throne chair with a tall back carved like a horned demon head with two giant curved ivory horns, a wide bright blue slate roof on each of two thick side towers, a pointed gate glowing orange inside, two long banners |
+| 서약 비석 | demon oath stele, small and low shrine. A thick black stone tablet with rounded top and rows of glowing orange runes stands under a wide bright blue slate gable roof carried by two short black iron pillars, two small ivory horns on the roof ends, black iron chains |
+| 심연 채굴단 | demon mine over a rift, small and low. A black iron mining frame with a big iron claw on a chain that pulls a big cluster of tall glowing violet crystals out of a round black stone pit, a wide bright blue canvas roof, two ivory horns on the frame corners |
+| 계약 서고 | demon pact archive library. A wide hall of dark gray basalt with a wide bright blue slate roof, a giant unrolled parchment scroll with red wax seal over a black double door, tall bookshelves full of colorful books in open arches left and right |
+| 균열문 | demon rift gate portal, small. A thick round arch of black basalt with glowing orange runes, inside a swirling glowing orange and yellow portal, two giant curved ivory horns, a wide bright blue cloth canopy and a banner on each side, two stone steps |
+| 야성의 회관 | beastkin wild lodge. A big wooden log longhouse with a wide steep bright blue shingle roof, a giant carved wooden wolf head over the round open doorway, a bear totem post on the left and a hawk totem post on the right, brown furs, two small torches |
+| 가시 법정 | demon thorn courthouse. A grand court of dark gray stone with four thick black pillars, a wide bright blue slate pediment roof with a golden pair of scales, huge black thorn vines with long ivory thorns, a tall black double door, wide stone stairs |
+| 파멸 제단 | demon ruin altar temple. A wide stepped black basalt temple with glowing orange lava cracks, on top a big black sun disc with a burning orange rim held by two giant curved ivory horns, two wide side wings with bright blue slate roofs, orange fire bowls, long banners |
+| 지옥의 용광로 | hell furnace, small and low. A squat round black iron furnace shaped like a horned demon face, orange lava glows in its wide open mouth and in the eyes, two thick curved ivory horns, a wide bright blue slate roof with a short chimney, black pipes, a small anvil |
+| 심연의 성전 | demon abyss cathedral, one whole tall slim building. A tall narrow gothic cathedral tower of black stone with gold trim, a very tall pointed bright blue slate spire roof with two ivory horns at its foot, a big round window with glowing orange light, a tall pointed black door, a long banner on each side |
+
+### 15.2 알게 된 것
+
+- **건물의 `wing`은 날개가 되기도 한다.** 파멸 제단의 `two wide side wings with bright blue slate roofs`는 깃털 날개가 되었다. 멀리서도 제단임을 알 수 있어 그대로 쓴다.
+- 채굴단과 회관, 제단에만 풀이 깔려 왔다. 걷어 내는 줄은 `BUILDINGS`에 있다. 회관의 곰 기둥에 있던 초록 목도리도 풀로 보여 나무색이 되었다.
+- 채굴단의 결정은 다른 종족의 정제소처럼 게임의 마정석 색으로 바꾼다.
+
+### 15.3 남은 것
 
 - 7.4와 같다. 짓는 중과 무너진 그림이 없다.

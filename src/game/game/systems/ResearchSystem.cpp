@@ -10,6 +10,7 @@
 #include "core/data/DataRegistry.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/Unit.hpp"
+#include "core/sim/Fixed.hpp"
 #include "core/world/GameWorld.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 
@@ -17,14 +18,19 @@ namespace rts::core::manager {
     namespace {
         using Reason = world::RefusalReason;
 
+        // The data holds floats, but what the rules read is added up in Fixed (docs/03 chapter 4.6).
+        void add(float& value, const float by) {
+            if (by != 0.0f) value = (sim::Fixed::fromFloat(value) + sim::Fixed::fromFloat(by)).toFloat();
+        }
+
         void changeBy(data::AbilityData& ability, const data::AbilityChange& by) {
             ability.mpCost += by.mpCost;
-            ability.reach += by.reach;
-            ability.radius += by.radius;
-            ability.seconds += by.seconds;
-            ability.windupSeconds += by.windupSeconds;
-            ability.effect.shield += by.shield;
-            ability.idleSeconds += by.idleSeconds;
+            add(ability.reach, by.reach);
+            add(ability.radius, by.radius);
+            add(ability.seconds, by.seconds);
+            add(ability.windupSeconds, by.windupSeconds);
+            add(ability.effect.shield, by.shield);
+            add(ability.idleSeconds, by.idleSeconds);
         }
 
         // The line that a finished step belongs to. Null when it is gone from the data.
