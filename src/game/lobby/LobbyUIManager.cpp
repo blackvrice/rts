@@ -344,7 +344,7 @@ namespace rts::core::manager {
         using core::render::RenderLayer;
 
         // Title + subtitle.
-        const std::string title = "RTS";
+        const std::string title = text("lobby.title");
         const std::string subtitle = text("lobby.subtitle");
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
