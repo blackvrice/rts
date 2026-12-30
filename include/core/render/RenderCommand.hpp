@@ -24,7 +24,8 @@ namespace rts::core::render {
     };
 
     // The picture that a box of the UI is drawn with. Without its file the box has its plain colors.
-    enum class BoxLook : std::uint8_t { Plain, Panel, Button, ButtonHovered, ButtonOff };
+    // A chosen button keeps a line of its border color around it.
+    enum class BoxLook : std::uint8_t { Plain, Panel, Button, ButtonHovered, ButtonOff, ButtonChosen };
 
     struct DrawRect {
         model::Rect rect;
@@ -313,6 +314,7 @@ namespace rts::core::render {
             model::Rect rect {};
             std::string label {};
             bool hovered { false };
+            std::string iconKey {};  // data/animations.json sprite key; may be empty
         };
         std::string title {};
         std::string hint {};

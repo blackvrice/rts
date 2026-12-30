@@ -33,16 +33,15 @@ namespace rts::core::manager {
     namespace {
         struct MenuEntry {
             LobbyUIManager::Choice choice;
-            const char* text;  // the key in data/strings
-            const char* icon;  // the key in data/animations.json
+            const char* key;  // of its text in data/strings and of its picture in data/animations.json
         };
         // Top to bottom.
         constexpr std::array<MenuEntry, 5> kMenu { {
-            { LobbyUIManager::Choice::Start, "lobby.start", "lobby.start" },
-            { LobbyUIManager::Choice::Continue, "menu.load", "lobby.load" },
-            { LobbyUIManager::Choice::Replays, "lobby.replays", "lobby.replays" },
-            { LobbyUIManager::Choice::Settings, "menu.settings", "lobby.settings" },
-            { LobbyUIManager::Choice::Exit, "lobby.exit", "lobby.exit" },
+            { LobbyUIManager::Choice::Start, "lobby.start" },
+            { LobbyUIManager::Choice::Continue, "menu.load" },
+            { LobbyUIManager::Choice::Replays, "lobby.replays" },
+            { LobbyUIManager::Choice::Settings, "menu.settings" },
+            { LobbyUIManager::Choice::Exit, "lobby.exit" },
         } };
 
         // 0xRRGGBBAA (R in the top byte).
@@ -368,8 +367,8 @@ namespace rts::core::manager {
         const auto first = menuRect(0), last = menuRect(kMenu.size() - 1);
         drawPanel({ { first.left() - 30.0f, first.top() - 18.0f }, { last.right() + 30.0f, last.bottom() + 18.0f } });
         for (std::size_t i = 0; i < kMenu.size(); ++i) {
-            const auto& [choice, key, icon] = kMenu[i];
-            drawButton(menuRect(i), text(key), choice != Choice::Continue || m_hasSave, icon);
+            const auto& [choice, key] = kMenu[i];
+            drawButton(menuRect(i), text(key), choice != Choice::Continue || m_hasSave, key);
         }
 
         // Footer: what went wrong, or a hint.
@@ -463,6 +462,7 @@ namespace rts::core::manager {
         const float cx = vp.x * 0.5f;
         using core::render::RenderLayer;
 
+        drawPanel({ { cx - 340.0f, vp.y * 0.12f }, { cx + 340.0f, backButton().rect.bottom() + 30.0f } });
         const std::string title = text("lobby.replays");
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
@@ -486,13 +486,14 @@ namespace rts::core::manager {
                     core::render::DrawRect{
                         .rect = row.rect,
                         .border_color = kBtnBorder,
-                        .color = hover ? kBtnHover : kBtnFill
+                        .color = hover ? kBtnHover : kBtnFill,
+                        .look = hover ? core::render::BoxLook::ButtonHovered : core::render::BoxLook::Button
                     });
                 m_renderQueue.emplace(RenderLayer::UI, -80,
                     core::render::DrawText{
                         .pos = { row.rect.left() + 20.0f,
                                  row.rect.top() + (row.rect.height() - textSize * 1.35f) * 0.5f },
-                        .color = kBtnText, .fontId = 1u, .size = static_cast<int>(textSize), .text = row.label
+                        .color = hover ? kTextHover : kBtnText, .fontId = 1u, .size = static_cast<int>(textSize), .text = row.label
                     });
             }
         }

@@ -28,6 +28,7 @@ namespace rts::platform::interforyta::hud {
     inline constexpr UiColor kPanelHigh{122, 84, 44, 255};
     inline constexpr UiColor kPanelEdge{174, 125, 53, 255};
     inline constexpr UiColor kTextMain{240, 234, 216, 255};
+    inline constexpr UiColor kTextLit{255, 213, 74, 255};  // on a button under the mouse
     inline constexpr UiColor kTextDim{170, 164, 146, 255};
     inline constexpr UiColor kMineral{75, 196, 235, 255};
     inline constexpr UiColor kGas{78, 218, 148, 255};

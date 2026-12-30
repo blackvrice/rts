@@ -26,6 +26,7 @@
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
 #include "game/game/GameLogicManager.hpp"
+#include "game/game/GameMenu.hpp"
 #include "game/lobby/LobbyUIManager.hpp"
 
 namespace {
@@ -272,6 +273,10 @@ namespace {
                     if (r.rect.width() == size.x) continue;
                     expect(r.rect.left() >= 0.0f && r.rect.top() >= 0.0f && r.rect.right() <= size.x && r.rect.bottom() <= size.y,
                            at + "everything is on the screen");
+                    if (r.look == render::BoxLook::Panel) {
+                        expect(r.rect.contains(picture.min()) && r.rect.contains(picture.max()), at + "the picture is on the panel");
+                        continue;
+                    }
                     const bool apart = r.rect.right() <= picture.left() || r.rect.top() >= picture.bottom();
                     const bool inside = r.rect.left() >= picture.left() && r.rect.right() <= picture.right() &&
                                         r.rect.top() >= picture.top() && r.rect.bottom() <= picture.bottom();
@@ -421,7 +426,7 @@ namespace {
         expect(session.exitRequested() && !lobby.started(), "the game ends");
     }
 
-    // The first page and the settings are drawn with the pictures of the HUD.
+    // All pages are drawn with the pictures of the HUD.
     void testTheLook(const Folder& folder) {
         using render::BoxLook;
         auto& session = SessionContext::instance();
@@ -442,7 +447,14 @@ namespace {
             }
             lobby.click("설정");
             const auto settings = lobby.frame();
-            for (const auto* frame : { &menu, &settings }) {
+            lobby.escape();
+            lobby.click("리플레이");
+            const auto replays = lobby.frame();
+            lobby.escape();
+            lobby.click("게임 시작");
+            const auto maps = lobby.frame();
+            expect(std::ranges::count(maps.rects, BoxLook::ButtonChosen, &render::DrawRect::look) == 1, "one map is marked");
+            for (const auto* frame : { &menu, &settings, &replays, &maps }) {
                 const auto panel = std::ranges::find(frame->rects, BoxLook::Panel, &render::DrawRect::look);
                 expect(panel != frame->rects.end(), "a panel under the buttons");
                 if (panel == frame->rects.end()) continue;
@@ -451,6 +463,15 @@ namespace {
                     return r.look == BoxLook::Plain || (panel->rect.contains(r.rect.min()) && r.rect.max().y <= panel->rect.bottom()); }),
                        "all buttons are on the panel");
             }
+        }
+        // The menu of a match takes the picture that has the key of the text.
+        using rts::core::manager::GameMenu;
+        for (const auto match : { GameMenu::Match::Playing, GameMenu::Match::Decided, GameMenu::Match::Replay }) {
+            GameMenu menu;
+            menu.open();
+            const auto view = menu.view(match, { 1920.0f, 1080.0f }, {}, {});
+            expect(!view.buttons.empty() && std::ranges::none_of(view.buttons, [](const auto& b) { return b.iconKey.empty(); }),
+                   "every button of the first page has a picture");
         }
     }
 
