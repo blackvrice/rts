@@ -432,9 +432,16 @@ namespace {
         auto& session = SessionContext::instance();
         session.useSettingsFile(folder.settings());
         session.setMatchConfig({});
-        for (const Vector2D& size : { Vector2D { 1920.0f, 1080.0f }, Vector2D { 1280.0f, 720.0f }, Vector2D { 3840.0f, 2160.0f } }) {
+        for (const Vector2D& size : { Vector2D { 1920.0f, 1080.0f }, Vector2D { 1280.0f, 720.0f }, Vector2D { 3840.0f, 2160.0f },
+                                       Vector2D { 1024.0f, 768.0f }, Vector2D { 2560.0f, 1080.0f } }) {
             Lobby lobby(size);
-            const auto menu = lobby.frame();
+            auto menu = lobby.frame();
+            const auto land = std::ranges::find(menu.icons, "lobby.background", &render::DrawIcon::spriteKey);
+            expect(land != menu.icons.end() && rts::core::data::DataRegistry::global().sprite("lobby.background"), "the land behind the menu");
+            if (land == menu.icons.end()) return;
+            expect(land->rect.left() <= 0.0f && land->rect.top() <= 0.0f && land->rect.right() >= size.x && land->rect.bottom() >= size.y &&
+                   std::abs(land->rect.width() / land->rect.height() - 16.0f / 9.0f) < 0.01f, "it covers the screen and keeps its shape");
+            menu.icons.erase(land);
             expect(menu.has("종족 전쟁") && menu.icons.size() == 5, "the name of the game, and a picture on every button");
             for (const auto& icon : menu.icons) {
                 const auto* clip = rts::core::data::DataRegistry::global().sprite(icon.spriteKey);
@@ -454,7 +461,7 @@ namespace {
             lobby.click("게임 시작");
             const auto maps = lobby.frame();
             expect(std::ranges::count(maps.rects, BoxLook::ButtonChosen, &render::DrawRect::look) == 1, "one map is marked");
-            for (const auto* frame : { &menu, &settings, &replays, &maps }) {
+            for (const Lobby::Frame* frame : std::initializer_list<const Lobby::Frame*> { &menu, &settings, &replays, &maps }) {
                 const auto panel = std::ranges::find(frame->rects, BoxLook::Panel, &render::DrawRect::look);
                 expect(panel != frame->rects.end(), "a panel under the buttons");
                 if (panel == frame->rects.end()) continue;
