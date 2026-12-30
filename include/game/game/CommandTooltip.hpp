@@ -8,6 +8,7 @@
 
 namespace rts::core::data {
     struct AbilityData;
+    struct ResearchStep;
 }
 
 namespace rts::core::model {
@@ -49,4 +50,10 @@ namespace rts::core::manager {
     render::HudTooltip abilityTooltip(const data::AbilityData& ability, int mp, bool runsItself,
                                       const world::OrderRefusal& refusal);
     std::string abilityName(type::TypeId id);
+
+    // With its number when its line has several steps.
+    std::string researchName(const data::ResearchStep& step);
+    // `step` is the one that an order would begin, or the last one when all are done.
+    render::HudTooltip researchTooltip(const world::GameWorld& world, int teamId, const data::ResearchStep& step,
+                                       const world::OrderRefusal& refusal);
 }

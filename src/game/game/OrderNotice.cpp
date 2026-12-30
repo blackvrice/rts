@@ -18,7 +18,8 @@ namespace rts::core::manager {
                 case Reason::SupplyFull:        return "refusal.supply_full";
                 case Reason::SupplyCapped:      return "refusal.supply_capped";
                 case Reason::MissingBuilding:   return "refusal.missing_building";
-                case Reason::MissingUpgrade:    return "refusal.missing_upgrade";
+                case Reason::ResearchDone:      return "refusal.research_done";
+                case Reason::ResearchUnderWay:  return "refusal.research_under_way";
                 case Reason::QueueFull:         return "refusal.queue_full";
                 case Reason::UnderConstruction: return "refusal.under_construction";
                 case Reason::NotTrainedHere:    return "refusal.not_trained_here";

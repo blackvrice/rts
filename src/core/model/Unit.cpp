@@ -909,7 +909,13 @@ namespace rts::core::model {
 
     float Unit::strikeDamage(const IGameElement& target) const {
         const bool air = target.movementDomain() == core::data::MovementDomain::Air;
-        return attackDamage + m_attackBonus + (air ? m_bonusVsAir : 0.0f) + (isCharging() ? m_charge.bonus : 0.0f);
+        // In one step, so that research adds no floats up.
+        const float own = m_improvements.damagePercent == 0 ? attackDamage : percentOf(attackDamage, 100 + m_improvements.damagePercent);
+        return own + m_attackBonus + (air ? m_bonusVsAir : 0.0f) + (isCharging() ? m_charge.bonus : 0.0f);
+    }
+
+    float Unit::researchedDamage() const {
+        return m_improvements.damagePercent == 0 ? 0.0f : percentOf(attackDamage, m_improvements.damagePercent);
     }
 
     void Unit::applySkillsOf(IGameElement& target) {
@@ -1108,6 +1114,7 @@ namespace rts::core::model {
         m_attackPhase = AttackPhase::Ready;
         attackTimer = 0.0f;
         m_attackBonus = 0.0f;
+        m_improvements = {};
         m_pierceCut = 0.0f;
         m_inShieldWall = false;
         // Whoever sees it goes on seeing it.
@@ -1210,7 +1217,13 @@ namespace rts::core::model {
         // Armor is static unit data and mitigates each hit while still allowing chip damage.
         const float change = (hit.aimed ? effectSum(&core::data::EffectData::damageTaken) : 0.0f) +
                              (hit.shot ? effectSum(&core::data::EffectData::rangedTaken) : 0.0f);
-        if (!loseHp(std::max(1.0f, amount - getArmor()) * (1.0f + std::clamp(change, -0.6f, 0.5f)))) {
+        const float pastArmor = std::max(1.0f, amount - getArmor());
+        float lost = pastArmor * (1.0f + std::clamp(change, -0.6f, 0.5f));
+        // Research works on top of all that, but the two together keep off no more than 60 percent.
+        if (m_improvements.takenPercent > 0 && !hit.skill) {
+            lost = std::max(percentOf(pastArmor, 40), percentOf(lost, 100 - m_improvements.takenPercent));
+        }
+        if (!loseHp(lost)) {
             return;
         }
 
@@ -1321,7 +1334,8 @@ namespace rts::core::model {
             if (prey && prey->m_hp <= prey->m_maxHp * m_pursuit.hpShare) change += m_pursuit.speed;
         }
         change = std::clamp(change, -0.7f, 0.5f);
-        return change == 0.0f ? moveSpeed : moveSpeed * (1.0f + change);
+        const float usual = m_improvements.speedPercent == 0 ? moveSpeed : percentOf(moveSpeed, 100 + m_improvements.speedPercent);
+        return change == 0.0f ? usual : usual * (1.0f + change);
     }
 
     float Unit::getArmor() const {

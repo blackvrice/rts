@@ -23,6 +23,7 @@
 namespace rts::core::model {
     class IElement;
     class IGameElement;
+    class Building;
     class Unit;
 }
 
@@ -112,6 +113,11 @@ namespace rts::core::manager {
         // What is on the unit and for how long, to go behind what it does.
         static std::string effectsText(const core::model::Unit& unit);
         void showAbilities(core::render::UpdateHudSelection& selection, const OwnUnits& own);
+        // What the buildings work on, what is under way first and then place by place.
+        void showTrainQueue(core::render::UpdateHudSelection& selection,
+                            const std::vector<std::shared_ptr<core::model::Building>>& producers) const;
+        // One button for the next step of every line that the building researches.
+        void showResearch(core::render::UpdateHudSelection& selection, const core::model::Building& building) const;
         // The zones, what is about to strike or arrive, and the rings around those with an effect.
         void renderWarnings();
         // Whether the player has sight of the place now.

@@ -107,6 +107,7 @@ data/
 | `collisionRadius` | number | 28 | 충돌 원 반경 |
 | `buildTimeSeconds` | number | 8 | 생산 소요 |
 | `weaponType` | enum str | `normal` | [01](01-GAME-DESIGN.md) 상성표 |
+| `attackLine` | enum str | 없음 | 어느 공격 연구를 받나: `melee`, `ranged`, `air`. 사거리로 짐작하지 않는다 |
 | `canGather` | bool | `false` | 자원을 채집할 수 있다. 채집 스프라이트 변형도 이 값으로 고른다 |
 | `canBuild` | bool | `false` | 건물을 짓고 수리할 수 있다 |
 | `autoAcquiresTargets` | bool | `true` | idle 상태에서 스스로 적을 찾아 교전한다. 끄면 명령받은 전투만 한다 |
@@ -312,7 +313,7 @@ data/
 | `remainsHurry` | object | 없음 | `{ "remains": 2, "share": 0.3 }`. 비축을 이만큼 써서 훈련 하나를 이 비율만큼 앞당긴다. 저절로 하고, 취소하면 돌려받는다 |
 | `deliversEvery` | number | 0 | 기다리는 계약을 이 초마다 하나씩 부른다. 처음 완성된 하나만 일한다 |
 | `descent` | object | 없음 | `{ "reach": 160, "omenSeconds": 3, "food": 10, "restSeconds": 24, "retrySeconds": 6 }`. 기다리는 계약을 `reach` 안의 땅에 인구 `food`까지 내린다. `omenSeconds`는 예고, `restSeconds`는 나온 뒤, `retrySeconds`는 아무도 못 나온 뒤에 쉬는 시간 |
-| `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 연구는 아직 없다 |
+| `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 무엇을 연구하는지는 6장의 `tech.json`에 있다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 
 이미 있는 건물의 항목은 부분만 적어도 됩니다. **새 id의 건물이 안 적은 필드는 위 표의 기본값입니다.**
@@ -415,29 +416,35 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 
 ---
 
-## 6. `tech.json` `[목표]`
+## 6. `tech.json`
 
-현재 `TechTree.hpp`의 `UpgradeType`에는 `None` 센티넬만 있습니다.
-검증기(`TechTreeValidator`)와 요구 구조는 준비되어 있으므로 데이터만 추가하면 됩니다.
+연구입니다([ADR-0031](adr/0031-research-shares-the-queue.md)). 읽는 코드는 `DataRegistry_Research.cpp`입니다.
+다시 읽으면 전에 있던 연구를 모두 바꿉니다. `units.json`과 `buildings.json` 뒤에 읽습니다.
 
 ```jsonc
 {
-  "upgrades": {
-    "sharp_blades": {
-      "displayName": "@tech.sharp_blades",
-      "cost": { "gold": 100, "mana": 50 },
-      "researchTimeTicks": 900,
-      "researchedAt": ["barracks"],
-      "requirements": { "buildings": ["barracks"], "upgrades": [] },
-      "effects": [
-        { "target": "warrior", "field": "attack.damage", "op": "add", "value": 3 }
-      ]
-    }
-  }
+  "levels": {                              // 값의 묶음. 칸의 수가 단계의 수다
+    "combat": [{"gold": 100, "mana": 50, "seconds": 30}, {"gold": 150, "mana": 100, "seconds": 45}]
+  },
+  "research": [
+    {"id": "melee_attack", "at": ["human_smithy"], "levels": "combat", "attackLine": "melee", "damagePercent": 5},
+    {"id": "command_drill", "at": ["human_spire"], "levels": "first", "ability": "battle_cry", "change": {"radius": 25}}
+  ]
 }
 ```
 
-`effects`는 **데이터로 표현된 스탯 수정**입니다. 코드에 업그레이드별 분기를 넣지 않기 위함입니다.
+| 필드 | 설명 |
+|---|---|
+| `id` | 줄의 이름. 유닛의 id와 겹치면 안 된다. 단계는 `<id>.1`, `<id>.2`로, 대기열과 세이브에 나온다 |
+| `at` | 연구하는 건물들 |
+| `levels` | 위의 묶음 이름 |
+| `attackLine` + `damagePercent` | `units.json`의 `attackLine`(`melee`, `ranged`, `air`)이 같은 유닛의 기본 피해가 단계마다 이만큼 는다 |
+| `defends` + `takenPercent` | `ground` 또는 `air`로 움직이는 유닛이 받는 일반 공격 피해가 단계마다 이만큼 준다. 일꾼과 소환된 유닛은 아니다 |
+| `units` + `speedPercent` | 그 유닛들의 기본 이동 속도. 그 가운데 하나를 만들 수 있어야 연구할 수 있다 |
+| `mp` | 기술이 있는 모든 유닛의 최대 MP |
+| `ability` + `change` | 그 기술에 더할 값: `mpCost`, `reach`, `radius`, `seconds`, `windupSeconds`, `shield`, `idleSeconds`(후유증의 마지막 이만큼은 다시 걸리지 않기만 한다). 0보다 작으면 준다 |
+
+퍼센트는 정수이고 같은 줄 안에서 더합니다. 문구는 `strings/ko.json`의 `research.<id>`와 `research.<id>.about`, 단추 그림은 `animations.json`의 `command.research.<id>`입니다. `--validate-data`가 둘 다 있는지 봅니다.
 `op`는 `add` / `mul`(백분율 정수) / `set`만 허용합니다.
 
 ---
@@ -580,7 +587,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 ```text
 [ ] id 형식: ^[a-z][a-z0-9_]*$
 [ ] id 중복 없음
-[ ] 참조 무결성: produces / requirements / researchedAt 의 id가 전부 존재
+[ ] 참조 무결성: produces / requirements / tech.json 의 id가 전부 존재
 [ ] 순환 참조 없음 (requirements 그래프)
 [ ] 수치 범위: 음수 금지, maxHp > 0, footprint >= 1
 [ ] enum 문자열이 알려진 값인가

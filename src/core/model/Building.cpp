@@ -8,6 +8,7 @@ namespace rts::core::model {
     float Building::currentTrainTime() const {
         if (m_trainQueue.empty()) return 0.f;
         const auto& registry = ::rts::core::data::DataRegistry::global();
+        if (const auto* step = registry.researchStep(m_trainQueue.front())) return step->seconds;
         const auto& unit = registry.unitOrDefault(m_trainQueue.front());
         return unit.convertsFrom.valid() ? registry.unitOrDefault(unit.convertsFrom).buildTimeSeconds
                                          : unit.buildTimeSeconds;
@@ -115,9 +116,24 @@ namespace rts::core::model {
         return cancelled;
     }
 
+    std::vector<type::TypeId> Building::takeResearch() {
+        std::vector<type::TypeId> steps;
+        std::erase_if(m_trainQueue, [&steps](const type::TypeId one) {
+            const bool isStep = ::rts::core::data::DataRegistry::global().researchStep(one) != nullptr;
+            if (isStep) steps.push_back(one);
+            return isStep;
+        });
+        return steps;
+    }
+
+    bool Building::isResearching() const {
+        return !m_trainQueue.empty() &&
+               ::rts::core::data::DataRegistry::global().researchStep(m_trainQueue.front()) != nullptr;
+    }
+
     bool Building::hurryTraining(const float share) {
         const float whole = currentTrainTime();
-        if (m_hurried || m_trainTimer <= 0.f || m_trainTimer + whole * share >= whole) return false;
+        if (isResearching() || m_hurried || m_trainTimer <= 0.f || m_trainTimer + whole * share >= whole) return false;
         m_trainTimer += whole * share;
         m_hurried = true;
         return true;

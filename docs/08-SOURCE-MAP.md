@@ -103,7 +103,7 @@ CMakeLists.txt       빌드 정의
 ```text
 core/world/GameWorld.cpp          27 KB   시뮬레이션 상태의 단일 소유자
 core/model/Unit.cpp               71 KB   ⚠️ 분해 진행 중. 걸린 효과와 기술은 Unit_Effects.cpp, 채집과 건설은 Unit_Work.cpp
-core/data/DataRegistry.cpp        28 KB   기본값 시드 + JSON 오버레이
+core/data/DataRegistry.cpp        75 KB   기본값 시드 + JSON 오버레이. 연구(tech.json)는 DataRegistry_Research.cpp
 core/map/MapLoader.cpp            11 KB   JSON / .tmx 분기
 core/replay/ReplayLog.cpp          9 KB
 ```
@@ -116,7 +116,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
 | `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `WorldEffects`(타격과 폭발, 유해, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 셋으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `WorldEffects`(타격과 폭발, 유해, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 넷으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -137,6 +137,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `RepairSystem` | 기계 수리: 휘두를 때마다 체력을 주고 값을 받는다. 한 기계에 두 명까지. 광부 숙소가 일꾼을 보낸다([ADR-0027](adr/0027-machines-refit-and-repair.md)) |
 | `RemainsSystem` | 유해: 수습차가 모으고 내리기, 비축, 접골소의 단축, 장송사의 소환, 잔해병의 수명([ADR-0028](adr/0028-remains-belong-to-the-ground.md)). 유해 자체는 `GameWorld::remains()` |
 | `AbilitySystem` | MP로 쓰는 기술: 거절하는 이유, 준비와 발동, 장판과 예고, 스스로 쓰기(AI와 자동)([ADR-0030](adr/0030-abilities-are-data-and-units-carry-effects.md)). 기술의 수치는 `AbilityData`, 상태는 `Unit::cast()`, `Unit::effects()`, `GameWorld::zones()` |
+| `ResearchSystem` | 연구: 거절하는 이유, 시작, 끝난 단계, 무너진 건물의 환불, 매 틱 유닛에 놓는 개선([ADR-0031](adr/0031-research-shares-the-queue.md)). 줄과 단계는 `ResearchData.hpp`, 진행은 `Building`의 대기열, 끝난 것은 `GameWorld::research()`(`core/world/Research.hpp`). AI 의 선택은 `AiController_Research.cpp` |
 | `RiftSystem` | 계약과 강림: 왕좌의 부름, 거절하는 이유(`descendRefusal`), 문 열기와 취소, 설 자리, 속박관과 검은 태양의 예고([ADR-0029](adr/0029-pacts-wait-with-the-player.md)). 상태는 `GameWorld::pacts()`와 `Unit::arrival()` |
 | `SkillSystem` | 저절로 쓰는 기술: 등불의 빛, 증기령과 갯벌령의 구름 |
 | `ConstructionSystem` | 배치 검사(`placementAt`: 채취소를 지맥에 맞추는 것까지, 미리보기도 쓴다), AI 의 건설 위치 탐색(적 쪽부터), 건설 명령, 이어 짓기와 수리(`orderWorkerTo`), 매 틱 수리와 그 값(`repairBuildings`) |

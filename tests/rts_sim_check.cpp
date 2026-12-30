@@ -541,6 +541,24 @@ int validateData(const std::string& dir) {
         }
     }
 
+    // ── 연구 ────────────────────────────────────────────────────────────
+    const auto researchIds = registry.researchLineIds();
+    std::cout << "  연구 " << researchIds.size() << "가지\n";
+    for (const auto id : researchIds) {
+        const std::string sid { id.str() };
+        for (const auto& key : { "research." + sid, "research." + sid + ".about" }) {
+            if (registry.text(key) == key) problem("연구 '" + sid + "' 의 문구 " + key + " 이 strings/ko.json 에 없습니다");
+        }
+        if (!registry.sprite("command.research." + sid)) {
+            problem("연구 '" + sid + "' 의 버튼 그림 command.research." + sid + " 이 animations.json 에 없습니다");
+        }
+        if (std::ranges::none_of(registry.buildingTypeIds(), [&](const auto building) {
+                return std::ranges::contains(registry.buildingOrDefault(building).research, id);
+            })) {
+            problem("연구 '" + sid + "' 를 하는 건물이 없습니다");
+        }
+    }
+
     // ── 건물 ────────────────────────────────────────────────────────────
     const auto buildingIds = registry.buildingTypeIds();
     std::cout << "  건물 " << buildingIds.size() << "종\n";

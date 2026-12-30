@@ -566,7 +566,6 @@ platform/
 ```text
 - float 기반 충돌·사거리·투사체 -> 기기 간 bit-determinism 없음 (ADR-0006, 의도된 유보)
 - AI가 빌드오더 상태기계 -> 영향력 맵(influence map) 같은 표준 기법 미적용
-- 업그레이드/연구 콘텐츠 부재 -> 검증기 뼈대만 존재
 ```
 
 AI의 영향력 맵은 [01. 게임 디자인](01-GAME-DESIGN.md) 9장의 AI 프로필이

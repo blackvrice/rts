@@ -130,8 +130,8 @@ namespace rts::core::manager {
                 }
                 if (omen.damage > 0.0f) {
                     const bool building = dynamic_cast<const model::Building*>(victim.get()) != nullptr;
-                    victim->takeDamage(omen.damage * (building ? omen.buildingShare : 1.0f) *
-                                           data::damageMultiplier(data.weaponType, victim->armorType()), nullptr);
+                    victim->sufferDamage(omen.damage * (building ? omen.buildingShare : 1.0f) *
+                                           data::damageMultiplier(data.weaponType, victim->armorType()), nullptr, { .skill = true });
                     victim->noticeShot(unit.entityId());
                 }
             }

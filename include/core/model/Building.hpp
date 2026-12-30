@@ -28,7 +28,7 @@ namespace rts::core::model {
             std::optional<ResourceNode::ResourceType> gather {};
         };
 
-        // Told of every trained unit and of the building it comes out of.
+        // Told of every trained unit, or step of research, and of the building it comes out of.
         using UnitSpawnFn = std::function<void(type::TypeId, const Building& building)>;
         static constexpr int kMaxTrainQueue = 5;
 
@@ -104,8 +104,12 @@ namespace rts::core::model {
         // There is something for a worker to do here: finish the building, or repair it.
         bool needsWork() const noexcept { return m_hp > 0.f && (!m_completed || m_hp < m_maxHp); }
         float buildProgress01() const noexcept;
+        // One queue for all it works on: units, and steps of research (DataRegistry::researchStep).
         bool trainUnit(type::TypeId unit);
-        // Returns the cancelled unit so callers can refund its cost, or nullopt
+        // Takes the steps of research out of the queue, for when the building has fallen.
+        std::vector<type::TypeId> takeResearch();
+        bool isResearching() const;
+        // Returns the cancelled unit or step so callers can refund its cost, or nullopt
         // when the queue was empty.
         std::optional<type::TypeId> cancelLastTrain();
         void setUnitSpawnFn(UnitSpawnFn fn);
