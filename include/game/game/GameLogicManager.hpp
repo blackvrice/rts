@@ -84,6 +84,8 @@ namespace rts::core::manager {
         std::vector<model::PlayerSlot> buildPlayerSlots(const map::MapData& map) const;
         // The race every player of the match has, for a replay or a restart to start with.
         std::map<int, type::TypeId> matchRaces() const;
+        // Keeps who is allied with whom and which places of the map are empty, for the same reason.
+        void rememberAlliances(const map::MapData& map);
         // One AiController per AI-controlled slot, in slot-id order.
         void createAiControllers();
         // Save / load the live match to a JSON snapshot (tick, economy, every

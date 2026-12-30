@@ -27,6 +27,7 @@ namespace rts::core::replay {
         m_simVersion = sim::kSimVersion;
         m_enemyAiPassive = false;
         m_races.clear();
+        m_alliances.clear();
         m_result = "in_progress";
         m_durationTicks = 0;
     }
@@ -82,6 +83,11 @@ namespace rts::core::replay {
             races.push_back({ { "player", player }, { "race", data::typeIdJson(race) } });
         }
         doc["metadata"]["races"] = races;
+        json alliances = json::array();
+        for (const auto& [player, alliance] : m_alliances) {
+            alliances.push_back({ { "player", player }, { "alliance", alliance } });
+        }
+        doc["metadata"]["alliances"] = alliances;
         json cmds = json::array();
         for (const auto& e : m_entries) {
             cmds.push_back({ { "tick", e.tick }, { "cmd", e.cmd } });
@@ -127,6 +133,10 @@ namespace rts::core::replay {
             m_durationTicks = meta.value("durationTicks", 0ull);
             for (const auto& r : meta.value("races", json::array())) {
                 m_races[r.value("player", 0)] = data::raceIdFromJson(r.value("race", json {}));
+            }
+            for (const auto& a : meta.value("alliances", json::array())) {
+                const int player = a.value("player", 0);
+                m_alliances[player] = a.value("alliance", player);
             }
         }
         for (const auto& e : doc.value("commands", json::array())) {

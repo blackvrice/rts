@@ -3,6 +3,7 @@
   "maps": [
     { "id": "canyon", "file": "maps/portfolio.tmx" },
     { "id": "realms", "file": "maps/realms.tmx" },
+    { "id": "pinwheel", "file": "maps/pinwheel.tmx" },
     { "id": "field", "file": "maps/skirmish.json" }
   ]
 }

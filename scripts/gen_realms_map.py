@@ -60,7 +60,10 @@ def rows_of(values, side):
     return ",\n".join(",".join(str(v) for v in values[y * side:(y + 1) * side]) for y in range(side))
 
 
-def write_map(name, side, ground, water, things, props, about):
+def write_map(name, side, ground, water, things, props, about, script="scripts/gen_realms_map.py", players=2):
+    owners = ["player", "enemy"] + [f"p{i}" for i in range(3, players + 1)]
+    purses = "\n".join(f'  <property name="{owner}{kind}" type="int" value="{amount}"/>'
+                       for owner in owners for kind, amount in (("Gold", 500), ("Mana", 0)))
     numbers = iter(range(1, 100000))
     lines = []
     for kind, x, y, values in things:
@@ -75,13 +78,10 @@ def write_map(name, side, ground, water, things, props, about):
                      f'width="{PROPS[kind]["w"]}" height="{PROPS[kind]["h"]}"/>')
     text = f'''<?xml version="1.0" encoding="UTF-8"?>
 <!-- {about}
-     Written by scripts/gen_realms_map.py. The layers are explained in docs/04-MAP-FORMAT.md chapter 9. -->
+     Written by {script}. The layers are explained in docs/04-MAP-FORMAT.md chapter 9. -->
 <map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="{side}" height="{side}" tilewidth="{TILE}" tileheight="{TILE}" infinite="0" nextlayerid="5" nextobjectid="{next(numbers)}">
  <properties>
-  <property name="playerGold" type="int" value="500"/>
-  <property name="playerMana" type="int" value="0"/>
-  <property name="enemyGold" type="int" value="500"/>
-  <property name="enemyMana" type="int" value="0"/>
+{purses}
  </properties>
  <tileset firstgid="{FIRST_GROUND}" source="tilesets/ground.tsx"/>
  <tileset firstgid="{FIRST_COLLISION}" source="tilesets/collision.tsx"/>
@@ -108,13 +108,14 @@ def write_map(name, side, ground, water, things, props, about):
         out.write(text)
 
 
-def start_of(team, hall, gold, mana):
-    """What a player begins with, the workers on the side of the gold."""
+def start_of(team, hall, gold, mana, workers=None):
+    """What a player begins with, the workers (in cells) on the side of the gold unless they are given."""
     x, y = (c * TILE for c in hall)
     side = 1 if gold[0][0] > hall[0] else -1
     things = [("building", x, y, {"start_role": "main_building", "team": team})]
-    things += [("unit", x + side * (120 + i // 2 * 56), y + (i % 2 * 2 - 1) * 32, {"start_role": "worker", "team": team})
-               for i in range(4)]
+    places = [(int(a * TILE), int(b * TILE)) for a, b in workers] if workers else \
+        [(x + side * (120 + i // 2 * 56), y + (i % 2 * 2 - 1) * 32) for i in range(4)]
+    things += [("unit", a, b, {"start_role": "worker", "team": team}) for a, b in places]
     return things + [("resource", gx * TILE, gy * TILE, {"kind": "gold"}) for gx, gy in gold] + \
         [("resource", mx * TILE, my * TILE, {"kind": "mana"}) for mx, my in mana]
 

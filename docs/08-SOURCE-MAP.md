@@ -65,6 +65,7 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
 | `tests/rts_game_speed.cpp` | 게임 속도: 틱 스레드의 실제 간격, 키와 메뉴, 화면 표시 검사 |
 | `tests/rts_lobby.cpp` | 로비: 첫 화면의 버튼(불러오기, 설정, 종료), 맵 목록, 고르고 기억하는 것, 화면의 자리와 맵 그림 검사 |
+| `tests/rts_four_players.cpp` | 네 명 맵: `pinwheel.tmx`가 네 귀퉁이에서 같은지, 군대가 입구를 지나는지, 경기 방식이 세이브 · 다시 하기 · 리플레이에 남는지 검사 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -75,7 +76,7 @@ CMakeLists.txt       빌드 정의
 
 | 폴더 | 내용 | 비고 |
 |---|---|---|
-| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족, 적 AI 수동 여부, 저장 폴더) |
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `MatchMode`(모두가 적 · 2 대 2 · 1 대 1), `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족과 동맹, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
 | `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `RaceStaticData`(종족이 짓는 건물, 맵의 id를 바꾸는 표), `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `TerrainData`(땅의 종류와 부속품), `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
@@ -193,6 +194,7 @@ data/maps/tiled_skirmish.tmx     레거시 Tiled 맵
 data/maps/portfolio.json/.tmx    256x256 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
 data/terrain.json                땅의 종류와 부속품
 data/maps/realms.tmx             여덟 땅이 모두 나오는 192x192 맵 (scripts/gen_realms_map.py 생성)
+data/maps/pinwheel.tmx           네 명이 하는 256x256 맵 (scripts/gen_pinwheel_map.py 생성)
 data/maps/template.tmx           새 맵을 시작할 빈 맵 (같은 스크립트)
 data/maps/tilesets/              Tiled 팔레트 (scripts/theme_sheets.py 생성)
 ```
@@ -313,6 +315,9 @@ tests/rts_lobby.cpp
     로비: 첫 화면의 버튼, 저장한 판 이어 하기, 소리 크기, maps.json 읽기, 맵 고르기와 뒤로,
     settings.json 에 남기기, RTS_MAP, 맵 그림.
 
+tests/rts_four_players.cpp
+    네 명 맵과 경기 방식. 맵의 90도 대칭, 본진 사이의 거리, 병사 20명의 통과, 빈 자리, 편, 두 번 돌린 해시.
+
 tests/rts_terrain.cpp
     땅과 부속품: terrain.json 과 그림이 다 있는지, JSON 과 Tiled 에서 읽기, 막는 칸, 팔레트의 차례,
     realms.tmx 가 두 편에 같은지, 나무 뒤의 유닛이 비치고 안개 속의 적은 비치지 않는지.
@@ -341,6 +346,10 @@ scripts/theme_sheets.py
 
 scripts/gen_realms_map.py
     realms.tmx 와 template.tmx 를 쓴다. 막힌 칸이 점대칭인지, 모든 자원에 길이 있는지 보고 나서 쓴다.
+
+scripts/gen_pinwheel_map.py
+    pinwheel.tmx 를 쓴다. 왼쪽 위 귀퉁이만 적고 세 번 돌린다. 대칭, 본진의 하나뿐인 입구, 11칸 너비의 길을
+    확인한 뒤에만 쓴다. 인자로 경로를 주면 맵 전체의 그림도 남긴다. 파일 쓰기는 gen_realms_map.py 의 것이다.
 
 scripts/terrain_sheets.py
     받은 땅, 물, 물가, 금광 그림을 게임이 읽는 그림으로 바꾼다 (art/terrain/). -> 22-ART-ROSTER 11장

@@ -90,7 +90,8 @@ namespace {
 }
 
 namespace rts::core::manager {
-    void MapChooser::open(const std::string& dataDirectory, const std::string& lastId) {
+    void MapChooser::open(const std::string& dataDirectory, const std::string& lastId, const app::MatchMode lastMode) {
+        m_mode = lastMode;
         m_maps.clear();
         for (auto& entry : map::loadMapList(dataDirectory)) {
             auto data = map::loadMap(entry.path);
@@ -98,6 +99,10 @@ namespace rts::core::manager {
         }
         const auto last = std::ranges::find(m_maps, lastId, [](const Map& each) { return each.entry.id; });
         m_chosen = last == m_maps.end() ? 0 : static_cast<std::size_t>(last - m_maps.begin());
+    }
+
+    std::map<int, int> MapChooser::alliances() const {
+        return isEmpty() ? std::map<int, int> {} : app::alliancesFor(m_mode, m_maps[m_chosen].data.playerIds());
     }
 
     MapChooser::Layout MapChooser::layout(const model::Vector2D& screen) const {
@@ -115,8 +120,11 @@ namespace rts::core::manager {
         result.back = { { middle - 230.0f, buttons }, { middle - 30.0f, buttons + 60.0f } };
         result.start = { { middle - 10.0f, buttons }, { middle + 230.0f, buttons + 60.0f } };
         const float races = buttons - 56.0f;
-        result.playerRace = { { middle - 310.0f, races }, { middle - 10.0f, races + 44.0f } };
-        result.computerRace = { { middle + 10.0f, races }, { middle + 310.0f, races + 44.0f } };
+        // Without modes the races take the middle for themselves.
+        const float first = hasModes() ? middle - 470.0f : middle - 630.0f;
+        result.mode = { { first, races }, { first + 300.0f, races + 44.0f } };
+        result.playerRace = { { first + 320.0f, races }, { first + 620.0f, races + 44.0f } };
+        result.computerRace = { { first + 640.0f, races }, { first + 940.0f, races + 44.0f } };
         return result;
     }
 
@@ -124,6 +132,10 @@ namespace rts::core::manager {
         const auto places = layout(screen);
         if (places.back.contains(point)) return Click::Back;
         if (places.start.contains(point)) return Click::Start;
+        if (hasModes() && places.mode.contains(point)) {
+            m_mode = app::nextMatchMode(m_mode);
+            return Click::Mode;
+        }
         if (places.playerRace.contains(point)) return Click::PlayerRace;
         if (places.computerRace.contains(point)) return Click::ComputerRace;
         for (std::size_t i = 0; i < places.maps.size(); ++i) {
@@ -156,6 +168,7 @@ namespace rts::core::manager {
             write(out, (rect.left() + rect.right()) * 0.5f,
                   rect.top() + (rect.height() - static_cast<float>(size) * 1.35f) * 0.5f, kText, size, label);
         };
+        if (hasModes()) button(places.mode, texts.text("lobby.mode." + std::string(app::matchModeId(m_mode))), 22);
         button(places.playerRace, races.player, 22);
         button(places.computerRace, races.computer, 22);
         button(places.back, texts.text("lobby.back"), 28);

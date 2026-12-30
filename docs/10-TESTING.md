@@ -107,6 +107,9 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        CTest: rts_game_speed
        tests/rts_lobby.cpp          로비: 첫 화면의 버튼, 이어 하기, 맵 목록과 기억하기, 화면의 자리와 맵 그림
        CTest: rts_lobby
+       tests/rts_four_players.cpp   네 명 맵이 네 귀퉁이에서 같은가, 군대가 본진의 입구를 지나는가, 1 대 1과 2 대 2가
+                                    세이브 · 다시 하기 · 리플레이에 남는가, 컴퓨터끼리 두 번 하면 같은가
+       CTest: rts_four_players
        tests/rts_terrain.cpp        땅의 종류와 부속품: 읽기, 막는 칸, 그리는 차례
        CTest: rts_terrain
        rts_sim_scenarios.cpp 는 80 KB 를 훨씬 넘었다. 새 규칙 테스트는 이처럼 주제별 파일을 새로
@@ -116,7 +119,7 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        L4 성능 예산의 수치 기준선
 ```
 
-CTest 는 모두 25개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
+CTest 는 모두 33개이고, 창과 렌더러 없이 `RTS_HEADLESS_ONLY=ON` 으로도 돌릴 수 있습니다([11](11-BUILD-AND-RELEASE.md) 2장).
 
 **골든 해시는 최초 1회 직접 채워야 합니다** — 값은 실행해 봐야 나옵니다.
 절차는 `tests/golden/README.md`에 있습니다. 채우기 전에 `--repeat`이 통과하는지

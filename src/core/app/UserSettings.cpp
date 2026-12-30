@@ -26,6 +26,9 @@ namespace rts::core::app {
         if (const auto map = doc.find("map"); map != doc.end() && map->is_string()) {
             settings.map = map->get<std::string>();
         }
+        if (const auto mode = doc.find("mode"); mode != doc.end() && mode->is_string()) {
+            settings.mode = mode->get<std::string>();
+        }
         if (const auto fits = doc.find("uiFitsScreen"); fits != doc.end() && fits->is_boolean()) {
             settings.uiFitsScreen = fits->get<bool>();
         }
@@ -38,7 +41,7 @@ namespace rts::core::app {
     bool UserSettings::save(const std::string& path) const {
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
-        const nlohmann::json doc { { "volume", volume }, { "map", map },
+        const nlohmann::json doc { { "volume", volume }, { "map", map }, { "mode", mode },
                                    { "uiFitsScreen", uiFitsScreen }, { "uiPercent", uiPercent } };
         if (const auto written = axiontela::io::writeFileAtomic(path, doc.dump(2)); !written) {
             std::cerr << "[Settings] cannot write " << path << ": " << written.error().describe() << "\n";

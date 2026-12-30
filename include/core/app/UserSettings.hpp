@@ -12,6 +12,7 @@ namespace rts::core::app {
 
         int volume { kMaxVolume };  // of every sound, 0..kMaxVolume
         std::string map {};         // id of the one chosen last in the lobby (data/maps.json)
+        std::string mode {};        // id of the last MatchMode on a map for more than two
 
         bool uiFitsScreen { true };  // the HUD is as large as the screen asks for (core/ui/HudMetrics.hpp)
         int uiPercent { ui::kNormalUiPercent };  // and this much larger or smaller

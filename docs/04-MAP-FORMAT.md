@@ -422,3 +422,13 @@ contentHash = SHA-256( canonical(map.json) || terrain.bin || canonical(entities.
 - 서 있는 부속품이 막는 칸은 `MapData::blockedTiles`에 들어가므로 길찾기, 건설, AI가 벽과 똑같이 봅니다. 칸은 정수로만 셉니다.
 - `MapData::scenery`(칸마다의 땅, 부속품, 부속품만이 막은 칸)는 그림에만 씁니다. `worldHash`와 세이브에 들어가지 않습니다.
 - 게임 안의 에디터([07](07-EDITOR.md))도 `DataRegistry::themes()`와 `props()`를 팔레트로 쓰면 됩니다.
+
+### 9.4 네 명이 하는 맵
+
+- 주인은 `player`(1), `enemy`(2), `p3`, `p4`입니다. 시작 자원은 맵 속성 `playerGold`, `enemyGold`, `p3Gold`, `p4Gold`와 `...Mana`입니다.
+- **참가자 1과 2는 마주 보는 자리, 1과 3은 이웃한 자리에 둡니다.** 로비의 1 대 1은 1과 2가 하고, 2 대 2는 1과 3, 2와 4가 한편입니다([ADR-0034](adr/0034-who-plays-is-an-alliance-per-place.md)).
+- 90도 돌린 맵은 막힌 칸, 자원, 시작 자리가 모두 같아야 합니다. 서 있는 부속품은 발이 가로로 길어서 하나만 돌리면 어긋납니다. 3×1은 셋을, 4×2는 둘을 위아래로 겹쳐 정사각형으로 놓습니다.
+- 유닛의 몸은 지름이 3~4칸입니다. 본진 입구는 11칸보다 좁게 하지 않습니다. 둘이 나란히 지나고 비켜설 틈이 남습니다.
+- 본진 둘레 15칸은 비워 둡니다. AI가 그 안에 짓습니다.
+
+예는 `pinwheel.tmx`이고, `scripts/gen_pinwheel_map.py`가 위의 것을 확인한 뒤에만 씁니다.

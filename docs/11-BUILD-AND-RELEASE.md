@@ -64,7 +64,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 
 # 빌드
 & $cmake --build cmake-build-debug --target RTS -- -j 4
-& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_sim_check -- -j 4
+& $cmake --build cmake-build-debug --target RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_ai rts_buildings rts_drawing rts_command_card rts_match_record rts_game_speed rts_lobby rts_four_players rts_sim_check -- -j 4
 
 # 테스트
 & $ctest --test-dir cmake-build-debug --output-on-failure
@@ -97,6 +97,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | `rts_match_record` | 테스트 실행 파일 | CTest. 결과 화면의 숫자, 표, 병력 그래프 |
 | `rts_game_speed` | 테스트 실행 파일 | CTest. 게임 속도 |
 | `rts_lobby` | 테스트 실행 파일 | CTest. 로비의 첫 화면과 맵 고르기 |
+| `rts_four_players` | 테스트 실행 파일 | CTest. 네 명 맵과 경기 방식 |
 | `rts_sim_check` | 테스트 실행 파일 | CTest. 결정론 회귀 · 골든 해시 |
 | `[목표]` `rts_unit_tests` | 테스트 실행 파일 | L1 단위 테스트 ([10](10-TESTING.md)) |
 

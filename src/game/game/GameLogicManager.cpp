@@ -384,6 +384,7 @@ namespace rts::core::manager {
 
         applyMapTerrain(m_world, map);
         m_world.setPlayers(buildPlayerSlots(map), m_config.localPlayerId);
+        rememberAlliances(map);
         createAiControllers();
 
         const auto makeResources = [](int gold, int mana) {
@@ -400,10 +401,15 @@ namespace rts::core::manager {
             m_world.setPlayerResources(slot.id, makeResources(start.gold, start.mana));
         }
 
+        // Nobody owns what stands on a place that stays empty.
+        const auto isPlayed = [this](const int owner) {
+            return owner == core::model::TeamId::Neutral || m_world.player(owner) != nullptr;
+        };
         // Every race brings its own main building and workers. Everything else on a map is named
         // in one vocabulary, and the races say what stands in for it.
         const auto& registry = core::data::DataRegistry::global();
         for (const auto& b : map.buildings) {
+            if (!isPlayed(b.teamId)) continue;
             const auto& race = queries::raceOf(m_world, b.teamId);
             const auto main = b.role ? registry.mainBuildingOf(race) : core::type::TypeId {};
             const auto type = main.valid() ? main : race.standInFor(b.type);
@@ -413,6 +419,7 @@ namespace rts::core::manager {
         }
 
         for (const auto& u : map.units) {
+            if (!isPlayed(u.teamId)) continue;
             const auto& race = queries::raceOf(m_world, u.teamId);
             const auto worker = u.role ? registry.workerOf(race) : core::type::TypeId {};
             auto unit = std::make_shared<core::model::Unit>(worker.valid() ? worker : race.standInFor(u.type));
@@ -458,6 +465,12 @@ namespace rts::core::manager {
                 false
             });
         }
+        for (const auto& [id, alliance] : m_config.alliances) {
+            for (auto& slot : slots) {
+                if (slot.id == id) slot.alliance = alliance;
+            }
+            if (alliance == 0) std::erase_if(slots, [id](const auto& slot) { return slot.id == id; });
+        }
         for (auto& slot : slots) {
             if (const auto chosen = m_config.races.find(slot.id); chosen != m_config.races.end()) {
                 slot.race = chosen->second;
@@ -475,6 +488,12 @@ namespace rts::core::manager {
             races[slot.id] = slot.race;
         }
         return races;
+    }
+
+    void GameLogicManager::rememberAlliances(const core::map::MapData& map) {
+        m_config.alliances.clear();
+        for (const int id : map.playerIds()) m_config.alliances[id] = 0;
+        for (const auto& slot : m_world.players()) m_config.alliances[slot.id] = slot.alliance;
     }
 
     void GameLogicManager::createAiControllers() {
@@ -608,6 +627,7 @@ namespace rts::core::manager {
 
         // A restart after this plays the loaded match again, not the one before it.
         m_config.races = matchRaces();
+        rememberAlliances(map);
         // Slots come from the snapshot, so the AI set is rebuilt from them.
         createAiControllers();
         const auto restoreAi = [this](const int playerId, const json& state) {
@@ -708,6 +728,7 @@ namespace rts::core::manager {
         m_replay.setMapPath(m_currentMapPath.empty() ? defaultMapPath() : m_currentMapPath);
         m_replay.setEnemyAiPassive(m_config.enemyAiPassive);
         m_replay.setRaces(matchRaces());
+        m_replay.setAlliances(m_config.alliances);
         m_replay.setMetadata("in_progress", 0);
         m_replayMode = ReplayMode::Record;
         m_replaySaved = false;
@@ -723,6 +744,7 @@ namespace rts::core::manager {
         // not get into it.
         m_config.races = m_replay.races();
         m_config.aiRace = {};
+        m_config.alliances = m_replay.alliances();
         restartMatch();  // replay files own their map path; rewind to their start
         m_replayMode = ReplayMode::Play;
         m_replaySaved = true;  // a replayed match is never re-saved
