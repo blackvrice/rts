@@ -138,7 +138,11 @@ namespace rts::core::world {
         // Effects are pooled by reusing the same active vector allocation; the cap
         // prevents visual spam from growing memory during large fights.
         if (state.effects.size() >= 192) {
-            state.effects.erase(state.effects.begin());
+            // The oldest goes. Ruins lie there far longer than sparks fly, so they would always be the first.
+            const auto spark = std::ranges::find_if(state.effects, [](const ActiveEffect& active) {
+                return active.type != EffectType::Ruin;
+            });
+            state.effects.erase(spark == state.effects.end() ? state.effects.begin() : spark);
         }
         state.effects.push_back(effect);
     }

@@ -8,6 +8,7 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 #include "core/sim/SimClock.hpp"
+#include "core/viewmodel/BuildingViewModel.hpp"
 #include "core/viewmodel/ProjectileViewModel.hpp"
 #include "core/world/GameWorld.hpp"
 #include "core/world/WorldRuntimeServices.hpp"
@@ -35,6 +36,7 @@ namespace rts::core::manager {
                 case EffectType::ScorchDecal:
                 case EffectType::AbilityRing:
                 case EffectType::BloodDecal:
+                case EffectType::Ruin:
                     break;
             }
             return nullptr;
@@ -97,6 +99,17 @@ namespace rts::core::manager {
             queue.emplace(core::render::RenderLayer::World, -3, core::render::DrawCircle {
                 .cx = effect.position.x, .cy = effect.position.y, .radius = std::max(6.0f, effect.radius * reach),
                 .border_color = rgb | (alpha << 24), .color = rgb | ((alpha / 3) << 24) });
+            return;
+        }
+
+        if (effect.type == core::world::EffectType::Ruin) {
+            const auto* ruin = core::viewmodel::buildingStageSprite("ruin", effect.building, effect.ownerId);
+            if (!ruin) return;
+            // At the end it sinks into the ground.
+            constexpr float kSinks = 3.0f;
+            const float left = std::clamp((duration - effect.age) / kSinks, 0.0f, 1.0f);
+            queue.emplace(core::render::RenderLayer::World, -2,
+                core::viewmodel::partOfBuilding(*ruin, effect.position, left, true));
             return;
         }
 

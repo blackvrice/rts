@@ -2,7 +2,7 @@
 //
 // Where the game draws what the rules know only by its place on the ground: what lies over what, and
 // how high shots and flashes are, what turns white when it is hit, and how a
-// building falls.
+// building goes up and falls.
 
 #include <algorithm>
 #include <cmath>
@@ -393,6 +393,126 @@ namespace {
     }
 
     // What a player sees and hears of it.
+    // Every building of the six races: its site for the first half of the work, then the building growing
+    // up from the ground in front of it, and its ruin when it falls.
+    void testBuildingsGoUp() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace viewmodel = rts::core::viewmodel;
+        const auto& registry = rts::core::data::DataRegistry::global();
+        const auto pictures = [](const std::shared_ptr<model::Building>& building) {
+            render::RenderQueue queue;
+            viewmodel::BuildingViewModel(building).buildRenderCommands(queue);
+            std::vector<render::DrawSprite> drawn;
+            for (const auto& item : queue.commands()) {
+                if (const auto* sprite = std::get_if<render::DrawSprite>(&item.data)) drawn.push_back(*sprite);
+            }
+            return drawn;
+        };
+        std::size_t seen = 0;
+        for (const auto& race : registry.races()) {
+            for (const auto type : race.buildings) {
+                const std::string name { type.str() };
+                for (const int team : { TeamId::Player, TeamId::Enemy }) {
+                    const auto* site = viewmodel::buildingStageSprite("site", type, team);
+                    const auto* ruin = viewmodel::buildingStageSprite("ruin", type, team);
+                    expect(site && ruin && site != ruin, name + " has a site and a ruin");
+                    if (!site || !ruin) continue;
+                    ++seen;
+                    const auto building = std::make_shared<model::Building>(type, model::Vector2D { 500.0f, 500.0f }, team);
+                    const std::string whole = pictures(building).front().texturePath;
+                    building->beginConstruction(20.0f, 80.0f);
+                    building->advanceConstruction(9.0f);
+                    const auto early = pictures(building);
+                    expect(early.size() == 1 && early[0].texturePath == site->texture, name + " is a site at first");
+                    building->advanceConstruction(6.0f);  // half of the second half
+                    const auto late = pictures(building);
+                    expect(late.size() == 2 && late[0].texturePath == site->texture && late[1].texturePath == whole,
+                           name + " then grows in front of the site");
+                    if (late.size() != 2) continue;
+                    const auto& wall = late[1];
+                    const auto* clip = registry.sprite(viewmodel::buildingSpriteKey(*building));
+                    expect(wall.h == static_cast<float>(wall.sourceH) * 2.0f && wall.w == static_cast<float>(wall.sourceW) * 2.0f,
+                           name + " keeps the size of its dots");
+                    expect(std::abs(wall.h - clip->displayH * 0.5f) <= 2.0f &&
+                           wall.y + wall.h == 500.0f - clip->anchorY + clip->displayH &&
+                           wall.sourceY + wall.sourceH == static_cast<int>(clip->displayH) / 2,
+                           name + " shows its lower half on the ground");
+                    building->advanceConstruction(6.0f);
+                    const auto done = pictures(building);
+                    expect(done.size() == 1 && done[0].texturePath == whole, name + " stands alone when it is done");
+                }
+            }
+        }
+        expect(seen >= 100, "all buildings of the six races were looked at");
+    }
+
+    // Of what a race built there stays a ruin, until it sinks into the ground or someone builds on it.
+    void testRuins() {
+        namespace model = rts::core::model;
+        namespace render = rts::core::render;
+        namespace world_ns = rts::core::world;
+        command::LogicCommandBus bus;
+        command::LogicCommandRouter router;
+        world_ns::GameWorld world;
+        rts::core::app::MatchConfig config;
+        config.recordReplay = false;
+        config.enemyAiPassive = true;
+        config.mapPath = testMap("sim_economy.json");
+        rts::core::manager::GameLogicManager logic(bus, router, world, config);
+        command::UICommandRouter uiRouter;
+        render::RenderQueue queue;
+        rts::core::manager::CameraManager camera;
+        camera.setViewportSize({ 1280.0f, 720.0f });
+        rts::core::manager::GameUIManager ui(uiRouter, bus, queue, world, camera);
+        const auto add = [&](const model::Vector2D& place) {
+            const auto building = std::make_shared<model::Building>(
+                rts::test::buildingId("human_capital"), place, world.localPlayerId());
+            world.addElement(building);
+            return building;
+        };
+        const auto run = [&](const int ticks) {
+            for (int i = 0; i < ticks; ++i) logic.tick(rts::core::sim::kFixedDeltaSeconds);
+        };
+        const auto ruinHeight = [&] {
+            ui.syncWithWorld();
+            ui.render();
+            float height = 0.0f;
+            for (const auto& item : queue.commands()) {
+                const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
+                if (sprite && sprite->texturePath.find("_ruin_") != std::string::npos) height = std::max(height, sprite->h);
+            }
+            return height;
+        };
+        const model::Vector2D place { 1900.0f, 1900.0f };
+        const auto first = add(place);
+        run(3);
+        expect(ruinHeight() == 0.0f, "nothing lies there while it stands");
+        first->takeDamage(100000.0f, nullptr);
+        run(3);
+        const float whole = ruinHeight();
+        expect(whole > 0.0f, "a ruin stays where it fell");
+        for (int i = 0; i < 400; ++i) world_ns::emitEffect(world, world_ns::EffectType::HitSpark, place, 34.0f, 0.3f);
+        expect(ruinHeight() == whole && world_ns::activeEffects(world).size() < 400, "the sparks of a large fight do not clear it away");
+        constexpr int kSecond = rts::core::sim::kLogicTickHz;
+        run(20 * kSecond);
+        expect(ruinHeight() == whole, "it lies there for a while");
+        run(8 * kSecond + kSecond / 2);
+        const float sinking = ruinHeight();
+        expect(sinking > 0.0f && sinking < whole, "then it sinks");
+        run(3 * kSecond);
+        expect(ruinHeight() == 0.0f, "and is gone");
+
+        const auto second = add(place);
+        run(3);
+        second->takeDamage(100000.0f, nullptr);
+        run(3);
+        expect(ruinHeight() == whole, "the next one leaves a ruin too");
+        add(place);
+        run(3);
+        expect(ruinHeight() == 0.0f, "a new building hides it");
+    }
+
     void testBuildingsFall() {
         namespace model = rts::core::model;
         namespace render = rts::core::render;
@@ -487,6 +607,8 @@ int main() {
         std::cerr << "[rts_drawing] FAIL: the game data does not load\n";
         return 1;
     }
+    testBuildingsGoUp();
+    testRuins();
     rts::test::loadOldRaces();
     testWhatLiesOverWhat();
     testShotsFlyAtTheHeightOfTheBow();

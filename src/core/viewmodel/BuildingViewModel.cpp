@@ -4,11 +4,13 @@
 #include "core/render/RenderCommand.hpp"
 #include "core/render/RenderQueue.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "core/model/PlayerSlot.hpp"
 
@@ -49,6 +51,33 @@ namespace rts::core::viewmodel {
         return "building." + std::string { id.empty() ? std::string_view { "barracks" } : id } + "." + team;
     }
 
+    const data::SpriteClip* buildingStageSprite(const std::string_view stage, const type::TypeId building,
+                                                const int teamId) {
+        const auto& registry = data::DataRegistry::global();
+        const auto* race = registry.raceBuilding(building);
+        if (!race) return nullptr;
+        return registry.sprite(std::string(stage) + "." + std::string(race->typeId.str()) + "." +
+            std::to_string(registry.buildingOrDefault(building).footprintWidth) + "." +
+            (model::usesBlueSprites(teamId) ? "blue" : "red"));
+    }
+
+    render::DrawSprite partOfBuilding(const data::SpriteClip& clip, const model::Vector2D position,
+                                      const float share, const bool top) {
+        constexpr float kDot = 2.f;  // buildings with these stages are drawn at twice their size
+        const int rows = static_cast<int>(clip.displayH / kDot);
+        // Whole rows, or the dots would change their size.
+        const int shown = std::clamp(static_cast<int>(static_cast<float>(rows) * share), 1, rows);
+        const int hidden = rows - shown;
+        return render::DrawSprite {
+            .x = position.x - clip.anchorX,
+            .y = position.y - clip.anchorY + static_cast<float>(hidden) * kDot,
+            .w = clip.displayW, .h = static_cast<float>(shown) * kDot,
+            .texturePath = clip.texture,
+            .sourceX = clip.sourceX, .sourceY = clip.sourceY + (top ? 0 : hidden),
+            .sourceW = static_cast<int>(clip.displayW / kDot), .sourceH = shown
+        };
+    }
+
     BuildingViewModel::BuildingViewModel(std::shared_ptr<model::Building> building)
         : m_building(std::move(building)) {}
 
@@ -81,8 +110,21 @@ namespace rts::core::viewmodel {
                 });
         }
 
+        const auto* site = m_building->isComplete() ? nullptr
+            : buildingStageSprite("site", m_building->typeId(), m_building->getTeamId());
         // Building sprite resolved from data (data/animations.json).
-        if (const auto* clip = core::data::DataRegistry::global().sprite(buildingSpriteKey(*m_building))) {
+        if (const auto* clip = core::data::DataRegistry::global().sprite(buildingSpriteKey(*m_building)); clip && site) {
+            auto ground = partOfBuilding(*site, pos, 1.f, false);
+            ground.showInHud = m_building->state().selected;
+            ground.whiteness = m_flash.strength() * 0.45f;
+            out.emplace(render::RenderLayer::World, 5, std::move(ground));
+            // For the second half of the work the building itself grows in front of its site.
+            if (const float grown = m_building->buildProgress01() * 2.f - 1.f; grown > 0.f) {
+                auto wall = partOfBuilding(*clip, pos, grown, false);
+                wall.whiteness = m_flash.strength() * 0.45f;
+                out.emplace(render::RenderLayer::World, 5, std::move(wall));
+            }
+        } else if (clip) {
             out.emplace(render::RenderLayer::World, 5,
                 render::DrawSprite{
                     .x = pos.x - clip->anchorX, .y = pos.y - clip->anchorY,

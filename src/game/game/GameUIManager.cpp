@@ -75,6 +75,16 @@ namespace rts::core::manager {
             };
         }
 
+        bool buildingAt(const world::GameWorld& world, const model::Vector2D& place) {
+            return std::ranges::any_of(world.getElements(), [&](const auto& element) {
+                const auto building = std::dynamic_pointer_cast<core::model::Building>(element);
+                if (!building || building->getAction() == core::model::ActionType::Dead) return false;
+                const auto at = building->getPosition();
+                const auto half = building->bodyHalfExtents();
+                return std::abs(at.x - place.x) < half.x.toFloat() && std::abs(at.y - place.y) < half.y.toFloat();
+            });
+        }
+
         const char* stateKey(const core::model::ActionType action) {
             using Action = core::model::ActionType;
             switch (action) {
@@ -1262,6 +1272,9 @@ namespace rts::core::manager {
             if (effect.ownerId != m_world.localPlayerId() && !seenAt(effect.position)) {
                 continue;  // on-map effect outside the player's current vision
             }
+            // Someone built there again: the ruin would stick out around the new building.
+            if (effect.type == core::world::EffectType::Ruin && seenAt(effect.position) &&
+                buildingAt(m_world, effect.position)) continue;
             emitRuntimeEffect(m_renderQueue, effect);
         }
 

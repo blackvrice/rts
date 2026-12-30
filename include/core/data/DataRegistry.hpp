@@ -88,6 +88,8 @@ namespace rts::core::data {
         const std::vector<RaceStaticData>& races() const noexcept { return m_races; }
         const RaceStaticData* race(type::TypeId id) const;
         const RaceStaticData& raceOrDefault(type::TypeId id) const;
+        // The race whose workers put up this building. Null for one that belongs to none.
+        const RaceStaticData* raceBuilding(type::TypeId building) const;
         // Whether somebody it trains does something with those who fell.
         bool usesRemains(const RaceStaticData& race) const;
         // Whether soldiers it trains wait as pacts until somebody lets them out.

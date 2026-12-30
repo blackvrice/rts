@@ -92,7 +92,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 | `rts_mana` · `rts_humans` · `rts_monsters` · `rts_fairies` | 테스트 실행 파일 | CTest. 마정석, 진영마다의 능력 |
 | `rts_seats` · `rts_ai` | 테스트 실행 파일 | CTest. 시작 자리, AI 의 병력과 생산 |
 | `rts_buildings` | 테스트 실행 파일 | CTest. 건물 수리와 이어 짓기, 건물이 보여 주는 색 |
-| `rts_drawing` | 테스트 실행 파일 | CTest. 그리는 순서, 화살과 불꽃의 높이 |
+| `rts_drawing` | 테스트 실행 파일 | CTest. 그리는 순서, 화살과 불꽃의 높이, 공사장과 폐허 |
 | `rts_command_card` | 테스트 실행 파일 | CTest. 명령 버튼의 설명 창에 나오는 말, 여럿을 골랐을 때 명령을 받는 것 |
 | `rts_match_record` | 테스트 실행 파일 | CTest. 결과 화면의 숫자, 표, 병력 그래프 |
 | `rts_game_speed` | 테스트 실행 파일 | CTest. 게임 속도 |

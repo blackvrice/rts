@@ -1254,6 +1254,13 @@ namespace rts::core::data {
         });
     }
 
+    const RaceStaticData* DataRegistry::raceBuilding(const type::TypeId building) const {
+        const auto it = std::ranges::find_if(m_races, [building](const RaceStaticData& race) {
+            return std::ranges::contains(race.buildings, building);
+        });
+        return it == m_races.end() ? nullptr : &*it;
+    }
+
     bool DataRegistry::producesArmy(const BuildingStaticData& building) const {
         // A hall that also trains scouts is still a hall.
         return !building.isMainBuilding && std::ranges::any_of(building.produces, [this](const type::TypeId unit) {

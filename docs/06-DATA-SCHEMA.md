@@ -474,6 +474,9 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
 unit.<set>.<team색>.<action>      예: unit.warrior.blue.move
 unit.<set>.<team색>.projectile    그 유닛이 쏘거나 던지는 것. 예: unit.pegasus.blue.projectile
 building.<id>.<team색>            예: building.barracks.red
+site.<종족>.<칸>.<team색>         짓는 중의 그림. 한 종족의 건물이 크기(footprintWidth)마다 함께 쓴다. 예: site.human.3.blue
+ruin.<종족>.<칸>.<team색>         무너진 자리의 그림. 나누는 방법은 site 와 같다. 둘 다 그림의 정확히 두 배로 그려야 한다.
+                                  없으면 짓는 동안 완성된 그림이 보이고, 무너진 자리에는 아무것도 남지 않는다
 resource.<id>.<단계>              예: resource.gold.3
 effect.fire.<1~3>                 손상된 건물의 불. 작은 것부터 큰 것까지. anchor 는 불이 시작되는 바닥
 effect.<이름>[.big]               한 번 돌고 끝나는 효과: flash, hit, blast, dust, gather, heal, magic.cyan/violet/gold, descend.

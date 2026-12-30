@@ -116,7 +116,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
 | `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `WorldEffects`(타격과 폭발, 유해, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 넷으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `WorldEffects`(타격과 폭발, 유해, 폐허, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 넷으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -291,7 +291,7 @@ tests/rts_buildings.cpp
     건물 막대와 배치 자리의 색. 필요한 도우미를 스스로 갖는다.
 
 tests/rts_drawing.cpp
-    게임이 자리를 화면에 옮기는 방법: 그리는 순서, 화살의 높이와 모양, 불꽃과 먼지의 높이.
+    게임이 자리를 화면에 옮기는 방법: 그리는 순서, 화살의 높이와 모양, 불꽃과 먼지의 높이, 짓는 중의 건물과 폐허.
 
 tests/rts_command_card.cpp
     훈련 · 건설 버튼의 설명 창: 이름, 비용, 시간, 필요 건물, 단축키, 빨간 항목과 버튼 잠금이 맞는지.
@@ -349,7 +349,7 @@ scripts/unit_sheets.py
 
 scripts/building_sheets.py
     건물 그림을 art/<종족>_buildings/*_raw.png 에서 만든다. 풀밭과 받침을 지우고 두 팀의 그림을 쓴다.
-    py scripts/building_sheets.py [건물 ...]. unit_sheets.py 와 sprite_sheet.py 를 불러 쓴다. -> 22-ART-ROSTER 7장
+    py scripts/building_sheets.py [건물 ...]. 공사장과 폐허(<종족>_site_<칸>, <종족>_ruin_<칸>)도 만든다. unit_sheets.py 와 sprite_sheet.py 를 불러 쓴다. -> 22-ART-ROSTER 7, 18장
 
 scripts/test_sprite_sheet.py
     위 도구의 테스트. py scripts/test_sprite_sheet.py. CTest에는 연결하지 않았다.

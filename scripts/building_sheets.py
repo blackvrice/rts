@@ -91,6 +91,24 @@ BUILDINGS = {
     "demon_cathedral": Base(60, None, 0, 43),
 }
 
+# Building sites and ruins: <people>_site_<tiles> and <people>_ruin_<tiles>, one for each size of building.
+# None: the picture came without grass and slab.
+STAGES = {f"{people}_{stage}_{tiles}": None
+          for people in ("human", "dwarf", "fae", "monster", "undead", "demon")
+          for stage in ("site", "ruin") for tiles in (2, 3, 4)}
+STAGES.update({
+    "human_site_4": Base(50, 48, 7, 80),
+    "human_site_2": Base(31, None, 7, 41),
+    "dwarf_site_4": Base(52, None, 13, 77),
+    "dwarf_site_3": Base(41, 39, 8, 55),
+    "fae_site_2": Base(28, None, 0, 47),
+    "monster_site_4": Base(54, 46, 4, 84),
+    "monster_site_3": Base(44, 42, 5, 59),
+    "monster_site_2": Base(33, 29, 5, 43),
+    "demon_site_3": Base(43, None, 4, 60),
+})
+BUILDINGS.update(STAGES)
+
 
 def is_green(p):
     return p[3] and p[1] > p[0] + 12 and p[1] > p[2] + 12
@@ -168,6 +186,10 @@ def touched(name, im):
                 is_fae_blue(p[:3], False) or is_dark(p) and not 3 < x < 49)
               or name == "monster_rock_nest" and y > 48 and (is_fae_blue(p[:3], False) or y > 51 and not 1 < x < 57)):
             put(out, x, y, CLEAR)                                      # weeds and what is left of their outline
+        elif name == "monster_site_4" and 24 < x < 56 and y > 47:     # the path to the gate
+            put(out, x, y, CLEAR)
+        elif name == "monster_site_4" and p[0] > 180 and p[1] < 70:   # a red patch on the hide of both teams
+            put(out, x, y, (0x8A, 0x5A, 0x24, 255))
         elif name == "human_refinery" and y > 16 and is_fae_blue(p[:3], False):    # bluish stone
             put(out, x, y, (round(light * 200),) * 3 + (255,))
         elif name == "undead_red_manor" and p[0] > 130 and p[1] < 40:  # crimson looked like the red team's cloth
@@ -181,7 +203,8 @@ def build(name):
     path = os.path.join(ART, name.split("_")[0] + "_buildings", name)
     raw = read_png(path + "_raw.png")
     raw = Image(raw.width, raw.height, [p if p[3] >= 128 else CLEAR for p in raw.pixels])
-    im = touched(name, trimmed(off_the_ground(raw, BUILDINGS[name])))
+    base = BUILDINGS[name]
+    im = touched(name, trimmed(off_the_ground(raw, base) if base else without_specks(raw)))
     blue = recolor(im, palette_map(name, [im]))
     write_png(path + "_blue.png", blue)
     write_png(path + "_red.png", red(blue))
