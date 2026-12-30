@@ -158,15 +158,12 @@ namespace rts::core::manager {
             for (const auto& unit : reached) {
                 if (!isAlive(*unit)) continue;
                 if (ability.damage > 0.0f) {
-                    const float before = unit->getHp();
                     unit->sufferDamage(ability.damage * data::damageMultiplier(data::WeaponType::Magic, unit->armorType()),
                                        nullptr, { .aimed = ability.target == AbilityTarget::Unit, .skill = true });
                     unit->noticeShot(casterId);
-                    if (ability.drains && caster && isAlive(*caster)) {
-                        caster->setHp(caster->getHp() + before - unit->getHp());
-                    }
                     if (!isAlive(*unit)) continue;
                 }
+                if (ability.heal > 0.0f) unit->heal(ability.heal);
                 if (ability.cleanses) unit->cleanse();
                 if (ability.stunSeconds > 0.0f) unit->beStunned(ability.stunSeconds);
                 if (ability.lasts() && !ability.isZone) unit->receive(ability);
@@ -272,6 +269,7 @@ namespace rts::core::manager {
                        unit.cast().restTicks < ticksOf(ability.seconds);
             }
             if (ability.isHarmful()) return true;
+            if (ability.heal > 0.0f) return unit.getMaxHp() - unit.getHp() >= ability.heal;
             if (ability.effect.healPerSecond > 0.0f) {
                 return unit.getMaxHp() - unit.getHp() >= 2.0f * ability.effect.healPerSecond;
             }
@@ -305,8 +303,6 @@ namespace rts::core::manager {
             if (ability.side == AbilitySide::Self) {
                 return isWorthIt(ability, caster) ? std::optional(Aim { caster.getPosition() }) : std::nullopt;
             }
-            // Drinking the blood of others is for one that has lost some.
-            if (ability.drains && caster.getMaxHp() - caster.getHp() < ability.damage * 0.5f) return std::nullopt;
             std::vector<const model::Unit*> useful;
             const float reach = ability.target == AbilityTarget::Self ? ability.radius : ability.reach + ability.radius;
             for (const auto& unit : units) {
@@ -322,10 +318,12 @@ namespace rts::core::manager {
             }
             std::optional<Aim> best;
             if (ability.target == AbilityTarget::Unit) {
-                // The strongest one; of equal ones the nearest.
+                // The strongest one, or for healing the one that has the smallest part of its HP left; of
+                // equal ones the nearest.
                 std::pair<float, sim::Fixed> bestRank;
                 for (const auto* unit : useful) {
-                    const std::pair rank { -unit->getMaxHp(), apart(unit->getPosition(), caster.getPosition()) };
+                    const std::pair rank { ability.heal > 0.0f ? unit->getHp() / unit->getMaxHp() : -unit->getMaxHp(),
+                                           apart(unit->getPosition(), caster.getPosition()) };
                     if (rank.second > sim::Fixed::fromFloat(ability.reach) || (best && rank >= bestRank)) continue;
                     bestRank = rank;
                     best = Aim { unit->getPosition(), unit->entityId() };
@@ -405,10 +403,12 @@ namespace rts::core::manager {
         const auto tags = data::DataRegistry::global().unitOrDefault(other.typeId()).tags;
         if ((ability.onlyTags != 0 && (tags & ability.onlyTags) == 0) || (tags & ability.exceptTags) != 0) return false;
         if (ability.onlyGround && other.isFlying()) return false;
+        if ((ability.heal > 0.0f || ability.effect.healPerSecond > 0.0f) && !other.canBeHealed()) return false;
         // What has to run its course does not begin anew. And nobody is stunned right after the last time.
         if (ability.target == AbilityTarget::Unit) {
             if (ability.locks() && other.hasEffect(ability.typeId)) return false;
             if (ability.stunSeconds > 0.0f && !other.canBeStunned()) return false;
+            if (ability.heal > 0.0f && other.getHp() >= other.getMaxHp()) return false;
         }
         return true;
     }

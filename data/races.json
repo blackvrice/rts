@@ -4,6 +4,7 @@
   "races": [
     {
       "id": "human",
+      "buildingRepair": {"kind": "workers", "hpPerSecond": 5, "hpPerGold": 5, "maxHelpers": 2},
       "displayName": "Human",
       "buildings": ["human_capital", "human_quarters", "human_muster", "human_refinery", "human_drill_yard", "human_armory", "human_post", "human_smithy", "human_academy", "human_spire"],
       "standIns": {
@@ -20,7 +21,7 @@
         "archer": "human_javelineer",
         "knight": "human_knight",
         "mage": "human_mage",
-        "priest": "human_alchemist",
+        "priest": "human_medic",
         "pikeman": "human_pike",
         "cavalry": "human_courier",
         "ballista": "human_arbalest",
@@ -30,6 +31,7 @@
     },
     {
       "id": "monster",
+      "buildingRepair": {"kind": "calm", "percentPerSecond": 1, "calmSeconds": 10},
       "displayName": "Monster",
       "buildings": ["monster_den", "monster_larder", "monster_hunting_ground", "monster_crystal_pit", "monster_beast_lair", "monster_mire", "monster_rock_nest", "monster_wind_cliff", "monster_evolution_nest", "monster_dragon_altar"],
       "standIns": {
@@ -56,6 +58,7 @@
     },
     {
       "id": "fae",
+      "buildingRepair": {"kind": "regrow", "percentPerSecond": 0.25},
       "displayName": "Fairy Folk",
       "buildings": ["fae_world_tree", "fae_resonance_stone", "fae_element_well", "fae_mana_spring", "fae_moon_post", "fae_lantern_garden", "fae_binding_ring", "fae_cycle_altar", "fae_life_tree", "fae_spirit_shrine"],
       "standIns": {
@@ -82,6 +85,7 @@
     },
     {
       "id": "dwarf",
+      "buildingRepair": {"kind": "workers", "hpPerSecond": 10, "hpPerGold": 5, "maxHelpers": 2},
       "displayName": "Dwarf",
       "buildings": ["dwarf_mountain_gate", "dwarf_miner_lodge", "dwarf_gate_guard", "dwarf_steam_drill", "dwarf_foundry", "dwarf_refit_bay", "dwarf_rune_forge", "dwarf_boiler_house", "dwarf_engineering_lab", "dwarf_airship_dock"],
       "standIns": {
@@ -108,6 +112,7 @@
     },
     {
       "id": "undead",
+      "buildingRepair": {"kind": "remains", "cost": 1, "percent": 15, "reuseSeconds": 10},
       "displayName": "Undead",
       "buildings": ["undead_belfry", "undead_sealed_tomb", "undead_soul_well", "undead_graveyard", "undead_dirge_chapel", "undead_bone_setter", "undead_red_manor", "undead_bone_smeltery", "undead_necro_lab"],
       "standIns": {
@@ -134,6 +139,7 @@
     },
     {
       "id": "demon",
+      "buildingRepair": {"kind": "mana", "cost": 25, "percent": 10, "reuseSeconds": 10},
       "displayName": "Demons",
       "buildings": ["demon_throne", "demon_oath_stele", "demon_abyss_mine", "demon_pact_archive", "demon_rift_gate", "demon_wild_hall", "demon_thorn_court", "demon_ruin_altar", "demon_hell_furnace", "demon_cathedral"],
       "standIns": {

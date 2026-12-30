@@ -121,7 +121,7 @@
       "buildTimeSeconds": 27.0,
       "goldCost": 115,
       "manaCost": 85,
-      "produces": ["human_mage", "human_alchemist", "human_glider"],
+      "produces": ["human_mage", "human_alchemist", "human_medic", "human_glider"],
       "providesSupply": 0,
       "isDropOff": false,
       "isMainBuilding": false,

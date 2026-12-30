@@ -402,6 +402,12 @@ namespace rts::core::command {
         bool m_on;
     };
 
+    // One of the selected buildings gets HP back at once, for what its race pays (BuildingMendSystem).
+    class MendBuildingCommand final : public LogicCommand {};
+
+    // The first selected worker that can calls one more to help for a while (RemainsSystem).
+    class CallLaborerCommand final : public LogicCommand {};
+
     // Lets waiting pacts come down there through a selected rift gate.
     class DescendCommand final : public LogicCommand {
     public:

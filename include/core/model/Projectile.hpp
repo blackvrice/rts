@@ -15,7 +15,8 @@ namespace rts::core::model {
     public:
         // Area-of-effect resolver: (impact center, base damage, weapon, owner team, shooter,
         // radii, layer the blast is in, the one hit already or null, where the shot came from, who struck).
-        using SplashApplier = std::function<void(
+        // Returns the HP that it took from fighters.
+        using SplashApplier = std::function<float(
             const Vector2D&, float, data::WeaponType, int, ecs::EntityId, data::SplashRadii,
             data::MovementDomain, const IGameElement*, const Vector2D&, const data::Blow&)>;
 

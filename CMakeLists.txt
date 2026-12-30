@@ -184,7 +184,9 @@ add_executable(RTS
         src/game/game/systems/EconomySystem.cpp
         include/game/game/systems/ProductionSystem.hpp
         src/game/game/systems/ProductionSystem.cpp
+        include/game/game/systems/BuildingMendSystem.hpp
         include/game/game/systems/ConstructionSystem.hpp
+        src/game/game/systems/BuildingMendSystem.cpp
         src/game/game/systems/ConstructionSystem.cpp
         include/game/game/systems/AuraSystem.hpp
         include/game/game/systems/ConversionSystem.hpp
@@ -440,6 +442,7 @@ if(BUILD_TESTING)
                 src/game/game/systems/GameplayQueries.cpp
                 src/game/game/systems/EconomySystem.cpp
                 src/game/game/systems/ProductionSystem.cpp
+                src/game/game/systems/BuildingMendSystem.cpp
                 src/game/game/systems/ConstructionSystem.cpp
                 src/game/game/systems/AuraSystem.cpp
                 src/game/game/systems/ConversionSystem.cpp
@@ -560,6 +563,12 @@ if(BUILD_TESTING)
         target_include_directories(rts_undead PRIVATE tests)
         target_link_libraries(rts_undead PRIVATE rts_sim)
         add_test(NAME rts_undead COMMAND rts_undead)
+
+        # What the races do in different ways: repair of buildings, healing, gathering
+        add_executable(rts_race_ways tests/rts_race_ways.cpp)
+        target_include_directories(rts_race_ways PRIVATE tests)
+        target_link_libraries(rts_race_ways PRIVATE rts_sim)
+        add_test(NAME rts_race_ways COMMAND rts_race_ways)
 
         # The demons: pacts, the throne that calls them in, and rifts
         add_executable(rts_demons tests/rts_demons.cpp)
@@ -700,7 +709,7 @@ endif()
 # Windows runtime DLLs (tmxlite when shared, MinGW runtime) must sit beside
 # every executable that links them: the game and each headless test.
 set(RTS_RUNTIME_TARGETS)
-foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_skills rts_research rts_ai rts_buildings rts_drawing rts_readability rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_sim_check)
+foreach(RTS_EXE_TARGET RTS rts_headless_smoke rts_sim_scenarios rts_data_units rts_data_buildings rts_races rts_abilities rts_air rts_chase rts_seats rts_mana rts_humans rts_monsters rts_fairies rts_dwarves rts_undead rts_demons rts_race_ways rts_skills rts_research rts_ai rts_buildings rts_drawing rts_readability rts_command_card rts_match_record rts_game_speed rts_lobby rts_terrain rts_sim_check)
         if(TARGET ${RTS_EXE_TARGET})
                 list(APPEND RTS_RUNTIME_TARGETS ${RTS_EXE_TARGET})
         endif()

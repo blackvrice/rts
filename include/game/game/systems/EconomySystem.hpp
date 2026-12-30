@@ -22,6 +22,11 @@ namespace rts::core::manager {
     public:
         // Tells every resource that needs a building on it whose stands there now.
         void refreshExtractors(world::GameWorld& world) const;
+
+        // How many work together at each resource. Before anybody works in this tick.
+        void countCrews(world::GameWorld& world) const;
+        // Books what the workers lost on the way. After everything that can end a job.
+        void recordSpilledResources(world::GameWorld& world) const;
         // Whether the resource is one of those around the base at `point`.
         static bool isNearby(const model::ResourceNode& resource, const model::Vector2D& point);
 

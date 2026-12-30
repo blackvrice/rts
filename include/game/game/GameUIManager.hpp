@@ -110,6 +110,7 @@ namespace rts::core::manager {
         using OwnUnits = std::vector<std::weak_ptr<core::model::IGameElement>>;
         // Needs a read lock, like all of those below.
         OwnUnits selectedOwnUnits() const;
+        OwnUnits selectedOwnBuildings() const;
         // What is on the unit and for how long, to go behind what it does.
         static std::string effectsText(const core::model::Unit& unit);
         void showAbilities(core::render::UpdateHudSelection& selection, const OwnUnits& own);

@@ -394,16 +394,21 @@ namespace {
         const auto machine = scene.dummy("dwarf_rune_golem", { 1000, 1100 }, TeamId::Player);
         scene.change([&] { hurt->setHp(20); });
         scene.sim.tick();
-        scene.castNow(pollen, {});
-        expect(hurt->hasEffect(skill("life_blessing")) && !machine->hasEffect(skill("life_blessing")) &&
-               !pollen->hasEffect(skill("life_blessing")), "the blessing is for the living, and not for fairies");
-        // Away from the pollen, which heals without MP as well.
-        const auto lone = scene.dummy("human_recruit", { 1000, 2000 }, TeamId::Player);
-        scene.change([&] { lone->setHp(20); lone->receive(*registry().ability(skill("life_blessing"))); });
-        scene.wait(8.0f);
-        expect(near(lone->getHp(), 68.0f) && !lone->hasEffect(skill("life_blessing")),
-               "six HP in every second for eight of them: " + std::to_string(lone->getHp()));
-
+        const auto flying = scene.dummy("fae_lantern", { 1000, 1080 }, TeamId::Player);
+        const auto outside = scene.dummy("human_recruit", { 1400, 1000 }, TeamId::Player);
+        scene.change([&] { flying->setHp(20); outside->setHp(20); });
+        scene.castNow(pollen, { 1100, 1000 });
+        scene.sim.tick();
+        // It lies on the ground (ADR-0033): whoever stands in it heals, fairies too, and nobody takes it along.
+        expect(scene.sim.world().zones().size() == 1, "the blessing lies on the ground");
+        scene.wait(4.1f);
+        expect(near(hurt->getHp(), 40.0f) && near(flying->getHp(), 40.0f) && machine->getHp() == machine->getMaxHp() &&
+               outside->getHp() == 20.0f, "it heals the living in it, five HP a second: " + std::to_string(hurt->getHp()));
+        scene.change([&] { hurt->setPosition({ 1500, 1000 }); });
+        scene.wait(3.0f);
+        expect(near(hurt->getHp(), 40.0f), "and not those who have left it");
+        scene.wait(2.0f);
+        expect(scene.sim.world().zones().empty(), "after eight seconds it is gone");
         const auto wave = scene.caster("fae_water", { 1000, 1400 });
         const auto foe = scene.dummy("human_recruit", { 1130, 1400 });
         const auto golem = scene.dummy("dwarf_rune_golem", { 900, 1400 });
@@ -499,7 +504,7 @@ namespace {
         scene.change([&] { duelist->stop(); });
         scene.castNow(duelist, foe->getPosition());
         expect(foe->getAction() == rts::core::model::ActionType::Dead, "it drains the last of it");
-        expect(duelist->getHp() > 20.0f && duelist->getHp() < 51.0f, "and gets no more than there was: " + std::to_string(duelist->getHp()));
+        expect(duelist->getHp() == 20.0f, "and gives the duelist nothing, for the undead never heal (ADR-0033): " + std::to_string(duelist->getHp()));
 
         const auto count = scene.caster("undead_nightcount", { 1500, 1000 });
         const auto fighter = scene.unit("undead_bones", { 1600, 1000 });
@@ -575,8 +580,9 @@ namespace {
             expect(words.find('{') == std::string::npos && words.find("ability.") == std::string::npos &&
                    words.find("refusal.") == std::string::npos && tooltip.costs.front().missing, "the words of " + tooltip.title);
         }
-        expect(keys.size() == 6 && std::ranges::all_of(keys, [](const auto& one) { return one.second.size() == 3; }),
-               "six races with three abilities each");
+        expect(keys.size() == 6 && std::ranges::all_of(keys, [](const auto& one) {
+            return one.second.size() == (one.first == "human" ? 4 : 3);  // and the medic of the humans
+        }), "six races with three abilities each");
     }
 
     // Every attack time and change of speed in hundredths gives the tick that whole numbers give.

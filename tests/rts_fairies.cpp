@@ -387,32 +387,37 @@ namespace {
         scene.wait(0.2f);
         expect(enemy->isLitBy(TeamId::Player) && reaches(), "in the light the bow reaches 35 farther");
         expect(!enemy->isLitBy(TeamId::Enemy), "only the fairy's own side sees by it");
-        scene.wait(4.2f);
+        scene.wait(4.6f);
         expect(!enemy->isLitBy(TeamId::Player) && !lantern->isSkillReady(), "it goes out after four seconds");
         expect(scene.within(2.2f, [&] { return enemy->isLitBy(TeamId::Player); }), "and comes back after six");
         expect(enemy->getHp() <= enemy->getMaxHp() && lantern->getHp() == lantern->getMaxHp(), "nobody is hurt by it");
     }
 
-    // Two seconds between two beats of the healing.
+    // ADR-0033: pollen heals nobody by itself any more. It lays a field on the ground, for the living and for
+    // spirits, fused ones too. Two fields are no better than one.
     void testPollen() {
         Scene scene;
-        const auto healed = [&](const char* id) {
-            const auto pollen = scene.unit("fae_pollen", { 1000.0f, 1000.0f });
-            const auto hurt = scene.unit(id, { 1080.0f, 1000.0f });
-            scene.change([&] { hurt->setHp(20.0f); });
-            float first = 0.0f;
-            scene.within(5.0f, [&] { first = hurt->getHp() - 20.0f; return first > 0.0f; });
-            const int ticks = SimHarness::secondsToTicks(4.5f);
-            scene.sim.tick(ticks);
-            const float later = hurt->getHp() - 20.0f - first;
-            scene.change([&] { pollen->takeDamage(1000.0f, nullptr); hurt->takeDamage(1000.0f, nullptr); });
-            scene.wait(0.2f);
-            return std::pair { first, later };
-        };
-        expect(healed("fae_longbow") == std::pair { 10.0f, 20.0f }, "an elf gets 10 every two seconds");
-        expect(healed("fae_earth") == std::pair { 5.0f, 10.0f }, "a spirit gets 5");
-        expect(healed("fae_silt") == std::pair { 5.0f, 10.0f }, "so does a fused one");
-        expect(healed("fae_lantern") == std::pair { 0.0f, 0.0f }, "a fairy gets nothing");
+        const auto pollen = scene.unit("fae_pollen", { 1000.0f, 1000.0f });
+        const auto other = scene.unit("fae_pollen", { 1000.0f, 1060.0f });
+        const auto longbow = scene.unit("fae_longbow", { 1080.0f, 1000.0f });
+        const auto earth = scene.unit("fae_earth", { 1080.0f, 1060.0f });
+        const auto silt = scene.unit("fae_silt", { 1080.0f, 940.0f });
+        const auto post = scene.building("fae_moon_post", { 1200.0f, 1000.0f }, TeamId::Player);
+        scene.change([&] {
+            for (const auto& one : { longbow, earth, silt }) one->setHp(20.0f);
+            for (const auto& one : { pollen, other }) one->setMp(200);
+            post->setHp(100.0f);
+        });
+        scene.wait(2.0f);
+        expect(longbow->getHp() == 20.0f, "it heals nobody unasked");
+        const float built = post->getHp();
+        scene.change([&] { for (const auto& one : { pollen, other }) one->beginCast({ 1080.0f, 1000.0f }, {}, false); });
+        scene.wait(4.6f);
+        for (const auto& one : { longbow, earth, silt }) {
+            expect(std::abs(one->getHp() - 40.0f) < 0.01f, "twenty HP in four seconds, from one or from two: " + std::to_string(one->getHp()));
+        }
+        // Nothing but its own regrowth: a quarter percent of its HP a second.
+        expect(post->getHp() - built <= post->getMaxHp() * 0.0025f * 5.0f + 0.01f, "a building gets nothing from it");
     }
 
     void testSlowEveryThirdHit() {

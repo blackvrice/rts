@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/data/BuildingRepairData.hpp"
 #include "core/data/ClickBox.hpp"
 #include "core/data/CombatTypes.hpp"
 #include "core/type/TypeId.hpp"
@@ -101,6 +102,8 @@ namespace rts::core::data {
         // docs/13-ROLE-SURVEY.md
         bool isMainBuilding { false };
         RestData rest {};
+        // How it gets HP back once it stands. It comes from its race (races.json), never from its own entry.
+        BuildingRepairData repair {};
         AttuneData attunes {};
         // A fused spirit within this distance (from center to center) parts in half the time.
         float quickSplitRadius { 0.0f };

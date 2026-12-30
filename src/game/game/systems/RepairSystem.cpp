@@ -50,7 +50,7 @@ namespace rts::core::manager {
                 });
                 const float hp = std::min(repairer->repair().amount, machine->getMaxHp() - machine->getHp());
                 if (ahead < most && payFor(world, *machine, repairer->getTeamId(), hp)) {
-                    machine->setHp(machine->getHp() + hp);
+                    machine->heal(hp);
                 }
             }
         }

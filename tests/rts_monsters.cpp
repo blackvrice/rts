@@ -32,6 +32,8 @@ namespace {
     namespace command = rts::core::command;
 
     int g_failures = 0;
+
+    bool near(const float a, const float b) { return std::abs(a - b) < 0.01f; }
     std::filesystem::path g_dir;
 
     void expect(const bool condition, const std::string& message) {
@@ -372,7 +374,9 @@ namespace {
         scene.wait(7.2f);
         expect(wolf->getHp() == hurt + 16.0f, "beasts get eight every two seconds at a larder, two are no better (" +
                std::to_string(wolf->getHp() - hurt) + ")");
-        expect(far->getHp() == hurt && orc->getHp() == others, "only close to it, and only beasts");
+        // The others only heal by themselves: half a percent of their HP once six seconds are over.
+        expect(near(far->getHp(), hurt + far->getMaxHp() * 0.005f) && near(orc->getHp(), others + orc->getMaxHp() * 0.005f),
+               "only close to it, and only beasts");
     }
 
     void testOgresFindTheirRhythm() {

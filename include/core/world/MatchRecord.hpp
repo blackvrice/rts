@@ -12,6 +12,10 @@ namespace rts::core::world {
         int manaGathered { 0 };
         int unitsTrained { 0 };  // not those the map starts with
         int unitsLost { 0 };
+        // Taken out of a resource without ever getting home: cargo of the dead or of those sent away, and
+        // what transmitting costs. With goldGathered and what is under way it makes up what the mines lost.
+        int goldWasted { 0 };
+        int manaWasted { 0 };
 
         bool operator==(const PlayerRecord&) const = default;
     };

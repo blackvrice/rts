@@ -329,10 +329,9 @@ namespace {
         expect(gain("undead_duelist", "human_trebuchet", 100.0f) == 0.0f, "nor from a machine");
         expect(gain("undead_duelist", "undead_bones", 100.0f) <= 0.0f, "nor from the dead");
         expect(gain("undead_duelist", "fae_water", 100.0f) == 0.0f, "nor from a spirit");
-        expect(gain("undead_duelist", "human_recruit", 100.0f) > 0.0f, "a living soldier gives some HP back");
-        expect(gain("undead_duelist", "human_recruit", 100.0f) <= 5.0f, "five at the most");
-        expect(gain("undead_duelist", "human_recruit", 170.0f) <= 0.0f, "and never more than it can have");
-        expect(gain("undead_nightcount", "human_recruit", 100.0f) == 5.0f, "a shot gives them back when it hits");
+        // ADR-0033: the undead never get HP back, so what they drank is with the demons now (rts_race_ways).
+        expect(gain("undead_duelist", "human_recruit", 100.0f) <= 0.0f, "nor from a living soldier");
+        expect(gain("undead_nightcount", "human_recruit", 100.0f) <= 0.0f, "nor with a shot");
     }
 
     void testGhoulAndGiant() {

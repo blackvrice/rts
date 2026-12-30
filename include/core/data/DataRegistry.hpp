@@ -91,6 +91,7 @@ namespace rts::core::data {
         const RaceStaticData& raceOrDefault(type::TypeId id) const;
         // The race whose workers put up this building. Null for one that belongs to none.
         const RaceStaticData* raceBuilding(type::TypeId building) const;
+        bool isWorkerOfRace(type::TypeId unit) const;
         // Whether somebody it trains does something with those who fell.
         bool usesRemains(const RaceStaticData& race) const;
         // Whether soldiers it trains wait as pacts until somebody lets them out.
@@ -141,6 +142,8 @@ namespace rts::core::data {
         static AttackLine attackLineFromString(const std::string& name);
         // Fills BuildingStaticData::sendsOnTo of the buildings of every race.
         void linkConversions();
+        // Gives every building the repair of its race. False when two races want different ones for it.
+        bool linkBuildingRepairs();
 
         // 정적 데이터는 전부 **TypeId::index() 로** 저장한다. enum 에 없는 id 도
         // 담을 수 있어야 맵/룰셋이 새 타입을 정의할 수 있다 (요구사항 1).

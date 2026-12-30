@@ -8,6 +8,7 @@
 
 namespace rts::core::data {
     struct AbilityData;
+    struct BuildingStaticData;
     struct ResearchStep;
 }
 
@@ -44,6 +45,13 @@ namespace rts::core::manager {
     render::HudTooltip buildTooltip(const world::GameWorld& world, int teamId, type::TypeId id,
                                     const world::OrderRefusal& refusal);
     // For two selected units that become this kind together.
+    // How a finished building of this kind gets HP back, in one line.
+    std::string repairWay(const data::BuildingStaticData& building);
+    // The button of a building that does it at once: what it costs and what it would give now.
+    render::HudTooltip mendTooltip(const world::GameWorld& world, const model::Building& building,
+                                   const world::OrderRefusal& refusal);
+    render::HudTooltip laborerTooltip(const world::GameWorld& world, const model::Unit& caller,
+                                      const world::OrderRefusal& refusal);
     render::HudTooltip fuseTooltip(const world::GameWorld& world, int teamId, type::TypeId id,
                                    const world::OrderRefusal& refusal);
     // `mp` is what the caster with the most of it has.

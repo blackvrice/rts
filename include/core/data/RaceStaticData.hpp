@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/data/BuildingRepairData.hpp"
 #include "core/type/TypeId.hpp"
 
 namespace rts::core::data {
@@ -15,6 +16,8 @@ namespace rts::core::data {
         std::string displayName {};
         // What its workers can put up, in the order of the build menu. Never empty.
         std::vector<::rts::core::type::TypeId> buildings {};
+        // The one way its finished buildings get HP back.
+        BuildingRepairData buildingRepair {};
         // Maps name the units and buildings of the first race. For a player of this race these
         // take their places: TypeId::index() of the one on the map -> the race's own.
         std::unordered_map<std::uint32_t, ::rts::core::type::TypeId> standIns {};

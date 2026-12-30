@@ -24,7 +24,7 @@ namespace rts::core::manager {
     class MovementSystem;
     class ProductionSystem;
 
-    // Building placement, construction orders and repairs. Stateless: everything it
+    // Building placement and construction orders. Stateless: everything it
     // needs lives in the world or is passed in.
     class ConstructionSystem {
     public:
@@ -75,15 +75,12 @@ namespace rts::core::manager {
                                        type::TypeId building,
                                        const model::Vector2D& position);
 
+        // There is something for it to do at the building: finish it, or repair it where its race does that.
+        static bool hasWorkFor(const model::Unit& worker, const model::Building& building);
+
         // Sends the worker to finish a building of its player, or to repair it. Returns why
         // not when that is refused, and then leaves what the worker was doing alone.
         static world::OrderRefusal orderWorkerTo(world::GameWorld& world, MovementSystem& movement,
                                                  model::Unit& worker, model::Building& building);
-
-        // Repairs what the workers have reached and takes the price of it from their player
-        // (tick pass). Whoever cannot pay on stops, and the player is told. Runs before
-        // anybody attacks in this tick: a building completed just now has full health then,
-        // so its builders are done and do not begin a repair that nobody ordered.
-        static void repairBuildings(world::GameWorld& world, float dt);
     };
 }

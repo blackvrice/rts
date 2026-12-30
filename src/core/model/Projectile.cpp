@@ -51,7 +51,7 @@ namespace rts::core::model {
             m_fuseLeft -= dt;
             if (m_fuseLeft > 0.f) return;
             if (m_applySplash) {
-                m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType, m_ownerTeamId, m_shooter,
+                m_bloodDrawn = m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType, m_ownerTeamId, m_shooter,
                               m_splash, m_targetLayer, nullptr, m_origin, m_blow);
             }
             m_expired = true;
@@ -73,16 +73,16 @@ namespace rts::core::model {
             const bool shares = m_splash.sharesTheHit();
             if (m_splash.any() && !shares && m_applySplash) {
                 // Area shot: damage everyone in range around the impact point.
-                m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
+                m_bloodDrawn = m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
                               m_ownerTeamId, m_shooter, m_splash, m_targetLayer, nullptr, m_origin, m_blow);
             } else if (m_target && m_target->getAction() != ActionType::Dead) {
                 const auto* victim = dynamic_cast<const Unit*>(m_target);
-                const float hpBefore = victim && victim->isLivingSoldier() ? victim->getHp() : 0.f;
+                const float hpBefore = victim && victim->isFighter() ? victim->getHp() : 0.f;
                 m_target->takeHit(m_damage, m_weaponType, m_origin, m_ownerTeamId, m_blow, nullptr);
                 if (hpBefore > 0.f) m_bloodDrawn = hpBefore - victim->getHp();
                 m_target->noticeShot(m_shooter);
                 if (shares && m_applySplash) {
-                    m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
+                    m_bloodDrawn += m_applySplash(m_lastKnownTargetPos, m_damage, m_weaponType,
                                   m_ownerTeamId, m_shooter, m_splash, m_targetLayer, m_target, m_origin, m_blow);
                 }
             }
