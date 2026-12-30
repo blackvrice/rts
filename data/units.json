@@ -1999,7 +1999,7 @@
     {
       "id": "undead_laborer",
       "displayName": "Bone Hauler",
-      "portrait": "../../art/undead_digger/undead_digger_icon.png",
+      "portrait": "../../art/undead_laborer/undead_laborer_icon.png",
       "canGather": true,
       "canBuild": false,
       "autoAcquiresTargets": false,

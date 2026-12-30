@@ -1,6 +1,6 @@
 # 22. 그림 명부: 무엇을 만들었고 무엇이 남았나
 
-> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 12종, 언데드 12종, 마족 11종의 유닛과 여섯 종족의 건물 59종이 게임에 들어갔다.** 금광과 땅, 물, UI, 효과도 우리 그림이다. 남은 것은 1장의 10이다.
+> **상태: 드워프 12종, 요정족 15종, 몬스터 11종, 인간 13종, 언데드 13종, 마족 11종의 유닛과 여섯 종족의 건물 59종이 게임에 들어갔다.** 금광과 땅, 물, UI, 효과도 우리 그림이다. 남은 것은 1장의 10이다.
 
 작성: 2026-12-29. 규격은 [15장](15-RACE-DESIGN.md) 7장, 처음 두 유닛을 만든 과정은 [16장](16-ART-TEST-ORC-WARRIOR.md)과 [18장](18-ART-TEST-PEGASUS.md)에 있습니다.
 이 문서는 종족 하나를 한 번에 만드는 방법과 남은 그림의 목록입니다.
@@ -16,16 +16,16 @@
 | 1 | **드워프 유닛 12** | ✅ 12 | 0 |
 | 2 | **요정족 유닛 15** (숲지기, 장궁수, 사슴, 페어리 2, 정령 10) | ✅ 15 | 0 |
 | 3 | **몬스터 유닛 12** (`monster_herder`는 우리 오크 전사를 쓴다) | ✅ 12 | 0 |
-| 4 | **인간 유닛 13** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 13 | 0 |
+| 4 | **인간 유닛 14** (`human_skyguard`는 [18장](18-ART-TEST-PEGASUS.md)의 천마 기사) | ✅ 14 | 0 |
 | 5 | **건물 40** (인간 7장, 드워프 8장, 요정족 9장, 몬스터 10장) | ✅ 40 | 0 |
-| 6 | **언데드 유닛 12** (12장) | ✅ 12 | 0 |
+| 6 | **언데드 유닛 13** (12장) | ✅ 13 | 0 |
 | 6-1 | **언데드 건물 9** (13장) | ✅ 9 | 0 |
 | 6-2 | **마족 유닛 11** (14장) | ✅ 11 | 0 |
 | 6-3 | **마족 건물 10** (15장) | ✅ 10 | 0 |
 | 7 | **금광, 땅, 물, 물가** | ✅ | 0 |
 | 8 | **UI, 명령 단추, 커서** (16장) | ✅ | 0 |
 | 9 | **효과** (불, 폭발, 먼지, 치유, 강림, 유해) (17장) | ✅ | 0 |
-| 10 | **죽는 동작** (19장) | 75종 모두 | 0 |
+| 10 | **죽는 동작** (19장) | 77종 모두 | 0 |
 | 11 | 옛 유닛과 옛 건물 | 없음 | 여섯 종족의 경기에는 나오지 않는다 |
 
 ---
@@ -257,6 +257,7 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 | 전령 `human_courier` | 76×72 | 908 · 998 · 978 · 958 | 4 | 19~22% |
 | 왕국 기사 `human_knight` | 68×64 | 909 · 999 · 979 · 959 | 3 | 21% |
 | 연금술사 `human_alchemist` | 56×48 | 910 · 1000 · 980 · 960 | 4 | 14~17% |
+| 의무병 `human_medic` | 56×48 | 2102 · 2141 · 2131 · 2121 | 4 | 18~20% |
 | 전투 마법사 `human_mage` | 56×56 | 911 · 1001 · 981 · 961 | 4 | 32~34% |
 | 활공기 `human_glider` | 96×72 | 912 · 비행 982 · 962 | 3 | 24~31% |
 
@@ -276,6 +277,7 @@ clockwork mechanical hawk built by dwarves, side view facing right, in flight, w
 | 전령 | messenger rider on a slim fast reddish brown horse. A brown cap with a long white feather, a short curved saber, a leather mail bag. Wide bright blue cape and a wide bright blue cloth over the horse's back |
 | 왕국 기사 | royal knight **on foot**, big broad body, full polished steel plate armor, a closed helmet with a very tall bright blue feather crest. One huge two-handed sword pointing up to the right. Bright blue tabard with a gold trim and a bright blue cape. No horse, no shield |
 | 연금술사 | alchemist, round brass goggles, messy ginger hair and beard. Holds up a round flask of glowing orange potion. A backpack full of colorful bottles. Wide long bright blue coat |
+| 의무병 | army field medic, calm young face. A white cloth hood and veil covering the hair. A cream white tabard over a wide bright blue long robe with wide sleeves, a brown leather satchel of small bottles on the hip. One hand holds a short wooden staff with a small glowing pale gold lantern on top |
 | 전투 마법사 | battle mage, a big pointed wide-brimmed bright blue hat, a long white beard. A tall wooden staff with a glowing golden orb. Wide long bright blue robe with cream trim, a steel shoulder plate |
 | 활공기 | alchemical glider flying machine in flight, a slim oak hull like a small boat, a small propeller at the tail on the left, one pilot with a leather cap and goggles. Two big bat-shaped wings of bright blue canvas on wooden ribs raised up. Round glass bombs with orange liquid under the hull |
 
@@ -535,6 +537,7 @@ PixelLab **53회**입니다. 수습차는 공격이 없어서 `attack` 항목이
 | 유닛 | 크기 | 시드 (기준 · 대기 · 이동 · 공격) | 치는 장 | 팀 색 |
 |---|---|---|---|---|
 | 묘지기 `undead_digger` | 56×48 | 1101 · 1241 · 1221 · 1201 | 5 | 13~15% |
+| 뼈 짐꾼 `undead_laborer` | 56×48 | 2112(고치기 2161, 2162) · 2172 · 2132 · 2122 | 5 | 18~19% |
 | 시체 수습차 `undead_cart` | 72×56 | 1102 · 1242 · 1222 · 없음 | 없음 | 18% |
 | 해골 방패수 `undead_bones` | 56×48 | 1103 · 1243 · 1223 · 1203 | 4 | 18~20% |
 | 뼈투창수 `undead_dart` | 72×48 | 1104 · 1244 · 1224 · 1264 | 5 | 34~38% |
@@ -554,6 +557,7 @@ PixelLab **53회**입니다. 수습차는 공격이 없어서 `attack` 항목이
 | 유닛 | 문장의 핵심 |
 |---|---|
 | 묘지기 | undead gravekeeper worker, pale gray skin, white hair, a crooked brown wide-brimmed hat. A rusty shovel, an open coffin-shaped crate on the back. Bright blue ragged shirt and apron |
+| 뼈 짐꾼 | skeleton porter, small hunched body, a big bare skull and a glowing pale green eye socket, no hat, no armor. A big open empty basket on the back. A small rusty pickaxe low in front. A wide ragged bright blue sash and skirt. 고치기: a wide bright blue cloth band around the lower half of the basket, a thick bright blue scarf around the neck |
 | 시체 수습차 | corpse cart, two wooden wheels, a horned animal skull in front, bone shafts, a heap of bones under a wide bright blue cloth, a rusty lantern |
 | 해골 방패수 | skeleton soldier, a dented rusty helmet, a short rusty sword, a round shield of bones painted bright blue, blue skirt and scarf |
 | 뼈투창수 | skeleton javelin thrower, bright blue ragged hood and cape, a bone javelin at shoulder height, a bundle on the back |
@@ -574,6 +578,8 @@ PixelLab **53회**입니다. 수습차는 공격이 없어서 `attack` 항목이
 - **손이 무기를 쥐고 있다고 쓴다.** 잔해병의 첫 공격(1207)은 몽둥이가 팔에서 떨어져 떠 있었다. `the hand always grips the club`을 넣은 1267이 맞았다.
 - 노란 궤적이 있는 장(구울, 장송사, 거수)과 번진 장(잔해병, 투척기, 백작)은 쓰지 않는다. 어느 장을 쓰는지는 `UNITS`에 있다.
 - 묘지기의 짐은 등에 선 관의 위로 나온다(`BASKETS`).
+- **뼈만 있는 몸은 팀 색이 모자란다.** 뼈 짐꾼의 첫 그림은 6%라 편이 보이지 않았다. 바구니의 띠와 목도리를 고치기 두 번에서 하나씩 가져와 18%가 되었다.
+- **빛나는 눈은 달릴 때 번진다.** `no glow trail`을 써도 네 장에 한 번 터졌다. 스크립트가 기준 그림의 얼굴을 해골 자리에 다시 붙인다(`with_steady_eye`). 곡괭이의 궤적과 불똥은 `without_trail`이 지운다.
 - 투사체 5종(뼈투창, 종소리, 해골, 박쥐의 소리, 피)은 `art/undead_shots/`에 스크립트가 찍는다. 던진 해골은 투척기 손에 있던 것과 크기가 비슷해야 같은 것으로 보인다.
 
 ### 12.3 남은 것
@@ -896,7 +902,7 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 
 ## 19. 죽는 동작
 
-여섯 종족의 유닛 75종이 쓰러지고, 누워 있다가, 땅으로 가라앉는다. PixelLab **76회**(전령만 두 번).
+여섯 종족의 유닛 77종이 쓰러지고, 누워 있다가, 땅으로 가라앉는다. PixelLab **79회**(전령과 뼈 짐꾼만 두 번).
 
 모두 PixMiniMax 8장, `side · east`, 첫 그림은 기준 그림, 마지막 그림은 비움.
 
@@ -916,6 +922,7 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 | 전령 | 1128 | 4 | 26 |
 | 왕국 기사 | 1109 | 3 | 26 |
 | 연금술사 | 1110 | 4 | 23 |
+| 의무병 | 2151 | 4 | 24 |
 | 전투 마법사 | 1111 | 4 | 30 |
 | 활공기 | 1112 | 4 | 23 |
 | 하늘 수호병 (`art/pegasus`) | 1113 | 3 | 30 |
@@ -979,6 +986,7 @@ Pixen, `single color outline`, 배경 제거. 아이콘은 24×24에 `low detail
 | 유닛 | 시드 | `hitFrame` | 누운 높이 |
 |---|---|---|---|
 | 묘지기 | 1501 | 3 | 32 |
+| 뼈 짐꾼 | 2152 | 3 | 24 |
 | 시체 수습차 | 1502 | 3 | 18 |
 | 해골 방패수 | 1503 | 4 | 26 |
 | 뼈투창수 | 1504 | 3 | 25 |
