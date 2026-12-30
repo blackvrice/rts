@@ -329,6 +329,9 @@ scripts/draw_mana_art.py
 scripts/terrain_sheets.py
     받은 땅, 물, 물가, 금광 그림을 게임이 읽는 그림으로 바꾼다 (art/terrain/). -> 22-ART-ROSTER 11장
 
+scripts/ui_sheets.py
+    art/ui/*_raw.png에서 HUD의 패널, 단추, 커서, 아이콘을 만든다. py scripts/ui_sheets.py. -> 22-ART-ROSTER 16장
+
 scripts/sprite_sheet.py
     받은 도트 그림을 게임이 읽는 가로 한 줄 시트로 바꾸고 합격 기준을 잰다 (place · make · check · team).
     파이썬 표준 라이브러리만 쓴다. 빌드와 게임은 이 파일을 쓰지 않는다. -> 16-ART-TEST-ORC-WARRIOR 6장

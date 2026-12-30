@@ -479,6 +479,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 `UnitViewModel`이 `unit.<set>.<team>.` 접두사를 붙여 조회합니다.
 
 그림 경로(`texture`)는 Tiny Swords 폴더가 기준입니다. 직접 만든 그림은 `../../art/...`로 적습니다.
+`cursor.*`의 `anchorX`, `anchorY`는 그림에서 눌리는 점이고 `displayW`, `displayH`는 화면에서의 크기입니다. 넷 다 적습니다.
 `trim: true`는 프레임마다 투명한 여백을 잘라 `displayW/H`에 맞춥니다. 프레임마다 배율이 달라지므로,
 도트 그림은 `trim: false`에 `displayW/H`를 `sourceW/H`의 정수배로 둡니다.
 
