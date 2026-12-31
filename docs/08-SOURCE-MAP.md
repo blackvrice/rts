@@ -175,7 +175,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
 | `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
 | `interforyta/GpuContext` | D3D12 장치 · 스왑체인(버퍼 3장, 프레임마다 화면을 기다림) · Interforyta 렌더러 소유 (Graphoryta) |
-| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다. 16px 칸의 물가와 절벽(대각선)은 `SceneRenderer_Terrain.cpp` |
+| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다. 32px까지의 칸에서 물가와 절벽(대각선)은 `SceneRenderer_Terrain.cpp` |
 | `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
 | `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
 | `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 게임이 자리를 정한 `DrawRect`(`BoxLook`)와 `DrawIcon`도 그림. 상태와 입력 없음 |
@@ -193,9 +193,9 @@ data/units.json  buildings.json  resources.json  animations.json
 data/strings/ko.json             화면 문구
 data/maps/skirmish.json          레거시 JSON 시나리오
 data/maps/tiled_skirmish.tmx     레거시 Tiled 맵
-data/maps/portfolio.json/.tmx    256x256 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
+data/maps/portfolio.json/.tmx    32px 칸 128x128 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
 data/terrain.json                땅의 종류와 부속품
-data/maps/realms.tmx             여덟 땅이 모두 나오는 192x192 맵 (scripts/gen_realms_map.py 생성)
+data/maps/realms.tmx             여덟 땅이 모두 나오는 96x96 맵 (scripts/gen_realms_map.py 생성)
 data/maps/pinwheel.tmx           네 명이 하는 256x256 맵 (scripts/gen_pinwheel_map.py 생성)
 data/maps/template.tmx           새 맵을 시작할 빈 맵 (같은 스크립트)
 data/maps/tilesets/              Tiled 팔레트 (scripts/theme_sheets.py 생성, height 는 cliff_sheets.py)

@@ -263,7 +263,7 @@ namespace {
             addBuilding(sim, "town_hall", hallAt);
             const auto lock = sim.world().acquireWriteLock();
             auto worker = std::make_shared<Unit>(unitId("worker"));
-            worker->setPosition({ hallAt.x + 100.0f, hallAt.y + 100.0f });
+            worker->setPosition({ hallAt.x + 400.0f, hallAt.y + 400.0f });  // not where it builds
             worker->setTeamId(TeamId::Player);
             sim.world().addElement(worker);
             std::vector<Vector2D> sites;
@@ -284,7 +284,17 @@ namespace {
             Vector2D front = way;
             auto expected = build(front);
             for (std::size_t i = 0; i < expected.size(); ++i) {
-                expect(expected[i].x * front.x + expected[i].y * front.y > 0.0f,
+                const auto halfOf = [&](const std::size_t one) {
+                    return static_cast<float>(rts::core::data::DataRegistry::global().buildingOrDefault(buildingId(order[one])).footprintWidth * kTile) * 0.5f;
+                };
+                for (std::size_t j = 0; j < i; ++j) {
+                    const float gap = std::max(std::abs(expected[i].x - expected[j].x), std::abs(expected[i].y - expected[j].y)) - halfOf(i) - halfOf(j);
+                    expect(gap >= 3 * kTile, "there is a lane between buildings " + std::to_string(j) + " and " + std::to_string(i));
+                }
+            }
+            for (std::size_t i = 0; i < expected.size(); ++i) {
+                // With lanes between them there is room for four on that side.
+                expect(i >= 4 || expected[i].x * front.x + expected[i].y * front.y > 0.0f,
                        "building " + std::to_string(i) + " stands on the side of the front (" + text(expected[i]) + ")");
             }
             for (int turn = 1; turn < 4; ++turn) {

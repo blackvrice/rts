@@ -83,9 +83,9 @@ namespace {
 
     void testMapLoading() {
         const auto jsonMap = rts::core::map::loadMap(dataPath("maps/skirmish.json"));
-        expect(jsonMap.width == 256, "skirmish.json width matches authored map");
-        expect(jsonMap.height == 256, "skirmish.json height matches authored map");
-        expect(jsonMap.tileSize == 16.0f, "skirmish.json tile size matches authored map");
+        expect(jsonMap.width == 128, "skirmish.json width matches authored map");
+        expect(jsonMap.height == 128, "skirmish.json height matches authored map");
+        expect(jsonMap.tileSize == 32.0f, "skirmish.json tile size matches authored map");
         expect(jsonMap.buildings.size() >= 4, "skirmish.json loads starting buildings");
         expect(jsonMap.units.size() >= 2, "skirmish.json loads starting units");
         expect(jsonMap.resources.size() >= 2, "skirmish.json loads resources");
@@ -101,12 +101,12 @@ namespace {
         // Portfolio showcase map (TMX): the CSV "collision" tile layer must load as
         // blocked tiles, and the object group must yield the full entity roster.
         const auto portfolio = rts::core::map::loadMap(dataPath("maps/portfolio.tmx"));
-        expect(portfolio.width == 256 && portfolio.height == 256, "portfolio.tmx is 256x256");
-        expect(portfolio.tileSize == 16.0f, "portfolio.tmx tile size is 16");
+        expect(portfolio.width == 128 && portfolio.height == 128, "portfolio.tmx is 128x128");
+        expect(portfolio.tileSize == 32.0f, "portfolio.tmx tile size is 32");
         expect(portfolio.buildings.size() == 8, "portfolio.tmx loads 8 buildings");
         expect(portfolio.units.size() == 28, "portfolio.tmx loads 28 units");
         expect(portfolio.resources.size() == 20, "portfolio.tmx loads 20 resources");
-        expect(portfolio.blockedTiles.size() > 1000, "portfolio.tmx loads collision tiles");
+        expect(portfolio.blockedTiles.size() > 400, "portfolio.tmx loads collision tiles");
 
         const float portfolioWorldW = static_cast<float>(portfolio.width) * portfolio.tileSize;
         const float portfolioWorldH = static_cast<float>(portfolio.height) * portfolio.tileSize;
@@ -562,8 +562,8 @@ namespace {
 
         {
             const auto lock = world.acquireReadLock();
-            expect(world.gridWidth() == 256 && world.gridHeight() == 256,
-                   "portfolio.tmx default match initializes 256x256 terrain");
+            expect(world.gridWidth() == 128 && world.gridHeight() == 128,
+                   "portfolio.tmx default match initializes 128x128 terrain");
             expect(world.getElements().size() == 56,
                    "portfolio.tmx default match spawns the full entity roster");
         }
@@ -688,9 +688,9 @@ namespace {
         if (!first) {
             return;
         }
-        expect(std::count(first->blocked.begin(), first->blocked.end(), 1) == 1720,
+        expect(std::count(first->blocked.begin(), first->blocked.end(), 1) == 524,
                "every blocked tile of portfolio.json reaches the renderer");
-        expect(first->isBlocked(34, 188) && !first->isBlocked(33, 188) && first->tileSize == 16.0f,
+        expect(first->isBlocked(17, 94) && !first->isBlocked(16, 94) && first->tileSize == 32.0f,
                "terrain cells keep their map coordinates");
         expect(!first->isBlocked(-1, 0) && !first->isBlocked(0, first->height),
                "cells outside the map are not drawn as blocked");

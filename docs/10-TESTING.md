@@ -109,7 +109,8 @@ L1~L4는 자동, L5는 사람이 합니다. **L5가 L1~L4를 대신할 수 없�
        CTest: rts_game_speed
        tests/rts_lobby.cpp          로비: 첫 화면의 버튼, 이어 하기, 맵 목록과 기억하기, 화면의 자리와 맵 그림
        CTest: rts_lobby
-       tests/rts_four_players.cpp   네 명 맵이 네 귀퉁이에서 같은가, 군대가 본진의 입구를 지나는가, 1 대 1과 2 대 2가
+       tests/rts_four_players.cpp   건물이 그림만큼 차지하는가, 모든 맵의 시작이 겹치지 않는가,
+                                    네 명 맵이 네 귀퉁이에서 같은가, 군대가 본진의 입구를 지나는가, 1 대 1과 2 대 2가
                                     세이브 · 다시 하기 · 리플레이에 남는가, 컴퓨터끼리 두 번 하면 같은가
        CTest: rts_four_players
        tests/rts_terrain.cpp        땅의 종류와 부속품: 읽기, 막는 칸, 그리는 차례

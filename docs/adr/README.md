@@ -59,3 +59,4 @@
 | [0033](0033-one-way-for-each-race.md) | 건물의 복구, 유닛의 회복, 채집은 종족마다 하나씩이고 데이터에 적는다 | Accepted | 2026-12-30 |
 | [0034](0034-who-plays-is-an-alliance-per-place.md) | 누구와 싸우는지는 맵의 자리마다 적은 동맹 번호다. 0이면 자리가 빈다 | Accepted | 2026-12-30 |
 | [0035](0035-high-ground-is-a-level-per-cell.md) | 언덕은 칸마다 적은 층이고, 절벽은 로더가 세운다. 아래에서는 위가 보이지 않는다 | Accepted | 2026-12-30 |
+| [0036](0036-cells-of-32-and-footprints-of-the-pictures.md) | 맵의 한 칸은 32px이고, 건물은 그림에서 땅에 닿는 만큼 칸을 차지한다 | Accepted | 2026-12-31 |

@@ -411,7 +411,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
                 layTheme(grid, theme, 1, m_textures.load(themes[theme].liquid), { minX, minY, endX, endY }, isWet);
             }
         }
-        if (tile == kSmallCell) {
+        if (tile <= kLargestSlantedCell) {
             drawShores(grid, {minX, minY, endX, endY});
             drawCliffs(grid, {minX, minY, endX, endY});
             return;

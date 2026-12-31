@@ -18,9 +18,9 @@
 namespace rts::core::manager {
     namespace {
         // Upper bound on the distance from a target's center to its body's edge
-        // (largest building footprint half-diagonal). Queries go by center, so they
+        // (half the diagonal of a hall, on cells of 64). Queries go by center, so they
         // are widened by this much before the per-target range check.
-        constexpr float kMaxTargetBodyRadius = 200.0f;
+        constexpr float kMaxTargetBodyRadius = 300.0f;
 
         // Distance from center to center. For a unit that goes for flyers first, everything on the
         // ground comes after every flyer: this is more than any map is wide.

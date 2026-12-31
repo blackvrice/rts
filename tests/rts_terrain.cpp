@@ -110,13 +110,13 @@ namespace {
         for (const auto* name : { "ground.tsx", "props.tsx", "collision.tsx" }) {
             fs::copy_file(tilesets / name, g_dir / "tilesets" / name, fs::copy_options::overwrite_existing);
         }
-        // Tile 256 of ground.png is the first one of its second row of lands: the grave comes first there.
+        // Tile 64 of ground.png is the first one of its second row of lands: the grave comes first there.
         const auto map = loadMap(written("tiled.tmx", R"(<?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" orientation="orthogonal" renderorder="right-down" width="4" height="3" tilewidth="16" tileheight="16" infinite="0">
  <tileset firstgid="1" source="tilesets/ground.tsx"/>
  <tileset firstgid="513" source="tilesets/collision.tsx"/>
  <tileset firstgid="514" source="tilesets/props.tsx"/>
- <layer id="1" name="ground" width="4" height="3"><data encoding="csv">1,9,17,25,257,265,273,281,0,8,16,289</data></layer>
+ <layer id="1" name="ground" width="4" height="3"><data encoding="csv">1,5,9,13,65,69,73,77,0,4,8,81</data></layer>
  <layer id="2" name="collision" width="4" height="3"><data encoding="csv">0,0,0,513,0,0,0,0,0,0,0,0</data></layer>
  <objectgroup id="3" name="decor">
   <object id="1" gid="2147484162" x="32" y="48" width="98" height="116"/>
@@ -159,7 +159,7 @@ namespace {
         }), "and is as hard to cross for both players");
         expect(map.buildings.size() == 2 && map.units.size() == 8, "with a start for two");
         const auto empty = loadMap(kData + "/maps/template.tmx");
-        expect(empty.buildings.size() == 2 && !empty.resources.empty() && empty.scenery.ground.size() == 128u * 128u, "the template too");
+        expect(empty.buildings.size() == 2 && !empty.resources.empty() && empty.scenery.ground.size() == 64u * 64u, "the template too");
     }
 
     struct Match {

@@ -542,12 +542,12 @@ namespace {
                "gold and mana");
         expect(count(field, kBlue) == 2 && count(field, kRed) == 2, "the buildings of both players");
 
-        // The player's hall is at 320, 440 of 4096.
+        // The player's hall is at 576, 640 of 4096.
         const auto picture = field.picture();
         const auto hall = std::ranges::find_if(field.rects, [](const auto& r) { return r.color == kBlue && r.rect.width() == 12.0f; });
         expect(hall != field.rects.end() &&
-               std::abs((hall->rect.left() + 6.0f - picture.left()) / picture.width() - 320.0f / 4096.0f) < 0.01f &&
-               std::abs((hall->rect.top() + 6.0f - picture.top()) / picture.height() - 440.0f / 4096.0f) < 0.01f,
+               std::abs((hall->rect.left() + 6.0f - picture.left()) / picture.width() - 576.0f / 4096.0f) < 0.01f &&
+               std::abs((hall->rect.top() + 6.0f - picture.top()) / picture.height() - 640.0f / 4096.0f) < 0.01f,
                "the hall is where the map has it");
 
         // The walls cover as much of the picture as of the map.

@@ -75,6 +75,9 @@ namespace rts::core::data {
         // Footprint measured in grid tiles (square placement region).
         int footprintWidth { 3 };
         int footprintHeight { 3 };
+        // Which site and ruin of the race it takes, and how much blows up. 0: as wide as the footprint.
+        int sizeClass { 0 };
+        int pictureSize() const { return sizeClass > 0 ? sizeClass : footprintWidth; }
         ClickBox clickBox {};
         // Reveal radius authored in map tiles. A non-positive value keeps the
         // legacy footprint-derived vision fallback for old or partial data files.

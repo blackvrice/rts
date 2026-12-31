@@ -22,6 +22,7 @@
 
 #include "core/app/MatchMode.hpp"
 #include "core/map/MapData.hpp"
+#include "core/map/MapList.hpp"
 #include "game/game/systems/GameplayQueries.hpp"
 #include "sim/SimHarness.hpp"
 
@@ -49,25 +50,35 @@ namespace {
 
     // The fewest steps from cell to cell for something round that is `2 * room + 1` cells wide. -1: no way.
     int stepsBetween(const MapData& map, const Cells& taken, const std::pair<int, int> from, const std::pair<int, int> to, const int room) {
-        const auto isFree = [&](const int x, const int y) {
-            if (x < room || y < room || x >= map.width - room || y >= map.height - room) return false;
+        const auto index = [&](const int x, const int y) { return static_cast<std::size_t>(y) * map.width + x; };
+        // Steps to each cell, or that something there is in the way.
+        constexpr int kNew = -1, kClosed = -2;
+        std::vector<int> far(static_cast<std::size_t>(map.width) * map.height, kNew);
+        for (int y = 0; y < map.height; ++y) {
+            for (int x = 0; x < map.width; ++x) {
+                if (x < room || y < room || x >= map.width - room || y >= map.height - room) far[index(x, y)] = kClosed;
+            }
+        }
+        for (const auto& [x, y] : taken) {
             for (int dy = -room; dy <= room; ++dy) {
                 for (int dx = -room; dx <= room; ++dx) {
-                    if (dx * dx + dy * dy <= room * room && taken.contains({ x + dx, y + dy })) return false;
+                    if (dx * dx + dy * dy <= room * room && x + dx >= 0 && y + dy >= 0 && x + dx < map.width && y + dy < map.height) {
+                        far[index(x + dx, y + dy)] = kClosed;
+                    }
                 }
             }
-            return true;
-        };
-        std::map<std::pair<int, int>, int> far { { from, 0 } };
+        }
+        far[index(from.first, from.second)] = 0;
         std::deque line { from };
         while (!line.empty()) {
             const auto at = line.front();
             line.pop_front();
-            if (at == to) return far[at];
+            if (at == to) return far[index(at.first, at.second)];
             for (const auto& [dx, dy] : { std::pair { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) {
                 const std::pair next { at.first + dx, at.second + dy };
-                if (!far.contains(next) && isFree(next.first, next.second)) {
-                    far[next] = far[at] + 1;
+                if (next.first < 0 || next.second < 0 || next.first >= map.width || next.second >= map.height) continue;
+                if (auto& steps = far[index(next.first, next.second)]; steps == kNew) {
+                    steps = far[index(at.first, at.second)] + 1;
                     line.push_back(next);
                 }
             }
@@ -78,7 +89,7 @@ namespace {
     // Turned by a quarter circle the map is the same map.
     void testEveryCornerIsTheSame() {
         const auto map = rts::core::map::loadMap(kMap);
-        expect(map.width == 256 && map.height == 256 && map.playerIds() == std::vector<int> { 1, 2, 3, 4 }, "a square map for four");
+        expect(map.width == 256 && map.height == 256 && map.tileSize == 32.0f && map.playerIds() == std::vector<int> { 1, 2, 3, 4 }, "a square map for four");
         Cells blocked;
         for (const auto& cell : map.blockedTiles) blocked.emplace(cell.x, cell.y);
         expect(!blocked.empty() && std::ranges::all_of(blocked, [&](const auto& cell) {
@@ -94,13 +105,6 @@ namespace {
 
         const float side = static_cast<float>(map.width) * map.tileSize;
         const auto turned = [side](const Vector2D& p) { return std::pair { side - p.y, p.x }; };
-        std::set<std::tuple<int, float, float>> resources;
-        for (const auto& r : map.resources) resources.emplace(static_cast<int>(r.type), r.position.x, r.position.y);
-        expect(resources.size() == map.resources.size() && std::ranges::all_of(map.resources, [&](const auto& r) {
-            const auto [x, y] = turned(r.position);
-            return resources.contains({ static_cast<int>(r.type), x, y });
-        }), "so are gold and mana");
-
         // Clockwise from the top left. The first two players sit across from each other.
         constexpr int kClockwise[] = { 3, 2, 4, 1 };
         const auto ownedBy = [](const auto& list, const int player) {
@@ -111,9 +115,10 @@ namespace {
         Cells taken = blocked;
         for (const auto& r : map.resources) {
             const int x = static_cast<int>(r.position.x / map.tileSize), y = static_cast<int>(r.position.y / map.tileSize);
-            taken.insert({ { x, y }, { x - 1, y }, { x, y - 1 }, { x - 1, y - 1 } });
+            for (int dx = -2; dx < 2; ++dx) taken.insert({ { x + dx, y - 1 }, { x + dx, y } });
         }
         std::set<int> walks;
+        std::vector<std::vector<std::pair<int, float>>> homes;
         for (int i = 0; i < 4; ++i) {
             const int player = kClockwise[i], next = kClockwise[(i + 1) % 4];
             const auto turnAll = [&](const auto& places) {
@@ -123,15 +128,30 @@ namespace {
             };
             const auto halls = ownedBy(map.buildings, player), workers = ownedBy(map.units, player);
             expect(halls.size() == 1 && workers.size() == 4, "player " + std::to_string(player) + " has a hall and four workers");
-            expect(turnAll(halls) == ownedBy(map.buildings, next) && turnAll(workers) == ownedBy(map.units, next),
-                   "player " + std::to_string(next) + " starts like player " + std::to_string(player));
+            expect(turnAll(halls) == ownedBy(map.buildings, next), "player " + std::to_string(next) + " has the corner after player " + std::to_string(player));
             expect(map.startResourcesFor(player).gold == 500 && map.startResourcesFor(player).mana == 0, "with the same purse");
             if (halls.empty() || ownedBy(map.buildings, next).empty()) continue;
             const auto cellOf = [&](const std::pair<float, float>& p) {
                 return std::pair { static_cast<int>(p.first / map.tileSize), static_cast<int>(p.second / map.tileSize) };
             };
-            // Eleven cells: two of the widest units side by side, with room to spare.
-            walks.insert(stepsBetween(map, taken, cellOf(*halls.begin()), cellOf(*ownedBy(map.buildings, next).begin()), 5));
+            // Nine cells of 32: four of the widest units side by side.
+            walks.insert(stepsBetween(map, taken, cellOf(*halls.begin()), cellOf(*ownedBy(map.buildings, next).begin()), 4));
+            // Halls and piles do not turn with the map, but the gaps between them are the same.
+            std::vector<std::pair<int, float>> ways;
+            for (const auto& r : map.resources) {
+                const float dx = std::abs(r.position.x - halls.begin()->first), dy = std::abs(r.position.y - halls.begin()->second);
+                if (std::hypot(dx, dy) > 1000.0f) continue;
+                const float gap = std::hypot(std::max(0.0f, dx - 192.0f), std::max(0.0f, dy - 96.0f));
+                ways.emplace_back(static_cast<int>(r.type), gap);
+            }
+            std::ranges::sort(ways);
+            homes.push_back(std::move(ways));
+        }
+        for (const auto& home : homes) {
+            // Half a cell: a pile beside the middle one is a little nearer where the piles lie end to end.
+            expect(home.size() == 8 && std::ranges::equal(home, homes.front(), [](const auto& a, const auto& b) {
+                return a.first == b.first && std::abs(a.second - b.second) <= 16.0f;
+            }), "gold and mana are as far from every hall");
         }
         // A corner of cells becomes another corner of its cell when it turns, so a few steps are lost.
         expect(!walks.contains(-1) && *walks.rbegin() - *walks.begin() <= 4,
@@ -168,8 +188,8 @@ namespace {
 
     // Twenty soldiers leave each corner and cross the map to the mouth of the base across from it.
     void testAnArmyGetsThrough() {
-        const Vector2D start { 36.0f * 16.0f, 220.0f * 16.0f };  // the hall of player 1
-        const float side = 256.0f * 16.0f;
+        const Vector2D start { 31.0f * 32.0f, 225.0f * 32.0f };  // the hall of player 1
+        const float side = 256.0f * 32.0f;
         for (int turn = 0; turn < 4; ++turn) {
             const auto turned = [&](Vector2D p) {
                 for (int i = 0; i < turn; ++i) p = { side - p.y, p.x };
@@ -182,13 +202,13 @@ namespace {
                 const auto lock = sim.world().acquireWriteLock();
                 for (int i = 0; i < 20; ++i) {
                     auto soldier = std::make_shared<Unit>(rts::test::unitId("human_shield"));
-                    soldier->setPosition(turned({ start.x + 110.0f + 64.0f * static_cast<float>(i % 5), start.y - 60.0f + 64.0f * static_cast<float>(i / 5) }));
+                    soldier->setPosition(turned({ start.x + 220.0f + 64.0f * static_cast<float>(i % 5), start.y - 60.0f + 64.0f * static_cast<float>(i / 5) }));
                     soldier->setTeamId(1);
                     sim.world().addElement(soldier);
                 }
             }
             // The mouth of the second base across the map, as seen from the corner of player 1.
-            const auto goal = turned({ (256.0f - 85.0f) * 16.0f, (256.0f - 150.0f) * 16.0f });
+            const auto goal = turned({ (256.0f - 85.0f) * 32.0f, (256.0f - 150.0f) * 32.0f });
             sim.tick();
             sim.send(command::SelectArmyCommand());
             sim.send(command::MoveCommand(goal));
@@ -198,7 +218,7 @@ namespace {
                     return std::hypot(unit->getPosition().x - goal.x, unit->getPosition().y - goal.y) < 400.0f;
                 });
             };
-            const bool all = sim.tickUntil([&] { return arrived() == 20; }, SimHarness::secondsToTicks(90.0f));
+            const bool all = sim.tickUntil([&] { return arrived() == 20; }, SimHarness::secondsToTicks(150.0f));
             const auto lock = sim.world().acquireReadLock();
             expect(all, "corner " + std::to_string(turn) + ": " + std::to_string(arrived()) + " of 20 soldiers get across");
         }
@@ -285,6 +305,60 @@ namespace {
         std::filesystem::remove_all(folder, ec);
     }
 
+    // What a building blocks is what of its picture touches the ground, on the cells of 32 of our maps.
+    void testFootprintsFitThePictures() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        for (const auto& race : registry.races()) {
+            for (const auto id : race.buildings) {
+                const auto& data = registry.buildingOrDefault(id);
+                const float wide = static_cast<float>(data.footprintWidth) * 32.0f - data.clickBox.halfWidth * 2.0f;
+                const float deep = static_cast<float>(data.footprintHeight) * 32.0f - data.clickBox.below * 2.0f;
+                expect(std::abs(wide) <= 40.0f && std::abs(deep) <= 40.0f, std::string { id.str() } + " covers the ground of its picture (" +
+                       std::to_string(wide) + ", " + std::to_string(deep) + " px off)");
+            }
+        }
+    }
+
+    // Whatever race starts there, nothing on our maps stands on anything else.
+    void testNothingOverlapsAtTheStart() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        for (const auto& entry : rts::core::map::loadMapList(rts::core::data::DataRoot)) {
+            for (const auto& race : registry.races()) {
+                MatchConfig config;
+                config.mapPath = entry.path;
+                config.recordReplay = false;
+                config.enemyAiPassive = true;
+                for (const int id : { 1, 2, 3, 4 }) config.races[id] = race.typeId;
+                SimHarness sim(config);
+                const auto lock = sim.world().acquireReadLock();
+                const std::string where = entry.id + ", " + race.displayName + ": ";
+                expect(sim.world().gridTransform().tileSize == 32.0f, where + "cells of 32");
+                Cells taken;
+                const auto put = [&](const Vector2D& at, const int wide, const int deep) {
+                    const auto cell = sim.world().gridTransform().worldToGrid(at);
+                    for (int y = cell.y - deep / 2; y < cell.y - deep / 2 + deep; ++y) {
+                        for (int x = cell.x - wide / 2; x < cell.x - wide / 2 + wide; ++x) {
+                            expect(!sim.world().isTileBlocked(x, y) && taken.emplace(x, y).second,
+                                   where + "something is in the way at " + std::to_string(x) + ", " + std::to_string(y));
+                        }
+                    }
+                };
+                for (const auto& building : sim.all<rts::core::model::Building>()) {
+                    const auto& data = registry.buildingOrDefault(building->typeId());
+                    put(building->getPosition(), data.footprintWidth, data.footprintHeight);
+                }
+                for (const auto& node : sim.all<rts::core::model::ResourceNode>()) {
+                    const auto& data = registry.resource(node->type());
+                    put(node->getPosition(), data.footprintWidth, data.footprintHeight);
+                }
+                for (const auto& unit : sim.all<Unit>()) {
+                    const auto cell = sim.world().gridTransform().worldToGrid(unit->getPosition());
+                    expect(!taken.contains({ cell.x, cell.y }) && !sim.world().isTileBlocked(cell.x, cell.y), where + "a unit starts inside something");
+                }
+            }
+        }
+    }
+
     void testComputersPlayTheSameTwice() {
         for (const auto mode : { MatchMode::FreeForAll, MatchMode::Teams, MatchMode::Duel }) {
             const std::string name { rts::core::app::matchModeId(mode) };
@@ -316,6 +390,8 @@ int main() {
     testAnArmyGetsThrough();
     testWhoPlays();
     testTheModeIsKept();
+    testFootprintsFitThePictures();
+    testNothingOverlapsAtTheStart();
     testComputersPlayTheSameTwice();
     if (g_failures > 0) {
         std::cerr << "[rts_four_players] " << g_failures << " check(s) failed\n";

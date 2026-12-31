@@ -73,13 +73,12 @@ namespace {
     // Game data with one file changed on top, for as long as this lives. Entries may be partial.
     class ChangedData {
     public:
-        ChangedData(const char* file, const char* content) : m_dir(tempSaveDir("data")) {
+        ChangedData(const char* file, const char* content) : m_dir(tempSaveDir("data")), m_before(registry()) {
             std::ofstream(std::filesystem::path(m_dir) / file) << content;
             registry().loadFromDirectory(m_dir);
         }
         ~ChangedData() {
-            expect(registry().loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
-            rts::test::loadOldRaces();
+            registry() = m_before;
             std::error_code ec;
             std::filesystem::remove_all(m_dir, ec);
         }
@@ -89,6 +88,7 @@ namespace {
     private:
         static rts::core::data::DataRegistry& registry() { return rts::core::data::DataRegistry::global(); }
         std::string m_dir;
+        rts::core::data::DataRegistry m_before;
     };
 
     // Design doc 14, bug E: buildings ignored the hit points and the name in buildings.json.
@@ -1497,13 +1497,14 @@ namespace {
         // The crew works at the only mine around. The others appear right before somebody takes the
         // last of that, so nobody has gone to them on its own.
         const auto runsOut = [](GoldCrew& game, const std::vector<Vector2D>& others,
-                                const std::optional<Vector2D>& queued = std::nullopt) {
+                                const std::optional<Vector2D>& queued = std::nullopt, const float after = 4.0f) {
             game.sim.send(command::AttackCommand(game.gold->getPosition()));
             if (queued) game.sim.send(command::AttackCommand(*queued, true));
             const auto carries = [](const auto& w) { return w->isReturningCargo(); };
             const auto isAboutToTake = [](const auto& w) { return isMining(*w) && w->runtimeState().gatherProgressSeconds > 1.4f; };
-            game.sim.tick(SimHarness::secondsToTicks(4.0f));
-            expect(game.sim.tickUntil([&] { return std::ranges::any_of(game.crew, isAboutToTake); },
+            game.sim.tick(SimHarness::secondsToTicks(after));
+            expect(game.sim.tickUntil([&] { return std::ranges::any_of(game.crew, isAboutToTake) &&
+                                                       std::ranges::count_if(game.crew, carries) + 1 < std::ssize(game.crew); },
                                       SimHarness::secondsToTicks(30.0f)), "somebody mines");
             {
                 const auto lock = game.sim.world().acquireWriteLock();
@@ -1513,7 +1514,8 @@ namespace {
             for (const auto& at : others) nodes.push_back(game.addGold(at));
             expect(game.sim.tickUntil([&] { return game.gold->isDepleted(); }, 10) &&
                    std::ranges::any_of(game.crew, carries) && !std::ranges::all_of(game.crew, carries),
-                   "the mine runs out with some there and some on their way home");
+                   "the mine runs out with some there and some on their way home (" + std::to_string(std::ranges::count_if(game.crew, carries)) + " of " +
+                   std::to_string(game.crew.size()) + " carry, " + std::to_string(game.gold->remaining()) + " left)");
             return nodes;
         };
         {
@@ -1552,7 +1554,7 @@ namespace {
             game.gold = game.addGold({ 320.0f, 1400.0f });
             game.sim.send(command::MoveCommand({ 320.0f, 1250.0f }));
             game.sim.tick(SimHarness::secondsToTicks(10.0f));
-            runsOut(game, {});
+            runsOut(game, {}, std::nullopt, 3.0f);  // before the first ones are back at home and stay there
             expect(game.countAt(*home) == 6, "from a mine far away they come home (" +
                    std::to_string(game.countAt(*home)) + " of 6)");
         }

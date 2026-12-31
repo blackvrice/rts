@@ -1,5 +1,5 @@
 {
-  "_comment": "The peoples of before the six factions: humans until stage 2 (ADR-0024), orcs until stage 4 (ADR-0025). The tests of the rules were written for their numbers and go on with them, whatever becomes of the balance of the real races. Loaded on top of data/ by rts::test::loadOldRaces. The units and buildings of the old humans are still in data/, since the maps name what stands on them by those.",
+  "_comment": "The peoples of before the six factions: humans until stage 2 (ADR-0024), orcs until stage 4 (ADR-0025). The tests of the rules were written for their numbers and go on with them, whatever becomes of the balance of the real races. Loaded on top of data/ by rts::test::loadOldRaces. The units and buildings of the old humans are still in data/, since the maps name what stands on them by those. Their buildings, and what lies on mana, get the square footprints of before ADR-0036 here: the tests place things around those.",
 
   "races": [
     {

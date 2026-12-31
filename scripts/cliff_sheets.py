@@ -79,7 +79,7 @@ def sheet_of(name, ground, blades, earth, stone):
 
 
 def palette():
-    tile = CELL * 2
+    tile = CELL * 4
     picture = Image(tile * 2, tile)
     for y in range(tile):
         for x in range(tile):

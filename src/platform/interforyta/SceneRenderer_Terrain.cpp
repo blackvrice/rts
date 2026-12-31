@@ -12,10 +12,7 @@
 // the art, and every column takes its strip from the same pictures that straight edges use.
 namespace rts::platform::interforyta {
     namespace {
-        constexpr float kSide = 16.0f;    // of a square, and of a cell
-        constexpr float kHalf = kSide * 0.5f;
         constexpr float kDot = 2.0f;
-        constexpr int kDotsPerHalf = 4;
 
         // One half of a square, left or right. `top` and `bottom` are its own two corners, the others those of the
         // other half.
@@ -25,25 +22,27 @@ namespace rts::platform::interforyta {
             bool hasEdge() const { return top != bottom; }
             // A lone corner is cut off at a slant. Of two that touch only at a point both are.
             bool isFlat() const { return otherTop == top && otherBottom == bottom; }
-            // How far down the square the edge is, `dots` away from the outer side of the square.
-            float edgeAt(const int dots) const {
-                if (isFlat()) return kHalf;
-                const float reach = kHalf - static_cast<float>(dots) * kDot;
+            // How far down a square with sides of `side` the edge is, `dots` away from the outer side of the square.
+            float edgeAt(const int dots, const float side) const {
+                if (isFlat()) return side * 0.5f;
+                const float reach = side * 0.5f - static_cast<float>(dots) * kDot;
                 const bool topIsAlone = otherTop == otherBottom ? top != otherTop : top;
-                return topIsAlone ? reach : kSide - reach;
+                return topIsAlone ? reach : side - reach;
             }
         };
 
         // Calls visit(left, width, edge) for every column with an edge, left to right. `edge` counts from the top.
-        void eachColumn(const Half& half, const bool isLeft, const auto& visit) {
+        void eachColumn(const Half& half, const bool isLeft, const float side, const auto& visit) {
             if (!half.hasEdge()) return;
+            const float middle = side * 0.5f;
             if (half.isFlat()) {
-                visit(isLeft ? 0.0f : kHalf, kHalf, kHalf);
+                visit(isLeft ? 0.0f : middle, middle, middle);
                 return;
             }
-            for (int i = 0; i < kDotsPerHalf; ++i) {
-                const int dots = isLeft ? i : kDotsPerHalf - 1 - i;
-                visit((isLeft ? 0.0f : kHalf) + static_cast<float>(i) * kDot, kDot, half.edgeAt(dots));
+            const int count = static_cast<int>(std::lround(middle / kDot));
+            for (int i = 0; i < count; ++i) {
+                const int dots = isLeft ? i : count - 1 - i;
+                visit((isLeft ? 0.0f : middle) + static_cast<float>(i) * kDot, kDot, half.edgeAt(dots, side));
             }
         }
 
@@ -64,6 +63,7 @@ namespace rts::platform::interforyta {
     }
 
     void SceneRenderer::drawShores(const core::render::TerrainGrid& grid, const CellRange& cells) {
+        const float side = grid.tileSize, halfSide = side * 0.5f;  // of a square, which is as large as a cell
         const auto& themes = core::data::DataRegistry::global().themes();
         const auto isWet = [&](const int x, const int y) {
             return grid.isBlocked(std::clamp(x, 0, grid.width - 1), std::clamp(y, 0, grid.height - 1));
@@ -92,7 +92,7 @@ namespace rts::platform::interforyta {
         for (int y = cells.top - 1; y < cells.bottom; ++y) {
             for (int x = cells.left - 1; x < cells.right; ++x) {
                 const auto square = squareAt(x, y);
-                const float left = (static_cast<float>(x) + 0.5f) * kSide, top = (static_cast<float>(y) + 0.5f) * kSide;
+                const float left = (static_cast<float>(x) + 0.5f) * side, top = (static_cast<float>(y) + 0.5f) * side;
                 if (square.isUniform() && (square.topLeft || !(isNearWater(x, y) || isNearWater(x + 1, y) ||
                                                               isNearWater(x, y + 1) || isNearWater(x + 1, y + 1)))) {
                     continue;
@@ -100,19 +100,19 @@ namespace rts::platform::interforyta {
                 for (const bool isLeft : {true, false}) {
                     const Half half = isLeft ? square.left() : square.right();
                     const int column = isLeft ? x : x + 1;
-                    const float start = left + (isLeft ? 0.0f : kHalf);
+                    const float start = left + (isLeft ? 0.0f : halfSide);
                     if (!half.hasEdge()) {
                         if (half.top) continue;
-                        layLand(column, y, start, top, start + kHalf, top + kHalf);
-                        layLand(column, y + 1, start, top + kHalf, start + kHalf, top + kSide);
+                        layLand(column, y, start, top, start + halfSide, top + halfSide);
+                        layLand(column, y + 1, start, top + halfSide, start + halfSide, top + side);
                         continue;
                     }
-                    eachColumn(half, isLeft, [&](const float at, const float width, const float edge) {
-                        if (half.top) layLand(column, y + 1, left + at, top + edge, left + at + width, top + kSide);
+                    eachColumn(half, isLeft, side, [&](const float at, const float width, const float edge) {
+                        if (half.top) layLand(column, y + 1, left + at, top + edge, left + at + width, top + side);
                         else layLand(column, y, left + at, top, left + at + width, top + edge);
                     });
                 }
-                gridLines(left, top, left + kSide, top + kSide);
+                gridLines(left, top, left + side, top + side);
             }
         }
 
@@ -124,19 +124,19 @@ namespace rts::platform::interforyta {
             for (int x = cells.left - 1; x < cells.right; ++x) {
                 const auto square = squareAt(x, y);
                 if (!square.isUpright()) continue;
-                const float middle = static_cast<float>(x + 1) * kSide, top = (static_cast<float>(y) + 0.5f) * kSide;
-                if (square.topLeft) bank(shoreAt(x + 1, y), middle, top, kBank, kSide, 0.0f, alongBlock(top));
-                else bank(shoreAt(x, y), middle - kBank, top, kBank, kSide, kBlock - kBank, alongBlock(top));
+                const float middle = static_cast<float>(x + 1) * side, top = (static_cast<float>(y) + 0.5f) * side;
+                if (square.topLeft) bank(shoreAt(x + 1, y), middle, top, kBank, side, 0.0f, alongBlock(top));
+                else bank(shoreAt(x, y), middle - kBank, top, kBank, side, kBlock - kBank, alongBlock(top));
             }
         }
         for (int y = cells.top - 1; y < cells.bottom; ++y) {
             for (int x = cells.left - 1; x < cells.right; ++x) {
                 const auto square = squareAt(x, y);
-                const float left = (static_cast<float>(x) + 0.5f) * kSide, top = (static_cast<float>(y) + 0.5f) * kSide;
+                const float left = (static_cast<float>(x) + 0.5f) * side, top = (static_cast<float>(y) + 0.5f) * side;
                 for (const bool isLeft : {true, false}) {
                     const Half half = isLeft ? square.left() : square.right();
                     const int column = isLeft ? x : x + 1;
-                    eachColumn(half, isLeft, [&](const float at, const float width, const float edge) {
+                    eachColumn(half, isLeft, side, [&](const float at, const float width, const float edge) {
                         const float start = left + at;
                         if (half.top) bank(shoreAt(column, y + 1), start, top + edge, width, kBank, alongBlock(start), 0.0f);
                         else bank(shoreAt(column, y), start, top + edge - kBank, width, kBank, alongBlock(start), kBlock - kBank);
@@ -155,6 +155,7 @@ namespace rts::platform::interforyta {
         // blocked cells and covers nobody.
         constexpr float kLift = 12.0f, kFace = 28.0f, kRampTop = 32.0f, kSheet = 128.0f;
         constexpr Color kShade = 0x50000000u;  // at the foot of the rock, black whatever the order of the bytes
+        const float side = grid.tileSize, halfSide = side * 0.5f;  // of a square, which is as large as a cell
         const auto& themes = core::data::DataRegistry::global().themes();
         const auto sheetAt = [&](const int x, const int y, const bool shore) {
             const auto& theme = themes[std::min<std::size_t>(grid.themeAt(x, y), themes.size() - 1)];
@@ -167,7 +168,7 @@ namespace rts::platform::interforyta {
                 for (int x = seen.left; x < seen.right; ++x) {
                     const Level levels[] = {grid.levelAt(x, y), grid.levelAt(x + 1, y), grid.levelAt(x, y + 1), grid.levelAt(x + 1, y + 1)};
                     if (levels[0] == levels[1] && levels[0] == levels[2] && levels[0] == levels[3] && levels[0] != Level::Ramp) continue;
-                    visit(x, y, levels, (static_cast<float>(x) + 0.5f) * kSide, (static_cast<float>(y) + 0.5f) * kSide);
+                    visit(x, y, levels, (static_cast<float>(x) + 0.5f) * side, (static_cast<float>(y) + 0.5f) * side);
                 }
             }
         };
@@ -185,17 +186,17 @@ namespace rts::platform::interforyta {
                 };
                 if (!half.hasEdge()) {
                     // The picture starts anew every kSheet pixels, which is always in the middle of a square.
-                    lay(left + (isLeft ? 0.0f : kHalf), top, kHalf, top + kHalf);
-                    lay(left + (isLeft ? 0.0f : kHalf), top + kHalf, kHalf, top + kSide);
+                    lay(left + (isLeft ? 0.0f : halfSide), top, halfSide, top + halfSide);
+                    lay(left + (isLeft ? 0.0f : halfSide), top + halfSide, halfSide, top + side);
                     continue;
                 }
-                eachColumn(half, isLeft, [&](const float at, const float width, const float edge) {
+                eachColumn(half, isLeft, side, [&](const float at, const float width, const float edge) {
                     if (half.top) {
-                        lay(left + at, top, width, top + std::min(edge, kHalf));
-                        if (edge > kHalf) lay(left + at, top + kHalf, width, top + edge);
+                        lay(left + at, top, width, top + std::min(edge, halfSide));
+                        if (edge > halfSide) lay(left + at, top + halfSide, width, top + edge);
                     } else {
-                        if (edge < kHalf) lay(left + at, top + edge, width, top + kHalf);
-                        lay(left + at, top + std::max(edge, kHalf), width, top + kSide);
+                        if (edge < halfSide) lay(left + at, top + edge, width, top + halfSide);
+                        lay(left + at, top + std::max(edge, halfSide), width, top + side);
                     }
                 });
             }
@@ -206,16 +207,16 @@ namespace rts::platform::interforyta {
             return own != Level::Ramp ? own == Level::High : beside != Level::Ramp ? beside == Level::High : across == Level::High;
         };
         eachSquare([&](const int x, const int y, const Level* levels, const float left, const float top) {
-            const float middle = left + kHalf;
+            const float middle = left + halfSide;
             for (const int row : {0, 1}) {
                 const Level a = levels[row * 2], b = levels[row * 2 + 1], c = levels[2 - row * 2], d = levels[3 - row * 2];
                 if (a == Level::Ramp || b == Level::Ramp || a == b) continue;
                 if (isHigh(c, a, d) != (a == Level::High) || isHigh(d, b, c) != (b == Level::High)) continue;
-                const float from = top + static_cast<float>(row) * kHalf - kLift;
+                const float from = top + static_cast<float>(row) * halfSide - kLift;
                 const bool leftIsHigh = a == Level::High;
                 if (const auto* sheet = sheetAt(leftIsHigh ? x : x + 1, y + row, true)) {
-                    texturedRect(leftIsHigh ? middle - kBank : middle, from, kBank, kHalf, *sheet,
-                                 leftIsHigh ? kBlock - kBank : 0.0f, alongBlock(from + kArtTile), kBank, kHalf);
+                    texturedRect(leftIsHigh ? middle - kBank : middle, from, kBank, halfSide, *sheet,
+                                 leftIsHigh ? kBlock - kBank : 0.0f, alongBlock(from + kArtTile), kBank, halfSide);
                 }
             }
         });
@@ -228,7 +229,7 @@ namespace rts::platform::interforyta {
                                  isHigh(levels[other + 2], below, levels[other])};
                 const auto* sheet = sheetAt(isLeft ? x : x + 1, half.top ? y : y + 1, !half.top);
                 if (!sheet) continue;
-                eachColumn(half, isLeft, [&](const float at, const float width, const float edge) {
+                eachColumn(half, isLeft, side, [&](const float at, const float width, const float edge) {
                     const float start = left + at, line = top + edge - kLift;
                     if (half.top) {
                         solidRect(start, line + kFace, width, 8.0f, kShade);

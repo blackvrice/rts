@@ -1083,15 +1083,23 @@ namespace rts::core::world {
             const int originY = cell.y - fh / 2;
             markCells(m_structureOccupancy, originX, originY, fw, fh);
 
-            const float tileSize = m_gridTransform.tileSize > 0.0f ? m_gridTransform.tileSize : 1.0f;
-            const int clearanceTiles = static_cast<int>(
-                std::ceil((kPathingAgentRadius + kStructurePathClearancePadding) / tileSize));
-            markCells(
-                m_structurePathBlocking,
-                originX - clearanceTiles,
-                originY - clearanceTiles,
-                fw + clearanceTiles * 2,
-                fh + clearanceTiles * 2);
+            // Paths go through the middles of cells, so those are what has to keep away. Measured from the walls and
+            // not from the cells: a building of a map may stand anywhere.
+            const auto tile = sim::Fixed::fromFloat(m_gridTransform.tileSize > 0.0f ? m_gridTransform.tileSize : 1.0f);
+            const auto half = tile / sim::Fixed::fromInt(2);
+            const auto away = sim::Fixed::fromFloat(kPathingAgentRadius + kStructurePathClearancePadding);
+            const auto isNear = [&](const int index, const float middle, const int cells) {
+                const auto from = tile * sim::Fixed::fromInt(index) + half - sim::Fixed::fromFloat(middle);
+                return from.abs() < half * sim::Fixed::fromInt(cells) + away;
+            };
+            const int reach = (away / tile).toInt() + 2;
+            for (int gy = std::max(0, originY - reach); gy < std::min(h, originY + fh + reach); ++gy) {
+                if (!isNear(gy, pos.y, fh)) continue;
+                for (int gx = std::max(0, originX - reach); gx < std::min(w, originX + fw + reach); ++gx) {
+                    if (isNear(gx, pos.x, fw)) m_structurePathBlocking[static_cast<std::size_t>(gy) * w + gx] = 1u;
+                }
+            }
+            markCells(m_structurePathBlocking, originX, originY, fw, fh);
         };
 
         // Static structures (buildings, resource nodes) occupy their whole footprint
