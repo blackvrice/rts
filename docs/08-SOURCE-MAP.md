@@ -368,6 +368,9 @@ scripts/ui_sheets.py
 scripts/lobby_motion.py
     첫 화면의 풍경에서 움직이는 부분 art/ui/lobby_{fire,flags,tree,river}.png를 만든다. -> 22-ART-ROSTER 16장
 
+scripts/game_icon.py
+    창과 RTS.exe의 아이콘 art/ui/game.ico를 HUD의 그림으로 만든다. src/platform/win32/game.rc가 실행 파일에 넣는다. -> 22-ART-ROSTER 16장
+
 scripts/title_logo.py
     첫 화면의 제목 그림 art/ui/title.png를 찍는다. 획은 스크립트 안에 있다. -> 22-ART-ROSTER 16장
 

@@ -756,6 +756,7 @@ PixelLab **35회**입니다(쓴 그림 28, 버린 그림 7). `art/ui/*_raw.png`�
 | 아이콘 25 | `move`, `stop`, `hold`, … | 24도트를 그대로. 1080p의 명령 단추에서 1도트가 1px다 |
 | 문장 | `emblem` | 아무것도 고르지 않았을 때의 초상화. 도트 2배 |
 | 게임의 제목 | `title` | 188×48, 1080p에서 도트 3배. PixelLab이 아니라 `py scripts/title_logo.py`가 획을 찍는다. 글꼴을 쓰지 않아 글꼴의 라이선스와 관계없다 |
+| 게임의 아이콘 | `game.ico` | 창과 `RTS.exe`. 48, 96, 256은 문장, 16~40은 병력의 투구. 크기마다 도트의 정수배. `py scripts/game_icon.py`가 `emblem.png`와 `army.png`로 만든다 |
 | 첫 화면의 풍경 | `lobby` | 640×360을 비율 그대로 화면에 꽉 채운다. 1080p에서 도트 3배. PixelLab 4회(쓴 것 1) |
 | 풍경의 움직임 | `lobby_fire`, `lobby_flags`, `lobby_tree`, `lobby_river` | 풍경과 다른 도트만 담은 프레임 줄. PixelLab 9회(PixMiniMax 16장, 쓴 것 불과 깃발 4회). `py scripts/lobby_motion.py`가 불과 깃발은 받은 그림에서 정한 자리만 오리고, 나무의 빛, 반딧불, 강물은 직접 그린다. `lobby.png`를 바꾸면 자리도 다시 정해야 한다 |
 

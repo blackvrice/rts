@@ -124,6 +124,7 @@ add_executable(RTS
         include/platform/IWindow.hpp
         include/platform/win32/Win32Window.hpp
         src/platform/win32/Win32Window.cpp
+        src/platform/win32/game.rc
         include/platform/win32/Win32FontMetrics.hpp
         src/platform/win32/Win32FontMetrics.cpp
         include/core/model/Vector2D.hpp
@@ -373,6 +374,11 @@ target_include_directories(RTS PRIVATE
 # MinGW 헤더는 기본으로 Windows 7 API 까지만 선언한다. 모니터별 DPI 인식에는 10 이 필요하다.
 set_source_files_properties(src/platform/win32/Win32Window.cpp PROPERTIES
         COMPILE_DEFINITIONS "_WIN32_WINNT=0x0A00")
+
+# The resource compiler finds the icon from here, and runs again when it changes.
+set_source_files_properties(src/platform/win32/game.rc PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}"
+        OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/art/ui/game.ico")
 
 target_link_libraries(RTS PRIVATE
         Axiontela::IO

@@ -466,6 +466,21 @@ class SpriteSheetTest(unittest.TestCase):
                 self.assertTrue({tuple(bytes.fromhex(c)) for c in tool.TEAM_COLORS} <= set(colors))
 
 
+class GameIcon(unittest.TestCase):
+    def test_the_file_is_what_the_script_makes(self):
+        import game_icon
+        with open(os.path.join(game_icon.UI, "game.ico"), "rb") as f:
+            self.assertEqual(f.read(), game_icon.icon())
+
+    def test_every_size_shows_something_whole(self):
+        import game_icon
+        for size, picture in zip(game_icon.SIZES, game_icon.pictures()):
+            with self.subTest(size):
+                self.assertEqual((picture.width, picture.height, len(picture.pixels)), (size, size, size * size))
+                rows = [y for y in range(size) if any(picture.at(x, y)[3] for x in range(size))]
+                self.assertGreaterEqual(rows[-1] - rows[0] + 1, size * 0.8)
+
+
 class TitleLogo(unittest.TestCase):
     def test_the_file_is_what_the_script_draws(self):
         import title_logo
