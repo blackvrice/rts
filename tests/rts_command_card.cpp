@@ -626,8 +626,8 @@ namespace {
             }
             const auto [ground, texts, groundIsFirst] = card.resultScreen();
             expect(texts.size() >= 3 && groundIsFirst, "the ground lies under the result, the numbers and the hint");
-            expect((ground.color & 0xFFu) >= 0x80u && (ground.color >> 8) == 0, "the ground is dark");
-            expect(ground.rect.left() <= 0.0f && ground.rect.right() >= kScreen.x, "the ground is as wide as the screen");
+            expect(ground.look == render::BoxLook::Panel && (ground.color & 0xFFu) >= 0x80u, "the ground is the panel of the menus");
+            expect(ground.rect.left() >= 0.0f && ground.rect.right() <= kScreen.x, "the panel is on the screen");
             for (const auto& text : texts) {
                 expect(ground.rect.top() < text.pos.y &&
                        ground.rect.bottom() > text.pos.y + static_cast<float>(text.size) * 1.3f,
