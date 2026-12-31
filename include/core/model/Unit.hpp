@@ -119,6 +119,12 @@ namespace rts::core::model {
             bool any() const noexcept { return ticksLeft > 0 || omenTicks > 0 || fresh; }
         };
 
+        // A player who sees the unit even in the fog, and for how long yet.
+        struct Reveal {
+            int team { TeamId::Neutral };
+            int ticks { 0 };
+        };
+
         // What the skills of a unit remember from tick to tick (see trackSkills).
         struct SkillState {
             int stillTicks { 0 };       // since it last walked, up to a limit
@@ -127,8 +133,7 @@ namespace rts::core::model {
             sim::FixedVec2 runFrom {};  // where the present straight run (or turn) began
             sim::Fixed run {};          // way walked since then
             sim::FixedVec2 facing {};   // length 1, or 0 before it ever turned anywhere
-            int revealTicks { 0 };      // how long `revealedTo` still sees it
-            int revealedTo { TeamId::Neutral };
+            std::vector<Reveal> reveals;  // at most one of each player, in the order they came
             int calmTicks { 0 };        // since it was hurt last, up to a limit
             int recoveryTicks { 0 };    // since it last got HP back by itself
             // The building its last blow fell on; invalid after a blow on anything else.
@@ -441,8 +446,8 @@ namespace rts::core::model {
         bool isInShieldWall() const noexcept { return m_inShieldWall; }
         float shieldedDamage(float amount, core::data::WeaponType weapon, const Vector2D& from) const override;
         void reveal(int toTeam, float seconds);
-        // Whose player sees it even in the fog; neutral when nobody does.
-        int revealedTo() const noexcept { return m_skills.revealTicks > 0 ? m_skills.revealedTo : TeamId::Neutral; }
+        const std::vector<Reveal>& reveals() const noexcept { return m_skills.reveals; }
+        bool isRevealedTo(int team) const noexcept;
         bool has(const core::data::UnitTag tag) const noexcept {
             return (m_tags & static_cast<unsigned char>(tag)) != 0;
         }

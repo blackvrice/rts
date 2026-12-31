@@ -52,7 +52,9 @@ namespace rts::core::manager::snapshot {
     // v21: how far the repair of a building has got ("mend"), the time a worker has worked at its resource
     //      ("workedTicks"), when a zone last healed ("healTicks" in place of "beat" of the effects) and
     //      what was wasted in the record. Older saves have none of these, and all of it begins at 0.
-    inline constexpr int kSaveVersion = 21;
+    // v22: a unit can be shown to several players at once ("reveals" in place of "revealTicks" and "revealedTo",
+    //      which are still read).
+    inline constexpr int kSaveVersion = 22;
     // Older saves are refused instead of guessed at: the orcs in them are gone from the data
     // (ADR-0022, ADR-0025), and v15 meant two different things before the lines met.
     inline constexpr int kOldestSaveVersion = 16;

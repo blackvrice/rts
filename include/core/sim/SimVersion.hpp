@@ -166,7 +166,9 @@ namespace rts::core::sim {
     //   v54 (2026-12-31) 맵의 한 칸이 16px 에서 32px 이 되었고, 건물과 자원은 그림에서 땅에 닿는 만큼 차지한다(ADR-0036).
     //                    길은 건물의 벽에서 44px 떨어진 칸까지 지나간다. AI 는 건물 사이에 세 칸을 비운다. 맵 넷이 모두 바뀌었다.
     //                    저장은 v16 부터 읽지만, 옛 맵에서 저장한 경기는 새 맵과 맞지 않는다.
-    inline constexpr std::uint32_t kSimVersion = 54;
+    //   v55 (2027-01-01) 유닛이 드러나는 시간을 플레이어마다 따로 센다. 전에는 언덕 위의 범위 공격이 서로 적인 둘을 함께 맞히면
+    //                    나중에 센 쪽만 쏜 유닛을 보았다. worldHash 에 넣는 모양도 바뀌었다. 저장은 v16 부터 읽는다.
+    inline constexpr std::uint32_t kSimVersion = 55;
 
     // 리플레이 파일에 버전이 없을 때 쓰는 값. 버전 기록 이전에 저장된 리플레이다.
     inline constexpr std::uint32_t kUnversionedSim = 0;

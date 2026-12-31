@@ -994,8 +994,14 @@ namespace rts::core::model {
     }
 
     void Unit::reveal(const int toTeam, const float seconds) {
-        m_skills.revealedTo = toTeam;
-        m_skills.revealTicks = ticksOf(seconds);
+        // Each player has its own time: being shown to one does not hide it from another.
+        const auto known = std::ranges::find(m_skills.reveals, toTeam, &Reveal::team);
+        if (known == m_skills.reveals.end()) m_skills.reveals.push_back({ toTeam, ticksOf(seconds) });
+        else known->ticks = std::max(known->ticks, ticksOf(seconds));
+    }
+
+    bool Unit::isRevealedTo(const int team) const noexcept {
+        return std::ranges::contains(m_skills.reveals, team, &Reveal::team);
     }
 
     float Unit::shieldedDamage(const float amount, const core::data::WeaponType weapon, const Vector2D& from) const {
@@ -1026,7 +1032,8 @@ namespace rts::core::model {
         m_skills.stillTicks = walks ? 0 : std::min(m_skills.stillTicks + 1, kStillLimit);
         if (isSettling() && hasStoodFor(m_settleSeconds)) m_skills.settling = false;
         m_skills.cooldownTicks = std::max(0, m_skills.cooldownTicks - 1);
-        m_skills.revealTicks = std::max(0, m_skills.revealTicks - 1);
+        for (auto& reveal : m_skills.reveals) --reveal.ticks;
+        std::erase_if(m_skills.reveals, [](const Reveal& reveal) { return reveal.ticks <= 0; });
         m_skills.hasteTicks = std::max(0, m_skills.hasteTicks - 1);
         if (m_arrival.ticksLeft > 0 && --m_arrival.ticksLeft == 0) {
             m_arrival.dashLeft = 0.0f;
@@ -1121,7 +1128,9 @@ namespace rts::core::model {
         // Whoever sees it goes on seeing it.
         m_cast = {};
         if (const auto* own = ability()) setMp(own->mpAtStart);
-        m_skills = { .revealTicks = m_skills.revealTicks, .revealedTo = m_skills.revealedTo };
+        auto reveals = std::move(m_skills.reveals);
+        m_skills = {};
+        m_skills.reveals = std::move(reveals);
         m_skills.lastSpot = m_skills.runFrom = toFixed(m_position);
     }
 

@@ -515,7 +515,7 @@ namespace {
         const auto wolf = scene.unit("demon_wolfkin", { 700.0f, 1000.0f });
         const auto prey = scene.victim("human_trebuchet", { 780.0f, 1000.0f });
         scene.change([&] { wolf->attack(prey.get()); });
-        expect(scene.within(3.0f, [&] { return prey->revealedTo() == TeamId::Player; }), "a wolfkin keeps its prey in sight");
+        expect(scene.within(3.0f, [&] { return prey->isRevealedTo(TeamId::Player); }), "a wolfkin keeps its prey in sight");
     }
 
     // A save made at any moment goes on like the match it was made from.
