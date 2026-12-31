@@ -94,6 +94,8 @@ namespace rts::core::data {
         int trainSlots { 1 };
         // In the worker's second page of buildings, for research and the like.
         bool isResearch { false };
+        // The letter that chooses it while its page of the build menu is open. Empty: only the button does.
+        std::string hotkey {};
         // Population capacity contributed while completed.
         int providesSupply { 0 };
         // Whether workers can return gathered resources here.

@@ -1003,6 +1003,12 @@ namespace rts::core::data {
                 d.isDropOff       = e.value("isDropOff", d.isDropOff);
                 d.isMainBuilding  = e.value("isMainBuilding", d.isMainBuilding);
                 d.isResearch      = e.value("isResearch", d.isResearch);
+                d.hotkey          = e.value("hotkey", d.hotkey);
+                if (!d.hotkey.empty() && (d.hotkey.size() != 1 || d.hotkey[0] < 'A' || d.hotkey[0] > 'Z')) {
+                    std::cerr << "[DataRegistry] building '" << id << "': hotkey has to be one letter from A to Z\n";
+                    allOk = false;
+                    d.hotkey.clear();
+                }
                 d.trainSlots      = e.value("trainSlots", d.trainSlots);
                 if (!requirePositive("trainSlots", id, d.trainSlots)) { allOk = false; continue; }
                 if (e.contains("rest")) {

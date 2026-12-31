@@ -764,10 +764,10 @@ namespace {
             }
             return frame;
         };
-        // What a right-click on the ground sends to the simulation.
-        const auto rightClickBuilds = [&] {
+        // What a left-click on the ground sends to the simulation.
+        const auto clickBuilds = [&] {
             logicBus.clear();
-            uiRouter.dispatch(rts::core::command::MouseRightPressedCommand({ 400.0f, 400.0f }));
+            uiRouter.dispatch(rts::core::command::MouseLeftPressedCommand({ 400.0f, 400.0f }));
             rts::core::command::LogicCommandPtr sent;
             return logicBus.tryPop(sent) &&
                    dynamic_cast<const rts::core::command::BuildCommand*>(sent.get()) != nullptr;
@@ -798,7 +798,7 @@ namespace {
                "picking a building that is too expensive says how much is missing");
         const auto later = renderFrame();
         expect(later.notice == refused.notice && later.sounds == 0, "the notice stays, its sound does not repeat");
-        expect(!rightClickBuilds(), "a refused building is not armed");
+        expect(!clickBuilds(), "a refused building is not armed");
 
         logicRouter.dispatch(rts::core::command::BuildCommand(
             rts::core::type::TypeId::intern("town_hall"), { 3000.0f, 3000.0f }));
@@ -812,7 +812,9 @@ namespace {
         setGold(500);
         expect(!renderFrame().barracksLocked, "a barracks that can be paid is not locked");
         uiRouter.dispatch(buildKey);
-        expect(renderFrame().sounds == 0 && rightClickBuilds(), "a building that can be paid is armed");
+        expect(!clickBuilds(), "the build key alone arms nothing");
+        uiRouter.dispatch(pickBarracks);
+        expect(renderFrame().sounds == 0 && clickBuilds(), "a building that can be paid is armed");
     }
 
     // The menu (Esc) and the Pause key, from the key to the simulation and back to the screen.

@@ -118,7 +118,7 @@ core/replay/ReplayLog.cpp          9 KB
 |---|---|
 | `lobby/` | `LobbyScene`, `LobbyUIManager`, `LobbyLogicManager` — 첫 화면(시작 · 불러오기 · 리플레이 · 설정 · 종료)과 리플레이 브라우저. `MapChooser`(맵 고르기 화면) |
 | `PlayerColors.hpp` | 어두운 바탕 위에 쓰는 플레이어 색 (결과 화면, 맵 그림) |
-| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `HiddenUnits`(건물과 자원 뒤에 가려진 유닛을 옅게 다시 그림), `WorldEffects`(타격과 폭발, 유해, 폐허, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 넷으로 나뉨: 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
+| `game/` | `GameScene`, `GameLogicManager`, `GameUIManager`, `OrderNotice`(거절 이유, 저장 결과 → 화면 문구), `CommandTooltip`(훈련 · 건설 버튼의 설명 창에 들어갈 내용, 유닛과 건물의 이름 · 설명 · 상성), `GameMenu`(ESC 메뉴의 페이지와 버튼. 고른 것은 `GameUIManager`가 실행), `AttackAlerts`(어떤 타격에 경보를 울릴지), `ResultScreen`(승패, 경기 기록, 병력 그래프), `HiddenUnits`(건물과 자원 뒤에 가려진 유닛을 옅게 다시 그림), `WorldEffects`(타격과 폭발, 유해, 폐허, 기술이 퍼지는 고리를 그림). `GameUIManager`의 구현은 다섯으로 나뉨: 켠 명령과 좌클릭, 건설 메뉴와 그 키, 지을 자리의 그림은 `GameUIManager_Orders.cpp`, 기술의 단추·조준·바닥의 예고는 `GameUIManager_Abilities.cpp`, 연구의 단추와 건물의 대기열은 `GameUIManager_Research.cpp`, 일시 정지·메뉴·소리·속도는 `GameUIManager_Menu.cpp` |
 | `game/systems/` | 게임 규칙. 아래 표 |
 
 `GameLogicManager`는 조정자입니다. 명령을 시스템에 넘기고(`registerCommandHandlers`. 유닛과 건물에 내리는 명령은
@@ -234,7 +234,7 @@ tests/rts_data_buildings.cpp
 
 tests/rts_races.cpp
     실제 데이터의 인간과 몬스터: 겹치지 않는 목록 · 맵의 유닛과 건물이 종족의 것으로 바뀌는지 · 남의 건물 명령 ·
-    종족마다의 AI · 세이브/로드, 다시 하기, 리플레이 · 건설 메뉴와 B 키 · 로비의 종족 버튼 ·
+    종족마다의 AI · 세이브/로드, 다시 하기, 리플레이 · 건설 메뉴와 건물마다의 키 · 로비의 종족 버튼 ·
     전사가 몇 대에 죽는지 · 후반 군대의 비김 · 공성 무기와 건물 · AI가 일꾼을 옮기는지.
 
 tests/rts_abilities.cpp
@@ -303,6 +303,7 @@ tests/rts_drawing.cpp
 
 tests/rts_command_card.cpp
     훈련 · 건설 버튼의 설명 창: 이름, 비용, 시간, 필요 건물, 단축키, 빨간 항목과 버튼 잠금이 맞는지.
+    켠 명령과 건설을 좌클릭이 내리고 우클릭이 끄는지, 미니맵에서도 그런지.
     그리기(HudWidgets::drawTooltip)는 보지 않는다.
 
 tests/rts_match_record.cpp

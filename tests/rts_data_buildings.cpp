@@ -372,7 +372,7 @@ namespace {
         uiRouter.dispatch(command::BuildMenuSelectCommand(buildingId("hut")));
         logicBus.clear();
         const auto onScreen = camera.worldToScreen(kSite);
-        uiRouter.dispatch(command::MouseRightPressedCommand(onScreen));
+        uiRouter.dispatch(command::MouseLeftPressedCommand(onScreen));
         command::LogicCommandPtr sent;
         while (logicBus.tryPop(sent)) logicRouter.dispatch(*sent);
         int huts = 0;

@@ -241,6 +241,7 @@ namespace rts::core::manager {
                     return;
                 }
                 if (m_world.isReplayActive() || isPaused()) return;  // only to look at
+                if (giveArmedOrder(m_camera.screenToWorld(pos))) return;  // selects nothing
                 m_isDragging = true;
 
                 // Ctrl-click or a quick double-click on the same spot arms
@@ -282,7 +283,7 @@ namespace rts::core::manager {
 
         router.on<command::MouseRightPressedCommand>(
             [this](const command::MouseRightPressedCommand &cmd) {
-                issueWorldOrder(cmd.position());
+                if (!cancelArmedOrder()) issueWorldOrderAtWorld(m_camera.screenToWorld(cmd.position()));
             }
         );
 
@@ -294,9 +295,16 @@ namespace rts::core::manager {
                 if (worldW <= 0.0f || worldH <= 0.0f) return;
                 const core::model::Vector2D world{ cmd.u() * worldW, cmd.v() * worldH };
                 if (cmd.isRight()) {
-                    // Right-click on the minimap issues a world order at that point.
-                    issueWorldOrderAtWorld(world);
-                } else {
+                    // The same as a right-click on the ground there.
+                    if (!cancelArmedOrder()) issueWorldOrderAtWorld(world);
+                    return;
+                }
+                // An armed order goes there, and the camera stays until the button is pressed again.
+                // Nobody can tell the tiles of a building site on the minimap.
+                if (!cmd.isDrag()) {
+                    m_minimapOrdered = m_worldOrderMode != WorldOrderMode::Build && giveArmedOrder(world);
+                }
+                if (!m_minimapOrdered) {
                     centerCameraOn(world);
                 }
             }
@@ -304,17 +312,15 @@ namespace rts::core::manager {
 
         router.on<command::BuildMenuSelectCommand>(
             [this](const command::BuildMenuSelectCommand &cmd) {
-                if (!canOrder()) return;
-                // After a refusal the submenu stays open to choose something else.
-                m_buildMenuOpen = !armBuildPlacement(cmd.building());
+                if (canOrder()) armBuildPlacement(cmd.building());
             }
         );
 
         router.on<command::ShowBuildMenuCommand>(
             [this](const command::ShowBuildMenuCommand &cmd) {
                 if (isPaused()) return;
-                m_buildMenuOpen = cmd.open();
-                m_buildMenuResearch = cmd.research();
+                if (cmd.open()) openBuildMenu(cmd.research());
+                else m_buildMenuOpen = false;
             }
         );
 
@@ -458,6 +464,10 @@ namespace rts::core::manager {
             }
         }
 
+        if (!usesCommandModifier(modifier) && handleBuildKey(key, cmd.isRepeated())) {
+            return;
+        }
+
         command::GameplayInputAction hotkeyAction {};
         // StarCraft-style command hotkeys mirror the HUD command buttons
         // so both input paths stay aligned with the same LogicCommand bridge.
@@ -558,10 +568,6 @@ namespace rts::core::manager {
         if (!isInView(position)) centerCameraOn(position);
     }
 
-    void GameUIManager::issueWorldOrder(const core::model::Vector2D& screenPosition) {
-        issueWorldOrderAtWorld(m_camera.screenToWorld(screenPosition));
-    }
-
     void GameUIManager::issueWorldOrderAtWorld(const core::model::Vector2D& worldPos) {
         if (!canOrder()) {
             return;
@@ -611,38 +617,6 @@ namespace rts::core::manager {
         }
 
         m_worldOrderMode = WorldOrderMode::Attack;
-    }
-
-    core::type::TypeId GameUIManager::hotkeyBuilding() const {
-        const auto& buildings = queries::raceOf(m_world, m_world.localPlayerId()).buildings;
-        // A loaded match may be one of another race.
-        if (std::ranges::find(buildings, m_pendingBuilding) != buildings.end()) {
-            return m_pendingBuilding;
-        }
-        const auto& registry = core::data::DataRegistry::global();
-        const auto army = std::ranges::find_if(buildings, [&registry](const core::type::TypeId id) {
-            return registry.producesArmy(registry.buildingOrDefault(id));
-        });
-        return army != buildings.end() ? *army : buildings.front();
-    }
-
-    bool GameUIManager::armBuildPlacement(const core::type::TypeId building) {
-        core::world::OrderRefusal refusal;
-        {
-            const auto lock = m_world.acquireReadLock();
-            if (!queries::selectedBuilder(m_world, m_world.localPlayerId())) {
-                return false;  // the hotkey without a worker
-            }
-            refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), building);
-        }
-        if (refusal.refused()) {
-            showNotice(refusalText(refusal), true);
-            return false;
-        }
-        // The next right-click chooses the site.
-        m_pendingBuilding = building;
-        m_worldOrderMode = WorldOrderMode::Build;
-        return true;
     }
 
     void GameUIManager::showNotice(std::string text, const bool problem, const bool important) {
@@ -774,15 +748,9 @@ namespace rts::core::manager {
                 // default unit. The logic layer resolves both against the selection.
                 m_logicBus.push(std::make_unique<command::TrainUnitCommand>(-1));
                 break;
-            case command::GameplayInputAction::Build: {
-                core::type::TypeId building;
-                {
-                    const auto lock = m_world.acquireReadLock();
-                    building = hotkeyBuilding();
-                }
-                armBuildPlacement(building);
+            case command::GameplayInputAction::Build:
+                openBuildMenu(false);
                 break;
-            }
             case command::GameplayInputAction::Patrol:
                 m_worldOrderMode = WorldOrderMode::Patrol;
                 break;
@@ -1132,11 +1100,10 @@ namespace rts::core::manager {
         // Worker build submenu: what the race builds, locked while an order for it is refused.
         if (selection.kind == core::render::HudSelectionKind::Worker) {
             const auto& registry = core::data::DataRegistry::global();
-            const auto hotkey = hotkeyBuilding();
             for (const auto building : queries::raceOf(m_world, m_world.localPlayerId()).buildings) {
                 const auto refusal = queries::buildRefusal(m_world, m_world.localPlayerId(), building);
                 auto tooltip = buildTooltip(m_world, m_world.localPlayerId(), building, refusal);
-                if (building == hotkey) tooltip.hotkey = "B";
+                tooltip.hotkey = registry.buildingOrDefault(building).hotkey;
                 selection.buildOptions.push_back(
                     { building, registry.buildingOrDefault(building).isResearch, buildingName(building),
                       refusal.refused(), buildCommandIconKey(building), std::move(tooltip) });
@@ -1198,49 +1165,7 @@ namespace rts::core::manager {
             if (gates.empty()) m_worldOrderMode = WorldOrderMode::Attack;
         }
 
-        // Build placement preview: a green (placeable) / red (blocked) footprint
-        // ghost tracks the cursor while build mode is armed (Epic 0.5.2).
-        if (m_worldOrderMode == WorldOrderMode::Build && m_hasMousePos) {
-            const auto& data = core::data::DataRegistry::global().buildingOrDefault(m_pendingBuilding);
-            const auto& tf = m_world.gridTransform();
-            const core::model::Vector2D worldPos = m_camera.screenToWorld(m_mousePos);
-            // The same question the order asks, so the color matches the answer.
-            const auto [center, problem] = ConstructionSystem::placementAt(m_world, data, worldPos);
-            bool placeable = problem == core::world::RefusalReason::None;
-
-            // The builder that takes the order has to be able to walk there.
-            const auto builder = queries::selectedBuilder(m_world, m_world.localPlayerId());
-            if (builder && placeable) {
-                placeable = ConstructionSystem::canReachSite(m_world, *builder, center, data);
-            }
-
-            const core::model::Vector2D half {
-                static_cast<float>(data.footprintWidth) * tf.tileSize * 0.5f,
-                static_cast<float>(data.footprintHeight) * tf.tileSize * 0.5f
-            };
-            const core::model::Vector2D topLeft { center.x - half.x, center.y - half.y };
-            const core::model::Vector2D bottomRight { center.x + half.x, center.y + half.y };
-
-            // The building as it will stand there. Its picture is larger than the ground it takes, so the
-            // rectangle over it tells which tiles have to be free.
-            const std::string key = "building." + std::string { m_pendingBuilding.str() } +
-                (core::model::usesBlueSprites(m_world.localPlayerId()) ? ".blue" : ".red");
-            if (const auto* clip = core::data::DataRegistry::global().sprite(key)) {
-                auto picture = core::viewmodel::pictureOf(*clip, center);
-                picture.opacity = placeable ? 0.65f : 0.35f;
-                picture.role = core::render::SpriteRole::Other;  // it hides nobody
-                m_renderQueue.emplace(core::render::RenderLayer::World, 49, std::move(picture));
-            }
-
-            m_renderQueue.emplace(
-                core::render::RenderLayer::World,
-                50,  // above world sprites so the ghost reads clearly
-                core::render::DrawRect {
-                    .rect = core::model::Rect{ topLeft, bottomRight },
-                    .border_color = placeable ? 0x44EE44FFu : 0xEE2222FFu,
-                    .color        = placeable ? 0x44EE4440u : 0xEE222240u
-                });
-        }
+        renderBuildSite();
 
         std::string cursorKey = "default";
 
@@ -1254,7 +1179,7 @@ namespace rts::core::manager {
                    m_worldOrderMode == WorldOrderMode::Ability) {
             cursorKey = "move";
         } else if (m_worldOrderMode == WorldOrderMode::AttackMove) {
-            // Attack-move is an armed order (A then right-click): always show the
+            // Attack-move is an armed order (A then left-click): always show the
             // attack cursor so the player can see the mode is active before clicking.
             cursorKey = "attack";
         } else if (m_worldOrderMode == WorldOrderMode::Attack) {

@@ -47,8 +47,8 @@ namespace rts::core::manager {
     void GameUIManager::handleEscape() {
         if (m_menu.isOpen()) {
             m_menu.back();
-        } else if (canOrder() && m_worldOrderMode != WorldOrderMode::Attack) {
-            m_worldOrderMode = WorldOrderMode::Attack;
+        } else if (canOrder() && cancelArmedOrder()) {
+            // That was all.
         } else if (canOrder() && m_buildMenuOpen) {
             m_buildMenuOpen = false;
         } else {

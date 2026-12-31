@@ -18,6 +18,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -198,11 +199,48 @@ namespace {
             return false;
         }
 
+        void press(const rts::core::model::Key key, const bool repeated = false) {
+            m_router.dispatch(command::KeyPressedCommand(key, rts::core::model::Scan::Unknown,
+                                                         rts::core::model::KeyModifier::None, repeated));
+        }
+        // Down and up again at the place in the world. What the game is told, one letter for each order:
+        // Select, Build, Move, attack-move (A), Patrol, Gather, Repair, or a plain right-click (X).
+        std::string click(const Vector2D& at, const bool left) {
+            m_bus.clear();
+            const auto onScreen = m_camera.worldToScreen(at);
+            if (left) {
+                m_router.dispatch(command::MouseLeftPressedCommand(onScreen));
+                m_router.dispatch(command::MouseLeftReleasedCommand(onScreen));
+            } else {
+                m_router.dispatch(command::MouseRightPressedCommand(onScreen));
+            }
+            return told();
+        }
+        std::string minimap(const bool right, const bool drag = false) {
+            m_bus.clear();
+            m_router.dispatch(command::MinimapCommand(0.5f, 0.5f, right, drag));
+            return told();
+        }
+        Vector2D cameraAt() const { return m_camera.position(); }
+
         SimHarness sim;
         std::shared_ptr<Building> hall, barracks;
         std::shared_ptr<Unit> worker;
 
     private:
+        std::string told() {
+            std::string orders;
+            command::LogicCommandPtr sent;
+            while (m_bus.tryPop(sent)) {
+                const auto is = [&sent]<typename T>(std::type_identity<T>) { return dynamic_cast<const T*>(sent.get()) != nullptr; };
+                orders += is(std::type_identity<command::SelectCommand> {}) ? 'S' : is(std::type_identity<command::BuildCommand> {}) ? 'B'
+                    : is(std::type_identity<command::AttackMoveCommand> {}) ? 'A' : is(std::type_identity<command::MoveCommand> {}) ? 'M'
+                    : is(std::type_identity<command::PatrolCommand> {}) ? 'P' : is(std::type_identity<command::GatherCommand> {}) ? 'G'
+                    : is(std::type_identity<command::RepairCommand> {}) ? 'R' : is(std::type_identity<command::AttackCommand> {}) ? 'X' : '?';
+            }
+            return orders;
+        }
+
         // Whatever locks a button is to be seen in its window, and nothing is red without reason.
         static void checkThatRedMeansLocked(const render::UpdateHudSelection& selection) {
             const auto check = [](const auto& options) {
@@ -288,18 +326,75 @@ namespace {
         expectShown(shown(barracks.costs), "150 | 25초", "a barracks for exactly what the player has");
         expectShown(shown(barracks.lines), "필요 건물: 본진", "a barracks next to its hall");
 
-        // The key arms the building that was chosen last.
-        expectShown(hall.hotkey + "," + barracks.hotkey, ",B", "the key before anything was chosen");
-        card.have(5000, 0);
-        card.choose("town_hall");
-        expectShown(card.build(0).tooltip.hotkey + "," + card.build(2).tooltip.hotkey, "B,", "the key after a hall");
-
         // An unfinished hall does not count. It is said once, and the price still shows.
         card.have(100, 0);
         card.hall->beginConstruction(30.0f, 150.0f);
         const auto locked = card.build(2).tooltip;
         expectShown(shown(locked.lines), "필요 건물: 본진!", "a barracks without a hall");
         expectShown(shown(locked.costs), "150! | 25초", "a barracks without a hall");
+    }
+
+    // The left button places the chosen building and selects nothing. The right one puts it away.
+    void testPlacing() {
+        const Vector2D free { 640.0f, 640.0f };
+        Card card;
+        card.have(5000, 5000);
+        card.selected(*card.worker);
+        expectShown(card.click(free, true), "S", "a left click with nothing armed");
+        expectShown(card.click(free, false), "X", "a right click with nothing armed");
+
+        card.choose("barracks");
+        expectShown(card.click(card.hall->getPosition(), true), "B", "a site that is taken is ordered, to be told why");
+        expect(!card.showsFreeSite(card.hall->getPosition()), "and the building stays armed for another site");
+        expectShown(card.click(free, true), "B", "a free site");
+        expectShown(card.click(free, true), "S", "the click after that selects");
+
+        card.choose("barracks");
+        expectShown(card.click(free, false), "", "a right click puts the building away");
+        expectShown(card.click(free, false), "X", "and the next one is an order again");
+
+        card.choose("barracks");
+        expectShown(card.minimap(true), "", "a right click on the minimap puts it away too");
+        card.choose("barracks");
+        expectShown(card.minimap(false), "", "nothing is built through the minimap");
+        expectShown(card.click(free, true), "B", "the building is still armed after a look elsewhere");
+
+        // Without the worker the left button selects again.
+        card.choose("barracks");
+        card.selected(*card.barracks);
+        expectShown(card.click(free, true), "S", "a building that nobody is there to build");
+    }
+
+    // A key arms an order and the left button gives it, once.
+    void testArmedOrders() {
+        using rts::core::model::Key;
+        const Vector2D at { 640.0f, 640.0f };
+        Card card;
+        card.selected(*card.worker);
+        for (const auto& [key, order] : { std::pair { Key::M, "M" }, std::pair { Key::A, "A" }, std::pair { Key::P, "P" },
+                                          std::pair { Key::G, "G" }, std::pair { Key::R, "R" } }) {
+            card.press(key);
+            expectShown(card.click(at, true), order, "a key and a left click");
+            expectShown(card.click(at, true), "S", "the next left click");
+            card.press(key);
+            expectShown(card.click(at, false), "", "a right click instead");
+            expectShown(card.click(at, true), "S", "the left click after that");
+        }
+
+        // On the minimap too. The camera stays, however the mouse moves before the button is up.
+        const auto camera = card.cameraAt();
+        card.press(Key::A);
+        expectShown(card.minimap(false), "A", "an armed order on the minimap");
+        expectShown(card.minimap(false, true), "", "a drag after it");
+        expect(card.cameraAt() == camera, "the camera stays where it was");
+        expectShown(card.minimap(false), "", "the next press on the minimap");
+        expect(!(card.cameraAt() == camera), "moves the camera");
+
+        card.selected(*card.barracks);
+        card.press(Key::M);
+        expectShown(card.click(at, true), "M", "the rally point of a building");
+        card.press(Key::A);
+        expectShown(card.click(at, true), "S", "a building cannot attack");
     }
 
     // Trains the first unit on the card, once by its button and once by the key, and takes one back.
@@ -743,6 +838,8 @@ int main() {
     testTraining();
     testBuildingsThatCannotTrain();
     testBuildings();
+    testPlacing();
+    testArmedOrders();
     testSeveralBuildings();
     testBarracksThatTrainTogether();
     testSeveralWorkers();

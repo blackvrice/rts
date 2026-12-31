@@ -750,7 +750,8 @@ namespace {
             bool open = false, second = false;
             std::string studied;
             int first = 0;
-            uiRouter.dispatch(command::ShowBuildMenuCommand(true, true));
+            uiRouter.dispatch(command::KeyPressedCommand(rts::core::model::Key::V, rts::core::model::Scan::Unknown,
+                                                         rts::core::model::KeyModifier::None));
             {
                 const auto lock = world.acquireReadLock();
                 ui.syncWithWorld();
@@ -771,16 +772,62 @@ namespace {
             expect(open && second && studied == (monsters ? "진화 둥지, 고대 용의 제단, " : "왕립 대장간, 마법 연구탑, ") && first <= 8,
                    "the second page is for research: " + studied);
 
-            logicBus.clear();
-            uiRouter.dispatch(command::GameplayInputCommand(command::GameplayInputAction::Build));
-            uiRouter.dispatch(command::MouseRightPressedCommand(camera.worldToScreen(kSite)));
-            command::LogicCommandPtr sent;
-            TypeId ordered;
-            while (logicBus.tryPop(sent)) {
-                if (const auto* build = dynamic_cast<const command::BuildCommand*>(sent.get())) ordered = build->building();
+            // B opens the first page and V the second, and there every building has its key. A key held down
+            // counts once, and B alone never brings back what was chosen before.
+            const auto press = [&](const char letter, const bool repeated = false) {
+                const auto key = static_cast<rts::core::model::Key>(static_cast<int>(rts::core::model::Key::A) + (letter - 'A'));
+                uiRouter.dispatch(command::KeyPressedCommand(key, rts::core::model::Scan::Unknown,
+                                                             rts::core::model::KeyModifier::None, repeated));
+            };
+            const auto ordered = [&](const std::string& keys) {
+                logicBus.clear();
+                for (const char key : keys) {
+                    press(key);
+                    press(key, true);
+                }
+                uiRouter.dispatch(command::MouseLeftPressedCommand(camera.worldToScreen(kSite)));
+                uiRouter.dispatch(command::MouseLeftReleasedCommand(camera.worldToScreen(kSite)));
+                command::LogicCommandPtr sent;
+                std::string building;
+                while (logicBus.tryPop(sent)) {
+                    if (const auto* build = dynamic_cast<const command::BuildCommand*>(sent.get())) building += build->building().str();
+                }
+                uiRouter.dispatch(command::MouseRightPressedCommand({}));  // whatever is still armed goes away
+                return building;
+            };
+            {
+                const auto lock = world.acquireWriteLock();
+                auto resources = world.playerResources(TeamId::Player);
+                resources.gold = resources.mana = 5000;
+                world.setPlayerResources(TeamId::Player, resources);
             }
-            expect(ordered == buildingId(monsters ? "monster_hunting_ground" : "human_muster"),
-                   "the build hotkey starts with the race's army building: " + std::string(ordered.str()));
+            const auto gives = [&](const std::string& keys, const std::string& wanted) {
+                uiRouter.dispatch(command::ShowBuildMenuCommand(false));
+                const auto got = ordered(keys);
+                expect(got == wanted, keys + " builds \"" + got + "\" instead of \"" + wanted + "\"");
+            };
+            gives("BB", monsters ? "monster_hunting_ground" : "human_muster");
+            gives("BS", monsters ? "monster_larder" : "human_quarters");
+            gives("B", "");
+            gives("BZ", "");
+            gives("BE", "");  // is on the other page
+        }
+    }
+
+    // On each page of the build menu every building has a letter of its own.
+    void testBuildingKeys() {
+        const auto& registry = rts::core::data::DataRegistry::global();
+        for (const auto& race : registry.races()) {
+            for (const bool research : { false, true }) {
+                std::string keys;
+                for (const auto building : race.buildings) {
+                    const auto& data = registry.buildingOrDefault(building);
+                    if (data.isResearch != research) continue;
+                    expect(data.hotkey.size() == 1 && keys.find(data.hotkey) == std::string::npos,
+                           std::string(building.str()) + " has no key of its own: \"" + data.hotkey + "\"");
+                    keys += data.hotkey;
+                }
+            }
         }
     }
 
@@ -856,6 +903,7 @@ int main() {
     testSavesKeepTheRace();
     testReplaysKeepTheRace();
     testMenuShowsTheRace();
+    testBuildingKeys();
     testLobbyChoosesTheRaces();
     // Rules measured with the peoples of before.
     rts::test::loadOldRaces();

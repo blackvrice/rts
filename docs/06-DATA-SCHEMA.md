@@ -320,6 +320,7 @@ data/
 | `deliversEvery` | number | 0 | 기다리는 계약을 이 초마다 하나씩 부른다. 처음 완성된 하나만 일한다 |
 | `descent` | object | 없음 | `{ "reach": 160, "omenSeconds": 3, "food": 10, "restSeconds": 24, "retrySeconds": 6 }`. 기다리는 계약을 `reach` 안의 땅에 인구 `food`까지 내린다. `omenSeconds`는 예고, `restSeconds`는 나온 뒤, `retrySeconds`는 아무도 못 나온 뒤에 쉬는 시간 |
 | `isResearch` | bool | false | 일꾼의 Research 메뉴에 나온다. 무엇을 연구하는지는 6장의 `tech.json`에 있다 |
+| `hotkey` | string | 없음 | 건설 메뉴에서 이 건물을 고르는 글자 하나(`A`~`Z`). 같은 메뉴에서 겹치면 안 된다. 없으면 단추로만 고른다 |
 | `armorType` | enum str | `fortified` | 코드 기본값. JSON 노출 필요 |
 
 이미 있는 건물의 항목은 부분만 적어도 됩니다. **새 id의 건물이 안 적은 필드는 위 표의 기본값입니다.**
@@ -553,7 +554,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
     "refusal.gold": "금이 {gold} 부족합니다",
     "refusal.missing_building": "{building}부터 지어야 합니다",
     "command.build": "건설",           // command.<명령>: 설명 창의 제목
-    "command.build.about": "지을 건물을 고릅니다\nB 키는 ...",  // 그 아래의 설명. \n 으로 줄을 나눈다
+    "command.build.about": "단추나 단추에 적힌 키로 ...\n왼쪽 클릭으로 ...",  // 그 아래의 설명. \n 으로 줄을 나눈다
     "tooltip.needs": "필요 건물: {building}",
     "unit.warrior": "전사",            // unit.<id>
     "building.barracks": "병영",       // building.<id>
