@@ -19,9 +19,9 @@ namespace rts::platform::interforyta {
     namespace {
         constexpr int kWorldTileSize = 64;
         // Fallbacks used only when data/animations.json lacks "world.ground" / "world.tileset" / "world.water".
-        constexpr const char* kWorldGroundPath = "../../art/terrain/ground.png";
-        constexpr const char* kWorldTilesetPath = "../../art/terrain/grass_block.png";
-        constexpr const char* kWorldWaterPath = "../../art/terrain/water.png";
+        constexpr const char* kWorldGroundPath = "art/terrain/ground.png";
+        constexpr const char* kWorldTilesetPath = "art/terrain/grass_block.png";
+        constexpr const char* kWorldWaterPath = "art/terrain/water.png";
         // Graphoryta gives each command list 256 descriptors and every texture switch
         // uses one, so a frame with more switches is split over several lists.
         constexpr int kMaxBindsPerList = 250;
@@ -511,7 +511,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
     }
 
     void SceneRenderer::draw(const core::render::DrawShadow& shadow) {
-        // Color and flatness of the shadows in the Tiny Swords sheets, in steps as large as the
+        // Color and flatness of the shadows, in steps as large as the
         // doubled pixels of our own art. Rows do not overlap, so the shade is even.
         constexpr Color kShade = pack(15, 18, 26, 79);
         constexpr float kFlatness = 0.4f, kStep = 2.0f;
@@ -552,7 +552,7 @@ float4 PS(VertexOutput input) : SV_Target0 {
     SourceRect SceneRenderer::currentFrame(TextureAsset& texture, const core::render::DrawSprite& sprite) const {
         SourceRect source{0, 0, texture.width, texture.height};
         if (sprite.sourceW > 0 && sprite.sourceH > 0) {
-            // Tiny Swords sheets are one horizontal row of equally sized frames.
+            // Sheets are one horizontal row of equally sized frames.
             const int available = std::max(1, (texture.width - sprite.sourceX) / sprite.sourceW);
             const int frames = std::clamp(sprite.frameCount, 1, available);
             const int frame = sprite.frame >= 0 ? std::min(sprite.frame, frames - 1)

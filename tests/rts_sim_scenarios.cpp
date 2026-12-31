@@ -2792,7 +2792,7 @@ namespace {
         }
     }
 
-    // The orc's sheets have no shadow of their own, the old ones do.
+    // The game draws the shadow a clip asks for, and none where it asks for none.
     void testShadowsLieUnderTheFeet() {
         WatchedFight orc("orc_warrior", 200);
         bool underFeet = orc.clip("idle").shadowW > 0.0f;
@@ -2805,18 +2805,22 @@ namespace {
         }
         expect(underFeet, "the same shadow stays under the feet of a unit in all it does");
 
+        const ChangedData changed("animations.json", R"({ "sprites": {
+            "unit.archer.blue.idle": { "texture": "a.png", "displayW": 96, "displayH": 96 } } })");
         WatchedFight archer("archer", 200);
-        archer.next();
-        expect(archer.shadowsBelow.empty(), "a sheet with a shadow of its own gets no second one");
+        expect(archer.next().texturePath == "a.png" && archer.shadowsBelow.empty(), "a clip without a shadow gets none");
     }
 
     // Arrows left the archer at its feet and hit those of its target.
     void testArrowsFlyAtTheHeightOfTheBow() {
         namespace render = rts::core::render;
         using rts::core::viewmodel::ProjectileViewModel;
-        WatchedFight fight("archer", 250);
-        for (int t = 0; t < SimHarness::secondsToTicks(2.0f) && fight.arrows() == 0; ++t) fight.next();
-        expect(fight.arrows() == 1, "the archer shoots an arrow");
+        // The shot of the water spirit leaves at the height at which all of them hit, so it flies level.
+        WatchedFight fight("fae_water", 150);
+        expect(rts::core::data::DataRegistry::global().sprite("unit.fae_water.blue.projectile")->launchHeight ==
+               ProjectileViewModel::kFlightHeight, "a shot that flies level");
+        for (int t = 0; t < SimHarness::secondsToTicks(3.0f) && fight.arrows() == 0; ++t) fight.next();
+        expect(fight.arrows() == 1, "it shoots");
         if (fight.arrows() != 1) return;
         const auto& arrow = fight.arrow();
         ProjectileViewModel view(std::shared_ptr<rts::core::model::Projectile>(&fight.arrow(), [](auto*) {}));
@@ -2828,7 +2832,7 @@ namespace {
                std::abs(sprite->x + sprite->w * 0.5f - arrow.position().x) < 0.01f &&
                std::abs(sprite->y + sprite->h * 0.5f - (arrow.position().y - ProjectileViewModel::kFlightHeight)) < 0.01f &&
                sprite->rotation == arrow.angleDeg(),
-               "an arrow is drawn above its place on the ground, and points where it flies");
+               "a shot is drawn above its place on the ground, and points where it flies");
     }
 
     void testHitFrameOutsideTheSheetIsIgnored() {

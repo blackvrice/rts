@@ -69,7 +69,7 @@ namespace rts::core::data {
 
     struct BuildingStaticData {
         std::string displayName { "Building" };
-        // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
+        // HUD selection portrait (art/...); empty = generic fallback.
         std::string portrait {};
         float maxHp { 800.0f };
         // Footprint measured in grid tiles (square placement region).
@@ -140,7 +140,7 @@ namespace rts::core::data {
     inline BuildingStaticData townHallStaticData() {
         return BuildingStaticData {
             .displayName = "Town Hall",
-            .portrait = "Buildings/Blue Buildings/Castle.png",
+            .portrait = "art/human_buildings/human_capital_blue.png",
             .maxHp = 1500.0f,
             .footprintWidth = 4,
             .footprintHeight = 4,
@@ -158,7 +158,7 @@ namespace rts::core::data {
     inline BuildingStaticData barracksStaticData() {
         return BuildingStaticData {
             .displayName = "Barracks",
-            .portrait = "Buildings/Blue Buildings/Barracks.png",
+            .portrait = "art/human_buildings/human_muster_blue.png",
             .maxHp = 800.0f,
             .footprintWidth = 3,
             .footprintHeight = 3,

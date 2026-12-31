@@ -35,8 +35,8 @@ namespace rts::platform::interforyta::hud {
     inline constexpr UiColor kWarning{236, 198, 81, 255};
     inline constexpr UiColor kDanger{228, 86, 74, 255};
 
-    inline constexpr const char* kPanel = "../../art/ui/panel.png";
-    inline constexpr const char* kButtonRegular = "../../art/ui/button.png";
+    inline constexpr const char* kPanel = "art/ui/panel.png";
+    inline constexpr const char* kButtonRegular = "art/ui/button.png";
 
     // From the 0xRRGGBBAA of the render commands.
     constexpr UiColor fromRgba(const std::uint32_t c) {

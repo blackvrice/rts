@@ -11,8 +11,7 @@ namespace rts::core::model {
         Ai
     };
 
-    // Player color, matching the Tiny Swords art variants (Blue/Red/Yellow/
-    // Purple/Black folders). Rendering still uses only blue/red sprite sets until
+    // Player color. Rendering still uses only blue/red sprite sets until
     // roadmap M2-E6 adds the other colors to data/animations.json.
     enum class PlayerColor : std::uint8_t {
         Blue,

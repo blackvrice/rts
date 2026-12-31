@@ -55,7 +55,7 @@ namespace rts::platform::interforyta {
         }
 
         auto& slot = m_textures[relativePath];
-        const auto path = std::filesystem::path(TinySwordsRoot) / relativePath;
+        const auto path = std::filesystem::path(PictureRoot) / relativePath;
         imagoryta::DecodeOptions options;
         options.targetFormat = imagoryta::PixelFormat::RGBA8;
         const auto image = imagoryta::loadImage(path, options);

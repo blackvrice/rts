@@ -7,7 +7,7 @@ namespace rts::core::data {
     // data/animations.json and consumed by the view models when they emit
     // DrawSprite commands, so visuals can be added/removed/changed without code.
     struct SpriteClip {
-        std::string texture;        // path relative to the asset (Tiny Swords) root
+        std::string texture;        // path from the root of the project, art/...
         int frameCount { 1 };       // number of horizontal frames in the sheet
         float fps { 0.0f };         // playback speed; 0 = static (first frame)
         int sourceX { 0 };

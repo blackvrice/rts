@@ -273,7 +273,7 @@ namespace rts::core::data {
 
     struct UnitStaticData {
         std::string displayName { "Unit" };
-        // HUD selection portrait (Tiny Swords-relative path); empty = generic fallback.
+        // HUD selection portrait (art/...); empty = generic fallback.
         std::string portrait {};
         float maxHp { 100.0f };
         float attackDamage { 10.0f };
@@ -384,7 +384,7 @@ namespace rts::core::data {
     inline UnitStaticData warriorUnitStaticData() {
         return UnitStaticData {
             .displayName = "Warrior",
-            .portrait = "UI Elements/UI Elements/Human Avatars/Avatars_02.png",
+            .portrait = "art/human_recruit/human_recruit_icon.png",
             .maxHp = 120.0f,
             .attackDamage = 12.0f,
             .attackRange = 80.0f,
@@ -405,7 +405,7 @@ namespace rts::core::data {
     inline UnitStaticData archerUnitStaticData() {
         return UnitStaticData {
             .displayName = "Archer",
-            .portrait = "UI Elements/UI Elements/Human Avatars/Avatars_03.png",
+            .portrait = "art/human_javelineer/human_javelineer_icon.png",
             .maxHp = 80.0f,
             .attackDamage = 9.0f,
             .attackRange = 180.0f,
@@ -426,7 +426,7 @@ namespace rts::core::data {
     inline UnitStaticData workerUnitStaticData() {
         return UnitStaticData {
             .displayName = "Worker",
-            .portrait = "UI Elements/UI Elements/Human Avatars/Avatars_01.png",
+            .portrait = "art/human_citizen/human_citizen_icon.png",
             .maxHp = 70.0f,
             .attackDamage = 4.0f,
             .attackRange = 48.0f,
@@ -451,7 +451,7 @@ namespace rts::core::data {
     inline UnitStaticData marineUnitStaticData() {
         auto data = archerUnitStaticData();
         data.displayName = "Marine";
-        data.portrait = "UI Elements/UI Elements/Human Avatars/Avatars_04.png";
+        data.portrait = "art/human_pike/human_pike_icon.png";
         data.attackDamage = 8.0f;
         data.attackRange = 150.0f;
         data.buildTimeSeconds = 8.0f;

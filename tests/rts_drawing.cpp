@@ -135,7 +135,7 @@ namespace {
             world_ns::emitEffect(world, world_ns::EffectType::ScorchDecal, at, 26.0f, 7.0f, 0x24160D66u);
             world.spawnProjectile(std::make_shared<model::Projectile>(
                 at, hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
-                rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "unit.archer.blue.projectile"));
+                rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "unit.fae_water.blue.projectile"));
         }
         {
             const auto lock = world.acquireReadLock();
@@ -182,13 +182,13 @@ namespace {
         const float hallRing = std::clamp(widthOf(rts::core::viewmodel::buildingSpriteKey(*hall)) * 0.42f, 44.0f, 120.0f);
         // The unit stands before the hall, so its ring is drawn once more over it.
         const auto unitRing = circle(34.0f);
-        expect(unitRing.last > sprite("art/effects/fire_").last && unitRing.last < sprite("Blue Units/Pawn/").first,
+        expect(unitRing.last > sprite("art/effects/fire_").last && unitRing.last < sprite("art/human_citizen/").first,
                "the ring of a unit in front of a building can be seen");
         const float goldRing = widthOf("resource.gold.6") * 0.5f;
         // Not the pale one that shows where the new building goes.
         const auto hallPicture = spanOf([](const auto& data) {
             const auto* drawn = std::get_if<render::DrawSprite>(&data);
-            return drawn && drawn->opacity == 1.0f && drawn->texturePath.find("Buildings/") != std::string::npos;
+            return drawn && drawn->opacity == 1.0f && drawn->texturePath.find("art/human_buildings/") != std::string::npos;
         });
         const std::pair<const char*, Span> fromTheGroundUp[] {
             { "the water", kind(std::type_identity<render::DrawTerrain> {}) },
@@ -196,8 +196,8 @@ namespace {
             { "the ring of a building", circle(hallRing) },
             { "a building", hallPicture },
             { "its fire", sprite("art/effects/fire_") },
-            { "a unit", sprite("Blue Units/Pawn/") },
-            { "a shot", sprite("Archer/Arrow.png") },
+            { "a unit", sprite("art/human_citizen/") },
+            { "a shot", sprite("art/fae_shots/") },
             { "the bars of a building", rect(false) },
             { "a new site", rect(true) },
             { "a hit", sprite("art/effects/hit") },
@@ -271,14 +271,15 @@ namespace {
         const float kBow = ProjectileViewModel::kFlightHeight;
         expect(kBow > 30.0f && kBow < 60.0f, "the bow is at the chest of a unit");
 
-        // A shot from the worker to the hall, down the road that arrows take in the game.
+        // A shot from the worker to the hall, down the road that arrows take in the game. Of one that
+        // leaves at the height at which all of them hit, so that it flies level.
         const auto from = worker->getPosition();
         {
             const auto lock = world.acquireWriteLock();
             world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Pierce, TeamId::Enemy,
-                                  rts::core::ecs::EntityId {}, {}, "unit.archer.blue.projectile");
+                                  rts::core::ecs::EntityId {}, {}, "unit.fae_water.blue.projectile");
         }
-        expect(middlesOf("../../art/effects/flash.png").empty(), "an arrow leaves the bow without fire");
+        expect(middlesOf("art/effects/flash.png").empty(), "an arrow leaves the bow without fire");
 
         std::shared_ptr<model::Projectile> arrow;
         {
@@ -287,6 +288,7 @@ namespace {
         }
         expect(arrow != nullptr, "the arrow is on its way");
         if (!arrow) return;
+        const auto& picture = *rts::core::data::DataRegistry::global().sprite("unit.fae_water.blue.projectile");
         ProjectileViewModel view(arrow);
         model::Vector2D impact {};
         int seen = 0;
@@ -298,8 +300,8 @@ namespace {
                 ? std::get_if<render::DrawSprite>(&queue.commands()[0].data) : nullptr;
             expect(sprite && above({ sprite->x + sprite->w * 0.5f, sprite->y + sprite->h * 0.5f }, arrow->position(), kBow),
                    "an arrow flies as high as the bow all the way");
-            // The renderer keeps the shape of trimmed art. In the middle of the box it turns around itself.
-            expect(sprite && sprite->trimTransparent && sprite->centered && sprite->rotation == arrow->angleDeg(),
+            // In the middle of the box it turns around itself.
+            expect(sprite && sprite->w == picture.displayW && sprite->h == picture.displayH && sprite->centered && sprite->rotation == arrow->angleDeg(),
                    "an arrow keeps its shape and points where it flies");
             ++seen;
             logic.tick(rts::core::sim::kFixedDeltaSeconds);
@@ -308,7 +310,7 @@ namespace {
         expect(seen >= 3 && arrow->expired(), "the arrow was seen in flight and hit the hall");
 
         // One flash where the arrow ends, and one on the hall because it lost health.
-        const auto hits = middlesOf("../../art/effects/hit.png");
+        const auto hits = middlesOf("art/effects/hit.png");
         expect(hits.size() == 2 && above(hits[0], impact, kBow) && above(hits[1], hall->getPosition(), kBow),
                "a hit flashes on the body, not at the feet");
 
@@ -318,13 +320,13 @@ namespace {
             world.spawnProjectile(from, hall.get(), 1.0f, rts::core::data::WeaponType::Magic, TeamId::Enemy,
                                   rts::core::ecs::EntityId {}, {}, {});
         }
-        const auto shot = middlesOf("../../art/effects/flash.png");
+        const auto shot = middlesOf("art/effects/flash.png");
         expect(shot.size() == 1 && above(shot[0], from, kBow), "a bolt flashes at the hand");
 
         // Dust and blasts belong to the ground.
-        for (const auto& [type, texture] : { std::pair { world_ns::EffectType::DeathBurst, "../../art/effects/dust.png" },
-                                             std::pair { world_ns::EffectType::ConstructionDust, "../../art/effects/dust_big.png" },
-                                             std::pair { world_ns::EffectType::Explosion, "../../art/effects/blast_big.png" } }) {
+        for (const auto& [type, texture] : { std::pair { world_ns::EffectType::DeathBurst, "art/effects/dust.png" },
+                                             std::pair { world_ns::EffectType::ConstructionDust, "art/effects/dust_big.png" },
+                                             std::pair { world_ns::EffectType::Explosion, "art/effects/blast_big.png" } }) {
             {
                 const auto lock = world.acquireWriteLock();
                 world_ns::emitEffect(world, type, from, 80.0f, 0.5f);
@@ -660,9 +662,9 @@ namespace {
                 seen.cleared = true;
                 for (const auto& item : queue.commands()) {
                     if (const auto* sprite = std::get_if<render::DrawSprite>(&item.data)) {
-                        const bool blast = sprite->texturePath.starts_with("../../art/effects/blast");
+                        const bool blast = sprite->texturePath.starts_with("art/effects/blast");
                         blasts += blast;
-                        dust += sprite->texturePath.starts_with("../../art/effects/dust");
+                        dust += sprite->texturePath.starts_with("art/effects/dust");
                         if (blast) seen.widest = std::max(seen.widest, std::abs(sprite->x + sprite->w * 0.5f - place.x));
                     }
                     if (const auto* circle = std::get_if<render::DrawCircle>(&item.data);

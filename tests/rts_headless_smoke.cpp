@@ -1119,9 +1119,9 @@ namespace {
             return -1000.0f;
         };
         constexpr float kShots = rts::core::viewmodel::ProjectileViewModel::kFlightHeight;
-        expect(std::abs(heightOf("../../art/effects/flash.png") - kShots) < 0.01f, "a shot flashes at the bow");
-        expect(std::abs(heightOf("../../art/effects/hit.png") - kShots) < 0.01f, "a hit flashes on the body");
-        expect(std::abs(heightOf("../../art/effects/dust.png")) < 0.01f, "dust stays on the ground");
+        expect(std::abs(heightOf("art/effects/flash.png") - kShots) < 0.01f, "a shot flashes at the bow");
+        expect(std::abs(heightOf("art/effects/hit.png") - kShots) < 0.01f, "a hit flashes on the body");
+        expect(std::abs(heightOf("art/effects/dust.png")) < 0.01f, "dust stays on the ground");
 
         // The renderer draws from first to last, so the queue has to leave in that order.
         const auto& commands = renderQueue.commands();
@@ -1137,7 +1137,8 @@ namespace {
         });
         const auto units = positions([](const auto& item) {
             const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
-            return sprite && (sprite->texturePath.find("Units/") != std::string::npos ||
+            return sprite && ((sprite->texturePath.find("art/human_") != std::string::npos &&
+                               sprite->texturePath.find("art/human_buildings/") == std::string::npos) ||
                               sprite->texturePath.find("orc_warrior") != std::string::npos ||
                               (sprite->texturePath.find("art/monster_") != std::string::npos &&
                                // Buildings lie under the shadows of the units on purpose.
@@ -1145,7 +1146,7 @@ namespace {
         });
         const auto flashes = positions([](const auto& item) {
             const auto* sprite = std::get_if<render::DrawSprite>(&item.data);
-            return sprite && sprite->texturePath.starts_with("../../art/effects/");
+            return sprite && sprite->texturePath.starts_with("art/effects/");
         });
         const auto fog = positions([](const auto& item) {
             return std::holds_alternative<render::DrawFog>(item.data);

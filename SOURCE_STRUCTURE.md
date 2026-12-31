@@ -42,7 +42,7 @@ This document is a quick orientation map for future AI agents working in this re
   and the future in-game editor both implement), and `QA_CHECKLIST.md` (manual pass).
 - `GAME_COMPLETION_ROADMAP.md` (root) is the current development plan toward a complete single-player RTS v1.0 (milestones, epics, tickets, sprint order). `DEVELOPMENT_PLAN.md` is the earlier Phase 0-8 implementation history.
 - `assets/LICENSES.md` lists third-party asset sources and their license status; add a row for every new asset.
-- `Tiny Swords (Free Pack)/` contains art assets used by the game.
+- `art/` contains all pictures used by the game.
 - `cmake-build-debug/` is a local build output folder and should not be treated as source.
 
 ## Core Layer

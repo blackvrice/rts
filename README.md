@@ -171,4 +171,4 @@ $cmake = "C:\Program Files\JetBrains\CLion 2026.1.2\bin\cmake\win\x64\bin\cmake.
 
 ## 에셋
 
-아트는 [Tiny Swords](https://pixelfrog-assets.itch.io/tiny-swords) (Pixel Frog)를 사용했습니다.
+그림은 이 게임을 위해 만든 도트입니다. PixelLab으로 뽑고 `scripts/`의 도구로 다듬었습니다. 출처는 [assets/LICENSES.md](assets/LICENSES.md)에 있습니다.

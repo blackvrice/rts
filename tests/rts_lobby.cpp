@@ -509,7 +509,7 @@ namespace {
                 expect(moving != menu.icons.end() && clip, part + " moves in the land");
                 if (moving == menu.icons.end() || !clip) return;
                 expect(clip->frameCount > 1 && clip->fps > 0.0f && moving->frame >= 0 && moving->frame < clip->frameCount &&
-                       std::filesystem::exists(kData + "/../" + clip->texture.substr(6)), part + " has frames");
+                       std::filesystem::exists(kData + "/../" + clip->texture), part + " has frames");
                 // Laid over the very dots it was made from.
                 const float dot = whole.width() / 640.0f;
                 expect(std::abs(moving->rect.left() - whole.left() + clip->anchorX * dot) <= 1.0f &&
@@ -525,13 +525,13 @@ namespace {
             expect(title->rect.left() >= 0.0f && title->rect.top() >= 0.0f && title->rect.right() <= size.x &&
                    below != menu.texts.end() && title->rect.bottom() <= below->pos.y, "it is on the screen, over the subtitle");
             const auto* logo = rts::core::data::DataRegistry::global().sprite("lobby.title");
-            expect(logo && std::filesystem::exists(kData + "/../" + logo->texture.substr(6)) &&
+            expect(logo && std::filesystem::exists(kData + "/../" + logo->texture) &&
                    std::abs(title->rect.width() / title->rect.height() - 188.0f / 48.0f) < 0.03f, "it has a file and keeps its shape");
             menu.icons.erase(title);
             expect(!menu.has("종족 전쟁") && menu.icons.size() == 5, "the name is there once, and a picture on every button");
             for (const auto& icon : menu.icons) {
                 const auto* clip = rts::core::data::DataRegistry::global().sprite(icon.spriteKey);
-                expect(clip && clip->texture.starts_with("../../") && std::filesystem::exists(kData + "/../" + clip->texture.substr(6)),
+                expect(clip && clip->texture.starts_with("art/") && std::filesystem::exists(kData + "/../" + clip->texture),
                        icon.spriteKey + " has a file");
                 const auto button = std::ranges::find_if(menu.rects, [&](const auto& r) {
                     return r.look != BoxLook::Panel && r.rect.contains(icon.rect.min()) && r.rect.contains(icon.rect.max()) &&

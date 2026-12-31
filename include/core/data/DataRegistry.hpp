@@ -114,7 +114,7 @@ namespace rts::core::data {
         std::vector<type::TypeId> buildingTypeIds() const;
         std::vector<type::TypeId> resourceTypeIds() const;
 
-        // Sprite/animation clip by key (e.g. "unit.warrior.blue.move",
+        // Sprite/animation clip by key (e.g. "unit.human_recruit.blue.move",
         // "building.barracks.red", "resource.gold.3"); nullptr when unknown.
         const SpriteClip* sprite(const std::string& key) const;
         // The kinds of land, never empty. A later one lies over an earlier one where they meet.
@@ -122,7 +122,7 @@ namespace rts::core::data {
         std::optional<std::uint8_t> themeById(const std::string& id) const;  // its place in themes()
         const std::vector<PropData>& props() const noexcept { return m_props; }
         const PropData* propById(const std::string& id) const;  // null for an id that names none
-        // Maps a unit string id to its sprite-set name (e.g. "lancer" -> "lancer");
+        // Maps a unit string id to its sprite-set name (e.g. "warrior" -> "human_recruit");
         // returns the id itself when no mapping is defined.
         std::string unitSpriteSet(const std::string& unitId) const;
 
@@ -133,7 +133,6 @@ namespace rts::core::data {
     private:
         DataRegistry();
         void seedDefaults();
-        void seedSprites();
         bool loadResearch(const std::string& path);
         bool loadTerrain(const std::string& path);
         // Enlarges the pictures of buildings and resources, and gives every building its own site and ruin.
@@ -171,8 +170,8 @@ namespace rts::core::data {
         std::unordered_map<std::string, ResourceType> m_resourceIds;
 
         std::vector<TerrainTheme> m_themes { { .id = "meadow", .name = "meadow",
-            .ground = "../../art/terrain/ground.png", .liquid = "../../art/terrain/water.png",
-            .shore = "../../art/terrain/grass_block.png", .edges = {} } };
+            .ground = "art/terrain/ground.png", .liquid = "art/terrain/water.png",
+            .shore = "art/terrain/grass_block.png", .edges = {} } };
         std::vector<PropData> m_props;
         std::unordered_map<std::string, SpriteClip> m_sprites;
         std::unordered_map<std::string, std::string> m_unitSpriteSets;

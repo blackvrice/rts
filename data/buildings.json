@@ -3,7 +3,7 @@
     {
       "id": "human_capital",
       "displayName": "Royal Capital",
-      "portrait": "../../art/human_buildings/human_capital_blue.png",
+      "portrait": "art/human_buildings/human_capital_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -22,7 +22,7 @@
     {
       "id": "human_quarters",
       "displayName": "Quarters",
-      "portrait": "../../art/human_buildings/human_quarters_blue.png",
+      "portrait": "art/human_buildings/human_quarters_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 3,
       "footprintHeight": 2,
@@ -41,7 +41,7 @@
     {
       "id": "human_muster",
       "displayName": "Muster Hall",
-      "portrait": "../../art/human_buildings/human_muster_blue.png",
+      "portrait": "art/human_buildings/human_muster_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -60,7 +60,7 @@
     {
       "id": "human_drill_yard",
       "displayName": "Drill Yard",
-      "portrait": "../../art/human_buildings/human_drill_yard_blue.png",
+      "portrait": "art/human_buildings/human_drill_yard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -80,7 +80,7 @@
     {
       "id": "human_armory",
       "displayName": "Armory",
-      "portrait": "../../art/human_buildings/human_armory_blue.png",
+      "portrait": "art/human_buildings/human_armory_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -99,7 +99,7 @@
     {
       "id": "human_post",
       "displayName": "Courier Post",
-      "portrait": "../../art/human_buildings/human_post_blue.png",
+      "portrait": "art/human_buildings/human_post_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -118,7 +118,7 @@
     {
       "id": "human_academy",
       "displayName": "Royal Academy",
-      "portrait": "../../art/human_buildings/human_academy_blue.png",
+      "portrait": "art/human_buildings/human_academy_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -137,7 +137,7 @@
     {
       "id": "human_refinery",
       "displayName": "Mana Refinery",
-      "portrait": "../../art/human_buildings/human_refinery_blue.png",
+      "portrait": "art/human_buildings/human_refinery_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -157,7 +157,7 @@
     {
       "id": "human_smithy",
       "displayName": "Royal Smithy",
-      "portrait": "../../art/human_buildings/human_smithy_blue.png",
+      "portrait": "art/human_buildings/human_smithy_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -177,7 +177,7 @@
     {
       "id": "human_spire",
       "displayName": "Mage Spire",
-      "portrait": "../../art/human_buildings/human_spire_blue.png",
+      "portrait": "art/human_buildings/human_spire_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 2,
       "footprintHeight": 3,
@@ -197,7 +197,7 @@
     {
       "id": "monster_den",
       "displayName": "Chieftain Den",
-      "portrait": "../../art/monster_buildings/monster_den_blue.png",
+      "portrait": "art/monster_buildings/monster_den_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -216,7 +216,7 @@
     {
       "id": "monster_larder",
       "displayName": "Larder",
-      "portrait": "../../art/monster_buildings/monster_larder_blue.png",
+      "portrait": "art/monster_buildings/monster_larder_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -236,7 +236,7 @@
     {
       "id": "monster_hunting_ground",
       "displayName": "Hunting Ground",
-      "portrait": "../../art/monster_buildings/monster_hunting_ground_blue.png",
+      "portrait": "art/monster_buildings/monster_hunting_ground_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -255,7 +255,7 @@
     {
       "id": "monster_beast_lair",
       "displayName": "Beast Lair",
-      "portrait": "../../art/monster_buildings/monster_beast_lair_blue.png",
+      "portrait": "art/monster_buildings/monster_beast_lair_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -274,7 +274,7 @@
     {
       "id": "monster_mire",
       "displayName": "Mire",
-      "portrait": "../../art/monster_buildings/monster_mire_blue.png",
+      "portrait": "art/monster_buildings/monster_mire_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -293,7 +293,7 @@
     {
       "id": "monster_rock_nest",
       "displayName": "Rock Nest",
-      "portrait": "../../art/monster_buildings/monster_rock_nest_blue.png",
+      "portrait": "art/monster_buildings/monster_rock_nest_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -312,7 +312,7 @@
     {
       "id": "monster_wind_cliff",
       "displayName": "Wind Cliff",
-      "portrait": "../../art/monster_buildings/monster_wind_cliff_blue.png",
+      "portrait": "art/monster_buildings/monster_wind_cliff_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 5,
       "footprintHeight": 4,
@@ -331,7 +331,7 @@
     {
       "id": "monster_crystal_pit",
       "displayName": "Crystal Pit",
-      "portrait": "../../art/monster_buildings/monster_crystal_pit_blue.png",
+      "portrait": "art/monster_buildings/monster_crystal_pit_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -351,7 +351,7 @@
     {
       "id": "monster_evolution_nest",
       "displayName": "Evolution Nest",
-      "portrait": "../../art/monster_buildings/monster_evolution_nest_blue.png",
+      "portrait": "art/monster_buildings/monster_evolution_nest_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -371,7 +371,7 @@
     {
       "id": "monster_dragon_altar",
       "displayName": "Dragon Altar",
-      "portrait": "../../art/monster_buildings/monster_dragon_altar_blue.png",
+      "portrait": "art/monster_buildings/monster_dragon_altar_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -391,12 +391,12 @@
     {
       "id": "town_hall",
       "displayName": "Town Hall",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "art/human_buildings/human_capital_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
       "sizeClass": 4,
-      "clickBox": { "halfWidth": 109, "above": 150, "below": 68 },
+      "clickBox": { "halfWidth": 143, "above": 136, "below": 61 },
       "sightRange": 10.0,
       "buildTimeSeconds": 30.0,
       "goldCost": 400,
@@ -410,12 +410,12 @@
     {
       "id": "house",
       "displayName": "House",
-      "portrait": "Buildings/Blue Buildings/House1.png",
+      "portrait": "art/human_buildings/human_quarters_blue.png",
       "maxHp": 400.0,
       "footprintWidth": 3,
       "footprintHeight": 2,
       "sizeClass": 2,
-      "clickBox": { "halfWidth": 52, "above": 78, "below": 26 },
+      "clickBox": { "halfWidth": 49, "above": 83, "below": 31 },
       "sightRange": 10.0,
       "buildTimeSeconds": 15.0,
       "goldCost": 80,
@@ -429,12 +429,12 @@
     {
       "id": "barracks",
       "displayName": "Barracks",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "art/human_buildings/human_muster_blue.png",
       "maxHp": 900.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
       "sizeClass": 3,
-      "clickBox": { "halfWidth": 96, "above": 132, "below": 60 },
+      "clickBox": { "halfWidth": 90, "above": 90, "below": 54 },
       "sightRange": 10.0,
       "buildTimeSeconds": 25.0,
       "goldCost": 150,
@@ -448,12 +448,12 @@
     {
       "id": "archery",
       "displayName": "Archery Range",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "art/human_buildings/human_drill_yard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
       "sizeClass": 3,
-      "clickBox": { "halfWidth": 96, "above": 132, "below": 60 },
+      "clickBox": { "halfWidth": 90, "above": 96, "below": 54 },
       "sightRange": 10.0,
       "buildTimeSeconds": 25.0,
       "goldCost": 100,
@@ -467,12 +467,12 @@
     {
       "id": "monastery",
       "displayName": "Royal Academy",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "art/human_buildings/human_academy_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
       "sizeClass": 3,
-      "clickBox": { "halfWidth": 99, "above": 136, "below": 62 },
+      "clickBox": { "halfWidth": 90, "above": 121, "below": 56 },
       "sightRange": 10.0,
       "buildTimeSeconds": 35.0,
       "goldCost": 150,
@@ -486,12 +486,12 @@
     {
       "id": "workshop",
       "displayName": "Workshop",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "art/human_buildings/human_armory_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
       "sizeClass": 3,
-      "clickBox": { "halfWidth": 99, "above": 136, "below": 62 },
+      "clickBox": { "halfWidth": 93, "above": 118, "below": 56 },
       "sightRange": 10.0,
       "buildTimeSeconds": 35.0,
       "goldCost": 150,
@@ -505,12 +505,12 @@
     {
       "id": "aviary",
       "displayName": "Pegasus Stable",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "art/human_buildings/human_post_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
       "sizeClass": 3,
-      "clickBox": { "halfWidth": 62, "above": 143, "below": 56 },
+      "clickBox": { "halfWidth": 90, "above": 87, "below": 56 },
       "sightRange": 10.0,
       "buildTimeSeconds": 35.0,
       "goldCost": 180,
@@ -524,7 +524,7 @@
     {
       "id": "refinery",
       "displayName": "Mana Refinery",
-      "portrait": "../../art/mana/refinery_blue.png",
+      "portrait": "art/mana/refinery_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -544,7 +544,7 @@
     {
       "id": "dwarf_mountain_gate",
       "displayName": "Mountain Gate",
-      "portrait": "../../art/dwarf_buildings/dwarf_mountain_gate_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_mountain_gate_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -563,7 +563,7 @@
     {
       "id": "dwarf_miner_lodge",
       "displayName": "Miner Lodge",
-      "portrait": "../../art/dwarf_buildings/dwarf_miner_lodge_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_miner_lodge_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 3,
       "footprintHeight": 2,
@@ -583,7 +583,7 @@
     {
       "id": "dwarf_gate_guard",
       "displayName": "Gate Guard",
-      "portrait": "../../art/dwarf_buildings/dwarf_gate_guard_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_gate_guard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -602,7 +602,7 @@
     {
       "id": "dwarf_steam_drill",
       "displayName": "Steam Drill",
-      "portrait": "../../art/dwarf_buildings/dwarf_steam_drill_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_steam_drill_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -622,7 +622,7 @@
     {
       "id": "dwarf_foundry",
       "displayName": "Foundry",
-      "portrait": "../../art/dwarf_buildings/dwarf_foundry_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_foundry_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -642,7 +642,7 @@
     {
       "id": "dwarf_refit_bay",
       "displayName": "Refit Bay",
-      "portrait": "../../art/dwarf_buildings/dwarf_refit_bay_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_refit_bay_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -662,7 +662,7 @@
     {
       "id": "dwarf_rune_forge",
       "displayName": "Rune Forge",
-      "portrait": "../../art/dwarf_buildings/dwarf_rune_forge_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_rune_forge_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -682,7 +682,7 @@
     {
       "id": "dwarf_boiler_house",
       "displayName": "Boiler House",
-      "portrait": "../../art/dwarf_buildings/dwarf_boiler_house_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_boiler_house_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 5,
       "footprintHeight": 3,
@@ -701,7 +701,7 @@
     {
       "id": "dwarf_airship_dock",
       "displayName": "Airship Dock",
-      "portrait": "../../art/dwarf_buildings/dwarf_airship_dock_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_airship_dock_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 5,
       "footprintHeight": 4,
@@ -721,7 +721,7 @@
     {
       "id": "dwarf_engineering_lab",
       "displayName": "Engineering Lab",
-      "portrait": "../../art/dwarf_buildings/dwarf_engineering_lab_blue.png",
+      "portrait": "art/dwarf_buildings/dwarf_engineering_lab_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 4,
       "footprintHeight": 3,
@@ -741,7 +741,7 @@
     {
       "id": "fae_world_tree",
       "displayName": "World Tree",
-      "portrait": "../../art/fae_buildings/fae_world_tree_blue.png",
+      "portrait": "art/fae_buildings/fae_world_tree_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -760,7 +760,7 @@
     {
       "id": "fae_resonance_stone",
       "displayName": "Resonance Stone",
-      "portrait": "../../art/fae_buildings/fae_resonance_stone_blue.png",
+      "portrait": "art/fae_buildings/fae_resonance_stone_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 3,
       "footprintHeight": 2,
@@ -780,7 +780,7 @@
     {
       "id": "fae_mana_spring",
       "displayName": "Mana Spring",
-      "portrait": "../../art/fae_buildings/fae_mana_spring_blue.png",
+      "portrait": "art/fae_buildings/fae_mana_spring_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -800,7 +800,7 @@
     {
       "id": "fae_moon_post",
       "displayName": "Moonshade Post",
-      "portrait": "../../art/fae_buildings/fae_moon_post_blue.png",
+      "portrait": "art/fae_buildings/fae_moon_post_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -819,7 +819,7 @@
     {
       "id": "fae_lantern_garden",
       "displayName": "Lantern Garden",
-      "portrait": "../../art/fae_buildings/fae_lantern_garden_blue.png",
+      "portrait": "art/fae_buildings/fae_lantern_garden_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 5,
       "footprintHeight": 3,
@@ -838,7 +838,7 @@
     {
       "id": "fae_element_well",
       "displayName": "Element Well",
-      "portrait": "../../art/fae_buildings/fae_element_well_blue.png",
+      "portrait": "art/fae_buildings/fae_element_well_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -857,7 +857,7 @@
     {
       "id": "fae_binding_ring",
       "displayName": "Binding Ring",
-      "portrait": "../../art/fae_buildings/fae_binding_ring_blue.png",
+      "portrait": "art/fae_buildings/fae_binding_ring_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -876,7 +876,7 @@
     {
       "id": "fae_cycle_altar",
       "displayName": "Cycle Altar",
-      "portrait": "../../art/fae_buildings/fae_cycle_altar_blue.png",
+      "portrait": "art/fae_buildings/fae_cycle_altar_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 5,
       "footprintHeight": 3,
@@ -896,7 +896,7 @@
     {
       "id": "fae_life_tree",
       "displayName": "Tree of Life",
-      "portrait": "../../art/fae_buildings/fae_life_tree_blue.png",
+      "portrait": "art/fae_buildings/fae_life_tree_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -916,7 +916,7 @@
     {
       "id": "fae_spirit_shrine",
       "displayName": "Spirit Shrine",
-      "portrait": "../../art/fae_buildings/fae_spirit_shrine_blue.png",
+      "portrait": "art/fae_buildings/fae_spirit_shrine_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 4,
       "footprintHeight": 3,
@@ -936,7 +936,7 @@
     {
       "id": "undead_belfry",
       "displayName": "Black Belfry",
-      "portrait": "../../art/undead_buildings/undead_belfry_blue.png",
+      "portrait": "art/undead_buildings/undead_belfry_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -956,7 +956,7 @@
     {
       "id": "undead_sealed_tomb",
       "displayName": "Sealed Tomb",
-      "portrait": "../../art/undead_buildings/undead_sealed_tomb_blue.png",
+      "portrait": "art/undead_buildings/undead_sealed_tomb_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -976,7 +976,7 @@
     {
       "id": "undead_soul_well",
       "displayName": "Soul Well",
-      "portrait": "../../art/undead_buildings/undead_soul_well_blue.png",
+      "portrait": "art/undead_buildings/undead_soul_well_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -996,7 +996,7 @@
     {
       "id": "undead_graveyard",
       "displayName": "Graveyard",
-      "portrait": "../../art/undead_buildings/undead_graveyard_blue.png",
+      "portrait": "art/undead_buildings/undead_graveyard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -1015,7 +1015,7 @@
     {
       "id": "undead_dirge_chapel",
       "displayName": "Dirge Chapel",
-      "portrait": "../../art/undead_buildings/undead_dirge_chapel_blue.png",
+      "portrait": "art/undead_buildings/undead_dirge_chapel_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -1035,7 +1035,7 @@
     {
       "id": "undead_bone_setter",
       "displayName": "Bone Setter",
-      "portrait": "../../art/undead_buildings/undead_bone_setter_blue.png",
+      "portrait": "art/undead_buildings/undead_bone_setter_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -1055,7 +1055,7 @@
     {
       "id": "undead_red_manor",
       "displayName": "Red Manor",
-      "portrait": "../../art/undead_buildings/undead_red_manor_blue.png",
+      "portrait": "art/undead_buildings/undead_red_manor_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -1074,7 +1074,7 @@
     {
       "id": "undead_bone_smeltery",
       "displayName": "Bone Smeltery",
-      "portrait": "../../art/undead_buildings/undead_bone_smeltery_blue.png",
+      "portrait": "art/undead_buildings/undead_bone_smeltery_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 3,
       "footprintHeight": 2,
@@ -1094,7 +1094,7 @@
     {
       "id": "undead_necro_lab",
       "displayName": "Necromancy Lab",
-      "portrait": "../../art/undead_buildings/undead_necro_lab_blue.png",
+      "portrait": "art/undead_buildings/undead_necro_lab_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -1114,7 +1114,7 @@
     {
       "id": "demon_throne",
       "displayName": "Abyss Throne",
-      "portrait": "../../art/demon_buildings/demon_throne_blue.png",
+      "portrait": "art/demon_buildings/demon_throne_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -1134,7 +1134,7 @@
     {
       "id": "demon_oath_stele",
       "displayName": "Oath Stele",
-      "portrait": "../../art/demon_buildings/demon_oath_stele_blue.png",
+      "portrait": "art/demon_buildings/demon_oath_stele_blue.png",
       "maxHp": 450.0,
       "footprintWidth": 3,
       "footprintHeight": 2,
@@ -1153,7 +1153,7 @@
     {
       "id": "demon_abyss_mine",
       "displayName": "Abyss Mine",
-      "portrait": "../../art/demon_buildings/demon_abyss_mine_blue.png",
+      "portrait": "art/demon_buildings/demon_abyss_mine_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -1173,7 +1173,7 @@
     {
       "id": "demon_pact_archive",
       "displayName": "Pact Archive",
-      "portrait": "../../art/demon_buildings/demon_pact_archive_blue.png",
+      "portrait": "art/demon_buildings/demon_pact_archive_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 3,
@@ -1192,7 +1192,7 @@
     {
       "id": "demon_rift_gate",
       "displayName": "Rift Gate",
-      "portrait": "../../art/demon_buildings/demon_rift_gate_blue.png",
+      "portrait": "art/demon_buildings/demon_rift_gate_blue.png",
       "maxHp": 550.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -1212,7 +1212,7 @@
     {
       "id": "demon_wild_hall",
       "displayName": "Wild Hall",
-      "portrait": "../../art/demon_buildings/demon_wild_hall_blue.png",
+      "portrait": "art/demon_buildings/demon_wild_hall_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 5,
       "footprintHeight": 3,
@@ -1231,7 +1231,7 @@
     {
       "id": "demon_thorn_court",
       "displayName": "Thorn Court",
-      "portrait": "../../art/demon_buildings/demon_thorn_court_blue.png",
+      "portrait": "art/demon_buildings/demon_thorn_court_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -1250,7 +1250,7 @@
     {
       "id": "demon_ruin_altar",
       "displayName": "Ruin Altar",
-      "portrait": "../../art/demon_buildings/demon_ruin_altar_blue.png",
+      "portrait": "art/demon_buildings/demon_ruin_altar_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 6,
       "footprintHeight": 4,
@@ -1269,7 +1269,7 @@
     {
       "id": "demon_hell_furnace",
       "displayName": "Hell Furnace",
-      "portrait": "../../art/demon_buildings/demon_hell_furnace_blue.png",
+      "portrait": "art/demon_buildings/demon_hell_furnace_blue.png",
       "maxHp": 850.0,
       "footprintWidth": 4,
       "footprintHeight": 2,
@@ -1289,7 +1289,7 @@
     {
       "id": "demon_cathedral",
       "displayName": "Abyss Cathedral",
-      "portrait": "../../art/demon_buildings/demon_cathedral_blue.png",
+      "portrait": "art/demon_buildings/demon_cathedral_blue.png",
       "maxHp": 700.0,
       "footprintWidth": 3,
       "footprintHeight": 3,

@@ -644,7 +644,7 @@ namespace {
                 if (!hall) continue;
                 world.spawnProjectile(std::make_shared<rts::core::model::Projectile>(
                     hall->getPosition(), hall.get(), 1.0f, TeamId::Enemy, rts::core::ecs::EntityId {}, 1.0f,
-                    rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "unit.archer.blue.projectile"));
+                    rts::core::data::WeaponType::Normal, rts::core::data::SplashRadii {}, nullptr, "unit.human_javelineer.blue.projectile"));
                 return;
             }
         };

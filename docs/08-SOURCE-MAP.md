@@ -16,10 +16,9 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/, undead_*/, demon_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/, monster_buildings/, undead_buildings/, demon_buildings/는 scripts/building_sheets.py가 만든다. terrain/(금광, 땅, 물, 물가)은 scripts/terrain_sheets.py가, ui/(HUD)는 scripts/ui_sheets.py가, effects/(효과와 유해)는 scripts/effect_sheets.py가, themes/(땅의 종류)와 props/(부속품)는 scripts/theme_sheets.py가, *cliff.png(절벽과 비탈길)는 scripts/cliff_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임의 그림은 모두 여기에 있다. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/, undead_*/, demon_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/, monster_buildings/, undead_buildings/, demon_buildings/는 scripts/building_sheets.py가 만든다. terrain/(금광, 땅, 물, 물가)은 scripts/terrain_sheets.py가, ui/(HUD)는 scripts/ui_sheets.py가, effects/(효과와 유해)는 scripts/effect_sheets.py가, themes/(땅의 종류)와 props/(부속품)는 scripts/theme_sheets.py가, *cliff.png(절벽과 비탈길)는 scripts/cliff_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
-Tiny Swords (Free Pack)/   아트 에셋.
 cmake-build-*/    빌드 산출물. 소스가 아님.
 ```
 
