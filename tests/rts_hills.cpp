@@ -164,6 +164,27 @@ namespace {
         }
     }
 
+    // A blast from the top that hits two who are enemies of each other shows the shooter to both, also after loading.
+    void testTwoVictims() {
+        const auto third = std::string(kHill) + R"(,"units":[{"type":"human_citizen","team":"p3","x":1000,"y":400}])";
+        Field field(mapFile("three.json", third));
+        const auto one = field.add("human_shield", 43, 15, TeamId::Enemy);
+        const auto other = field.add("human_shield", 43, 18, 3);
+        const auto mage = field.add("human_mage", 35, 16);
+        const auto areBothHurt = [&] { return one->getHp() < one->getMaxHp() && other->getHp() < other->getMaxHp(); };
+        expect(field.sim.tickUntil(areBothHurt, SimHarness::secondsToTicks(6.0f)), "one blast hits both");
+        field.sim.tick(2);
+        expect(mage->isRevealedTo(TeamId::Enemy) && mage->isRevealedTo(3), "both are shown who shot");
+        expect(field.sees(*mage, TeamId::Enemy) && field.sees(*mage, 3), "and both see the place");
+
+        field.sim.send(command::SaveGameCommand {});
+        field.sim.tick(1);
+        const auto hash = field.sim.worldHash();
+        field.sim.send(command::LoadGameCommand {});
+        field.sim.tick(1);
+        expect(field.sim.worldHash() == hash, "a save keeps both");
+    }
+
     void testNoHouseOnTheRamp() {
         Field field(mapFile("hill.json", kHill));
         const auto lock = field.sim.world().acquireReadLock();
@@ -199,6 +220,7 @@ int main() {
     testTheOnlyWayUpIsTheRamp();
     testSight();
     testShooting("human_arbalest");
+    testTwoVictims();
     testNoHouseOnTheRamp();
     testSaveKeepsTheHill();
     std::error_code ignored;

@@ -468,13 +468,16 @@ namespace rts::core::world {
             const auto cell = m_gridTransform.worldToGrid(ge->getPosition());
             const int radiusTiles = static_cast<int>(std::ceil(worldRange / tileSize));
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element);
-                unit && unit->revealedTo() != model::TeamId::Neutral) {
+                unit && !unit->reveals().empty()) {
                 // Just the ground it stands on: what is around it stays in the dark.
                 const int spot = static_cast<int>(std::ceil(kVisualTilePixels / tileSize));
+                const auto isShownTo = [&](const int playerId) {
+                    return std::ranges::any_of(unit->reveals(), [&](const auto& reveal) { return areAllies(reveal.team, playerId); });
+                };
                 for (auto& [playerId, fog] : m_fogs) {
-                    if (areAllies(unit->revealedTo(), playerId)) fog.revealCircle(cell.x, cell.y, spot);
+                    if (isShownTo(playerId)) fog.revealCircle(cell.x, cell.y, spot);
                 }
-                if (areAllies(unit->revealedTo(), m_localPlayerId)) {
+                if (isShownTo(m_localPlayerId)) {
                     m_visionSources.push_back({ ge->getPosition(), kVisualTilePixels, true });
                 }
             }
@@ -697,9 +700,13 @@ namespace rts::core::world {
                                          skills.lastSpot.x.raw(), skills.lastSpot.y.raw(),
                                          skills.runFrom.x.raw(), skills.runFrom.y.raw(), skills.run.raw(),
                                          skills.facing.x.raw(), skills.facing.y.raw(),
-                                         skills.revealTicks, skills.revealedTo,
                                          skills.calmTicks, skills.recoveryTicks }) {
                     mixSigned(value);
+                }
+                mix(static_cast<std::uint64_t>(skills.reveals.size()));
+                for (const auto& reveal : skills.reveals) {
+                    mixSigned(reveal.team);
+                    mixSigned(reveal.ticks);
                 }
                 mixEntityId(skills.struckBuilding);
                 const auto& suffers = state.afflictions;

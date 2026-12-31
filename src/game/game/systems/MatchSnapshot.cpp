@@ -111,6 +111,8 @@ namespace {
     }
 
     nlohmann::json skillsJson(const rts::core::model::Unit::SkillState& skills) {
+        auto reveals = nlohmann::json::array();
+        for (const auto& reveal : skills.reveals) reveals.push_back({ { "team", reveal.team }, { "ticks", reveal.ticks } });
         // Raw 16.16 integers, as for the anchors below.
         return nlohmann::json {
             { "stillTicks", skills.stillTicks },
@@ -119,8 +121,7 @@ namespace {
             { "runFromRaw", { skills.runFrom.x.raw(), skills.runFrom.y.raw() } },
             { "runRaw", skills.run.raw() },
             { "facingRaw", { skills.facing.x.raw(), skills.facing.y.raw() } },
-            { "revealTicks", skills.revealTicks },
-            { "revealedTo", skills.revealedTo },
+            { "reveals", std::move(reveals) },
             { "calmTicks", skills.calmTicks },
             { "recoveryTicks", skills.recoveryTicks },
             { "struckBuilding", entityRef(skills.struckBuilding) },
@@ -358,8 +359,13 @@ namespace {
             readAnchor(*skills, "runFromRaw", to.runFrom);
             to.run = rts::core::sim::Fixed::fromRaw(skills->value("runRaw", 0));
             readAnchor(*skills, "facingRaw", to.facing);
-            to.revealTicks = skills->value("revealTicks", 0);
-            to.revealedTo = skills->value("revealedTo", 0);
+            for (const auto& reveal : skills->value("reveals", nlohmann::json::array())) {
+                to.reveals.push_back({ reveal.value("team", 0), reveal.value("ticks", 0) });
+            }
+            // Up to v21 a unit was shown to one player only.
+            if (const int ticks = skills->value("revealTicks", 0); ticks > 0) {
+                to.reveals.push_back({ skills->value("revealedTo", 0), ticks });
+            }
             to.calmTicks = skills->value("calmTicks", 0);
             to.recoveryTicks = skills->value("recoveryTicks", 0);
             to.struckBuilding = remapEntityId(

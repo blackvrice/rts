@@ -425,8 +425,8 @@ namespace {
         const auto prey = scene.victim("human_shield", { 1120.0f, 1000.0f });
         scene.change([&] { harpy->attack(prey.get()); });
         expect(scene.within(3.0f, [&] { return prey->getHp() < prey->getMaxHp(); }) &&
-               prey->revealedTo() == TeamId::Neutral, "the first shot at anybody shows nothing");
-        expect(scene.within(3.0f, [&] { return prey->revealedTo() == TeamId::Player; }), "one at a marked enemy does");
+               prey->reveals().empty(), "the first shot at anybody shows nothing");
+        expect(scene.within(3.0f, [&] { return prey->isRevealedTo(TeamId::Player); }), "one at a marked enemy does");
     }
 
     // All of them in one battle, saved and loaded in the middle of it.

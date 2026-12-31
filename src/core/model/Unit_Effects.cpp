@@ -305,9 +305,10 @@ namespace rts::core::model {
                 known->shield = std::max(known->shield, effect.shield);
             }
         }
-        if (other.m_skills.revealTicks > m_skills.revealTicks) {
-            m_skills.revealTicks = other.m_skills.revealTicks;
-            m_skills.revealedTo = other.m_skills.revealedTo;
+        for (const auto& theirReveal : other.m_skills.reveals) {
+            const auto known = std::ranges::find(m_skills.reveals, theirReveal.team, &Reveal::team);
+            if (known == m_skills.reveals.end()) m_skills.reveals.push_back(theirReveal);
+            else known->ticks = std::max(known->ticks, theirReveal.ticks);
         }
     }
 
