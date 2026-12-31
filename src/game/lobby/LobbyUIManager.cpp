@@ -357,13 +357,22 @@ namespace rts::core::manager {
         using core::render::RenderLayer;
 
         // Title + subtitle.
-        const std::string title = text("lobby.title");
         const std::string subtitle = text("lobby.subtitle");
-        m_renderQueue.emplace(RenderLayer::UI, -80,
-            core::render::DrawText{
-                .pos = { cx, vp.y * 0.12f },
-                .color = kTitle, .fontId = 1u, .size = 88, .text = title, .centered = true
-            });
+        if (const auto* logo = core::data::DataRegistry::global().sprite("lobby.title")) {
+            // Its foot is over the subtitle, however large it is.
+            const auto width = static_cast<float>(logo->displayW), height = static_cast<float>(logo->displayH);
+            const float left = std::round(cx - width * 0.5f), foot = std::round(vp.y * 0.12f) + 108.0f;
+            m_renderQueue.emplace(RenderLayer::UI, -80,
+                core::render::DrawIcon{
+                    .rect = { { left, foot - height }, { left + width, foot } }, .spriteKey = "lobby.title"
+                });
+        } else {
+            m_renderQueue.emplace(RenderLayer::UI, -80,
+                core::render::DrawText{
+                    .pos = { cx, vp.y * 0.12f },
+                    .color = kTitle, .fontId = 1u, .size = 88, .text = text("lobby.title"), .centered = true
+                });
+        }
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
                 .pos = { cx, vp.y * 0.12f + 118.0f },

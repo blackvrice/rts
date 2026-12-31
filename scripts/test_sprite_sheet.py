@@ -466,5 +466,18 @@ class SpriteSheetTest(unittest.TestCase):
                 self.assertTrue({tuple(bytes.fromhex(c)) for c in tool.TEAM_COLORS} <= set(colors))
 
 
+class TitleLogo(unittest.TestCase):
+    def test_the_file_is_what_the_script_draws(self):
+        import title_logo
+        drawn = title_logo.logo()
+        saved = tool.read_png(os.path.join(title_logo.ART, "ui", "title.png"))
+        self.assertEqual((saved.width, saved.height, list(saved.pixels)), (drawn.width, drawn.height, list(drawn.pixels)))
+
+    def test_no_letter_touches_the_edge(self):
+        import title_logo
+        dots, width = title_logo.mask()
+        self.assertTrue(all(title_logo.EDGE <= x < width - title_logo.EDGE for x, _ in dots))
+
+
 if __name__ == "__main__":
     unittest.main()

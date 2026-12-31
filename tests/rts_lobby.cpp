@@ -442,7 +442,17 @@ namespace {
             expect(land->rect.left() <= 0.0f && land->rect.top() <= 0.0f && land->rect.right() >= size.x && land->rect.bottom() >= size.y &&
                    std::abs(land->rect.width() / land->rect.height() - 16.0f / 9.0f) < 0.01f, "it covers the screen and keeps its shape");
             menu.icons.erase(land);
-            expect(menu.has("종족 전쟁") && menu.icons.size() == 5, "the name of the game, and a picture on every button");
+            const auto title = std::ranges::find(menu.icons, "lobby.title", &render::DrawIcon::spriteKey);
+            expect(title != menu.icons.end(), "the name of the game is a picture");
+            if (title == menu.icons.end()) return;
+            const auto below = std::ranges::find(menu.texts, "실시간 전략 게임", &render::DrawText::text);
+            expect(title->rect.left() >= 0.0f && title->rect.top() >= 0.0f && title->rect.right() <= size.x &&
+                   below != menu.texts.end() && title->rect.bottom() <= below->pos.y, "it is on the screen, over the subtitle");
+            const auto* logo = rts::core::data::DataRegistry::global().sprite("lobby.title");
+            expect(logo && std::filesystem::exists(kData + "/../" + logo->texture.substr(6)) &&
+                   std::abs(title->rect.width() / title->rect.height() - 188.0f / 48.0f) < 0.03f, "it has a file and keeps its shape");
+            menu.icons.erase(title);
+            expect(!menu.has("종족 전쟁") && menu.icons.size() == 5, "the name is there once, and a picture on every button");
             for (const auto& icon : menu.icons) {
                 const auto* clip = rts::core::data::DataRegistry::global().sprite(icon.spriteKey);
                 expect(clip && clip->texture.starts_with("../../") && std::filesystem::exists(kData + "/../" + clip->texture.substr(6)),
