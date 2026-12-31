@@ -3,6 +3,7 @@
 //
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -81,6 +82,7 @@ namespace rts::core::manager {
 
         CameraManager& m_camera;
         core::model::Vector2D m_mouse {};
+        std::chrono::steady_clock::time_point m_openedAt { std::chrono::steady_clock::now() };  // the land moves from then on
         View m_view { View::Menu };
         bool m_hasSave { false };        // there is something to go on from
         bool m_volumeChanged { false };  // tell the sound in the next frame

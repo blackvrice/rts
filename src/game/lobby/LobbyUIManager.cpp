@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -349,6 +350,20 @@ namespace rts::core::manager {
         const core::model::Vector2D half { kWidth * size * 0.5f, kHeight * size * 0.5f }, middle { vp.x * 0.5f, vp.y * 0.5f };
         m_renderQueue.emplace(core::render::RenderLayer::UI, -99,
             core::render::DrawIcon{ .rect = { middle - half, middle + half }, .spriteKey = "lobby.background" });
+
+        // What moves in it: rows of frames that hold only the dots that differ. The anchor is their place in the land.
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_openedAt).count();
+        for (const char* part : { "lobby.background.tree", "lobby.background.river", "lobby.background.flags", "lobby.background.fire" }) {
+            const auto* clip = core::data::DataRegistry::global().sprite(part);
+            if (!clip) continue;
+            const core::model::Vector2D from = middle - half + core::model::Vector2D { -clip->anchorX * size, -clip->anchorY * size };
+            m_renderQueue.emplace(core::render::RenderLayer::UI, -98,
+                core::render::DrawIcon{
+                    .rect = { from, from + core::model::Vector2D { clip->displayW * size, clip->displayH * size } },
+                    .spriteKey = part,
+                    .frame = static_cast<int>(seconds * clip->fps) % std::max(1, clip->frameCount)
+                });
+        }
     }
 
     void LobbyUIManager::renderMenu() {

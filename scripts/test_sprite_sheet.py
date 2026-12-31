@@ -479,5 +479,26 @@ class TitleLogo(unittest.TestCase):
         self.assertTrue(all(title_logo.EDGE <= x < width - title_logo.EDGE for x, _ in dots))
 
 
+class LobbyMotion(unittest.TestCase):
+    def test_the_files_fit_the_land_and_the_game(self):
+        import json
+        import lobby_motion
+        land = tool.read_png(os.path.join(lobby_motion.UI, "lobby.png"))
+        colors = set(land.pixels)
+        with open(os.path.join(lobby_motion.ART, "..", "data", "animations.json"), encoding="utf-8") as f:
+            text = f.read()
+        clips = json.loads(text)
+        clips = clips.get("sprites", clips)
+        boxes = {"fire": lobby_motion.FORGE, "flags": lobby_motion.FLAGS, "tree": lobby_motion.TREE, "river": lobby_motion.RIVER}
+        for part, drawn in lobby_motion.parts(land).items():
+            with self.subTest(part):
+                saved = tool.read_png(os.path.join(lobby_motion.UI, f"lobby_{part}.png"))
+                self.assertEqual((saved.width, saved.height, saved.pixels), (drawn.width, drawn.height, drawn.pixels))
+                self.assertTrue({p for p in saved.pixels if p[3]} <= colors)
+                clip = clips[f"lobby.background.{part}"]
+                self.assertEqual((-clip["anchorX"], -clip["anchorY"], clip["sourceW"], clip["sourceH"]), boxes[part])
+                self.assertEqual((clip["sourceW"] * clip["frameCount"], clip["sourceH"]), (saved.width, saved.height))
+
+
 if __name__ == "__main__":
     unittest.main()
