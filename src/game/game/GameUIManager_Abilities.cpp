@@ -85,7 +85,7 @@ namespace rts::core::manager {
         } else if (data->target == core::data::AbilityTarget::Self) {
             m_logicBus.push(std::make_unique<command::UseAbilityCommand>(ability, place));
         } else {
-            // The next right-click chooses the target.
+            // The next left-click chooses the target.
             m_pendingAbility = ability;
             m_worldOrderMode = WorldOrderMode::Ability;
         }

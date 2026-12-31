@@ -80,8 +80,11 @@ namespace rts::core::manager {
             Ability
         };
 
-        void issueWorldOrder(const core::model::Vector2D& screenPosition);
-        // Same as issueWorldOrder but takes a world-space point directly (minimap).
+        // The left button gives the armed order (M, A, B, an ability...) to the selection there. False when
+        // nothing is armed or nobody could take it, and the click selects as usual.
+        bool giveArmedOrder(const core::model::Vector2D& worldPos);
+        // The right button and Esc put it away. False when nothing is armed.
+        bool cancelArmedOrder();
         void issueWorldOrderAtWorld(const core::model::Vector2D& worldPos);
         void handleGameplayInput(const command::GameplayInputCommand& cmd);
         void handleKeyPressed(const command::KeyPressedCommand& cmd);
@@ -125,12 +128,19 @@ namespace rts::core::manager {
         bool isSeen(const core::model::Vector2D& worldPos) const;
         // Around the spot where pacts come: about as wide as ten soldiers standing together.
         static constexpr float kRiftRadius = 72.0f;
-        // Arms placement of the building, or says why it cannot be built now and returns false.
-        bool armBuildPlacement(core::type::TypeId building);
-        // What the build hotkey arms: the last choice, or at first where the race trains its army.
-        // The caller holds the lock of the world: render() has it already, and a second one would wait for
-        // the tick that waits for the first.
-        core::type::TypeId hotkeyBuilding() const;
+        // One page of the worker's build submenu. Nothing happens without a worker.
+        void openBuildMenu(bool research);
+        // B and V open the pages, and on an open one every letter stands for a building. Whether it took the key.
+        bool handleBuildKey(core::model::Key key, bool repeated);
+        // Arms placement of the building and closes the submenu, or says why it cannot be built now.
+        void armBuildPlacement(core::type::TypeId building);
+        struct BuildSite {
+            core::model::Vector2D center;
+            bool free { false };  // and the worker can walk there
+        };
+        // Needs a read lock, like the picture of the armed building at the cursor.
+        BuildSite buildSiteAt(const core::model::Vector2D& worldPos) const;
+        void renderBuildSite();
         // Shows a line of text for a while. A problem also makes a sound.
         void showNotice(std::string text, bool problem, bool important = false);
         void renderNotice();
@@ -178,6 +188,7 @@ namespace rts::core::manager {
         bool m_hasMousePos { false };
         std::optional<std::uint32_t> m_lastIdleWorker;  // entity index of selectNextIdleWorker's last choice
         bool m_isDragging { false };
+        bool m_minimapOrdered { false };    // by the press that the drag on the minimap began with
         bool m_showDebugOverlay { false };  // F3 toggles tick/world-hash readout
         bool m_cameraCentered { false };    // one-time center on the player's base at match start
         std::uint64_t m_lastFeedbackSerial { 0 };

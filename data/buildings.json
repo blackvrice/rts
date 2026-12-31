@@ -2,6 +2,7 @@
   "buildings": [
     {
       "id": "human_capital",
+      "hotkey": "C",
       "displayName": "Royal Capital",
       "portrait": "../../art/human_buildings/human_capital_blue.png",
       "maxHp": 1500.0,
@@ -21,6 +22,7 @@
     },
     {
       "id": "human_quarters",
+      "hotkey": "S",
       "displayName": "Quarters",
       "portrait": "../../art/human_buildings/human_quarters_blue.png",
       "maxHp": 450.0,
@@ -40,6 +42,7 @@
     },
     {
       "id": "human_muster",
+      "hotkey": "B",
       "displayName": "Muster Hall",
       "portrait": "../../art/human_buildings/human_muster_blue.png",
       "maxHp": 800.0,
@@ -59,6 +62,7 @@
     },
     {
       "id": "human_drill_yard",
+      "hotkey": "F",
       "displayName": "Drill Yard",
       "portrait": "../../art/human_buildings/human_drill_yard_blue.png",
       "maxHp": 800.0,
@@ -79,6 +83,7 @@
     },
     {
       "id": "human_armory",
+      "hotkey": "A",
       "displayName": "Armory",
       "portrait": "../../art/human_buildings/human_armory_blue.png",
       "maxHp": 800.0,
@@ -98,6 +103,7 @@
     },
     {
       "id": "human_post",
+      "hotkey": "D",
       "displayName": "Courier Post",
       "portrait": "../../art/human_buildings/human_post_blue.png",
       "maxHp": 800.0,
@@ -117,6 +123,7 @@
     },
     {
       "id": "human_academy",
+      "hotkey": "T",
       "displayName": "Royal Academy",
       "portrait": "../../art/human_buildings/human_academy_blue.png",
       "maxHp": 800.0,
@@ -136,6 +143,7 @@
     },
     {
       "id": "human_refinery",
+      "hotkey": "R",
       "displayName": "Mana Refinery",
       "portrait": "../../art/human_buildings/human_refinery_blue.png",
       "maxHp": 500.0,
@@ -156,6 +164,7 @@
     },
     {
       "id": "human_smithy",
+      "hotkey": "E",
       "displayName": "Royal Smithy",
       "portrait": "../../art/human_buildings/human_smithy_blue.png",
       "maxHp": 850.0,
@@ -176,6 +185,7 @@
     },
     {
       "id": "human_spire",
+      "hotkey": "V",
       "displayName": "Mage Spire",
       "portrait": "../../art/human_buildings/human_spire_blue.png",
       "maxHp": 700.0,
@@ -196,6 +206,7 @@
     },
     {
       "id": "monster_den",
+      "hotkey": "C",
       "displayName": "Chieftain Den",
       "portrait": "../../art/monster_buildings/monster_den_blue.png",
       "maxHp": 1500.0,
@@ -215,6 +226,7 @@
     },
     {
       "id": "monster_larder",
+      "hotkey": "S",
       "displayName": "Larder",
       "portrait": "../../art/monster_buildings/monster_larder_blue.png",
       "maxHp": 450.0,
@@ -235,6 +247,7 @@
     },
     {
       "id": "monster_hunting_ground",
+      "hotkey": "B",
       "displayName": "Hunting Ground",
       "portrait": "../../art/monster_buildings/monster_hunting_ground_blue.png",
       "maxHp": 800.0,
@@ -254,6 +267,7 @@
     },
     {
       "id": "monster_beast_lair",
+      "hotkey": "F",
       "displayName": "Beast Lair",
       "portrait": "../../art/monster_buildings/monster_beast_lair_blue.png",
       "maxHp": 800.0,
@@ -273,6 +287,7 @@
     },
     {
       "id": "monster_mire",
+      "hotkey": "A",
       "displayName": "Mire",
       "portrait": "../../art/monster_buildings/monster_mire_blue.png",
       "maxHp": 800.0,
@@ -292,6 +307,7 @@
     },
     {
       "id": "monster_rock_nest",
+      "hotkey": "D",
       "displayName": "Rock Nest",
       "portrait": "../../art/monster_buildings/monster_rock_nest_blue.png",
       "maxHp": 800.0,
@@ -311,6 +327,7 @@
     },
     {
       "id": "monster_wind_cliff",
+      "hotkey": "T",
       "displayName": "Wind Cliff",
       "portrait": "../../art/monster_buildings/monster_wind_cliff_blue.png",
       "maxHp": 800.0,
@@ -330,6 +347,7 @@
     },
     {
       "id": "monster_crystal_pit",
+      "hotkey": "R",
       "displayName": "Crystal Pit",
       "portrait": "../../art/monster_buildings/monster_crystal_pit_blue.png",
       "maxHp": 500.0,
@@ -350,6 +368,7 @@
     },
     {
       "id": "monster_evolution_nest",
+      "hotkey": "E",
       "displayName": "Evolution Nest",
       "portrait": "../../art/monster_buildings/monster_evolution_nest_blue.png",
       "maxHp": 850.0,
@@ -370,6 +389,7 @@
     },
     {
       "id": "monster_dragon_altar",
+      "hotkey": "V",
       "displayName": "Dragon Altar",
       "portrait": "../../art/monster_buildings/monster_dragon_altar_blue.png",
       "maxHp": 700.0,
@@ -543,6 +563,7 @@
     },
     {
       "id": "dwarf_mountain_gate",
+      "hotkey": "C",
       "displayName": "Mountain Gate",
       "portrait": "../../art/dwarf_buildings/dwarf_mountain_gate_blue.png",
       "maxHp": 1500.0,
@@ -562,6 +583,7 @@
     },
     {
       "id": "dwarf_miner_lodge",
+      "hotkey": "S",
       "displayName": "Miner Lodge",
       "portrait": "../../art/dwarf_buildings/dwarf_miner_lodge_blue.png",
       "maxHp": 450.0,
@@ -582,6 +604,7 @@
     },
     {
       "id": "dwarf_gate_guard",
+      "hotkey": "B",
       "displayName": "Gate Guard",
       "portrait": "../../art/dwarf_buildings/dwarf_gate_guard_blue.png",
       "maxHp": 800.0,
@@ -601,6 +624,7 @@
     },
     {
       "id": "dwarf_steam_drill",
+      "hotkey": "R",
       "displayName": "Steam Drill",
       "portrait": "../../art/dwarf_buildings/dwarf_steam_drill_blue.png",
       "maxHp": 500.0,
@@ -621,6 +645,7 @@
     },
     {
       "id": "dwarf_foundry",
+      "hotkey": "F",
       "displayName": "Foundry",
       "portrait": "../../art/dwarf_buildings/dwarf_foundry_blue.png",
       "maxHp": 800.0,
@@ -641,6 +666,7 @@
     },
     {
       "id": "dwarf_refit_bay",
+      "hotkey": "A",
       "displayName": "Refit Bay",
       "portrait": "../../art/dwarf_buildings/dwarf_refit_bay_blue.png",
       "maxHp": 800.0,
@@ -661,6 +687,7 @@
     },
     {
       "id": "dwarf_rune_forge",
+      "hotkey": "E",
       "displayName": "Rune Forge",
       "portrait": "../../art/dwarf_buildings/dwarf_rune_forge_blue.png",
       "maxHp": 850.0,
@@ -681,6 +708,7 @@
     },
     {
       "id": "dwarf_boiler_house",
+      "hotkey": "D",
       "displayName": "Boiler House",
       "portrait": "../../art/dwarf_buildings/dwarf_boiler_house_blue.png",
       "maxHp": 800.0,
@@ -700,6 +728,7 @@
     },
     {
       "id": "dwarf_airship_dock",
+      "hotkey": "T",
       "displayName": "Airship Dock",
       "portrait": "../../art/dwarf_buildings/dwarf_airship_dock_blue.png",
       "maxHp": 800.0,
@@ -720,6 +749,7 @@
     },
     {
       "id": "dwarf_engineering_lab",
+      "hotkey": "V",
       "displayName": "Engineering Lab",
       "portrait": "../../art/dwarf_buildings/dwarf_engineering_lab_blue.png",
       "maxHp": 700.0,
@@ -740,6 +770,7 @@
     },
     {
       "id": "fae_world_tree",
+      "hotkey": "C",
       "displayName": "World Tree",
       "portrait": "../../art/fae_buildings/fae_world_tree_blue.png",
       "maxHp": 1500.0,
@@ -759,6 +790,7 @@
     },
     {
       "id": "fae_resonance_stone",
+      "hotkey": "S",
       "displayName": "Resonance Stone",
       "portrait": "../../art/fae_buildings/fae_resonance_stone_blue.png",
       "maxHp": 450.0,
@@ -779,6 +811,7 @@
     },
     {
       "id": "fae_mana_spring",
+      "hotkey": "R",
       "displayName": "Mana Spring",
       "portrait": "../../art/fae_buildings/fae_mana_spring_blue.png",
       "maxHp": 500.0,
@@ -799,6 +832,7 @@
     },
     {
       "id": "fae_moon_post",
+      "hotkey": "F",
       "displayName": "Moonshade Post",
       "portrait": "../../art/fae_buildings/fae_moon_post_blue.png",
       "maxHp": 800.0,
@@ -818,6 +852,7 @@
     },
     {
       "id": "fae_lantern_garden",
+      "hotkey": "A",
       "displayName": "Lantern Garden",
       "portrait": "../../art/fae_buildings/fae_lantern_garden_blue.png",
       "maxHp": 800.0,
@@ -837,6 +872,7 @@
     },
     {
       "id": "fae_element_well",
+      "hotkey": "B",
       "displayName": "Element Well",
       "portrait": "../../art/fae_buildings/fae_element_well_blue.png",
       "maxHp": 800.0,
@@ -856,6 +892,7 @@
     },
     {
       "id": "fae_binding_ring",
+      "hotkey": "D",
       "displayName": "Binding Ring",
       "portrait": "../../art/fae_buildings/fae_binding_ring_blue.png",
       "maxHp": 700.0,
@@ -875,6 +912,7 @@
     },
     {
       "id": "fae_cycle_altar",
+      "hotkey": "T",
       "displayName": "Cycle Altar",
       "portrait": "../../art/fae_buildings/fae_cycle_altar_blue.png",
       "maxHp": 800.0,
@@ -895,6 +933,7 @@
     },
     {
       "id": "fae_life_tree",
+      "hotkey": "E",
       "displayName": "Tree of Life",
       "portrait": "../../art/fae_buildings/fae_life_tree_blue.png",
       "maxHp": 850.0,
@@ -915,6 +954,7 @@
     },
     {
       "id": "fae_spirit_shrine",
+      "hotkey": "V",
       "displayName": "Spirit Shrine",
       "portrait": "../../art/fae_buildings/fae_spirit_shrine_blue.png",
       "maxHp": 700.0,
@@ -935,6 +975,7 @@
     },
     {
       "id": "undead_belfry",
+      "hotkey": "C",
       "displayName": "Black Belfry",
       "portrait": "../../art/undead_buildings/undead_belfry_blue.png",
       "maxHp": 1500.0,
@@ -955,6 +996,7 @@
     },
     {
       "id": "undead_sealed_tomb",
+      "hotkey": "S",
       "displayName": "Sealed Tomb",
       "portrait": "../../art/undead_buildings/undead_sealed_tomb_blue.png",
       "maxHp": 450.0,
@@ -975,6 +1017,7 @@
     },
     {
       "id": "undead_soul_well",
+      "hotkey": "R",
       "displayName": "Soul Well",
       "portrait": "../../art/undead_buildings/undead_soul_well_blue.png",
       "maxHp": 500.0,
@@ -995,6 +1038,7 @@
     },
     {
       "id": "undead_graveyard",
+      "hotkey": "B",
       "displayName": "Graveyard",
       "portrait": "../../art/undead_buildings/undead_graveyard_blue.png",
       "maxHp": 800.0,
@@ -1014,6 +1058,7 @@
     },
     {
       "id": "undead_dirge_chapel",
+      "hotkey": "F",
       "displayName": "Dirge Chapel",
       "portrait": "../../art/undead_buildings/undead_dirge_chapel_blue.png",
       "maxHp": 800.0,
@@ -1034,6 +1079,7 @@
     },
     {
       "id": "undead_bone_setter",
+      "hotkey": "A",
       "displayName": "Bone Setter",
       "portrait": "../../art/undead_buildings/undead_bone_setter_blue.png",
       "maxHp": 800.0,
@@ -1054,6 +1100,7 @@
     },
     {
       "id": "undead_red_manor",
+      "hotkey": "D",
       "displayName": "Red Manor",
       "portrait": "../../art/undead_buildings/undead_red_manor_blue.png",
       "maxHp": 800.0,
@@ -1073,6 +1120,7 @@
     },
     {
       "id": "undead_bone_smeltery",
+      "hotkey": "E",
       "displayName": "Bone Smeltery",
       "portrait": "../../art/undead_buildings/undead_bone_smeltery_blue.png",
       "maxHp": 850.0,
@@ -1093,6 +1141,7 @@
     },
     {
       "id": "undead_necro_lab",
+      "hotkey": "V",
       "displayName": "Necromancy Lab",
       "portrait": "../../art/undead_buildings/undead_necro_lab_blue.png",
       "maxHp": 700.0,
@@ -1113,6 +1162,7 @@
     },
     {
       "id": "demon_throne",
+      "hotkey": "C",
       "displayName": "Abyss Throne",
       "portrait": "../../art/demon_buildings/demon_throne_blue.png",
       "maxHp": 1500.0,
@@ -1133,6 +1183,7 @@
     },
     {
       "id": "demon_oath_stele",
+      "hotkey": "S",
       "displayName": "Oath Stele",
       "portrait": "../../art/demon_buildings/demon_oath_stele_blue.png",
       "maxHp": 450.0,
@@ -1152,6 +1203,7 @@
     },
     {
       "id": "demon_abyss_mine",
+      "hotkey": "R",
       "displayName": "Abyss Mine",
       "portrait": "../../art/demon_buildings/demon_abyss_mine_blue.png",
       "maxHp": 500.0,
@@ -1172,6 +1224,7 @@
     },
     {
       "id": "demon_pact_archive",
+      "hotkey": "B",
       "displayName": "Pact Archive",
       "portrait": "../../art/demon_buildings/demon_pact_archive_blue.png",
       "maxHp": 800.0,
@@ -1191,6 +1244,7 @@
     },
     {
       "id": "demon_rift_gate",
+      "hotkey": "F",
       "displayName": "Rift Gate",
       "portrait": "../../art/demon_buildings/demon_rift_gate_blue.png",
       "maxHp": 550.0,
@@ -1211,6 +1265,7 @@
     },
     {
       "id": "demon_wild_hall",
+      "hotkey": "A",
       "displayName": "Wild Hall",
       "portrait": "../../art/demon_buildings/demon_wild_hall_blue.png",
       "maxHp": 800.0,
@@ -1230,6 +1285,7 @@
     },
     {
       "id": "demon_thorn_court",
+      "hotkey": "D",
       "displayName": "Thorn Court",
       "portrait": "../../art/demon_buildings/demon_thorn_court_blue.png",
       "maxHp": 800.0,
@@ -1249,6 +1305,7 @@
     },
     {
       "id": "demon_ruin_altar",
+      "hotkey": "T",
       "displayName": "Ruin Altar",
       "portrait": "../../art/demon_buildings/demon_ruin_altar_blue.png",
       "maxHp": 850.0,
@@ -1268,6 +1325,7 @@
     },
     {
       "id": "demon_hell_furnace",
+      "hotkey": "E",
       "displayName": "Hell Furnace",
       "portrait": "../../art/demon_buildings/demon_hell_furnace_blue.png",
       "maxHp": 850.0,
@@ -1288,6 +1346,7 @@
     },
     {
       "id": "demon_cathedral",
+      "hotkey": "V",
       "displayName": "Abyss Cathedral",
       "portrait": "../../art/demon_buildings/demon_cathedral_blue.png",
       "maxHp": 700.0,

@@ -260,12 +260,12 @@ namespace rts::platform::interforyta {
     void HudOverlay::drawMinimapPanel(UiCanvas& canvas, const Box& panel, const core::render::UpdateMinimap& minimap) {
         drawMinimap(canvas, panel, minimap);
 
-        // Left click or drag recenters the camera; right click issues a world order there.
+        // Left click or drag recenters the camera or gives the armed order there; right click issues a world order.
         const Box area = minimapArea(panel, minimap);
-        const auto send = [&](const Vector2D& at, const bool order) {
+        const auto send = [&](const Vector2D& at, const bool order, const bool drag = false) {
             const float u = std::clamp((at.x - area.min.x) / std::max(1.0f, area.width()), 0.0f, 1.0f);
             const float v = std::clamp((at.y - area.min.y) / std::max(1.0f, area.height()), 0.0f, 1.0f);
-            m_uiBus.push(std::make_unique<core::command::MinimapCommand>(u, v, order));
+            m_uiBus.push(std::make_unique<core::command::MinimapCommand>(u, v, order, drag));
         };
         const Button map = button("minimap", area);
         if (m_mouse.leftPressed && map.held) {
@@ -274,7 +274,7 @@ namespace rts::platform::interforyta {
         }
         if (map.held && map.hovered && !(m_mouse.position == m_lastMinimapDrag)) {
             m_lastMinimapDrag = m_mouse.position;
-            send(m_lastMinimapDrag, false);
+            send(m_lastMinimapDrag, false, true);
         }
         if (m_mouse.rightPressed && area.contains(m_mouse.rightPressPosition)) {
             send(m_mouse.rightPressPosition, true);
@@ -602,7 +602,7 @@ namespace rts::platform::interforyta {
                                 attackMove};
                     // A race with more buildings than one page has room for keeps some apart.
                     if (std::ranges::contains(selection.buildOptions, true, &core::render::HudBuildOption::research)) {
-                        commands.push_back({text("command.research_menu"), "command.research_menu", "", Kind::OpenResearchMenu});
+                        commands.push_back({text("command.research_menu"), "command.research_menu", "V", Kind::OpenResearchMenu});
                     }
                     if (selection.laborerOption) {
                         commands.push_back(trainButton(*selection.laborerOption, Kind::Action));

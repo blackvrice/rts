@@ -190,17 +190,20 @@ namespace rts::core::command {
     // recenters the camera; the right button issues a world order at that point.
     class MinimapCommand final : public UICommand {
     public:
-        MinimapCommand(float u, float v, bool rightButton)
-            : m_u(u), m_v(v), m_right(rightButton) {}
+        // A drag is the left button moved on after it was pressed.
+        MinimapCommand(float u, float v, bool rightButton, bool drag = false)
+            : m_u(u), m_v(v), m_right(rightButton), m_drag(drag) {}
 
         float u() const noexcept { return m_u; }
         float v() const noexcept { return m_v; }
         bool isRight() const noexcept { return m_right; }
+        bool isDrag() const noexcept { return m_drag; }
 
     private:
         float m_u;
         float m_v;
         bool m_right;
+        bool m_drag;
     };
 
     // The button of the idle workers: selects the next one of them.

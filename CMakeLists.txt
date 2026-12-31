@@ -270,6 +270,7 @@ add_executable(RTS
         src/game/lobby/MapChooser.cpp
         src/game/game/GameUIManager.cpp
         src/game/game/GameUIManager_Abilities.cpp
+        src/game/game/GameUIManager_Orders.cpp
         src/game/game/GameUIManager_Research.cpp
         src/game/game/GameUIManager_Menu.cpp
         src/game/game/HiddenUnits.cpp
@@ -426,6 +427,7 @@ if(BUILD_TESTING)
                 src/core/world/WorldRuntimeServices.cpp
                 src/game/game/GameUIManager.cpp
                 src/game/game/GameUIManager_Abilities.cpp
+                src/game/game/GameUIManager_Orders.cpp
                 src/game/game/GameUIManager_Research.cpp
                 src/game/game/GameUIManager_Menu.cpp
                 src/game/game/HiddenUnits.cpp
