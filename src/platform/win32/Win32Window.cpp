@@ -28,6 +28,7 @@ namespace {
     using rts::core::model::Scan;
 
     constexpr const wchar_t* kWindowClass = L"RtsGameWindow";
+    constexpr int kGameIcon = 1;  // in game.rc
 
     template<typename E>
     E offset(const E base, const unsigned index) {
@@ -165,6 +166,12 @@ namespace rts::platform::win32 {
         windowClass.lpfnWndProc = reinterpret_cast<WNDPROC>(&Win32Window::windowProc);
         windowClass.hInstance = instance;
         windowClass.lpszClassName = kWindowClass;
+        const auto icon = [instance](const int width, const int height) {
+            return static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(kGameIcon), IMAGE_ICON,
+                                                 GetSystemMetrics(width), GetSystemMetrics(height), LR_SHARED));
+        };
+        windowClass.hIcon = icon(SM_CXICON, SM_CYICON);
+        windowClass.hIconSm = icon(SM_CXSMICON, SM_CYSMICON);
         if (!RegisterClassExW(&windowClass) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
             throw std::runtime_error("Win32Window: RegisterClassExW failed, error " + std::to_string(GetLastError()));
         }

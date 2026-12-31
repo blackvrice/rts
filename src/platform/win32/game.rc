@@ -1,0 +1,2 @@
+// The icon of RTS.exe and its window (Win32Window.cpp). Made by scripts/game_icon.py.
+1 ICON "art/ui/game.ico"
