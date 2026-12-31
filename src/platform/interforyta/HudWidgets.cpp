@@ -46,12 +46,13 @@ namespace rts::platform::interforyta::hud {
         }
     }
 
-    void drawSpriteClip(UiCanvas& canvas, const core::data::SpriteClip& clip, const Box& box, const UiColor tint) {
+    void drawSpriteClip(UiCanvas& canvas, const core::data::SpriteClip& clip, const Box& box, const UiColor tint,
+                        const int frame) {
         TextureAsset* texture = canvas.textures().load(clip.texture);
         if (!texture) {
             return;
         }
-        SourceRect source{clip.sourceX, clip.sourceY,
+        SourceRect source{clip.sourceX + frame * clip.sourceW, clip.sourceY,
                           clip.sourceW > 0 ? clip.sourceW : texture->width,
                           clip.sourceH > 0 ? clip.sourceH : texture->height};
         if (clip.trim) {
@@ -132,7 +133,8 @@ namespace rts::platform::interforyta::hud {
 
     void draw(UiCanvas& canvas, const core::render::DrawIcon& icon) {
         if (const auto* clip = core::data::DataRegistry::global().sprite(icon.spriteKey)) {
-            drawSpriteClip(canvas, *clip, {icon.rect.min(), icon.rect.max()}, icon.dimmed ? UiColor{120, 130, 134, 110} : kWhite);
+            drawSpriteClip(canvas, *clip, {icon.rect.min(), icon.rect.max()}, icon.dimmed ? UiColor{120, 130, 134, 110} : kWhite,
+                           icon.frame);
         }
     }
 

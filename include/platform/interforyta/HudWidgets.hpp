@@ -62,7 +62,8 @@ namespace rts::platform::interforyta::hud {
         }
     };
 
-    void drawSpriteClip(UiCanvas& canvas, const core::data::SpriteClip& clip, const Box& box, UiColor tint = kWhite);
+    void drawSpriteClip(UiCanvas& canvas, const core::data::SpriteClip& clip, const Box& box, UiColor tint = kWhite,
+                        int frame = 0);
 
     // sourceEdge is the png corner size, targetEdge is the on-screen corner size.
     void drawNineSlice(UiCanvas& canvas, TextureAsset* texture, const Box& box,

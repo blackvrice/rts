@@ -18,6 +18,7 @@
 
 #include "core/command/UICommand.hpp"
 #include "core/command/UICommandBus.hpp"
+#include "core/data/DataRegistry.hpp"
 #include "core/font/FontManager.hpp"
 #include "platform/win32/Win32FontMetrics.hpp"
 
@@ -141,6 +142,15 @@ namespace {
         if (down(VK_LWIN) || down(VK_RWIN)) mods = mods | KeyModifier::System;
         return mods;
     }
+
+    // The name of the game, for the taskbar and Alt+Tab. GameApp has read the texts before it opens the window.
+    std::wstring gameTitle() {
+        const std::string title = rts::core::data::DataRegistry::global().text("lobby.title");
+        const int bytes = static_cast<int>(title.size());
+        std::wstring wide(static_cast<std::size_t>(MultiByteToWideChar(CP_UTF8, 0, title.data(), bytes, nullptr, 0)), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, title.data(), bytes, wide.data(), static_cast<int>(wide.size()));
+        return wide;
+    }
 }
 
 namespace rts::platform::win32 {
@@ -160,7 +170,7 @@ namespace rts::platform::win32 {
         }
 
         // WM_NCCREATE stores `this`, so size messages sent during creation are handled.
-        CreateWindowExW(0, kWindowClass, L"RTS", WS_POPUP,
+        CreateWindowExW(0, kWindowClass, gameTitle().c_str(), WS_POPUP,
                         0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
                         nullptr, nullptr, instance, this);
         if (!m_window) {

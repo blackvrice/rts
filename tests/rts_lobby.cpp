@@ -2,6 +2,7 @@
 // and what its pages look like.
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -9,6 +10,7 @@
 #include <iostream>
 #include <map>
 #include <string>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -467,6 +469,23 @@ namespace {
         expect(session.exitRequested() && !lobby.started(), "the game ends");
     }
 
+    // The land goes on moving while the page is open.
+    void testTheLandMoves() {
+        Lobby lobby({ 1920.0f, 1080.0f });
+        const auto fire = [&] {
+            const auto frame = lobby.frame();
+            const auto it = std::ranges::find(frame.icons, "lobby.background.fire", &render::DrawIcon::spriteKey);
+            return it == frame.icons.end() ? -1 : it->frame;
+        };
+        const int first = fire();
+        bool moved = false;
+        for (int i = 0; i < 100 && !moved; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            moved = fire() != first;
+        }
+        expect(first >= 0 && moved, "the fire flickers");
+    }
+
     // All pages are drawn with the pictures of the HUD.
     void testTheLook(const Folder& folder) {
         using render::BoxLook;
@@ -482,8 +501,34 @@ namespace {
             if (land == menu.icons.end()) return;
             expect(land->rect.left() <= 0.0f && land->rect.top() <= 0.0f && land->rect.right() >= size.x && land->rect.bottom() >= size.y &&
                    std::abs(land->rect.width() / land->rect.height() - 16.0f / 9.0f) < 0.01f, "it covers the screen and keeps its shape");
+            const Rect whole = land->rect;
             menu.icons.erase(land);
-            expect(menu.has("종족 전쟁") && menu.icons.size() == 5, "the name of the game, and a picture on every button");
+            for (const std::string part : { "tree", "river", "flags", "fire" }) {
+                const auto moving = std::ranges::find(menu.icons, "lobby.background." + part, &render::DrawIcon::spriteKey);
+                const auto* clip = rts::core::data::DataRegistry::global().sprite("lobby.background." + part);
+                expect(moving != menu.icons.end() && clip, part + " moves in the land");
+                if (moving == menu.icons.end() || !clip) return;
+                expect(clip->frameCount > 1 && clip->fps > 0.0f && moving->frame >= 0 && moving->frame < clip->frameCount &&
+                       std::filesystem::exists(kData + "/../" + clip->texture.substr(6)), part + " has frames");
+                // Laid over the very dots it was made from.
+                const float dot = whole.width() / 640.0f;
+                expect(std::abs(moving->rect.left() - whole.left() + clip->anchorX * dot) <= 1.0f &&
+                       std::abs(moving->rect.top() - whole.top() + clip->anchorY * dot) <= 1.0f &&
+                       std::abs(moving->rect.width() - static_cast<float>(clip->sourceW) * dot) <= 1.0f &&
+                       std::abs(moving->rect.height() - static_cast<float>(clip->sourceH) * dot) <= 1.0f, part + " is in its place");
+                menu.icons.erase(moving);
+            }
+            const auto title = std::ranges::find(menu.icons, "lobby.title", &render::DrawIcon::spriteKey);
+            expect(title != menu.icons.end(), "the name of the game is a picture");
+            if (title == menu.icons.end()) return;
+            const auto below = std::ranges::find(menu.texts, "실시간 전략 게임", &render::DrawText::text);
+            expect(title->rect.left() >= 0.0f && title->rect.top() >= 0.0f && title->rect.right() <= size.x &&
+                   below != menu.texts.end() && title->rect.bottom() <= below->pos.y, "it is on the screen, over the subtitle");
+            const auto* logo = rts::core::data::DataRegistry::global().sprite("lobby.title");
+            expect(logo && std::filesystem::exists(kData + "/../" + logo->texture.substr(6)) &&
+                   std::abs(title->rect.width() / title->rect.height() - 188.0f / 48.0f) < 0.03f, "it has a file and keeps its shape");
+            menu.icons.erase(title);
+            expect(!menu.has("종족 전쟁") && menu.icons.size() == 5, "the name is there once, and a picture on every button");
             for (const auto& icon : menu.icons) {
                 const auto* clip = rts::core::data::DataRegistry::global().sprite(icon.spriteKey);
                 expect(clip && clip->texture.starts_with("../../") && std::filesystem::exists(kData + "/../" + clip->texture.substr(6)),
@@ -612,6 +657,7 @@ int main() {
         testModes(folder);
         testThePage(folder);
         testThePicture();
+        testTheLandMoves();
         testTheLook(folder);
         testContinuing(folder);
         testTheMenu(folder);

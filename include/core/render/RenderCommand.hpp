@@ -41,6 +41,7 @@ namespace rts::core::render {
         model::Rect rect;
         std::string spriteKey;
         bool dimmed { false };  // its button does nothing now
+        int frame { 0 };        // of the row of frames in the sprite's texture
     };
 
     struct DrawText {

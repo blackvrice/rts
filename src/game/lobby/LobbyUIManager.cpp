@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -353,6 +354,20 @@ namespace rts::core::manager {
         const core::model::Vector2D half { kWidth * size * 0.5f, kHeight * size * 0.5f }, middle { vp.x * 0.5f, vp.y * 0.5f };
         m_renderQueue.emplace(core::render::RenderLayer::UI, -99,
             core::render::DrawIcon{ .rect = { middle - half, middle + half }, .spriteKey = "lobby.background" });
+
+        // What moves in it: rows of frames that hold only the dots that differ. The anchor is their place in the land.
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_openedAt).count();
+        for (const char* part : { "lobby.background.tree", "lobby.background.river", "lobby.background.flags", "lobby.background.fire" }) {
+            const auto* clip = core::data::DataRegistry::global().sprite(part);
+            if (!clip) continue;
+            const core::model::Vector2D from = middle - half + core::model::Vector2D { -clip->anchorX * size, -clip->anchorY * size };
+            m_renderQueue.emplace(core::render::RenderLayer::UI, -98,
+                core::render::DrawIcon{
+                    .rect = { from, from + core::model::Vector2D { clip->displayW * size, clip->displayH * size } },
+                    .spriteKey = part,
+                    .frame = static_cast<int>(seconds * clip->fps) % std::max(1, clip->frameCount)
+                });
+        }
     }
 
     void LobbyUIManager::renderMenu() {
@@ -361,13 +376,22 @@ namespace rts::core::manager {
         using core::render::RenderLayer;
 
         // Title + subtitle.
-        const std::string title = text("lobby.title");
         const std::string subtitle = text("lobby.subtitle");
-        m_renderQueue.emplace(RenderLayer::UI, -80,
-            core::render::DrawText{
-                .pos = { cx, vp.y * 0.12f },
-                .color = kTitle, .fontId = 1u, .size = 88, .text = title, .centered = true
-            });
+        if (const auto* logo = core::data::DataRegistry::global().sprite("lobby.title")) {
+            // Its foot is over the subtitle, however large it is.
+            const auto width = static_cast<float>(logo->displayW), height = static_cast<float>(logo->displayH);
+            const float left = std::round(cx - width * 0.5f), foot = std::round(vp.y * 0.12f) + 108.0f;
+            m_renderQueue.emplace(RenderLayer::UI, -80,
+                core::render::DrawIcon{
+                    .rect = { { left, foot - height }, { left + width, foot } }, .spriteKey = "lobby.title"
+                });
+        } else {
+            m_renderQueue.emplace(RenderLayer::UI, -80,
+                core::render::DrawText{
+                    .pos = { cx, vp.y * 0.12f },
+                    .color = kTitle, .fontId = 1u, .size = 88, .text = text("lobby.title"), .centered = true
+                });
+        }
         m_renderQueue.emplace(RenderLayer::UI, -80,
             core::render::DrawText{
                 .pos = { cx, vp.y * 0.12f + 118.0f },

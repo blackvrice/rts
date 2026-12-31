@@ -123,10 +123,11 @@ namespace rts::core::manager {
         if (!MatchRules::isResultShown(world)) {
             return;
         }
-        constexpr float kTitleHeight = 56.0f, kLineHeight = 28.0f, kPadding = 14.0f;
+        constexpr float kTitleHeight = 56.0f, kLineHeight = 28.0f;
+        constexpr float kPadding = 28.0f, kSide = 44.0f;  // clear of the frame and its corners
         constexpr float kLabelWidth = 160.0f, kColumnWidth = 110.0f;
         using Type = ui::HudTypography;
-        constexpr std::uint32_t kWhite = 0xFFFFFFFFu, kDim = 0xB9C7C4FFu;
+        constexpr std::uint32_t kWhite = 0xFFFFFFFFu, kDim = 0xB9C7C4FFu, kGold = 0xFFD75EFFu, kRed = 0xFF5A4AFFu;
 
         // Laid out in units of the design, like the HUD, and made larger at the end.
         const model::Vector2D screen = pixels / hudScale;
@@ -154,11 +155,14 @@ namespace rts::core::manager {
         const float top = std::max(0.0f, (free - height) * 0.5f);
         const float middle = screen.x * 0.5f;
 
-        // A band across the whole screen: the match goes on behind the words, whatever their length.
+        // As wide as the table and the graph. Without them it still has room for the hint. The match goes on around it.
+        constexpr float kLeastWidth = 480.0f;
+        const float contentWidth = columns.empty() ? 0.0f : tableWidth + (hasGraph ? kGap + graphWidth : 0.0f);
+        const float half = std::max(kLeastWidth, contentWidth + kSide * 2.0f) * 0.5f;
         out.emplace(render::RenderLayer::UI, -51, render::DrawRect {
-            .rect = { { 0.0f, top }, { screen.x, top + height } },
-            .border_color = won ? 0x33FF66A0u : 0xFF3333A0u,
-            .color = 0x000000D8u });
+            .rect = { { middle - half, top }, { middle + half, top + height } },
+            .border_color = won ? kGold : kRed,
+            .color = 0x1E262EF0u, .look = render::BoxLook::Panel });
         const auto write = [&](const float x, const float y, const std::uint32_t color, const float size, std::string text) {
             out.emplace(render::RenderLayer::UI, -50, render::DrawText {
                 .pos = { x, y }, .color = color, .fontId = 1u, .size = static_cast<int>(size),
@@ -166,14 +170,15 @@ namespace rts::core::manager {
         };
 
         float y = top + kPadding;
-        write(middle, y, won ? 0x33FF66FFu : 0xFF3333FFu, Type::resultTitle, texts.text(won ? "result.victory" : "result.defeat"));
+        write(middle, y, won ? kGold : kRed, Type::resultTitle, texts.text(won ? "result.victory" : "result.defeat"));
         y += kTitleHeight;
         write(middle, y, kWhite, Type::resultNote, texts.text("result.time") + " " + timeOf(endTick));
         y += kLineHeight;
 
         if (!columns.empty()) {
             y += kLineHeight * 0.5f;
-            const float left = middle - (tableWidth + (hasGraph ? kGap + graphWidth : 0.0f)) * 0.5f;
+            // The words of the first column are short, and the last number of the graph sticks out of it.
+            const float left = middle - contentWidth * 0.5f - (hasGraph ? 16.0f : 0.0f);
             const auto columnAt = [&](const std::size_t i) {
                 return left + kLabelWidth + kColumnWidth * (static_cast<float>(i) + 0.5f);
             };

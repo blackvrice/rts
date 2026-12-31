@@ -959,6 +959,11 @@
     "resource.meat":   { "texture": "../../art/ui/supply.png", "frameCount": 1, "fps": 0, "displayW": 30, "displayH": 30, "anchorX": 15, "anchorY": 15, "trim": false },
 
     "lobby.background": { "texture": "../../art/ui/lobby.png", "frameCount": 1, "fps": 0, "displayW": 640, "displayH": 360 },
+    "lobby.background.tree": { "texture": "../../art/ui/lobby_tree.png", "frameCount": 32, "fps": 8, "sourceW": 236, "sourceH": 330, "displayW": 236, "displayH": 330, "anchorX": 0, "anchorY": 0 },
+    "lobby.background.river": { "texture": "../../art/ui/lobby_river.png", "frameCount": 16, "fps": 6, "sourceW": 150, "sourceH": 74, "displayW": 150, "displayH": 74, "anchorX": -212, "anchorY": -286 },
+    "lobby.background.flags": { "texture": "../../art/ui/lobby_flags.png", "frameCount": 16, "fps": 8, "sourceW": 144, "sourceH": 96, "displayW": 144, "displayH": 96, "anchorX": -108, "anchorY": -112 },
+    "lobby.background.fire": { "texture": "../../art/ui/lobby_fire.png", "frameCount": 11, "fps": 8, "sourceW": 192, "sourceH": 192, "displayW": 192, "displayH": 192, "anchorX": -396, "anchorY": -104 },
+    "lobby.title": { "texture": "../../art/ui/title.png", "frameCount": 1, "fps": 0, "displayW": 564, "displayH": 144, "trim": false },
     "lobby.start":    { "texture": "../../art/ui/attack_move.png", "frameCount": 1, "fps": 0, "displayW": 48, "displayH": 48 },
     "lobby.replays":  { "texture": "../../art/ui/research.png", "frameCount": 1, "fps": 0, "displayW": 48, "displayH": 48 },
     "lobby.exit":     { "texture": "../../art/ui/move.png", "frameCount": 1, "fps": 0, "displayW": 48, "displayH": 48 },

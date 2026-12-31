@@ -405,7 +405,7 @@ namespace {
     }
 
     struct Screen {
-        render::DrawRect band {};
+        render::DrawRect panel {};
         std::vector<render::DrawRect> rects {};  // the others: the graph and its lines
         std::vector<render::DrawText> texts {};
 
@@ -437,7 +437,7 @@ namespace {
             if (const auto* rect = std::get_if<render::DrawRect>(&item.data)) {
                 auto drawn = *rect;
                 drawn.rect = { drawn.rect.min() / scale, drawn.rect.max() / scale };
-                if (rect->rect.width() == size.x) screen.band = drawn;
+                if (rect->look == render::BoxLook::Panel) screen.panel = drawn;
                 else screen.rects.push_back(drawn);
             }
             if (const auto* text = std::get_if<render::DrawText>(&item.data)) {
@@ -449,16 +449,19 @@ namespace {
         return screen;
     }
 
-    // Every text is in the band, the band is clear of the console, and no two texts touch.
+    // Every text is in the panel, the panel is clear of the console, and no two texts touch.
     void expectFits(const Screen& screen, const Vector2D& pixels, const std::string& what) {
         const Vector2D size = pixels / rts::core::ui::hudScale(pixels);
         const float console = size.y - rts::core::ui::designConsoleHeight(size);
-        expect(screen.band.rect.top() >= 0.0f && screen.band.rect.bottom() <= console, what + ": the band is clear of the console");
+        expect(screen.panel.rect.top() >= 0.0f && screen.panel.rect.bottom() <= console, what + ": the panel is clear of the console");
+        expect(screen.panel.look == render::BoxLook::Panel && screen.panel.rect.left() >= 20.0f && screen.panel.rect.right() <= size.x - 20.0f &&
+               std::abs(screen.panel.rect.left() + screen.panel.rect.right() - size.x) <= 2.0f, what + ": a panel in the middle of the screen");
         for (std::size_t i = 0; i < screen.texts.size(); ++i) {
             const auto& a = screen.texts[i];
-            expect(a.pos.y > screen.band.rect.top() &&
-                   a.pos.y + static_cast<float>(a.size) * 1.3f < screen.band.rect.bottom(), what + ": the band holds " + a.text);
-            expect(a.pos.x >= 80.0f && a.pos.x <= size.x - 80.0f, what + ": the screen holds " + a.text);
+            expect(a.pos.y > screen.panel.rect.top() &&
+                   a.pos.y + static_cast<float>(a.size) * 1.3f < screen.panel.rect.bottom(), what + ": the panel holds " + a.text);
+            // Half of a word, and the frame.
+            expect(a.pos.x >= screen.panel.rect.left() + 64.0f && a.pos.x <= screen.panel.rect.right() - 40.0f, what + ": the panel is wide enough for " + a.text);
             for (std::size_t j = i + 1; j < screen.texts.size(); ++j) {
                 const auto& b = screen.texts[j];
                 const bool sameLine = std::abs(a.pos.y - b.pos.y) < (a.size == 16 && b.size == 16 ? 16.0f : 24.0f);
@@ -469,8 +472,8 @@ namespace {
         }
         if (screen.rects.empty()) return;
         const auto& plot = screen.rects.front().rect;
-        expect(plot.top() > screen.band.rect.top() && plot.bottom() + 30.0f < screen.band.rect.bottom() &&
-               plot.right() <= size.x - 80.0f, what + ": the band holds the graph");
+        expect(plot.top() > screen.panel.rect.top() && plot.bottom() + 30.0f < screen.panel.rect.bottom() &&
+               plot.left() > screen.panel.rect.left() && plot.right() <= screen.panel.rect.right() - 40.0f, what + ": the panel holds the graph");
         constexpr float kThick = 3.2f;  // two, and what rounding to pixels adds
         for (const auto& line : screen.rects) {
             expect(line.rect.left() >= plot.left() && line.rect.right() <= plot.right() + kThick &&
