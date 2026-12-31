@@ -349,6 +349,9 @@ scripts/terrain_sheets.py
 scripts/ui_sheets.py
     art/ui/*_raw.png에서 HUD의 패널, 단추, 커서, 아이콘을 만든다. py scripts/ui_sheets.py. -> 22-ART-ROSTER 16장
 
+scripts/title_logo.py
+    첫 화면의 제목 그림 art/ui/title.png를 찍는다. 획은 스크립트 안에 있다. -> 22-ART-ROSTER 16장
+
 scripts/effect_sheets.py
     art/effects/*_raw.png에서 효과의 프레임 줄을 만든다. py scripts/effect_sheets.py. -> 22-ART-ROSTER 17장
 
