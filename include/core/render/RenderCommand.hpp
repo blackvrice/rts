@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/font/FontTypes.hpp"
+#include "core/map/Level.hpp"
 #include "core/model/PlayerResourceState.hpp"
 #include "core/model/Rect.hpp"
 #include "core/type/TypeId.hpp"
@@ -116,12 +117,33 @@ namespace rts::core::render {
         int height { 0 };
         std::vector<uint8_t> blocked {};  // row-major width*height, 1 = water
         std::vector<uint8_t> ground {};   // the same, a place in DataRegistry::themes(); empty = all the first
+        std::vector<map::Level> levels {};  // the same; empty = all low
 
         // The nearest cell of the map for one outside it, so that no edge runs along the border.
         uint8_t themeAt(const int x, const int y) const {
             if (ground.empty()) return 0;
             const int column = x < 0 ? 0 : x >= width ? width - 1 : x, row = y < 0 ? 0 : y >= height ? height - 1 : y;
             return ground[static_cast<std::size_t>(row) * width + column];
+        }
+
+        // The nearest cell of the map for one outside it.
+        map::Level levelAt(const int x, const int y) const {
+            if (levels.empty()) return map::Level::Low;
+            const int column = x < 0 ? 0 : x >= width ? width - 1 : x, row = y < 0 ? 0 : y >= height ? height - 1 : y;
+            return levels[static_cast<std::size_t>(row) * width + column];
+        }
+
+        // On the line where high meets low without a ramp; the cells MapLoader blocks for it.
+        bool isCliff(const int x, const int y) const {
+            const auto own = levelAt(x, y);
+            if (levels.empty() || own == map::Level::Ramp) return false;
+            for (int j = -1; j <= 1; ++j) {
+                for (int i = -1; i <= 1; ++i) {
+                    const auto other = levelAt(x + i, y + j);
+                    if (other != own && other != map::Level::Ramp) return true;
+                }
+            }
+            return false;
         }
 
         // False outside the map, so the map border is not drawn as a shore.
@@ -143,6 +165,7 @@ namespace rts::core::render {
         float cx;
         float cy;
         float radius;  // world units
+        bool looksUp;  // sees what is on high ground
     };
 
     // Fog-of-war shroud for the world layer. The explored/unexplored memory stays
@@ -155,6 +178,7 @@ namespace rts::core::render {
         int fogH { 0 };
         std::vector<uint8_t> states {};
         std::vector<FogVisionSource> sources {};
+        std::shared_ptr<const TerrainGrid> terrain {};  // same cells as the states; high ground out of sight stays dark
         // 0xRRGGBBAA shroud tints; alpha is the last byte.
         uint32_t exploredColor { 0x05070A66u };    // seen before, not in sight now
         uint32_t unexploredColor { 0x05070AE6u };  // never seen

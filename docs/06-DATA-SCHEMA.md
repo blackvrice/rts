@@ -273,8 +273,9 @@ data/
       "displayName": "Town Hall",
       "portrait": "Buildings/Blue Buildings/Castle.png",
       "maxHp": 1500.0,
-      "footprintWidth": 4,
+      "footprintWidth": 8,
       "footprintHeight": 4,
+      "sizeClass": 4,
       "sightRange": 10.0,
       "buildTimeSeconds": 30.0,
       "goldCost": 400,
@@ -295,7 +296,8 @@ data/
 | `displayName` | string | 건물의 `id` | HUD 표시명 |
 | `portrait` | string | `""` | 선택 패널의 그림. 패널은 주인의 색에 맞는 게임 속 그림(`building.<id>.<blue\|red>`)을 먼저 쓰고, 그 클립이 없을 때만 이것을 씁니다. 비면 `--validate-data`가 실패합니다 |
 | `maxHp` | number | 800 | |
-| `footprintWidth` / `Height` | int | 3 | 타일 수. 충돌·길찾기 점유와 동일 |
+| `footprintWidth` / `Height` | int | 3 | 맵의 칸 수. 충돌·길찾기 점유와 동일. 우리 맵의 한 칸은 32px이고, 그림에서 땅에 닿는 크기(`clickBox`의 `halfWidth`×2, `below`×2)에 맞춘다 |
+| `sizeClass` | int | `footprintWidth` | 짓는 중과 무너진 자리의 그림(`site.<종족>.<크기>`)을 고르고, 무너질 때 폭발의 크기를 정한다. 규칙과 상관없다 |
 | `sightRange` | number | 없음 | 64px 기준 타일 수. 0보다 커야 한다. 안 적으면 `footprint`의 큰 쪽 + 3칸인데, 이때는 맵의 타일 크기로 센다 |
 | `buildTimeSeconds` | number | 20 | |
 | `goldCost` / `manaCost` | int | 0 | |
@@ -407,7 +409,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
       "gatherAmountPerTrip": 8,
       "gatherDurationSeconds": 1.5,
       "maxGatherers": 2,
-      "footprintWidth": 2,
+      "footprintWidth": 4,
       "footprintHeight": 2
     },
     {
@@ -418,7 +420,7 @@ Phase 1에서 다른 enum 분기도 전부 이 형태로 바꿉니다([12](12-RO
       "gatherAmountWhenDepleted": 2,      // 바닥난 뒤에도 한 번에 이만큼. 기본 0이면 사라진다
       "needsExtractor": true,             // `extracts`가 이 자원인 건물이 서야 캘 수 있다. 기본 false
       "maxGatherers": 3,
-      "footprintWidth": 2,
+      "footprintWidth": 4,
       "footprintHeight": 2
     }
   ]
@@ -491,7 +493,7 @@ unit.<set>.<team색>.projectile    그 유닛이 쏘거나 던지는 것. 예: u
 unit.<set>.<team색>.death         쓰러지는 동작. 한 번 돌고 마지막 장이 누워 있다가 땅으로 가라앉는다. 그림의 정확히 두 배로
                                   그려야 한다. 없으면 먼지만 난다
 building.<id>.<team색>            예: building.barracks.red
-site.<종족>.<칸>.<team색>         짓는 중의 그림. 한 종족의 건물이 크기(footprintWidth)마다 함께 쓴다. 예: site.human.3.blue
+site.<종족>.<칸>.<team색>         짓는 중의 그림. 한 종족의 건물이 크기(sizeClass)마다 함께 쓴다. 예: site.human.3.blue
 ruin.<종족>.<칸>.<team색>         무너진 자리의 그림. 나누는 방법은 site 와 같다. 둘 다 그림의 정확히 두 배로 그려야 한다.
                                   없으면 짓는 동안 완성된 그림이 보이고, 무너진 자리에는 아무것도 남지 않는다
 resource.<id>.<단계>              예: resource.gold.3
@@ -596,7 +598,8 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 {
   "themes": [
     { "id": "rock", "name": "바위산", "mapLand": "#7A7265", "mapLiquid": "#4C6E8C",   // 미니맵과 로비 그림의 색
-      "ground": "…", "liquid": "…", "shore": "…", "edges": "…" }                       // 그림 네 장
+      "ground": "…", "liquid": "…", "shore": "…", "edges": "…",
+      "cliff": "…" }                                                                   // 그림 다섯 장
   ],
   "props": [
     { "id": "spire", "theme": "rock", "name": "돌기둥", "texture": "…", "w": 92, "h": 120, "blocks": [5, 2] }
@@ -605,9 +608,10 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 ```
 
 - 땅의 차례가 겹치는 차례입니다. 뒤의 땅이 앞의 땅 위로 넘어옵니다. 첫째는 땅을 적지 않은 맵의 땅이고 `edges`가 없습니다.
-- `blocks`는 막는 칸의 가로와 세로입니다. 한 칸은 16이고, 자리에서 위로 셉니다. 없으면 밟고 지나갑니다. **이 값은 경기의 결과를 바꿉니다.**
+- `blocks`는 막는 크기의 가로와 세로입니다. 맵의 칸과 상관없이 16px 단위로 적고, 자리에서 위로 셉니다. 로더가 맵의 칸으로 반올림합니다. 없으면 밟고 지나갑니다. **이 값은 경기의 결과를 바꿉니다.**
 - `w`와 `h`는 `scripts/theme_sheets.py`가 그림을 만들며 적습니다. Tiled 팔레트(`data/maps/tilesets/`)도 이 스크립트가 함께 만듭니다.
 - 땅과 부속품은 끝에만 더합니다. 이미 만든 Tiled 맵이 차례를 번호로 적어 두기 때문입니다.
+- `cliff`는 그 땅의 절벽과 비탈길이고 `scripts/cliff_sheets.py`가 만듭니다. 위 28px이 바위, 32px부터 128px이 비탈길입니다.
 - 땅은 256가지까지입니다.
 
 ### `maps.json`
@@ -623,7 +627,7 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 ```
 
 - 이름은 `map.<id>`, 한 줄 설명은 `map.<id>.about`으로 `strings/ko.json`에 적습니다.
-- 인원과 그림은 맵 파일에서 뽑으므로 적지 않습니다.
+- 인원과 그림은 맵 파일에서 뽑으므로 적지 않습니다. 세 자리 이상인 맵에서는 로비가 `lobby.mode.<id>`(`ffa`, `teams`, `duel`)를 고르게 합니다.
 - `id`가 없거나 겹치는 것, 파일이 없는 것은 목록에서 빠지고 `--validate-data`가 실패로 알립니다.
 - `id`는 플레이어의 설정 파일에 남으므로 바꾸지 않습니다. 바꾸면 지난번에 고른 맵을 잊습니다.
 

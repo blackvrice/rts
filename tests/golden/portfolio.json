@@ -2,13 +2,13 @@
   "_comment": "리팩터링 회귀 기준값. 갱신 규칙은 tests/golden/README.md 참조.",
   "map": "<default>",
   "ticks": 90,
-  "simVersion": 51,
-  "recordedAt": "2026-12-30",
-  "recordedBy": "48afde4 + six factions v3.5 (the hashes are the ones of v50: nothing of it happens in the first 90 ticks)",
+  "simVersion": 54,
+  "recordedAt": "2026-12-31",
+  "recordedBy": "ab1a15e + cells of 32 px and footprints as large as the pictures (new hashes: the default map itself is another one, see ADR-0036)",
   "note": "의도적으로 게임을 바꾼 커밋에서만 갱신한다. 리팩터링 커밋에서는 절대 갱신하지 않는다.",
   "hashes": {
-    "0": "0x99c59ec07f60cd46",
-    "30": "0x8564d13d3f224fbe",
-    "90": "0xb7e1020de23d6970"
+    "0": "0x1157576e9ae9e5b2",
+    "30": "0xb0e3ac3ad4d72908",
+    "90": "0xd17f7ebd33036252"
   }
 }

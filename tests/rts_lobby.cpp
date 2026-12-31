@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <thread>
 #include <variant>
@@ -162,7 +163,8 @@ namespace {
 
     void testTheList(const Folder& folder) {
         const auto maps = rts::core::map::loadMapList(kData);
-        expect(maps.size() == 3 && maps[0].id == "canyon" && maps[1].id == "realms" && maps[2].id == "field", "the game has three maps");
+        expect(maps.size() == 4 && maps[0].id == "canyon" && maps[1].id == "realms" && maps[2].id == "pinwheel" && maps[3].id == "field",
+               "the game has four maps");
         expect(!maps.empty() && maps[0].path == kData + "/maps/portfolio.tmx", "the first is the one there always was");
 
         folder.write("maps/a.json", "{}");
@@ -232,6 +234,45 @@ namespace {
                "the match has what is on the map");
     }
 
+    // Who plays against whom, on the map for four only.
+    void testModes(const Folder& folder) {
+        auto& session = SessionContext::instance();
+        folder.write("settings.json", "{}");
+        session.useSettingsFile(folder.settings());
+        session.setMatchConfig({});
+        const auto alliances = [&] { return session.matchConfig().alliances; };
+        {
+            Lobby lobby;
+            lobby.click("게임 시작");
+            expect(!lobby.frame().has("모두가 적"), "nothing to choose on a map for two");
+            lobby.click("바람개비 고원");
+            expect(lobby.frame().has("모두가 적"), "everybody for himself at first");
+            lobby.click("모두가 적");
+            expect(lobby.frame().has("2 대 2"), "then two against two");
+            lobby.click("2 대 2");
+            expect(lobby.frame().has("1 대 1"), "then a duel");
+            lobby.click("1 대 1");
+            expect(lobby.frame().has("모두가 적"), "and around again");
+            lobby.click("모두가 적");
+            expect(UserSettings::load(folder.settings()).mode.empty() && alliances().empty(), "to look at it is not to play it");
+            expect(lobby.click("시작") && lobby.started() && mapOfTheMatch() == kData + "/maps/pinwheel.tmx", "the match starts");
+            expect(alliances() == std::map<int, int> { { 1, 1 }, { 2, 2 }, { 3, 1 }, { 4, 2 } }, "in teams");
+        }
+        session.useSettingsFile(folder.settings());
+        Lobby lobby;
+        lobby.click("게임 시작");
+        expect(lobby.frame().chosen() == "바람개비 고원" && lobby.frame().has("2 대 2"), "the last mode is chosen again");
+        lobby.click("숲과 협곡");
+        lobby.click("시작");
+        expect(alliances().empty() && UserSettings::load(folder.settings()).mode == "teams", "a map for two leaves it alone");
+        folder.write("settings.json", R"({ "map": "pinwheel", "mode": "gone" })");
+        session.useSettingsFile(folder.settings());
+        Lobby other;
+        other.click("게임 시작");
+        expect(other.frame().has("모두가 적"), "the first mode for one that is not there");
+        session.setMatchConfig({});
+    }
+
     void testOddSettings(const Folder& folder) {
         auto& session = SessionContext::instance();
         for (const char* settings : { R"({ "map": "gone" })", R"({ "map": 7 })", R"({ "volume": 30 })" }) {
@@ -266,7 +307,7 @@ namespace {
             const std::string at = std::to_string(static_cast<int>(size.x)) + ": ";
             Lobby lobby(size);
             lobby.click("게임 시작");
-            for (const char* map : { "숲과 협곡", "가까운 들판" }) {
+            for (const char* map : { "숲과 협곡", "바람개비 고원", "가까운 들판" }) {
                 lobby.click(map);
                 const auto frame = lobby.frame();
                 const auto picture = frame.picture();
@@ -546,12 +587,12 @@ namespace {
                "gold and mana");
         expect(count(field, kBlue) == 2 && count(field, kRed) == 2, "the buildings of both players");
 
-        // The player's hall is at 320, 440 of 4096.
+        // The player's hall is at 576, 640 of 4096.
         const auto picture = field.picture();
         const auto hall = std::ranges::find_if(field.rects, [](const auto& r) { return r.color == kBlue && r.rect.width() == 12.0f; });
         expect(hall != field.rects.end() &&
-               std::abs((hall->rect.left() + 6.0f - picture.left()) / picture.width() - 320.0f / 4096.0f) < 0.01f &&
-               std::abs((hall->rect.top() + 6.0f - picture.top()) / picture.height() - 440.0f / 4096.0f) < 0.01f,
+               std::abs((hall->rect.left() + 6.0f - picture.left()) / picture.width() - 576.0f / 4096.0f) < 0.01f &&
+               std::abs((hall->rect.top() + 6.0f - picture.top()) / picture.height() - 640.0f / 4096.0f) < 0.01f,
                "the hall is where the map has it");
 
         // The walls cover as much of the picture as of the map.
@@ -561,7 +602,8 @@ namespace {
         const float shown = area / (canyon.picture().width() * canyon.picture().height());
         const float real = static_cast<float>(walls.blockedTiles.size()) / static_cast<float>(walls.width * walls.height);
         expect(std::abs(shown - real) < real * 0.1f, "the walls: " + std::to_string(shown) + " instead of " + std::to_string(real));
-        expect(std::ranges::count_if(canyon.texts, [](const auto& t) { return t.text == "2명"; }) == 3, "all maps are for two");
+        expect(std::ranges::count_if(canyon.texts, [](const auto& t) { return t.text == "2명"; }) == 3 &&
+               std::ranges::count_if(canyon.texts, [](const auto& t) { return t.text == "4명"; }) == 1, "three maps for two, one for four");
     }
 
     // However large the UI is, every replay of the list can be seen and played.
@@ -612,6 +654,7 @@ int main() {
         testTheList(folder);
         testChoosing(folder);
         testOddSettings(folder);
+        testModes(folder);
         testThePage(folder);
         testThePicture();
         testTheLandMoves();

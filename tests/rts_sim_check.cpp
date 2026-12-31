@@ -35,6 +35,7 @@
 #include "core/command/LogicCommandBus.hpp"
 #include "core/data/DataPaths.hpp"
 #include "core/data/DataRegistry.hpp"
+#include "core/app/MatchMode.hpp"
 #include "core/map/MapList.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/IGameElement.hpp"
@@ -712,6 +713,7 @@ int validateData(const std::string& dir) {
             keys.push_back("map." + map.id);
             keys.push_back("map." + map.id + ".about");
         }
+        for (const auto& [mode, id] : rts::core::app::kMatchModes) keys.push_back("lobby.mode." + std::string(id));
     }
     using rts::core::manager::GameMenu;
     for (int c = 0; c <= static_cast<int>(GameMenu::Choice::Back); ++c) {

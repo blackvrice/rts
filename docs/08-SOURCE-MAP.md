@@ -16,7 +16,7 @@ data/             런타임 JSON. 재컴파일 없이 바꾸는 콘텐츠. -> 06
 docs/             이 문서들.
 tests/            headless 테스트 실행 파일.
 scripts/          오프라인 도구 (맵 생성, 스프라이트 시트 변환 등).
-art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/, undead_*/, demon_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/, monster_buildings/, undead_buildings/, demon_buildings/는 scripts/building_sheets.py가 만든다. terrain/(금광, 땅, 물, 물가)은 scripts/terrain_sheets.py가, ui/(HUD)는 scripts/ui_sheets.py가, effects/(효과와 유해)는 scripts/effect_sheets.py가, themes/(땅의 종류)와 props/(부속품)는 scripts/theme_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
+art/              직접 만드는 그림. 게임은 animations.json이 가리키는 시트만 읽는다. *_raw는 원본. pegasus/의 pegasus_spear.png는 손으로 찍은 창이고 두 팀이 함께 쓴다. dwarf_*/, fae_*/, monster_*/, human_*/, undead_*/, demon_*/는 scripts/unit_sheets.py가 *_raw에서 만든다. human_buildings/, dwarf_buildings/, fae_buildings/, monster_buildings/, undead_buildings/, demon_buildings/는 scripts/building_sheets.py가 만든다. terrain/(금광, 땅, 물, 물가)은 scripts/terrain_sheets.py가, ui/(HUD)는 scripts/ui_sheets.py가, effects/(효과와 유해)는 scripts/effect_sheets.py가, themes/(땅의 종류)와 props/(부속품)는 scripts/theme_sheets.py가, *cliff.png(절벽과 비탈길)는 scripts/cliff_sheets.py가 만든다. -> 16-ART-TEST-ORC-WARRIOR, 22-ART-ROSTER, 18-ART-TEST-PEGASUS
 external/         vendoring된 서드파티. 작업 대상이 아님.
 cmake/            CMake 모듈. RtsSdks.cmake = blackvrice SDK 버전 고정.
 Tiny Swords (Free Pack)/   아트 에셋.
@@ -65,6 +65,8 @@ CMakeLists.txt       빌드 정의
 | `tests/rts_match_record.cpp` | 결과 화면의 숫자: 무엇을 세는지, 저장해도 남는지, 화면에 어떻게 나오는지 검사 |
 | `tests/rts_game_speed.cpp` | 게임 속도: 틱 스레드의 실제 간격, 키와 메뉴, 화면 표시 검사 |
 | `tests/rts_lobby.cpp` | 로비: 첫 화면의 버튼(불러오기, 설정, 종료), 맵 목록, 고르고 기억하는 것, 화면의 자리와 맵 그림 검사 |
+| `tests/rts_four_players.cpp` | 네 명 맵: `pinwheel.tmx`가 네 귀퉁이에서 같은지, 군대가 입구를 지나는지, 경기 방식이 세이브 · 다시 하기 · 리플레이에 남는지 검사 |
+| `tests/rts_hills.cpp` | 언덕: 절벽과 비탈길, 아래에서 보이지 않는 위, 위에서 맞았을 때, 비탈길에 짓지 못하는 것 |
 | `tests/rts_sim_check.cpp` | 결정론 회귀 검사 |
 
 빌드 명령은 [11. 빌드와 배포](11-BUILD-AND-RELEASE.md).
@@ -75,7 +77,7 @@ CMakeLists.txt       빌드 정의
 
 | 폴더 | 내용 | 비고 |
 |---|---|---|
-| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족, 적 AI 수동 여부, 저장 폴더) |
+| `app/` | `GameApp`, `SessionContext`, `MatchConfig`, `MatchMode`(모두가 적 · 2 대 2 · 1 대 1), `UserSettings`(플레이어의 설정. 지금은 소리 크기) | 씬 간 전역 핸드오프. `MatchConfig` = 한 판의 설정(맵, 슬롯, 로비에서 고른 종족과 동맹, 적 AI 수동 여부, 저장 폴더) |
 | `command/` | `Command`, `LogicCommand`, `UICommand`, `AudioCommand`, 각 `*Bus` / `*Router`, `CommandRouterBase` | [02](02-ARCHITECTURE.md) 4장 |
 | `data/` | `DataRegistry`, `UnitStaticData`, `BuildingStaticData`, `RaceStaticData`(종족이 짓는 건물, 맵의 id를 바꾸는 표), `ResourceStaticData`, `CombatTypes`, `TechTree`, `SpriteData`, `TerrainData`(땅의 종류와 부속품), `DataPaths` | [06](06-DATA-SCHEMA.md) |
 | `di/` | `DIContainer` | 스코프/싱글톤 등록·resolve |
@@ -83,7 +85,7 @@ CMakeLists.txt       빌드 정의
 | `factory/` | `UnitFactory`, `BuildingFactory` | |
 | `font/` | `FontManager`, `FontMetrics` | |
 | `manager/` | `CameraManager`, `SceneManager`, `PathManager`(A*), `ILogicManager`, `IUIManager`, `IAudioManager` | |
-| `map/` | `MapData`, `MapLoader`, `MapList`(로비에 나오는 맵, `data/maps.json`), `Scenery`(칸마다의 땅과 부속품. 그림에만 쓴다), `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
+| `map/` | `MapData`, `MapLoader`, `MapList`(로비에 나오는 맵, `data/maps.json`), `Scenery`(칸마다의 땅과 부속품. 그림에만 쓴다), `Level`(칸마다의 층과 비탈길), `TileMapSoA`, `FogOfWar` | ⚠️ `TileMapSoA`는 선언만, 로더가 안 채움 |
 | `model/` | `IElement` → `IGameElement` → `Unit` / `Building` / `ResourceNode` / `Projectile`, `Vector2D`, `Rect`, `State`, `PlayerResourceState`, `PlayerSlot`(참가자 · 동맹), `UnitType`(내장 유닛 넷의 옛 이름. 시드와 테스트만 쓴다. 유닛의 종류는 `Unit::typeId()`. 건물의 `BuildingType`도 같다), `WorkArea`(일꾼이 일할 수 있는 거리), `Flight`(비행 유닛의 높이와 화면에 보이는 자리. 클릭과 드래그도 이것을 쓴다), `AttackSwing`(지금 휘두르는 공격이 어디까지 왔는지. 화면만 읽는다) | [02](02-ARCHITECTURE.md) 5.3 |
 | `model/components/` | `GatherComponent`, `BuildComponent` | **컴포넌트를 들고 있다 = 능력이 있다.** Phase 1.5 |
 | `path/` | `IGridQuery`, `GridTypes`, `Path`, `GridLine`(직선이 지나는 칸, 직선과 사각형의 교차), `GridSearch`(정수 비용 A*. 두 RoutePlanner 와 `MovementSystem` 이 함께 쓴다) | |
@@ -173,7 +175,7 @@ core/replay/ReplayLog.cpp          9 KB
 | `win32/Win32FontMetrics` | `FontMetrics` 구현 (GDI 측정) |
 | `interforyta/InterforytaRenderManager` | `IRenderManager` 구현. RenderQueue 소비, World/UI 분리, 커서 |
 | `interforyta/GpuContext` | D3D12 장치 · 스왑체인(버퍼 3장, 프레임마다 화면을 기다림) · Interforyta 렌더러 소유 (Graphoryta) |
-| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다 |
+| `interforyta/SceneRenderer` | 월드 레이어: 타일, 막힌 지형(물), 스프라이트, 그림자, 원, 점선, 깃발, 안개를 오프스크린 텍스처에 그린다. 32px까지의 칸에서 물가와 절벽(대각선)은 `SceneRenderer_Terrain.cpp` |
 | `interforyta/TextureStore` | PNG 로드(Imagoryta) · 업로드 · 투명 여백 자르기 |
 | `interforyta/UiCanvas` | 화면 좌표 그리기 명령 → Interforyta DisplayList |
 | `interforyta/HudWidgets` | HUD 그리기 도우미 (패널, 막대, 미니맵). 게임이 자리를 정한 `DrawRect`(`BoxLook`)와 `DrawIcon`도 그림. 상태와 입력 없음 |
@@ -191,11 +193,12 @@ data/units.json  buildings.json  resources.json  animations.json
 data/strings/ko.json             화면 문구
 data/maps/skirmish.json          레거시 JSON 시나리오
 data/maps/tiled_skirmish.tmx     레거시 Tiled 맵
-data/maps/portfolio.json/.tmx    256x256 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
+data/maps/portfolio.json/.tmx    32px 칸 128x128 쇼케이스 맵 (scripts/gen_portfolio_map.py 생성)
 data/terrain.json                땅의 종류와 부속품
-data/maps/realms.tmx             여덟 땅이 모두 나오는 192x192 맵 (scripts/gen_realms_map.py 생성)
+data/maps/realms.tmx             여덟 땅이 모두 나오는 96x96 맵 (scripts/gen_realms_map.py 생성)
+data/maps/pinwheel.tmx           네 명이 하는 256x256 맵 (scripts/gen_pinwheel_map.py 생성)
 data/maps/template.tmx           새 맵을 시작할 빈 맵 (같은 스크립트)
-data/maps/tilesets/              Tiled 팔레트 (scripts/theme_sheets.py 생성)
+data/maps/tilesets/              Tiled 팔레트 (scripts/theme_sheets.py 생성, height 는 cliff_sheets.py)
 ```
 
 ---
@@ -314,6 +317,12 @@ tests/rts_lobby.cpp
     로비: 첫 화면의 버튼, 저장한 판 이어 하기, 소리 크기, maps.json 읽기, 맵 고르기와 뒤로,
     settings.json 에 남기기, RTS_MAP, 맵 그림.
 
+tests/rts_four_players.cpp
+    네 명 맵과 경기 방식. 맵의 90도 대칭, 본진 사이의 거리, 병사 20명의 통과, 빈 자리, 편, 두 번 돌린 해시.
+
+tests/rts_hills.cpp
+    2층 언덕: 절벽, 비탈길로만 오르기, 시야, 위아래의 사격, 건설, 세이브.
+
 tests/rts_terrain.cpp
     땅과 부속품: terrain.json 과 그림이 다 있는지, JSON 과 Tiled 에서 읽기, 막는 칸, 팔레트의 차례,
     realms.tmx 가 두 편에 같은지, 나무 뒤의 유닛이 비치고 안개 속의 적은 비치지 않는지.
@@ -340,8 +349,15 @@ scripts/theme_sheets.py
     땅 일곱 가지의 땅, 액체, 물가, 가장자리와 부속품의 그림을 만들고, terrain.json 에 크기를 적고,
     data/maps/tilesets/ 의 Tiled 팔레트를 쓴다. 물가는 terrain_sheets.py 가 만든 초원의 것을 색만 바꾼다.
 
+scripts/cliff_sheets.py
+    땅마다의 절벽과 비탈길 그림(art/terrain/cliff.png, art/themes/*_cliff.png)과 Tiled 의 height 팔레트를 만든다.
+
 scripts/gen_realms_map.py
     realms.tmx 와 template.tmx 를 쓴다. 막힌 칸이 점대칭인지, 모든 자원에 길이 있는지 보고 나서 쓴다.
+
+scripts/gen_pinwheel_map.py
+    pinwheel.tmx 를 쓴다. 왼쪽 위 귀퉁이만 적고 세 번 돌린다. 대칭, 본진의 하나뿐인 입구, 11칸 너비의 길을
+    확인한 뒤에만 쓴다. 인자로 경로를 주면 맵 전체의 그림도 남긴다. 파일 쓰기는 gen_realms_map.py 의 것이다.
 
 scripts/terrain_sheets.py
     받은 땅, 물, 물가, 금광 그림을 게임이 읽는 그림으로 바꾼다 (art/terrain/). -> 22-ART-ROSTER 11장
@@ -420,6 +436,7 @@ external/json/       nlohmann/json 단일 헤더
 | 승패 판정 | `systems/MatchRules.cpp` ⚠️ 규칙이 하나로 고정 |
 | AI | `systems/AiController.cpp` (AI 플레이어마다 하나) ⚠️ 빌드오더 하드코딩 |
 | 전장의 안개 | `core/map/FogOfWar.cpp` + `GameWorld::updateFog` |
+| 언덕의 시야와 싸움 | `GameWorld::isOutOfSightAbove` → `CombatSystem`. 절벽은 `MapLoader.cpp` 의 `raiseCliffs` |
 | 미니맵 | `platform/interforyta/HudWidgets.cpp` + `UpdateMinimap` |
 | 명령이 거절된 이유가 화면에 나오는 곳 | `world::emitRefusal` → `GameUIManager::renderNotice` → `UpdateHudNotice` → `HudOverlay::draw` |
 | 화면의 문구 | `data/strings/ko.json`. 코드에서는 `DataRegistry::text(키)`, 유닛과 건물의 이름은 `CommandTooltip` 의 `unitName` / `buildingName` |

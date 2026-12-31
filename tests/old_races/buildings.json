@@ -1,5 +1,19 @@
 {
   "buildings": [
+    { "id": "town_hall", "footprintWidth": 4, "footprintHeight": 4 },
+    { "id": "house", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "barracks", "footprintWidth": 3, "footprintHeight": 3 },
+    { "id": "archery", "footprintWidth": 3, "footprintHeight": 3 },
+    { "id": "monastery", "footprintWidth": 3, "footprintHeight": 3 },
+    { "id": "workshop", "footprintWidth": 3, "footprintHeight": 3 },
+    { "id": "aviary", "footprintWidth": 3, "footprintHeight": 3 },
+    { "id": "refinery", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "human_refinery", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "monster_crystal_pit", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "dwarf_steam_drill", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "fae_mana_spring", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "undead_soul_well", "footprintWidth": 2, "footprintHeight": 2 },
+    { "id": "demon_abyss_mine", "footprintWidth": 2, "footprintHeight": 2 },
     {
       "id": "orc_town_hall",
       "displayName": "Chief Tent",

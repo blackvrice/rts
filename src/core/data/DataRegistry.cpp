@@ -993,6 +993,7 @@ namespace rts::core::data {
                 d.maxHp           = e.value("maxHp", d.maxHp);
                 d.footprintWidth  = e.value("footprintWidth", d.footprintWidth);
                 d.footprintHeight = e.value("footprintHeight", d.footprintHeight);
+                d.sizeClass       = e.value("sizeClass", d.sizeClass);
                 allOk = readClickBox(e, id, d.clickBox) && allOk;
                 d.sightRange      = e.value("sightRange", d.sightRange);
                 d.buildTimeSeconds= e.value("buildTimeSeconds", d.buildTimeSeconds);
@@ -1089,6 +1090,7 @@ namespace rts::core::data {
                 if (!requirePositive("maxHp", id, d.maxHp)) { allOk = false; continue; }
                 if (!requirePositive("footprintWidth", id, d.footprintWidth)) { allOk = false; continue; }
                 if (!requirePositive("footprintHeight", id, d.footprintHeight)) { allOk = false; continue; }
+                if (e.contains("sizeClass") && !requirePositive("sizeClass", id, d.sizeClass)) { allOk = false; continue; }
                 if (e.contains("sightRange") && !requirePositive("sightRange", id, d.sightRange)) {
                     allOk = false;
                     continue;
@@ -1371,7 +1373,7 @@ namespace rts::core::data {
                 // would change their size when it is finished or falls.
                 for (const std::string stage : { "site.", "ruin." }) {
                     const auto shared = m_sprites.find(stage + std::string(race->typeId.str()) + "." +
-                        std::to_string(buildingOrDefault(type).footprintWidth) + "." + team);
+                        std::to_string(buildingOrDefault(type).pictureSize()) + "." + team);
                     if (shared == m_sprites.end()) continue;
                     auto own = shared->second.scaledTo(scale);  // first: the insertion moves what `shared` points to
                     m_sprites.insert_or_assign(stage + id + "." + team, std::move(own));

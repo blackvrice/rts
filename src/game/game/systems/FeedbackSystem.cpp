@@ -36,8 +36,8 @@ namespace {
                 { 0.0f, -6.0f, 80.0f, 0.0f },   { -40.0f, -18.0f, 56.0f, 0.12f }, { 38.0f, 2.0f, 60.0f, 0.22f },
                 { -20.0f, 20.0f, 52.0f, 0.34f }, { 24.0f, -26.0f, 50.0f, 0.45f }, { 4.0f, 6.0f, 72.0f, 0.6f }
             };
-            constexpr int kTownHall = 4;  // tiles
-            const int tiles = data::DataRegistry::global().buildingOrDefault(building.typeId()).footprintWidth;
+            constexpr int kTownHall = 4;  // size class
+            const int tiles = data::DataRegistry::global().buildingOrDefault(building.typeId()).pictureSize();
             const float scale = static_cast<float>(tiles) / kTownHall;
             const auto count = std::clamp<std::size_t>(static_cast<std::size_t>(tiles) + 2, 3, std::size(kBlasts));
             for (std::size_t i = 0; i < count; ++i) {

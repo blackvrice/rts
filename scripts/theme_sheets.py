@@ -144,9 +144,9 @@ def write_text(path, text):
 
 
 def palettes(doc, pictures):
-    """What Tiled paints with: 8x8 tiles of every land, one tile for liquid, and the props as pictures of their own."""
+    """What Tiled paints with: 4x4 tiles of every land, one tile for liquid, and the props as pictures of their own."""
     os.makedirs(TILESETS, exist_ok=True)
-    tile, block = CELL * 2, SIDE * 2
+    tile, block = CELL * 4, SIDE * 2
     themes = doc["themes"]
     ground = Image(block * 4, block * ((len(themes) + 3) // 4))
     kinds = {}

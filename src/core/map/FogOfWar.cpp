@@ -18,6 +18,26 @@ namespace rts::core::map {
         }
     }
 
+    template<typename Reveal>
+    void FogOfWar::eachRowInCircle(const int cx, const int cy, const int radius, const Reveal& reveal) {
+        if (radius < 0) return;
+        const long long r2 = static_cast<long long>(radius) * radius;
+        for (int y = std::max(0, cy - radius); y <= std::min(m_height - 1, cy + radius); ++y) {
+            const long long dy = y - cy;
+            for (int x = std::max(0, cx - radius); x <= std::min(m_width - 1, cx + radius); ++x) {
+                const long long dx = x - cx;
+                if (dx * dx + dy * dy <= r2) reveal(static_cast<std::size_t>(y * m_width + x));
+            }
+        }
+    }
+
+    void FogOfWar::revealLowInCircle(const int cx, const int cy, const int radius, const std::vector<Level>& levels) {
+        if (levels.size() != m_states.size()) return revealCircle(cx, cy, radius);
+        eachRowInCircle(cx, cy, radius, [&](const std::size_t cell) {
+            if (levels[cell] != Level::High) m_states[cell] = State::Visible;
+        });
+    }
+
     void FogOfWar::revealCircle(int cx, int cy, int radius) {
         if (m_width <= 0 || m_height <= 0) return;
         if (radius < 0) return;
@@ -33,21 +53,7 @@ namespace rts::core::map {
             return;
         }
 
-        const int minY = std::max(0, cy - radius);
-        const int maxY = std::min(m_height - 1, cy + radius);
-        const int minX = std::max(0, cx - radius);
-        const int maxX = std::min(m_width - 1, cx + radius);
-
-        for (int y = minY; y <= maxY; ++y) {
-            const int dy = y - cy;
-            const long long dy2 = static_cast<long long>(dy) * dy;
-            for (int x = minX; x <= maxX; ++x) {
-                const int dx = x - cx;
-                if (static_cast<long long>(dx) * dx + dy2 <= r2) {
-                    m_states[static_cast<std::size_t>(y * m_width + x)] = State::Visible;
-                }
-            }
-        }
+        eachRowInCircle(cx, cy, radius, [this](const std::size_t cell) { m_states[cell] = State::Visible; });
     }
 
     FogOfWar::State FogOfWar::get(int x, int y) const noexcept {

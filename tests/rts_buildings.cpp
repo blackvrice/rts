@@ -218,6 +218,7 @@ namespace {
         expect(scratch.ticksToRepair() > 0 && scratch.bank() == 1000 - 1, "a scratch costs 1 gold");
 
         auto& registry = rts::core::data::DataRegistry::global();
+        const auto before = registry;
         const auto dir = tempDir("data");
         std::ofstream(std::filesystem::path(dir) / "buildings.json")
             << R"({ "buildings": [ { "id": "town_hall", "goldCost": 400, "manaCost": 150 } ] })";
@@ -229,8 +230,7 @@ namespace {
             expect(both.ticksToRepair() > 0 && both.bank() == 1000 - 150 &&
                    both.sim.economy(TeamId::Player).mana == 1000, "a building that costs mana is still repaired for gold alone");
         }
-        expect(registry.loadFromDirectory(rts::core::data::DataRoot), "the real data loads again");
-        rts::test::loadOldRaces();
+        registry = before;
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
     }

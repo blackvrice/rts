@@ -54,11 +54,12 @@ namespace rts::core::data {
             theme.liquid = e.value("liquid", std::string {});
             theme.shore = e.value("shore", std::string {});
             theme.edges = e.value("edges", std::string {});
+            theme.cliff = e.value("cliff", std::string {});
             const auto land = colorFrom(e.value("mapLand", std::string {}));
             const auto liquid = colorFrom(e.value("mapLiquid", std::string {}));
             if (theme.id.empty() || std::ranges::contains(themes, theme.id, &TerrainTheme::id)) {
                 wrong(theme.id, "has no name of its own");
-            } else if (theme.ground.empty() || theme.liquid.empty() || theme.shore.empty() || !land || !liquid) {
+            } else if (theme.ground.empty() || theme.liquid.empty() || theme.shore.empty() || theme.cliff.empty() || !land || !liquid) {
                 wrong(theme.id, "lacks a texture or a color");
             } else if (themes.size() > std::numeric_limits<std::uint8_t>::max()) {
                 wrong(theme.id, "is one too many");  // a cell keeps its theme in a byte

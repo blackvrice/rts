@@ -4,14 +4,14 @@ portfolio video (base -> ridge/canyon pathfinding -> central battle -> assault
 on the enemy base in the opposite corner).
 
 Re-run after editing layout: python scripts/gen_portfolio_map.py
-Coordinates: world units are pixels; tile = 16px; map is 256x256 tiles (4096px).
+Coordinates: world units are pixels; tile = 32px; map is 128x128 tiles (4096px).
 Walls are authored in TILE space and filled here into blockedTiles.
 """
 import json
 import os
 
-TILE = 16
-W = H = 256                      # tiles
+TILE = 32
+W = H = 128                      # tiles
 WORLD = W * TILE                 # 4096 px
 
 blocked = set()
@@ -35,38 +35,38 @@ def wall(x0, y0, x1, y1, gaps=()):
 
 # --- Pathfinding barriers between the player base (bottom-left) and the field.
 # Lower ridge just above the player base: one central pass funnels the army out.
-wall(34, 188, 150, 192, gaps=[("x", 94, 104)])
+wall(17, 94, 75, 96, gaps=[("x", 47, 52)])
 # Vertical spur near the centre so routes must weave, not go straight.
-wall(126, 128, 130, 182)
+wall(63, 64, 65, 91)
 # Mid ridge between the centre and the enemy side: pass offset from the lower one.
-wall(104, 120, 214, 124, gaps=[("x", 150, 162)])
+wall(52, 60, 107, 62, gaps=[("x", 75, 81)])
 # Canyon mouth right before the enemy base: tight chokepoint for the final push.
-wall(198, 70, 202, 116, gaps=[("y", 96, 104)])
-wall(214, 70, 218, 116, gaps=[("y", 96, 104)])
+wall(99, 35, 101, 58, gaps=[("y", 48, 52)])
+wall(107, 35, 109, 58, gaps=[("y", 48, 52)])
 # A few scattered boulders in the open field for obvious avoidance on camera.
-for bx, by in [(150, 150), (175, 145), (110, 160), (165, 168), (140, 175)]:
-    wall(bx, by, bx + 2, by + 2)
+for bx, by in [(75, 75), (87, 72), (55, 80), (82, 84), (70, 87)]:
+    wall(bx, by, bx + 1, by + 1)
 
 # --- Entities (world pixels) -------------------------------------------------
 buildings = [
     # Player base, bottom-left.
-    {"start_role": "main_building", "team": "player", "x": 560,  "y": 3360},
-    {"type": "barracks",  "team": "player", "x": 900,  "y": 3360},
-    {"type": "house",     "team": "player", "x": 760,  "y": 3240},
+    {"start_role": "main_building", "team": "player", "x": 720, "y": 3360},
+    {"type": "barracks",  "team": "player", "x": 1088, "y": 3360},
+    {"type": "house",     "team": "player", "x": 976, "y": 3168},
     # Enemy base, top-right (the assault objective).
-    {"start_role": "main_building", "team": "enemy",  "x": 3440, "y": 620},
-    {"type": "barracks",  "team": "enemy",  "x": 3060, "y": 620},
-    {"type": "barracks",  "team": "enemy",  "x": 3440, "y": 980},
-    {"type": "house",     "team": "enemy",  "x": 3216, "y": 512},
-    {"type": "house",     "team": "enemy",  "x": 3216, "y": 608},
+    {"start_role": "main_building", "team": "enemy",  "x": 3360, "y": 640},
+    {"type": "barracks",  "team": "enemy",  "x": 2976, "y": 640},
+    {"type": "barracks",  "team": "enemy",  "x": 3360, "y": 1024},
+    {"type": "house",     "team": "enemy",  "x": 2736, "y": 512},
+    {"type": "house",     "team": "enemy",  "x": 2736, "y": 672},
 ]
 
 units = [
     # Player workers (resource demo).
-    {"start_role": "worker", "team": "player", "x": 360, "y": 3240},
-    {"start_role": "worker", "team": "player", "x": 410, "y": 3240},
-    {"start_role": "worker", "team": "player", "x": 360, "y": 3300},
-    {"start_role": "worker", "team": "player", "x": 410, "y": 3300},
+    {"start_role": "worker", "team": "player", "x": 480, "y": 3296},
+    {"start_role": "worker", "team": "player", "x": 544, "y": 3296},
+    {"start_role": "worker", "team": "player", "x": 480, "y": 3424},
+    {"start_role": "worker", "team": "player", "x": 544, "y": 3424},
     # Player starting army (selection / control / combat demo).
     {"type": "warrior", "team": "player", "x": 720,  "y": 3520},
     {"type": "warrior", "team": "player", "x": 784,  "y": 3520},
@@ -81,9 +81,9 @@ units = [
     {"type": "warrior", "team": "enemy", "x": 2200, "y": 1640},
     {"type": "archer",  "team": "enemy", "x": 2264, "y": 1640},
     # Enemy workers.
-    {"start_role": "worker", "team": "enemy", "x": 3650, "y": 440},
-    {"start_role": "worker", "team": "enemy", "x": 3700, "y": 440},
-    {"start_role": "worker", "team": "enemy", "x": 3750, "y": 440},
+    {"start_role": "worker", "team": "enemy", "x": 3560, "y": 560},
+    {"start_role": "worker", "team": "enemy", "x": 3616, "y": 640},
+    {"start_role": "worker", "team": "enemy", "x": 3560, "y": 720},
     # Enemy garrison (final large-scale battle).
     {"type": "warrior", "team": "enemy", "x": 3260, "y": 820},
     {"type": "warrior", "team": "enemy", "x": 3324, "y": 820},
@@ -99,53 +99,51 @@ units = [
 
 resources = [
     # Player base: gold and two mana veins.
-    {"type": "gold", "x": 240, "y": 3180},
-    {"type": "gold", "x": 240, "y": 3320},
-    {"type": "gold", "x": 240, "y": 3460},
-    {"type": "gold", "x": 140, "y": 3180},
-    {"type": "gold", "x": 140, "y": 3320},
-    {"type": "gold", "x": 140, "y": 3460},
-    {"type": "mana", "x": 620, "y": 3720},
-    {"type": "mana", "x": 760, "y": 3720},
+    {"type": "gold", "x": 288, "y": 3200},
+    {"type": "gold", "x": 288, "y": 3360},
+    {"type": "gold", "x": 288, "y": 3520},
+    {"type": "gold", "x": 96, "y": 3200},
+    {"type": "gold", "x": 96, "y": 3360},
+    {"type": "gold", "x": 96, "y": 3520},
+    {"type": "mana", "x": 608, "y": 3712},
+    {"type": "mana", "x": 832, "y": 3712},
     # Contested centre expansion (mid-game economy + objective to fight over).
-    {"type": "gold", "x": 2320, "y": 2240},
-    {"type": "gold", "x": 2420, "y": 2240},
-    {"type": "mana", "x": 2520, "y": 2040},
-    {"type": "mana", "x": 2600, "y": 2040},
+    {"type": "gold", "x": 2304, "y": 2240},
+    {"type": "gold", "x": 2496, "y": 2240},
+    {"type": "mana", "x": 2496, "y": 2112},
+    {"type": "mana", "x": 2720, "y": 2112},
     # Enemy base economy.
-    {"type": "gold", "x": 3880, "y": 520},
-    {"type": "gold", "x": 3880, "y": 660},
-    {"type": "gold", "x": 3880, "y": 800},
-    {"type": "gold", "x": 3980, "y": 520},
-    {"type": "gold", "x": 3980, "y": 660},
-    {"type": "gold", "x": 3980, "y": 800},
-    {"type": "mana", "x": 3380, "y": 360},
-    {"type": "mana", "x": 3480, "y": 360},
+    {"type": "gold", "x": 3792, "y": 480},
+    {"type": "gold", "x": 3792, "y": 640},
+    {"type": "gold", "x": 3792, "y": 800},
+    {"type": "gold", "x": 3984, "y": 480},
+    {"type": "gold", "x": 3984, "y": 640},
+    {"type": "gold", "x": 3984, "y": 800},
+    {"type": "mana", "x": 3248, "y": 288},
+    {"type": "mana", "x": 3472, "y": 288},
 ]
 
 
 def footprint_tiles(width_t, height_t, px, py):
-    cx, cy = px / TILE, py / TILE
-    half_w, half_h = width_t / 2.0, height_t / 2.0
-    out = []
-    for ty in range(int(cy - half_h), int(cy + half_h) + 1):
-        for tx in range(int(cx - half_w), int(cx + half_w) + 1):
-            out.append((tx, ty))
-    return out
+    """As GameWorld::rebuildStructureOccupancy marks them."""
+    left, top = px // TILE - width_t // 2, py // TILE - height_t // 2
+    return [(tx, ty) for ty in range(top, top + height_t) for tx in range(left, left + width_t)]
 
 
 # --- Validation: no entity footprint should sit on a blocked tile -----------
-FOOT = {"main_building": (4, 4), "barracks": (3, 3), "house": (2, 2),
-        "gold": (2, 2), "mana": (2, 2)}
+FOOT = {"main_building": (8, 4), "barracks": (6, 4), "house": (4, 2),  # the largest of any race
+        "gold": (4, 2), "mana": (4, 2)}
 problems = []
+taken = set()
 for e in buildings + resources:
     fw, fh = FOOT[e.get("start_role") or e["type"]]
     for t in footprint_tiles(fw, fh, e["x"], e["y"]):
-        if t in blocked:
+        if t in blocked or t in taken:
             problems.append((e, t))
+        taken.add(t)
 for u in units:
     t = (u["x"] // TILE, u["y"] // TILE)
-    if t in blocked:
+    if t in blocked or t in taken:
         problems.append((u, t))
 for e in buildings + units + resources:
     if not (0 <= e["x"] < WORLD and 0 <= e["y"] < WORLD):

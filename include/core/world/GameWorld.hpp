@@ -38,6 +38,7 @@ namespace rts::core::model {
     class IElement;
     class IGameElement;
     class Projectile;
+    class Unit;
 }
 
 namespace rts::core::path {
@@ -128,6 +129,13 @@ namespace rts::core::world {
         void setTileBlocked(int x, int y, bool blocked = true);
         // Blocks many tiles at once; setTileBlocked rebuilds the lookup grids every time.
         void blockTiles(const std::vector<path::GridPos>& tiles);
+        // One level for every cell, or none at all for a flat map. The cliffs are among the blocked tiles.
+        void setLevels(std::vector<map::Level> levels);
+        const std::vector<map::Level>& levels() const noexcept { return m_levels; }
+        map::Level levelAt(const model::Vector2D& position) const;
+        // Whether `target` is on high ground, `viewer` below it, and nobody on the viewer's side sees that place.
+        // Always false on a flat map.
+        bool isOutOfSightAbove(const model::Unit& viewer, const model::IGameElement& target) const;
         // For the view alone: how the land looks and what stands on it. initTileMap forgets it.
         void setScenery(map::Scenery scenery);
         const map::Scenery& scenery() const noexcept { return m_scenery; }
@@ -257,7 +265,7 @@ namespace rts::core::world {
         // refreshed every updateFog. The renderer uses these to draw the visible
         // area as smooth circles; the tile fog grid still drives gameplay (enemy
         // hiding) and the explored/unexplored memory.
-        struct VisionSource { model::Vector2D center; float radius; };  // radius in world units
+        struct VisionSource { model::Vector2D center; float radius; bool looksUp; };  // radius in world units
         const std::vector<VisionSource>& visionSources() const noexcept { return m_visionSources; }
 
         // Deterministic 64-bit digest of simulation state (tick, player economy and
@@ -297,6 +305,7 @@ namespace rts::core::world {
 
         std::unique_ptr<map::TileMapSoA> m_tileMap;
         std::vector<int> m_terrainRegions;  // see terrainRegion; only changes with the terrain
+        std::vector<map::Level> m_levels;
         // gridW*gridH, row-major: 1 where a live building/resource footprint sits.
         std::vector<std::uint8_t> m_structureOccupancy;
         // Same layout, inflated by unit radius for pathfinding clearance.

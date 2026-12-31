@@ -42,6 +42,10 @@ namespace rts::core::app {
         // there are: that is up to the map.
         type::TypeId aiRace;
 
+        // Alliance per player id (MatchMode.hpp). It comes before the one a slot above names. 0 leaves
+        // the place empty: nothing of that player is on the map. Ids missing here are as said above.
+        std::map<int, int> alliances;
+
         // Whose view the UI shows (HUD, fog, victory/defeat). Default player 1.
         int localPlayerId { 1 };
 

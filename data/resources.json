@@ -7,7 +7,7 @@
       "gatherAmountPerTrip": 8,
       "gatherDurationSeconds": 1.5,
       "maxGatherers": 2,
-      "footprintWidth": 2,
+      "footprintWidth": 4,
       "footprintHeight": 2,
       "clickBox": { "halfWidth": 58, "above": 70, "below": 29 }
     },
@@ -20,7 +20,7 @@
       "maxGatherers": 3,
       "gatherAmountWhenDepleted": 2,
       "needsExtractor": true,
-      "footprintWidth": 2,
+      "footprintWidth": 4,
       "footprintHeight": 2,
       "clickBox": { "halfWidth": 48, "above": 72, "below": 24 }
     }

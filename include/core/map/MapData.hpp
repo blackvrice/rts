@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/map/Level.hpp"
 #include "core/map/Scenery.hpp"
 #include "core/model/Building.hpp"
 #include "core/model/ResourceNode.hpp"
@@ -53,7 +54,8 @@ namespace rts::core::map {
         std::vector<BuildingSpawn> buildings;
         std::vector<UnitSpawn> units;
         std::vector<ResourceSpawn> resources;
-        std::vector<path::GridPos> blockedTiles;  // tiles forced to non-walkable, also those of solid props
+        std::vector<path::GridPos> blockedTiles;  // tiles forced to non-walkable, also those of solid props and cliffs
+        std::vector<Level> levels;  // row-major; empty = all low
         Scenery scenery;
     };
 

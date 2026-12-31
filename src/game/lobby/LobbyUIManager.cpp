@@ -119,6 +119,7 @@ namespace rts::core::manager {
                 if (m_view == View::Maps) {
                     switch (m_maps.click(p, screen())) {
                         case MapChooser::Click::Nothing:
+                        case MapChooser::Click::Mode:
                             break;
                         case MapChooser::Click::Back:
                             openMenu();
@@ -133,8 +134,10 @@ namespace rts::core::manager {
                             auto& session = core::app::SessionContext::instance();
                             auto settings = session.settings();
                             settings.map = m_maps.chosen().id;
+                            if (m_maps.hasModes()) settings.mode = core::app::matchModeId(m_maps.mode());
                             session.changeSettings(settings);
                             session.matchConfig().mapPath = m_maps.chosen().path;
+                            session.matchConfig().alliances = m_maps.alliances();
                             startMatch();
                             break;
                         }
@@ -192,7 +195,8 @@ namespace rts::core::manager {
         auto& session = core::app::SessionContext::instance();
         switch (choice) {
             case Choice::Start:
-                m_maps.open(core::data::DataRoot, session.settings().map);
+                m_maps.open(core::data::DataRoot, session.settings().map,
+                            core::app::matchModeById(session.settings().mode));
                 if (session.matchConfig().mapFixed || m_maps.isEmpty()) {
                     startMatch();
                 } else {

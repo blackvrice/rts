@@ -13,8 +13,8 @@ import os
 import random
 from xml.sax.saxutils import quoteattr
 
-TILE = 16
-SIZE = 192
+TILE = 32
+SIZE = 96
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "data")
 MAPS = os.path.join(DATA, "maps")
@@ -23,20 +23,44 @@ with open(os.path.join(DATA, "terrain.json"), encoding="utf-8") as source:
     TERRAIN = json.load(source)
 THEMES = [theme["id"] for theme in TERRAIN["themes"]]
 PROPS = {prop["id"]: prop for prop in TERRAIN["props"]}
-BLOCK = 8                        # tiles of a theme in ground.png, along both sides
+BLOCK = 4                        # tiles of a theme in ground.png, along both sides
 GROUND_COLUMNS = BLOCK * 4
 FIRST_GROUND = 1
 FIRST_COLLISION = FIRST_GROUND + GROUND_COLUMNS * BLOCK * ((len(THEMES) + 3) // 4)
 FIRST_PROP = FIRST_COLLISION + 1
+FIRST_HEIGHT = 10001                                    # far behind the props, so that more of them fit in
 
-CENTERS = {"meadow": (36, 154), "ember": (155, 37), "snow": (38, 40), "sand": (153, 151), "glade": (54, 98),
-           "grave": (137, 93), "rock": (98, 38), "swamp": (93, 153)}
-LAKES = [(96, 96, 17, 8), (60, 30, 9, 6), (62, 84, 6, 5), (100, 60, 10, 5), (18, 74, 7, 5), (50, 138, 7, 5)]    # and their mirror images
-HALL = (30, 158)
-GOLD = [(12, 150), (12, 158), (12, 166), (6, 150), (6, 158), (6, 166)]
-MANA = [(34, 176), (42, 176)]
-EXTRA_GOLD = [(24, 30), (24, 37), (24, 44), (84, 34), (90, 34)]
-EXTRA_MANA = [(34, 22), (98, 24)]
+CENTERS = {"meadow": (18, 77), "ember": (77.5, 18.5), "snow": (19, 20), "sand": (76.5, 75.5), "glade": (27, 49),
+           "grave": (68.5, 46.5), "rock": (49, 19), "swamp": (46.5, 76.5)}
+LAKES = [(48, 48, 8.5, 4), (30, 15, 4.5, 3), (31, 42, 3, 2.5), (50, 30, 5, 2.5), (9, 37, 3.5, 2.5), (35, 66, 3.5, 2.5)]  # and their mirror images
+
+# Cells that a hall and a pile cover, as in data/buildings.json and resources.json. Neither turns with the map, so places
+# beside a hall are counted from the edges.
+HALL_FOOT, PILE_FOOT = (8, 4), (4, 2)
+GOLD_GAP = 7                     # cells a worker walks between the two
+
+
+def beside(hall, side, spots, gap=GOLD_GAP):
+    """Where piles go on one side of a hall. `side` points there. Each spot is (place in its row, row), the middle being
+    place 0. Piles leave three cells between them, or four if the row has no middle one. The second row is six cells
+    behind the first, whichever way they lie, so that nobody walks further than others."""
+    axis = 0 if side[0] else 1
+    lane = PILE_FOOT[1 - axis] + (4 if any(place % 1 for place, _ in spots) else 3)
+    places = []
+    for place, row in spots:
+        away = HALL_FOOT[axis] // 2 + gap + PILE_FOOT[axis] // 2 + row * 6
+        along = int(place * lane)
+        places.append((hall[0] + side[0] * away - side[1] * along, hall[1] + side[1] * away + side[0] * along))
+    return places
+
+
+HOME_GOLD = [(place, row) for row in (0, 1) for place in (-1, 0, 1)]
+PAIR = [(-0.5, 0), (0.5, 0)]
+HALL = (24, 78)
+GOLD = beside(HALL, (-1, 0), HOME_GOLD)
+MANA = beside(HALL, (0, 1), PAIR)
+EXTRA_GOLD = [(12, 14), (12, 19), (12, 24), (42, 18), (49, 18)]
+EXTRA_MANA = [(18, 8), (50, 11)]
 
 
 def turned(x, y):
@@ -60,7 +84,11 @@ def rows_of(values, side):
     return ",\n".join(",".join(str(v) for v in values[y * side:(y + 1) * side]) for y in range(side))
 
 
-def write_map(name, side, ground, water, things, props, about):
+def write_map(name, side, ground, water, things, props, about, script="scripts/gen_realms_map.py", players=2,
+              levels=None):
+    owners = ["player", "enemy"] + [f"p{i}" for i in range(3, players + 1)]
+    purses = "\n".join(f'  <property name="{owner}{kind}" type="int" value="{amount}"/>'
+                       for owner in owners for kind, amount in (("Gold", 500), ("Mana", 0)))
     numbers = iter(range(1, 100000))
     lines = []
     for kind, x, y, values in things:
@@ -73,19 +101,24 @@ def write_map(name, side, ground, water, things, props, about):
         gid = FIRST_PROP + list(PROPS).index(kind) + (0x80000000 if flipped else 0)
         decor.append(f'  <object id="{next(numbers)}" gid="{gid}" x="{x}" y="{y}" '
                      f'width="{PROPS[kind]["w"]}" height="{PROPS[kind]["h"]}"/>')
+    # `levels` says of high cells "high" and of ramps "ramp". Tiled numbers its tiles after all the props.
+    height_set = height_layer = ""
+    if levels:
+        height_set = f'\n <tileset firstgid="{FIRST_HEIGHT}" source="tilesets/height.tsx"/>'
+        tiles = [FIRST_HEIGHT + ("high", "ramp").index(levels[x, y]) if (x, y) in levels else 0
+                 for y in range(side) for x in range(side)]
+        height_layer = (f'\n <layer id="5" name="height" width="{side}" height="{side}" opacity="0.5">\n  <data encoding="csv">\n'
+                        f'{rows_of(tiles, side)}\n</data>\n </layer>')
     text = f'''<?xml version="1.0" encoding="UTF-8"?>
 <!-- {about}
-     Written by scripts/gen_realms_map.py. The layers are explained in docs/04-MAP-FORMAT.md chapter 9. -->
-<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="{side}" height="{side}" tilewidth="{TILE}" tileheight="{TILE}" infinite="0" nextlayerid="5" nextobjectid="{next(numbers)}">
+     Written by {script}. The layers are explained in docs/04-MAP-FORMAT.md chapter 9. -->
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="{side}" height="{side}" tilewidth="{TILE}" tileheight="{TILE}" infinite="0" nextlayerid="{6 if levels else 5}" nextobjectid="{next(numbers)}">
  <properties>
-  <property name="playerGold" type="int" value="500"/>
-  <property name="playerMana" type="int" value="0"/>
-  <property name="enemyGold" type="int" value="500"/>
-  <property name="enemyMana" type="int" value="0"/>
+{purses}
  </properties>
  <tileset firstgid="{FIRST_GROUND}" source="tilesets/ground.tsx"/>
  <tileset firstgid="{FIRST_COLLISION}" source="tilesets/collision.tsx"/>
- <tileset firstgid="{FIRST_PROP}" source="tilesets/props.tsx"/>
+ <tileset firstgid="{FIRST_PROP}" source="tilesets/props.tsx"/>{height_set}
  <layer id="1" name="ground" width="{side}" height="{side}">
   <data encoding="csv">
 {rows_of(tiled_ground(ground, side), side)}
@@ -95,7 +128,7 @@ def write_map(name, side, ground, water, things, props, about):
   <data encoding="csv">
 {rows_of([FIRST_COLLISION if (x, y) in water else 0 for y in range(side) for x in range(side)], side)}
 </data>
- </layer>
+ </layer>{height_layer}
  <objectgroup id="3" name="decor">
 {chr(10).join(decor)}
  </objectgroup>
@@ -108,33 +141,39 @@ def write_map(name, side, ground, water, things, props, about):
         out.write(text)
 
 
-def start_of(team, hall, gold, mana):
-    """What a player begins with, the workers on the side of the gold."""
+def start_of(team, hall, gold, mana, workers=None):
+    """What a player begins with, the workers (in cells) on the side of the gold unless they are given."""
     x, y = (c * TILE for c in hall)
     side = 1 if gold[0][0] > hall[0] else -1
     things = [("building", x, y, {"start_role": "main_building", "team": team})]
-    things += [("unit", x + side * (120 + i // 2 * 56), y + (i % 2 * 2 - 1) * 32, {"start_role": "worker", "team": team})
-               for i in range(4)]
+    places = [(int(a * TILE), int(b * TILE)) for a, b in workers] if workers else \
+        [(x + side * (184 + i // 2 * 56), y + (i % 2 * 2 - 1) * 32) for i in range(4)]
+    things += [("unit", a, b, {"start_role": "worker", "team": team}) for a, b in places]
     return things + [("resource", gx * TILE, gy * TILE, {"kind": "gold"}) for gx, gy in gold] + \
         [("resource", mx * TILE, my * TILE, {"kind": "mana"}) for mx, my in mana]
 
 
+def cells_along(start, length):
+    """The cells something covers, rounded as MapLoader.cpp cellsAlong does."""
+    first, last = (start + TILE // 2) // TILE, (start + length + TILE // 2) // TILE
+    return range(first, last) if last > first else range((start + length // 2) // TILE, (start + length // 2) // TILE + 1)
+
+
 def feet(kind, x, y):
-    """Cells that a solid prop blocks (MapLoader.cpp settleProps). x and y are whole cells of its foot."""
-    wide, deep = PROPS[kind]["blocks"]
-    left = x - wide // 2
-    return {(left + i, y - 1 - j) for i in range(wide) for j in range(deep)}
+    """Cells that a solid prop at this place of the world blocks (MapLoader.cpp settleProps). `blocks` counts in 16."""
+    wide, deep = (n * 16 for n in PROPS[kind]["blocks"])
+    return {(i, j) for i in cells_along(x - wide // 2, wide) for j in cells_along(y - deep, deep)}
 
 
 def realms():
     bump, side_bump = waves("lands"), waves("lands across")
     ground = [[min(range(len(THEMES)), key=lambda i: math.hypot(
-        x + bump(x, y) * 7 - CENTERS[THEMES[i]][0], y + side_bump(x, y) * 7 - CENTERS[THEMES[i]][1]))
+        x + bump(x * 2, y * 2) * 3.5 - CENTERS[THEMES[i]][0], y + side_bump(x * 2, y * 2) * 3.5 - CENTERS[THEMES[i]][1]))
         for x in range(SIZE)] for y in range(SIZE)]
 
     shore = waves("lakes")
     half = {(x, y) for x in range(SIZE) for y in range(SIZE) for cx, cy, w, h in LAKES
-            if math.hypot((x - cx) / w, (y - cy) / h) < 1 + shore(x, y) * 0.25}
+            if math.hypot((x - cx) / w, (y - cy) / h) < 1 + shore(x * 2, y * 2) * 0.25}
     water = half | {turned(x, y) for x, y in half}
 
     def both(places):
@@ -156,18 +195,18 @@ def realms():
              "palm", "cactus", "spire"}
 
     def free(x, y, room):
-        return (6 < x < SIZE - 6 and 9 < y < SIZE - 4 and
-                all(math.hypot(x - hx, y - hy) > 20 for hx, hy in halls) and
-                all(math.hypot(x - rx, y - ry) > 8 for rx, ry in gold + mana) and
+        return (3 < x < SIZE - 3 and 5 < y < SIZE - 2 and
+                all(math.hypot(x - hx, y - hy) > 12 for hx, hy in halls) and
+                all(math.hypot(x - rx, y - ry) > 5 for rx, ry in gold + mana) and
                 all((x + i, y + j) not in water for i in range(-room, room + 1) for j in range(-room, room + 1)))
 
     props, standing = [], []
     for _ in range(3000):
         x, y = dice.randrange(SIZE), dice.randrange(SIZE)
-        if len(standing) >= 190 or not free(x, y, 4):
+        if len(standing) >= 190 or not free(x, y, 2):
             continue
         # The mirror image stands at (SIZE - x, SIZE - y + depth): there the same cells are blocked.
-        if any(abs(x - a) < 9 and abs(y - b) < 8 for a, b in standing):
+        if any(abs(x - a) < 5 and abs(y - b) < 4 for a, b in standing):
             continue
         theme = THEMES[ground[y - 1][x]]
         other = THEMES[ground[SIZE - y][SIZE - x]]
@@ -178,28 +217,33 @@ def realms():
         twins = [k for k in solid[other] if PROPS[k]["blocks"] == shape]
         if not twins:
             continue
-        at = (SIZE - x, SIZE - y + shape[1])
-        if not free(*at, 4) or any(abs(at[0] - a) < 9 and abs(at[1] - b) < 8 for a, b in standing + [(x, y)]):
+        # The twin lies in the cells across. Its foot is as deep, but its place is the lower edge of that.
+        px, py = x * TILE + (TILE // 2 if shape[0] % 4 in (2, 3) else 0), y * TILE
+        qx, qy = SIZE * TILE - px, SIZE * TILE - py + shape[1] * 16
+        twin = dice.choice(twins)
+        if feet(twin, qx, qy) != {turned(*cell) for cell in feet(kind, px, py)}:
             continue
-        middle = shape[0] % 2 * TILE // 2                 # an odd foot has its middle inside a cell
-        props.append((kind, x * TILE + middle, y * TILE, dice.random() < 0.5))
-        props.append((dice.choice(twins), at[0] * TILE - middle, at[1] * TILE, dice.random() < 0.5))
+        at = (SIZE - x, SIZE - y + 1)
+        if not free(*at, 2) or any(abs(at[0] - a) < 5 and abs(at[1] - b) < 4 for a, b in standing + [(x, y)]):
+            continue
+        props.append((kind, px, py, dice.random() < 0.5))
+        props.append((twin, qx, qy, dice.random() < 0.5))
         standing += [(x, y), at]
     for _ in range(130):                                  # flowers and bones lie in small groups
-        x, y = dice.randrange(6, SIZE - 6), dice.randrange(6, SIZE - 6)
+        x, y = dice.randrange(4, SIZE - 4), dice.randrange(4, SIZE - 4)
         kinds = lying[THEMES[ground[y][x]]]
         kind = dice.choice(kinds) if kinds else None
         for _ in range(dice.choice((1, 2, 2, 3, 4))):
-            a, b = x + dice.randrange(-4, 5), y + dice.randrange(-3, 4)
+            a, b = x + dice.randrange(-2, 3), y + dice.randrange(-2, 3)
             if kind and THEMES[ground[b][a]] == PROPS[kind]["theme"] and \
-                    all((a + i, b + j) not in water for i in range(-2, 3) for j in range(-2, 3)) and \
-                    all(math.hypot(a - c, b - d) > 5 for c, d in gold + mana + halls):
+                    all((a + i, b + j) not in water for i in range(-1, 2) for j in range(-1, 2)) and \
+                    all(math.hypot(a - c, b - d) > 4 for c, d in gold + mana + halls):
                 props.append((kind, a * TILE + dice.randrange(TILE), b * TILE + dice.randrange(TILE), dice.random() < 0.5))
 
     blocked = set(water)
     for kind, x, y, _ in props:
         if "blocks" in PROPS[kind]:
-            blocked |= feet(kind, x // TILE, y // TILE)
+            blocked |= feet(kind, x, y)
     uneven = {cell for cell in blocked if turned(*cell) not in blocked}
     if uneven:
         raise SystemExit(f"{len(uneven)} blocked cells have no mirror image, such as {sorted(uneven)[:4]}")
@@ -226,11 +270,12 @@ def check_ways(blocked, goals):
 
 
 def template():
-    side = 128
-    things = start_of("player", (24, 104), [(8, 96), (8, 104), (8, 112)], [(26, 118)])
-    things += start_of("enemy", (104, 24), [(120, 32), (120, 24), (120, 16)], [(102, 10)])
+    side, home, away = 64, (20, 50), (44, 14)
+    three = [(-1, 0), (0, 0), (1, 0)]
+    things = start_of("player", home, beside(home, (-1, 0), three), beside(home, (0, 1), [(0, 0)], 4))
+    things += start_of("enemy", away, beside(away, (1, 0), three), beside(away, (0, -1), [(0, 0)], 4))
     write_map("template.tmx", side, [[0] * side for _ in range(side)], set(), things,
-              [("oak", 64 * TILE, 64 * TILE, False)], "An empty meadow with a start for two players. Copy it to make a map.")
+              [("oak", 32 * TILE + TILE // 2, 32 * TILE, False)], "An empty meadow with a start for two players. Copy it to make a map.")
 
 
 if __name__ == "__main__":

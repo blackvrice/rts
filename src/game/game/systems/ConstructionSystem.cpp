@@ -25,11 +25,17 @@
 namespace rts::core::manager {
     bool ConstructionSystem::canPlaceBuilding(
         const world::GameWorld& world, const int originX, const int originY, const int w, const int h) {
+        const auto& levels = world.levels();
         for (int dy = 0; dy < h; ++dy) {
             for (int dx = 0; dx < w; ++dx) {
                 const int gx = originX + dx;
                 const int gy = originY + dy;
                 if (world.isTileBlocked(gx, gy) || world.isCellOccupied(gx, gy)) {
+                    return false;
+                }
+                // A house on the ramp would close the only way up.
+                if (!levels.empty() &&
+                    levels[static_cast<std::size_t>(gy) * world.gridWidth() + gx] == map::Level::Ramp) {
                     return false;
                 }
             }
@@ -99,7 +105,9 @@ namespace rts::core::manager {
         const world::GameWorld& world, const model::Vector2D& center, const model::Vector2D& front,
         const data::BuildingStaticData& data, const model::Unit& worker) {
         constexpr int kNearestRing = 5;
-        constexpr int kFarthestRing = 14;
+        constexpr int kFarthestRing = 28;
+        // Tiles between two buildings of a computer: the clearance both keep, and a lane in the middle.
+        constexpr int kLane = 3;
         struct Spot {
             int originX, originY;
             model::Vector2D site;
@@ -128,9 +136,20 @@ namespace rts::core::manager {
         }
         std::ranges::stable_sort(spots, {}, [](const Spot& spot) { return std::pair { spot.ring, spot.rank }; });
 
+        const auto hasLaneAround = [&](const int originX, const int originY) {
+            for (int y = originY - kLane; y < originY + data.footprintHeight + kLane; ++y) {
+                for (int x = originX - kLane; x < originX + data.footprintWidth + kLane; ++x) {
+                    if (x >= 0 && y >= 0 && x < world.gridWidth() && y < world.gridHeight() && world.isStructureCellOccupied(x, y)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
         std::optional<model::Vector2D> behindTerrain;
         for (const auto& [originX, originY, site, ring, rank] : spots) {
-            if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight)) {
+            if (!canPlaceBuilding(world, originX, originY, data.footprintWidth, data.footprintHeight) ||
+                !hasLaneAround(originX, originY)) {
                 continue;
             }
             const bool besideCenter = !walk::anyTileOnPath(

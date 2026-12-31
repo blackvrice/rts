@@ -365,6 +365,7 @@ namespace rts::core::world {
         }
         m_gridTransform.tileSize = tileSize;
         m_scenery = {};
+        m_levels.clear();
         rebuildTerrainRegions();
         onCollisionChanged();
     }
@@ -451,9 +452,11 @@ namespace rts::core::world {
                 continue;
             }
             const int owner = ge->getTeamId();
+            bool looksUp = m_levels.empty() || levelAt(ge->getPosition()) != map::Level::Low;
             float worldRange = 0.f;  // vision radius in world pixels
             if (const auto unit = std::dynamic_pointer_cast<model::Unit>(element)) {
                 worldRange = std::max(0.0f, unit->getSightRange()) * kVisualTilePixels;
+                looksUp = looksUp || unit->isFlying();
             } else if (const auto building = std::dynamic_pointer_cast<model::Building>(element)) {
                 const auto& d = data::DataRegistry::global().buildingOrDefault(building->typeId());
                 worldRange = d.sightRange > 0.f
@@ -472,18 +475,18 @@ namespace rts::core::world {
                     if (areAllies(unit->revealedTo(), playerId)) fog.revealCircle(cell.x, cell.y, spot);
                 }
                 if (areAllies(unit->revealedTo(), m_localPlayerId)) {
-                    m_visionSources.push_back({ ge->getPosition(), kVisualTilePixels });
+                    m_visionSources.push_back({ ge->getPosition(), kVisualTilePixels, true });
                 }
             }
             for (auto& [playerId, fog] : m_fogs) {
-                if (areAllies(owner, playerId)) {
-                    fog.revealCircle(cell.x, cell.y, radiusTiles);
-                }
+                if (!areAllies(owner, playerId)) continue;
+                if (looksUp) fog.revealCircle(cell.x, cell.y, radiusTiles);
+                else fog.revealLowInCircle(cell.x, cell.y, radiusTiles, m_levels);
             }
             // Exact world-space circle for the renderer's smooth reveal (the tile
             // grid above is intentionally coarser for gameplay/explored memory).
             if (areAllies(owner, m_localPlayerId)) {
-                m_visionSources.push_back({ ge->getPosition(), worldRange });
+                m_visionSources.push_back({ ge->getPosition(), worldRange, looksUp });
             }
         }
     }
@@ -865,6 +868,30 @@ namespace rts::core::world {
         onCollisionChanged();
     }
 
+    void GameWorld::setLevels(std::vector<map::Level> levels) {
+        const auto cells = static_cast<std::size_t>(gridWidth()) * static_cast<std::size_t>(gridHeight());
+        m_levels = levels.size() == cells ? std::move(levels) : std::vector<map::Level> {};
+        ++m_terrainRevision;
+    }
+
+    map::Level GameWorld::levelAt(const model::Vector2D& position) const {
+        const auto cell = m_gridTransform.worldToGrid(position);
+        if (m_levels.empty() || cell.x < 0 || cell.y < 0 || cell.x >= gridWidth() || cell.y >= gridHeight()) {
+            return map::Level::Low;
+        }
+        return m_levels[static_cast<std::size_t>(cell.y) * static_cast<std::size_t>(gridWidth()) +
+                        static_cast<std::size_t>(cell.x)];
+    }
+
+    bool GameWorld::isOutOfSightAbove(const model::Unit& viewer, const model::IGameElement& target) const {
+        if (m_levels.empty() || viewer.isFlying() || levelAt(target.getPosition()) != map::Level::High ||
+            levelAt(viewer.getPosition()) != map::Level::Low) {
+            return false;
+        }
+        const auto cell = m_gridTransform.worldToGrid(target.getPosition());
+        return fog(viewer.getTeamId()).get(cell.x, cell.y) != map::FogOfWar::State::Visible;
+    }
+
     void GameWorld::setScenery(map::Scenery scenery) {
         m_scenery = std::move(scenery);
         ++m_terrainRevision;
@@ -1056,15 +1083,23 @@ namespace rts::core::world {
             const int originY = cell.y - fh / 2;
             markCells(m_structureOccupancy, originX, originY, fw, fh);
 
-            const float tileSize = m_gridTransform.tileSize > 0.0f ? m_gridTransform.tileSize : 1.0f;
-            const int clearanceTiles = static_cast<int>(
-                std::ceil((kPathingAgentRadius + kStructurePathClearancePadding) / tileSize));
-            markCells(
-                m_structurePathBlocking,
-                originX - clearanceTiles,
-                originY - clearanceTiles,
-                fw + clearanceTiles * 2,
-                fh + clearanceTiles * 2);
+            // Paths go through the middles of cells, so those are what has to keep away. Measured from the walls and
+            // not from the cells: a building of a map may stand anywhere.
+            const auto tile = sim::Fixed::fromFloat(m_gridTransform.tileSize > 0.0f ? m_gridTransform.tileSize : 1.0f);
+            const auto half = tile / sim::Fixed::fromInt(2);
+            const auto away = sim::Fixed::fromFloat(kPathingAgentRadius + kStructurePathClearancePadding);
+            const auto isNear = [&](const int index, const float middle, const int cells) {
+                const auto from = tile * sim::Fixed::fromInt(index) + half - sim::Fixed::fromFloat(middle);
+                return from.abs() < half * sim::Fixed::fromInt(cells) + away;
+            };
+            const int reach = (away / tile).toInt() + 2;
+            for (int gy = std::max(0, originY - reach); gy < std::min(h, originY + fh + reach); ++gy) {
+                if (!isNear(gy, pos.y, fh)) continue;
+                for (int gx = std::max(0, originX - reach); gx < std::min(w, originX + fw + reach); ++gx) {
+                    if (isNear(gx, pos.x, fw)) m_structurePathBlocking[static_cast<std::size_t>(gy) * w + gx] = 1u;
+                }
+            }
+            markCells(m_structurePathBlocking, originX, originY, fw, fh);
         };
 
         // Static structures (buildings, resource nodes) occupy their whole footprint

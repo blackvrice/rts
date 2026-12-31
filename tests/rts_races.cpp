@@ -520,18 +520,18 @@ namespace {
     void testComputerReachesTheHigherUnits() {
         for (const auto& race : registry().races()) {
             const auto path = (g_dir / "rich.json").string();
-            std::ofstream(path) << R"({ "width": 128, "height": 128, "tileSize": 16,
+            std::ofstream(path) << R"({ "width": 96, "height": 96, "tileSize": 32,
                 "startResources": { "player": { "gold": 0, "mana": 0 }, "enemy": { "gold": 400, "mana": 300 } },
-                "buildings": [ { "type": "town_hall", "team": "player", "x": 200, "y": 200 },
-                               { "type": "town_hall", "team": "enemy", "x": 1500, "y": 1500 } ],
-                "units": [ { "type": "worker", "team": "enemy", "x": 1400, "y": 1600 },
-                           { "type": "worker", "team": "enemy", "x": 1460, "y": 1600 },
-                           { "type": "worker", "team": "enemy", "x": 1520, "y": 1600 } ],
-                "resources": [ { "type": "gold", "x": 1740, "y": 1400 }, { "type": "gold", "x": 1740, "y": 1500 },
-                               { "type": "gold", "x": 1740, "y": 1600 }, { "type": "gold", "x": 1740, "y": 1700 },
-                               { "type": "gold", "x": 1840, "y": 1450 }, { "type": "gold", "x": 1840, "y": 1550 },
-                               { "type": "gold", "x": 1840, "y": 1650 }, { "type": "mana", "x": 1400, "y": 1760 },
-                               { "type": "mana", "x": 1500, "y": 1760 } ] })";
+                "buildings": [ { "type": "town_hall", "team": "player", "x": 320, "y": 320 },
+                               { "type": "town_hall", "team": "enemy", "x": 2304, "y": 2304 } ],
+                "units": [ { "type": "worker", "team": "enemy", "x": 2080, "y": 2240 },
+                           { "type": "worker", "team": "enemy", "x": 2080, "y": 2304 },
+                           { "type": "worker", "team": "enemy", "x": 2080, "y": 2368 } ],
+                "resources": [ { "type": "gold", "x": 2720, "y": 2112 }, { "type": "gold", "x": 2720, "y": 2240 },
+                               { "type": "gold", "x": 2720, "y": 2368 }, { "type": "gold", "x": 2720, "y": 2496 },
+                               { "type": "gold", "x": 2912, "y": 2176 }, { "type": "gold", "x": 2912, "y": 2304 },
+                               { "type": "gold", "x": 2912, "y": 2432 }, { "type": "mana", "x": 2208, "y": 2624 },
+                               { "type": "mana", "x": 2400, "y": 2624 } ] })";
             auto config = matchConfig({}, race.typeId);
             config.mapPath = path;  // passive, so that nobody dies and the match goes on
             SimHarness sim(config);
@@ -564,7 +564,7 @@ namespace {
                     const auto units = sim.units(TeamId::Enemy, kind);
                     if (units.size() < 3 || !units.front()->countsAsArmy()) continue;
                     const auto lock = sim.world().acquireWriteLock();
-                    units.front()->takeDamage(100000.0f, nullptr);
+                    units.front()->takeDamage(10000.0f, nullptr);  // more would not fit in a Fixed once it has armour research
                 }
             }
             std::string names;
