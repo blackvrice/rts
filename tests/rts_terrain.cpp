@@ -66,7 +66,7 @@ namespace {
     void testTheData() {
         const auto& registry = DataRegistry::global();
         expect(registry.themes().size() == 8 && registry.themes().front().id == "meadow", "eight lands, the meadow first");
-        const auto there = [](const std::string& texture) { return fs::is_regular_file(fs::path(kData) / texture.substr(3)); };
+        const auto there = [](const std::string& texture) { return fs::is_regular_file(fs::path(kData) / ".." / texture); };
         for (const auto& each : registry.themes()) {
             expect(there(each.ground) && there(each.liquid) && there(each.shore), "the pictures of " + each.id);
             expect(each.id == "meadow" ? each.edges.empty() : there(each.edges), "the edges of " + each.id);

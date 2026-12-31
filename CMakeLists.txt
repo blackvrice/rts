@@ -47,7 +47,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         add_compile_options(-pipe)
 endif()
 
-set(RTS_TINY_SWORDS_ROOT "${CMAKE_SOURCE_DIR}/Tiny Swords (Free Pack)/Tiny Swords (Free Pack)")
+# Pictures are named from here in data/, as art/<folder>/<file>.png.
+set(RTS_PICTURE_ROOT "${CMAKE_SOURCE_DIR}")
 # Data files (JSON) consumed at runtime by DataRegistry. Resolved via a
 # configured absolute path so the executable finds them regardless of CWD.
 set(RTS_DATA_ROOT "${CMAKE_SOURCE_DIR}/data")

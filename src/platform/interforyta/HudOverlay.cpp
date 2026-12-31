@@ -19,11 +19,11 @@ namespace rts::platform::interforyta {
 
     namespace {
         // Made by scripts/ui_sheets.py. Texture paths start in the folder of the borrowed set.
-        constexpr const char* kButtonHeld = "../../art/ui/button_held.png";
-        constexpr const char* kEmblem = "../../art/ui/emblem.png";
-        constexpr const char* kArmyIcon = "../../art/ui/army.png";
-        constexpr const char* kAttackIcon = "../../art/ui/attack.png";
-        constexpr const char* kArmorIcon = "../../art/ui/armor.png";
+        constexpr const char* kButtonHeld = "art/ui/button_held.png";
+        constexpr const char* kEmblem = "art/ui/emblem.png";
+        constexpr const char* kArmyIcon = "art/ui/army.png";
+        constexpr const char* kAttackIcon = "art/ui/attack.png";
+        constexpr const char* kArmorIcon = "art/ui/armor.png";
         constexpr const char* kDefaultCommandIcon = "command.default";
         constexpr const char* kIdleWorkerIcon = "command.gather";
         using Type = core::ui::HudTypography;

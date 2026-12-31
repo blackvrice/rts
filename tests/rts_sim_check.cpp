@@ -732,6 +732,19 @@ int validateData(const std::string& dir) {
         }
     }
 
+    // A picture that is not there shows only as a gap on the screen.
+    for (const char* file : { "animations.json", "units.json", "buildings.json", "terrain.json" }) {
+        std::ifstream in { std::filesystem::path(target) / file };
+        const auto doc = nlohmann::json::parse(in, nullptr, false);
+        if (doc.is_discarded()) continue;  // the registry has told so
+        for (const auto& [where, value] : doc.flatten().items()) {
+            const auto picture = value.is_string() ? value.get<std::string>() : std::string {};
+            if (picture.ends_with(".png") && !std::filesystem::exists(std::filesystem::path(target) / ".." / picture)) {
+                problem(std::string(file) + " 의 그림 " + picture + " 파일이 없습니다 (" + where + ")");
+            }
+        }
+    }
+
     if (!loadedCleanly) {
         std::cerr << "[rts_sim_check] FAIL: 데이터 로드가 경고 없이 끝나지 않았습니다"
                      " (위의 [DataRegistry] 메시지 참조)\n";

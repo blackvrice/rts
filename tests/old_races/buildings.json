@@ -17,7 +17,7 @@
     {
       "id": "orc_town_hall",
       "displayName": "Chief Tent",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "art/human_buildings/human_capital_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 4,
       "footprintHeight": 4,
@@ -34,7 +34,7 @@
     {
       "id": "orc_house",
       "displayName": "Hide Hut",
-      "portrait": "Buildings/Blue Buildings/House2.png",
+      "portrait": "art/human_buildings/human_quarters_blue.png",
       "maxHp": 400.0,
       "footprintWidth": 2,
       "footprintHeight": 2,
@@ -51,7 +51,7 @@
     {
       "id": "orc_barracks",
       "displayName": "Arena",
-      "portrait": "Buildings/Blue Buildings/Barracks.png",
+      "portrait": "art/human_buildings/human_muster_blue.png",
       "maxHp": 900.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -68,7 +68,7 @@
     {
       "id": "orc_archery",
       "displayName": "Drum Altar",
-      "portrait": "Buildings/Blue Buildings/Archery.png",
+      "portrait": "art/human_buildings/human_drill_yard_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -85,7 +85,7 @@
     {
       "id": "orc_monastery",
       "displayName": "Wolf Pen",
-      "portrait": "Buildings/Blue Buildings/Monastery.png",
+      "portrait": "art/human_buildings/human_academy_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -102,7 +102,7 @@
     {
       "id": "orc_workshop",
       "displayName": "Log Workshop",
-      "portrait": "Buildings/Blue Buildings/House3.png",
+      "portrait": "art/human_buildings/human_armory_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -119,7 +119,7 @@
     {
       "id": "orc_aviary",
       "displayName": "Vulture Cliff",
-      "portrait": "Buildings/Blue Buildings/Tower.png",
+      "portrait": "art/human_buildings/human_post_blue.png",
       "maxHp": 800.0,
       "footprintWidth": 3,
       "footprintHeight": 3,
@@ -136,7 +136,7 @@
     {
       "id": "orc_refinery",
       "displayName": "Mana Pit",
-      "portrait": "../../art/mana/orc_refinery_blue.png",
+      "portrait": "art/mana/orc_refinery_blue.png",
       "maxHp": 500.0,
       "footprintWidth": 2,
       "footprintHeight": 2,

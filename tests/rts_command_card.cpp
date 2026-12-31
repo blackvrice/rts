@@ -580,16 +580,16 @@ namespace {
             expectShown(portraits.at(0).iconPath, picture, "the portrait");
             expectShown(card.pictureInTheHud(), inSight ? picture : "", "the picture from the game");
         };
-        looksRight(*card.hall, "Buildings/Blue Buildings/Castle.png", true);
-        looksRight(*card.barracks, "Buildings/Blue Buildings/Barracks.png", true);
-        looksRight(*enemyHall, "Buildings/Red Buildings/Castle.png", false);
+        looksRight(*card.hall, "art/human_buildings/human_capital_blue.png", true);
+        looksRight(*card.barracks, "art/human_buildings/human_muster_blue.png", true);
+        looksRight(*enemyHall, "art/human_buildings/human_capital_red.png", false);
         {
             const auto lock = card.sim.world().acquireWriteLock();
             card.barracks->setTeamId(TeamId::Enemy);
             card.worker->setPosition(card.barracks->getPosition() + Vector2D { 0.0f, 120.0f });
         }
         card.sim.tick();  // now the worker sees it
-        looksRight(*card.barracks, "Buildings/Red Buildings/Barracks.png", true);
+        looksRight(*card.barracks, "art/human_buildings/human_muster_red.png", true);
         {
             const auto lock = card.sim.world().acquireWriteLock();
             card.barracks->setTeamId(TeamId::Player);

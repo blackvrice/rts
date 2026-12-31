@@ -331,174 +331,6 @@ namespace rts::core::data {
         };
         bindResource(ResourceType::Gold, "gold");
         bindResource(ResourceType::Mana, "mana");
-
-        seedSprites();
-    }
-
-    void DataRegistry::seedSprites() {
-        // Built-in clips mirror the previously hard-coded Tiny Swords layout, so
-        // rendering still works when data/animations.json is absent.
-        auto unitClip = [](std::string texture, int frameCount, float fps) {
-            return SpriteClip {
-                .texture = std::move(texture), .frameCount = frameCount, .fps = fps,
-                .sourceX = 0, .sourceY = 0, .sourceW = 192, .sourceH = 192,
-                .displayW = 96.f, .displayH = 96.f, .anchorX = 48.f, .anchorY = 96.f,
-                .trim = true
-            };
-        };
-        m_sprites["unit.warrior.blue.idle"]   = unitClip("Units/Blue Units/Warrior/Warrior_Idle.png", 8, 6.f);
-        m_sprites["unit.warrior.blue.move"]   = unitClip("Units/Blue Units/Warrior/Warrior_Run.png", 6, 10.f);
-        m_sprites["unit.warrior.blue.attack"] = unitClip("Units/Blue Units/Warrior/Warrior_Attack1.png", 4, 8.f);
-        m_sprites["unit.warrior.blue.hold"]   = unitClip("Units/Blue Units/Warrior/Warrior_Guard.png", 6, 6.f);
-        m_sprites["unit.warrior.red.idle"]    = unitClip("Units/Red Units/Warrior/Warrior_Idle.png", 8, 6.f);
-        m_sprites["unit.warrior.red.move"]    = unitClip("Units/Red Units/Warrior/Warrior_Run.png", 6, 10.f);
-        m_sprites["unit.warrior.red.attack"]  = unitClip("Units/Red Units/Warrior/Warrior_Attack1.png", 4, 8.f);
-        m_sprites["unit.warrior.red.hold"]    = unitClip("Units/Red Units/Warrior/Warrior_Guard.png", 6, 6.f);
-
-        auto sheetClip = [](std::string texture, const int frameCount, const float fps,
-                            const int sourceSize, const float displaySize) {
-            return SpriteClip {
-                .texture = std::move(texture), .frameCount = frameCount, .fps = fps,
-                .sourceX = 0, .sourceY = 0, .sourceW = sourceSize, .sourceH = sourceSize,
-                .displayW = displaySize, .displayH = displaySize,
-                .anchorX = displaySize * 0.5f, .anchorY = displaySize,
-                .trim = true
-            };
-        };
-        const auto seedArcher = [&](const std::string& teamKey, const std::string& teamFolder) {
-            const std::string prefix = "unit.archer." + teamKey + ".";
-            const std::string folder = "Units/" + teamFolder + " Units/Archer/";
-            m_sprites[prefix + "idle"] = sheetClip(folder + "Archer_Idle.png", 6, 6.f, 192, 96.f);
-            m_sprites[prefix + "move"] = sheetClip(folder + "Archer_Run.png", 4, 10.f, 192, 96.f);
-            m_sprites[prefix + "attack"] = sheetClip(folder + "Archer_Shoot.png", 8, 8.f, 192, 96.f);
-            m_sprites[prefix + "hold"] = m_sprites[prefix + "idle"];
-            m_sprites[prefix + "projectile"] = SpriteClip { .texture = folder + "Arrow.png", .displayW = 42.f, .displayH = 42.f, .trim = true };
-        };
-        seedArcher("blue", "Blue");
-        seedArcher("red", "Red");
-
-        const auto seedLancer = [&](const std::string& teamKey, const std::string& teamFolder) {
-            const std::string prefix = "unit.lancer." + teamKey + ".";
-            const std::string folder = "Units/" + teamFolder + " Units/Lancer/";
-            m_sprites[prefix + "idle"] = sheetClip(folder + "Lancer_Idle.png", 12, 6.f, 320, 112.f);
-            m_sprites[prefix + "move"] = sheetClip(folder + "Lancer_Run.png", 6, 10.f, 320, 112.f);
-            m_sprites[prefix + "attack"] = sheetClip(folder + "Lancer_Down_Attack.png", 3, 8.f, 320, 112.f);
-            m_sprites[prefix + "hold"] = sheetClip(folder + "Lancer_Down_Defence.png", 6, 6.f, 320, 112.f);
-        };
-        seedLancer("blue", "Blue");
-        seedLancer("red", "Red");
-
-        const auto seedPawn = [&](const std::string& teamKey, const std::string& teamFolder) {
-            const std::string prefix = "unit.pawn." + teamKey + ".";
-            const std::string folder = "Units/" + teamFolder + " Units/Pawn/";
-            const auto add = [&](const std::string& key, const std::string& file,
-                                 const int frames, const float fps) {
-                m_sprites[prefix + key] = unitClip(folder + file, frames, fps);
-            };
-
-            add("idle", "Pawn_Idle.png", 8, 6.f);
-            add("idle.gold", "Pawn_Idle Gold.png", 8, 6.f);
-            add("idle.hammer", "Pawn_Idle Hammer.png", 8, 6.f);
-            add("idle.knife", "Pawn_Idle Knife.png", 8, 6.f);
-            add("idle.meat", "Pawn_Idle Meat.png", 8, 6.f);
-            add("idle.pickaxe", "Pawn_Idle Pickaxe.png", 8, 6.f);
-            add("idle.mana", "Pawn_Idle Gold.png", 8, 6.f);
-            add("move", "Pawn_Run.png", 6, 10.f);
-            add("move.gold", "Pawn_Run Gold.png", 6, 10.f);
-            add("move.hammer", "Pawn_Run Hammer.png", 6, 10.f);
-            add("move.knife", "Pawn_Run Knife.png", 6, 10.f);
-            add("move.meat", "Pawn_Run Meat.png", 6, 10.f);
-            add("move.pickaxe", "Pawn_Run Pickaxe.png", 6, 10.f);
-            add("move.mana", "Pawn_Run Gold.png", 6, 10.f);
-            add("attack", "Pawn_Interact Knife.png", 4, 8.f);
-            add("attack.knife", "Pawn_Interact Knife.png", 4, 8.f);
-            add("attack.hammer", "Pawn_Interact Hammer.png", 3, 8.f);
-            add("build", "Pawn_Interact Hammer.png", 3, 8.f);
-            add("gather.pickaxe", "Pawn_Interact Pickaxe.png", 6, 8.f);
-        };
-        seedPawn("blue", "Blue");
-        seedPawn("red", "Red");
-
-        m_unitSpriteSets = {
-            { "warrior", "warrior" }, { "archer", "archer" },
-            { "lancer", "lancer" }, { "marine", "lancer" }, { "worker", "pawn" },
-        };
-
-        auto buildingClip = [](std::string texture) {
-            return SpriteClip {
-                .texture = std::move(texture), .frameCount = 1, .fps = 0.f,
-                .sourceX = 0, .sourceY = 0, .sourceW = 0, .sourceH = 0,
-                .displayW = 128.f, .displayH = 128.f, .anchorX = 64.f, .anchorY = 88.f,
-                .trim = true
-            };
-        };
-        m_sprites["building.town_hall.blue"] = buildingClip("Buildings/Blue Buildings/Castle.png");
-        m_sprites["building.barracks.blue"]  = buildingClip("Buildings/Blue Buildings/Barracks.png");
-        m_sprites["building.town_hall.red"]  = buildingClip("Buildings/Red Buildings/Castle.png");
-        m_sprites["building.barracks.red"]   = buildingClip("Buildings/Red Buildings/Barracks.png");
-
-        auto fireClip = [](std::string texture) {
-            return SpriteClip {
-                .texture = std::move(texture), .frameCount = 8, .fps = 10.f,
-                .sourceX = 0, .sourceY = 0, .sourceW = 32, .sourceH = 44,
-                .displayW = 64.f, .displayH = 88.f, .anchorX = 32.f, .anchorY = 82.f,
-                .trim = false
-            };
-        };
-        m_sprites["effect.fire.1"] = fireClip("../../art/effects/fire_1.png");
-        m_sprites["effect.fire.2"] = fireClip("../../art/effects/fire_2.png");
-        m_sprites["effect.fire.3"] = fireClip("../../art/effects/fire_3.png");
-
-        for (int stage = 1; stage <= 6; ++stage) {
-            m_sprites["resource.gold." + std::to_string(stage)] = SpriteClip {
-                .texture = "Terrain/Resources/Gold/Gold Stones/Gold Stone "
-                    + std::to_string(stage) + "_Highlight.png",
-                .frameCount = 6, .fps = 8.f,
-                .sourceX = 0, .sourceY = 0, .sourceW = 128, .sourceH = 128,
-                .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 48.f,
-                .trim = false
-            };
-        }
-        m_sprites["resource.mana"] = SpriteClip {
-            .texture = "../../art/mana/mana_vein.png",
-            .frameCount = 1, .fps = 0.f,
-            .sourceX = 0, .sourceY = 0, .sourceW = 0, .sourceH = 0,
-            .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 48.f,
-            .trim = false
-        };
-        m_sprites["resource.meat"] = SpriteClip {
-            .texture = "Terrain/Resources/Meat/Meat Resource/Meat Resource.png",
-            .frameCount = 1, .fps = 0.f,
-            .sourceX = 0, .sourceY = 0, .sourceW = 0, .sourceH = 0,
-            .displayW = 64.f, .displayH = 64.f, .anchorX = 32.f, .anchorY = 48.f,
-            .trim = false
-        };
-
-        auto commandClip = [](std::string texture, const bool trim = false) {
-            return SpriteClip {
-                .texture = std::move(texture), .frameCount = 1, .fps = 0.f,
-                .sourceX = 0, .sourceY = 0, .sourceW = 0, .sourceH = 0,
-                .displayW = 30.f, .displayH = 30.f, .anchorX = 15.f, .anchorY = 15.f,
-                .trim = trim
-            };
-        };
-        m_sprites["command.default"] = commandClip("UI Elements/UI Elements/Icons/Icon_12.png");
-        m_sprites["command.move"] = commandClip("UI Elements/UI Elements/Icons/Icon_07.png");
-        m_sprites["command.stop"] = commandClip("UI Elements/UI Elements/Icons/Icon_09.png");
-        m_sprites["command.hold"] = commandClip("UI Elements/UI Elements/Icons/Icon_06.png");
-        m_sprites["command.gather"] = commandClip("Terrain/Resources/Tools/Tool_04.png", true);
-        m_sprites["command.build"] = commandClip("UI Elements/UI Elements/Icons/Icon_01.png");
-        m_sprites["command.repair"] = commandClip("UI Elements/UI Elements/Icons/Icon_10.png");
-        m_sprites["command.attack_move"] = commandClip("UI Elements/UI Elements/Icons/Icon_05.png");
-        m_sprites["command.patrol"] = commandClip("UI Elements/UI Elements/Icons/Icon_08.png");
-        m_sprites["command.cancel"] = commandClip("UI Elements/UI Elements/Icons/Icon_09.png");
-        m_sprites["command.train.worker"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_01.png");
-        m_sprites["command.train.warrior"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_02.png");
-        m_sprites["command.train.archer"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_03.png");
-        m_sprites["command.train.lancer"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_04.png");
-        m_sprites["command.train.marine"] = commandClip("UI Elements/UI Elements/Human Avatars/Avatars_04.png");
-        m_sprites["command.build.town_hall"] = commandClip("Buildings/Blue Buildings/Castle.png", true);
-        m_sprites["command.build.barracks"] = commandClip("Buildings/Blue Buildings/Barracks.png", true);
     }
 
     void DataRegistry::linkConversions() {
@@ -1245,8 +1077,7 @@ namespace rts::core::data {
         // ----- Sprites / animations -----
         int spriteCount = 0;
         if (json doc; readJsonFile(base + "animations.json", doc)) {
-            // A readable file is authoritative: drop the seeded clips so entries
-            // removed from JSON are actually gone (add/remove/change via data).
+            // The file is the only source of pictures: what it does not name is gone.
             m_sprites.clear();
             m_unitSpriteSets.clear();
             // Bind to named objects: .items() on a temporary json would dangle.
@@ -1256,8 +1087,7 @@ namespace rts::core::data {
             }
             const json sprites = doc.value("sprites", json::object());
             for (const auto& [key, e] : sprites.items()) {
-                // Merge over any seeded default for this key so partial overrides work.
-                SpriteClip c = m_sprites.count(key) ? m_sprites[key] : SpriteClip{};
+                SpriteClip c;
                 c.texture     = e.value("texture", c.texture);
                 c.frameCount  = e.value("frameCount", c.frameCount);
                 c.fps         = e.value("fps", c.fps);

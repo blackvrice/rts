@@ -115,8 +115,7 @@ $ctest = "$clion\bin\cmake\win\x64\bin\ctest.exe"
 ```text
 RTS.exe
 data/                       DataRegistry가 읽는 JSON + 맵
-Tiny Swords (Free Pack)/    아트 에셋
-art/                        직접 만든 그림. Tiny Swords 폴더에서 ../../art로 찾으므로 두 폴더의 위치를 함께 지킨다
+art/                        그림. 데이터가 art/...로 적으므로 data/ 옆에 둔다 (AssetPaths.hpp의 PictureRoot)
 assets/audio/               사운드 (SonorytaAudioManager의 AudioRoot, WAV)
 *.dll                       tmxlite, MinGW 런타임
 ```
@@ -199,7 +198,7 @@ RTS/
 │   └─ maps/            내장 .rtsmap
 ├─ assets/
 │   ├─ audio/
-│   └─ art/             Tiny Swords (라이선스 고지 포함)
+│   └─ art/             직접 만든 그림
 └─ LICENSES.txt         서드파티 라이선스 전부
 ```
 
@@ -211,7 +210,7 @@ RTS/
 [ ] 깨끗한 VM에서 실행 — 개발 도구 없는 환경에서 뜨는가
 [ ] data/ 와 assets/ 경로가 상대 경로로 해석되는가
 [ ] LICENSES.txt: blackvrice SDK, tmxlite(zlib), nlohmann/json(MIT),
-                  miniz(MIT), Lua(MIT), Tiny Swords(에셋 라이선스)
+                  miniz(MIT), Lua(MIT)
 [ ] Steamworks SDK를 재배포 패키지에 넣지 않았는가 (라이선스 위반)
 ```
 

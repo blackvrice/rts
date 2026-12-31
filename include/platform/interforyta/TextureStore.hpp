@@ -37,7 +37,7 @@ namespace rts::platform::interforyta {
         SourceRect source;
     };
 
-    // Loads Tiny Swords images by asset-relative path. Shared by the world and the HUD,
+    // Loads pictures by their path from the root of the project. Shared by the world and the HUD,
     // so an image used by both is decoded and uploaded once.
     class TextureStore {
     public:

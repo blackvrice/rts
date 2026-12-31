@@ -63,7 +63,7 @@ data/
     {
       "id": "warrior",                    // 필수. 문자열 id.
       "displayName": "Warrior",
-      "portrait": "UI Elements/.../Avatars_02.png",   // Tiny Swords 상대 경로
+      "portrait": "art/human_recruit/human_recruit_icon.png",   // 프로젝트 폴더 기준
       "maxHp": 120.0,
       "attackDamage": 12.0,
       "attackRange": 80.0,                // 월드 단위 (문제: 4장 참조)
@@ -271,7 +271,7 @@ data/
     {
       "id": "town_hall",
       "displayName": "Town Hall",
-      "portrait": "Buildings/Blue Buildings/Castle.png",
+      "portrait": "art/human_buildings/human_capital_blue.png",
       "maxHp": 1500.0,
       "footprintWidth": 8,
       "footprintHeight": 4,
@@ -510,14 +510,14 @@ world.water                       막힌 칸(blockedTiles)을 채우는 그림. 
 `Unit::spriteActionKey()`가 `move.mana` 같은 접미 키를 만들고,
 `UnitViewModel`이 `unit.<set>.<team>.` 접두사를 붙여 조회합니다.
 
-그림 경로(`texture`)는 Tiny Swords 폴더가 기준입니다. 직접 만든 그림은 `../../art/...`로 적습니다.
+그림 경로(`texture`, `portrait`, `terrain.json`의 그림)는 프로젝트 폴더가 기준이고 `art/...`로 적습니다. 파일이 없으면 `data_validate` 테스트가 실패합니다.
 `cursor.*`의 `anchorX`, `anchorY`는 그림에서 눌리는 점이고 `displayW`, `displayH`는 화면에서의 크기입니다. 넷 다 적습니다.
 `lobby.background.*`의 `anchorX`, `anchorY`는 풍경(`lobby.background`, 640×360)에서의 자리에 음수를 붙인 값입니다. 부분의 이름은 코드가 정합니다.
 `trim: true`는 프레임마다 투명한 여백을 잘라 `displayW/H`에 맞춥니다. 프레임마다 배율이 달라지므로,
 도트 그림은 `trim: false`에 `displayW/H`를 `sourceW/H`의 정수배로 둡니다.
 
 **`shadowW`는 게임이 발밑에 그리는 그림자의 폭입니다.** 높이는 폭의 0.4배이고, 유닛의 위치가 가운데입니다.
-없으면 그리지 않습니다. Tiny Swords 시트에는 그림자가 이미 들어 있습니다. 직접 만든 유닛은 모든 동작에 같은 값을 적습니다.
+없으면 그리지 않습니다. 유닛의 모든 동작에 같은 값을 적습니다.
 다르면 동작이 바뀔 때 그림자가 커졌다 작아집니다.
 
 **`projectile` 클립은 날아가는 화살이나 창입니다.** 오른쪽을 보게 그리면 게임이 날아가는 쪽으로 돌립니다.
